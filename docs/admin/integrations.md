@@ -103,6 +103,20 @@ endpoint, and, for models that endpoint does not price, `llm.prices`.
 - `openai` posts to `<endpoint>/v1/chat/completions` with a bearer token and
   `stream_options.include_usage`; `anthropic` to `/v1/messages` with `x-api-key`. `/v1` is
   not doubled.
+- `anthropic` sends a gateway what it sends Anthropic, nothing dropped: the `cache_control`
+  marks, adaptive thinking's `output_config`, and under `thinking_binding: drop_block` or
+  `error` the `anthropic-beta: thinking-binding-controls-2026-08-01` header beside
+  `thinking.block_binding`. LiteLLM takes the call at its own `/v1/messages` (the endpoint is
+  the proxy's root) or at its `/anthropic` pass-through (`<proxy>/anthropic`), which forwards
+  the body and the caller's headers unchanged. At `/v1/messages` it forwards `anthropic-beta`
+  to `anthropic`, `bedrock` and `vertex_ai` models, for Bedrock as the body's
+  `anthropic_beta`, keeping only the betas its `anthropic_beta_headers_config.json` lists;
+  the thinking-binding one is listed from LiteLLM v1.103.0. Behind an older one leave
+  `thinking_binding` at `default`: the beta is dropped and Bedrock and Vertex refuse
+  `block_binding` with a 400. For Bedrock it keeps `cache_control` (Troupe sends no `ttl` or `scope` for it
+  to take out) and `output_config`, lowering an effort above the model's ceiling, but with
+  `litellm_settings.drop_params: true` drops `output_config` for a model it does not list as
+  taking an effort. It does not pass `metadata` on, so the session owner's id stops there.
 - The request id comes from `x-litellm-call-id` or `x-request-id`. The cost comes from the
   `cost` LiteLLM writes into a streamed call's last usage chunk, which `openai` asks for on
   every call to a gateway (`x-litellm-include-cost-in-streaming-usage: true`, so the
