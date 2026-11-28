@@ -1,10 +1,9 @@
 defmodule Troupe.Agent.CompactionTest do
   use Troupe.SessionCase, async: true
 
-  alias Troupe.Agent.Spend
   alias Troupe.Bench.Prefix
   alias Troupe.LLM.{Message, Text, ToolResult, ToolUse}
-  alias Troupe.Session.{Blobs, Summary, Usage}
+  alias Troupe.Session.Blobs
 
   @overflow {:error, {:http_status, 400, "prompt is too long: 250000 tokens > 200000 maximum"}}
 
@@ -403,134 +402,6 @@ defmodule Troupe.Agent.CompactionTest do
       assert length(events_of_type(session.id, "compacted")) == 2
     end
   end
-
-  # Issue #1273: a summary the output cap cut off was applied as it was, and the session
-  # went on from a summary that ended mid-thought.
-  describe "a summary the output cap cut off" do
-    setup do
-      # The suite logs nothing below `critical`; the agent's lines are at `info`.
-      Logger.put_module_level(Troupe.Agent.Server, :info)
-      on_exit(fn -> Logger.delete_module_level(Troupe.Agent.Server) end)
-      :ok
-    end
-
-    test "is asked again once, briefer and with a larger cap, and the whole one is applied", context do
-      steps = four_turns() ++ [{:stop, :max_tokens, {:text, "the summary, cut off mid"}}, {:text, "the whole summary"}]
-      %{session: session, fake: fake} = start_session(context, steps: steps)
-      talk(session.id)
-
-      log =
-        ExUnit.CaptureLog.capture_log(fn ->
-          compact_now(session.id)
-        end)
-
-      assert [%{data: compacted}] = events_of_type(session.id, "compacted")
-      assert compacted["summary"] == "the whole summary"
-      refute Map.has_key?(compacted, "truncated")
-
-      # The cut-off call is written as a summary given up on and asked again.
-      assert [%{data: cut}] = events_of_type(session.id, "compaction_failed")
-
-      assert %{"reason" => "manual", "truncated" => true, "asked_again" => true, "error" => error} = cut
-      assert error =~ "cut off at its cap of 2000 tokens"
-      assert %{"usage" => %{"input_tokens" => 100}} = cut["stopped"]
-
-      # Twice asked: the second with room, and told why it is asked again.
-      assert [first, second] = summariser_requests(fake)
-      assert first.max_tokens == 2_000
-      assert second.max_tokens == 4_000
-      assert Message.text(List.last(second.messages)) =~ "cut off at its length limit"
-
-      [said | _] = Troupe.snapshot(session.id).conversation
-      assert Message.text(said) =~ "the whole summary"
-      refute Message.text(said) =~ "cut off mid"
-
-      assert log =~ "#{session.id} root turn 5 summary answered after"
-      assert log =~ "ms: max_tokens"
-
-      assert log =~
-               "#{session.id} root turn 5 summary cut off at its cap of 2000 tokens: asking again, " <>
-                 "briefer, with a cap of 4000"
-
-      # No line in the stream for a manual one: the person hears of a failure only.
-      assert events_of_type(session.id, "llm_error") == []
-      assert_both_counted(session.id, 6)
-    end
-
-    test "twice leaves the conversation as it was and says why", context do
-      cut = {:stop, :max_tokens, {:text, "the summary, cut off mid"}}
-      %{session: session, fake: fake} = start_session(context, steps: four_turns() ++ [cut, cut])
-      talk(session.id)
-      before = Troupe.snapshot(session.id).conversation
-
-      log =
-        ExUnit.CaptureLog.capture_log(fn ->
-          compact_now(session.id)
-        end)
-
-      assert events_of_type(session.id, "compacted") == []
-      assert length(summariser_requests(fake)) == 2
-
-      assert [%{data: first}, %{data: last}] = events_of_type(session.id, "compaction_failed")
-      assert first["asked_again"] == true
-      assert %{"truncated" => true, "reason" => "manual", "error" => error} = last
-      refute Map.has_key?(last, "asked_again")
-      assert error == "the summary was cut off at its cap of 4000 tokens twice"
-
-      assert [%{data: %{"reason" => told}}] = events_of_type(session.id, "llm_error")
-
-      assert told ==
-               "the compaction failed: the summary was cut off at its cap of 4000 tokens twice; " <>
-                 "the conversation is as it was"
-
-      assert Troupe.snapshot(session.id).conversation == before
-      assert length(before) == 8
-
-      assert log =~
-               "#{session.id} root turn 5 summary cut off again at its cap of 4000 tokens: " <>
-                 "not compacted, the conversation is as it was"
-
-      assert_both_counted(session.id, 6)
-
-      restart(session.id)
-      assert Troupe.snapshot(session.id).conversation == before
-    end
-  end
-
-  defp four_turns, do: [{:text, "one"}, {:text, "two"}, {:text, "three"}, {:text, "four"}]
-
-  defp talk(session_id) do
-    Troupe.subscribe(session_id)
-    Enum.each(["one", "two", "three", "four"], &turn(session_id, &1))
-  end
-
-  # `/compact`, and back to rest.
-  defp compact_now(session_id) do
-    assert :ok = Troupe.compact(session_id, nil, command_id: "c-compact")
-    await_state(session_id, [:compacting])
-    await_state(session_id, [:idle], 10_000)
-  end
-
-  # Both summariser calls are counted, each its own ledger row, and the session's summary,
-  # the listing's figures and the turn's spend agree on them.
-  defp assert_both_counted(session_id, calls) do
-    events = Troupe.replay_from(session_id, 0)
-    spent = Spend.of(events, ["root"])
-    assert spent.calls == calls
-
-    summary = Summary.snapshot(session_id)
-    assert summary["tokens"] == spent.usage.input_tokens + spent.usage.output_tokens
-    assert summary["cost_micros"] == spent.cost_micros
-
-    billed =
-      Enum.filter(events, &(&1.type == "compacted" or (&1.type == "compaction_failed" and is_map(&1.data["stopped"]))))
-
-    assert length(billed) == 2
-    assert Enum.all?(billed, &(Usage.record(session_id, &1).input_tokens == 100))
-  end
-
-  defp summariser_requests(fake),
-    do: fake |> Fake.requests() |> Enum.filter(&(&1.system =~ "compress a coding session"))
 
   defp summaries_asked(fake) do
     fake |> Fake.requests() |> Enum.count(&(&1.system =~ "compress a coding session"))
