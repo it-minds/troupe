@@ -158,20 +158,26 @@ defmodule Troupe.Session.MCP do
 
   @doc """
   A URL server's tools outside any session, for a person's client that offers them to a
-  session somewhere else (`mcp.tools`, Decision 748): asked for as a session asks, with
-  the person's sign-in when the server wants one, and answered as `probe/2` answers, with
-  the tools themselves beside the status.
+  session somewhere else (`mcp.tools`): asked for as a session asks, with the person's
+  sign-in when the server wants one, and answered as `probe/2` answers, with the tools
+  themselves beside the status. The MCP session the server issues is kept in `sessions`,
+  the table of the connection that asked; with none it is opened and ended for the one
+  request.
   """
-  @spec discover(Local.server()) :: {map(), [Tool.t()]}
-  def discover(%{name: name, config: %{url: url} = config} = server) when is_binary(url) do
-    http = http_server(name, config, nil)
+  @spec discover(Local.server(), Sessions.table()) :: {map(), [Tool.t()]}
+  def discover(%{name: name, config: %{url: url} = config} = server, sessions \\ nil)
+      when is_binary(url) do
+    http = http_server(name, config, nil, sessions)
     {Map.merge(http_status(http), %{layer: server.layer, source: server.source}), http.tools}
   end
 
-  @doc "The server a session would call for a URL server, sign-in and all: what `mcp.call` calls (Decision 748)."
-  @spec server(Local.server()) :: Server.t()
-  def server(%{name: name, config: %{url: url} = config}) when is_binary(url),
-    do: server_of(name, config, nil)
+  @doc """
+  The server a session would call for a URL server, sign-in and all: what `mcp.call`
+  calls, keeping the MCP session it opens in `sessions` as `discover/2` does.
+  """
+  @spec server(Local.server(), Sessions.table()) :: Server.t()
+  def server(%{name: name, config: %{url: url} = config}, sessions \\ nil) when is_binary(url),
+    do: name |> server_of(config, nil) |> Map.put(:sessions, sessions)
 
   defp call(session_id, message, default) do
     GenServer.call(Troupe.Registry.session_mcp(session_id), message, 15_000)

@@ -14,7 +14,7 @@ defmodule Troupe.MCPTest do
   import Troupe.Test.LoopbackHTTP, only: [headers: 1, read_request: 1, respond: 3]
 
   alias Troupe.MCP
-  alias Troupe.MCP.{Client, Server}
+  alias Troupe.MCP.{Client, Server, Sessions}
   alias Troupe.Protocol.Principal
   alias Troupe.{Tool, Tools, Workspace}
   alias Troupe.Tool.Ctx
@@ -229,6 +229,37 @@ defmodule Troupe.MCPTest do
       # the same moment — the credential is the session's, not the pod's.
       assert {:ok, output} = Tool.invoke(tool, %{"topic" => "a thing"}, owned_ctx("idp|bo"))
       assert %{"error" => "not_connected"} = Jason.decode!(output)
+    end
+
+    test "a call carries whose credential it is, so a renewed token's session replaces only its owner's",
+         context do
+      {:ok, issued} = Agent.start_link(fn -> 0 end)
+
+      # Each call gets a fresh token, as a key manager renewing it would hand out.
+      Application.put_env(:troupe_core, :person_credentials, fn _server, ctx ->
+        n = Agent.get_and_update(issued, &{&1 + 1, &1 + 1})
+        {:ok, "#{MCP.owner_of(ctx)}-token-#{n}"}
+      end)
+
+      {:ok, holder} = Sessions.start_link()
+      [tool] = MCP.tools(%{context.person | sessions: Sessions.table(holder)})
+      _listing = assert_request()
+
+      for owner <- ["idp|ada", "idp|bo", "idp|ada"] do
+        assert {:ok, _} = Tool.invoke(tool, %{"topic" => "a thing"}, owned_ctx(owner))
+        _call = assert_request()
+      end
+
+      owners =
+        holder
+        |> Sessions.table()
+        |> :ets.tab2list()
+        |> Enum.map(fn {_key, session} -> session.owner end)
+        |> Enum.sort()
+
+      # Discovery's, with nobody's credential, and one each for Ada's latest and Bo's.
+      assert owners == [nil, "idp|ada", "idp|bo"]
+      :ok = GenServer.stop(holder)
     end
 
     test "says which identity a call would go out as", context do
