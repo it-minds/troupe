@@ -89,6 +89,29 @@ defmodule Troupe.MCPSessionsEndTest do
     assert_received {:fake_mcp, %{method: "DELETE", session: ^opened, status: 200}}
   end
 
+  test "one session ended on its own, as a renewed token's is, leaves nothing busy when the server does not answer",
+       context do
+    {:ok, holder} = Sessions.start_link()
+    table = Sessions.table(holder)
+    open(table, context.slow, "notes")
+    [{_key, session}] = :ets.tab2list(table)
+    FakeMCP.set(context.slow, :delete, :slow)
+
+    {took, :ok} = :timer.tc(fn -> Client.end_session(session) end, :millisecond)
+    assert took < 4_000, "ending took #{took} ms"
+    assert_received {:fake_mcp_slow_delete, "session-1"}
+
+    # Before, the connection that request went out on went back to the pool still waiting
+    # for that answer, and the next `DELETE` to the server waited behind it.
+    FakeMCP.set(context.slow, :delete, :ok)
+    open(table, context.slow, "wiki")
+    flush()
+
+    {took, :ok} = :timer.tc(fn -> GenServer.stop(holder) end, :millisecond)
+    assert took < 1_000, "stopping took #{took} ms"
+    assert_received {:fake_mcp, %{method: "DELETE", session: "session-2", status: 200}}
+  end
+
   defp open(table, fake, name) do
     server = %Server{name: name, url: fake.url, credential: "token-#{name}", sessions: table}
     assert {:ok, _} = Client.list_tools(server)
