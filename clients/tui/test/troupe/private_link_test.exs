@@ -200,6 +200,38 @@ defmodule Troupe.PrivateLinkTest do
       assert token in FakeRemote.plane_tokens(remote)
     end
 
+    test "a hand-over in flight when the logout runs does not leave the daemon the token" do
+      {remote, url} = start_remote!(transport: :http)
+      login!(remote, url)
+      reattach()
+      eventually(fn -> linked(url) end)
+      assert daemon_token()
+
+      # A hand-over has read the sign-in and the person's token and is about to ask the
+      # daemon who it is. It is held there, its call waiting in the link's mailbox, while
+      # the logout runs: first parked at the token store, which the logout needs only
+      # after the hand-over has got past it.
+      link = Process.whereis(Link)
+      tokens = Process.whereis(Troupe.Remote.Tokens)
+      :sys.suspend(tokens)
+
+      try do
+        send(link, {:take_over, nil})
+        eventually(fn -> waiting?(tokens) end)
+
+        :sys.suspend(link)
+        :sys.resume(tokens)
+        eventually(fn -> waiting?(link) end)
+
+        assert logout(url) == 0
+      after
+        :sys.resume(tokens)
+        handed_over(fn -> :sys.resume(link) end)
+      end
+
+      eventually(fn -> daemon_token() == nil end, 15_000)
+    end
+
     test "--all takes it back too" do
       {remote, url} = start_remote!(transport: :http)
       login!(remote, url)
@@ -248,6 +280,11 @@ defmodule Troupe.PrivateLinkTest do
       assert line =~ "signed out of #{url}"
       refute Troupe.Protocol.Daemon.running?()
     end
+  end
+
+  defp waiting?(pid) do
+    {:message_queue_len, waiting} = Process.info(pid, :message_queue_len)
+    waiting > 0
   end
 
   defp logout(url, opts \\ []) do

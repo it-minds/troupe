@@ -356,7 +356,27 @@ defmodule Troupe.Client.Daemon.Link do
          {:ok, identity} <- call("identity.get", %{}),
          :ok <- ours(identity, person.subject, plane),
          {:ok, _linked} <- call("identity.link", link_params(person, identity, plane)) do
+      take_back_if_signed_out(person, plane)
       {:ok, person.renew_at}
+    end
+  end
+
+  # The sign-in was read before the daemon was asked anything, and a `troupe logout` may
+  # have forgotten it and told the daemon to let go of the token in the meantime, before
+  # this link gave it back. Whichever ends last decides: the sign-in is read again once the
+  # daemon has the token, and a person no longer signed in at this plane has it taken off
+  # the daemon again, by the call the logout makes.
+  defp take_back_if_signed_out(person, plane) do
+    case Credentials.fetch(plane) do
+      {:ok, _still_signed_in} ->
+        :ok
+
+      :error ->
+        params =
+          %{command_id: RPC.command_id(), plane_url: plane, subject: person.subject}
+          |> Map.reject(fn {_key, value} -> is_nil(value) end)
+
+        call("identity.sign_out", params)
     end
   end
 
