@@ -18,6 +18,9 @@
     "model": {
       "type": "string"
     },
+    "prefix_mismatch": {
+      "type": "string"
+    },
     "prompt_bytes": {
       "type": "object"
     },
@@ -26,6 +29,12 @@
     },
     "summary": {
       "type": "string"
+    },
+    "thinking_dropped": {
+      "type": "integer"
+    },
+    "thinking_resent": {
+      "type": "boolean"
     },
     "usage": {
       "type": "object"

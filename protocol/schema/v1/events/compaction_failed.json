@@ -1,0 +1,31 @@
+{
+  "$id": "https://troupe.dev/schema/v1/events/compaction_failed.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "command_id": {
+      "type": "string"
+    },
+    "error": {
+      "type": "string"
+    },
+    "model": {
+      "type": "string"
+    },
+    "prompt_bytes": {
+      "type": "object"
+    },
+    "reason": {
+      "type": "string"
+    },
+    "stopped": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "error",
+    "reason"
+  ],
+  "title": "compaction_failed",
+  "type": "object"
+}

@@ -30,7 +30,9 @@ defmodule Troupe.Worker.Session.Manager do
   (`turn_ended`'s `reason`: `tool_failures`, `agent_failed`) until another one starts,
   how many approvals and questions are pending, and the cost so far.
   They go out as `session.status` notifications on change, at most twice a second per
-  session, and again in the dormancy report — which is what lets the plane list a review
+  session, the cost alone as calls are folded at most once every five seconds, so a row
+  does not say what a session cost before a subagent's calls until its root moves, and
+  again in the dormancy report — which is what lets the plane list a review
   queue without ever reading a log. Nothing about *what* the agent is doing crosses: not
   the tool, not the todo, not a word of any message.
   """
@@ -68,6 +70,12 @@ defmodule Troupe.Worker.Session.Manager do
   # `thinking -> acting -> thinking` several times a second on a fast tool, and the
   # plane's row does not need to see each of them.
   @status_debounce_ms 500
+  # The least time between two reports that say only what the session has cost since. A
+  # subagent's calls, or a long turn's, move the cost while the root's lifecycle stands
+  # still, and the row said what the session cost before them until it moved; per call
+  # would be a report for every model call of a busy session.
+  @cost_report_ms 5_000
+  @spends ~w(llm_response compacted llm_error compaction_failed)
 
   defstruct [
     :session_id,
@@ -87,6 +95,7 @@ defmodule Troupe.Worker.Session.Manager do
     :archive_timer,
     :archived_fingerprint,
     :status_timer,
+    :cost_timer,
     :last_status,
     status: :new,
     activated_at: nil,
@@ -298,6 +307,10 @@ defmodule Troupe.Worker.Session.Manager do
   end
 
   def handle_info(:raise_now, state), do: {:noreply, state}
+
+  # What the session has cost since the last report, said if it moved: a lifecycle report
+  # in between said it already, and then this says nothing.
+  def handle_info(:cost_tick, state), do: {:noreply, status_changed(%{state | cost_timer: nil})}
 
   def handle_info(:status_tick, state) do
     state = %{state | status_timer: nil}
@@ -871,14 +884,32 @@ defmodule Troupe.Worker.Session.Manager do
   end
 
   # Or with a cancel on the agent that asked or on one above it, which takes down every
-  # agent under it without a word from them — the rule `Summary` and the TUI keep.
-  defp observe(state, %Event{type: "cancelled", agent: path}) do
+  # agent under it without a word from them — the rule `Summary` and the TUI keep. A call
+  # it stopped is the session's cost too.
+  defp observe(state, %Event{type: "cancelled", agent: path, data: data}) do
     state
     |> close_asks(:approvals, asked_below(state.lifecycle.approvals, path))
     |> close_asks(:questions, asked_below(state.lifecycle.questions, path))
+    |> then(&if(spends?("cancelled", data), do: cost_moved(&1), else: &1))
+  end
+
+  defp observe(state, %Event{type: type, data: data}) when type in @spends do
+    if spends?(type, data), do: cost_moved(state), else: state
   end
 
   defp observe(state, _event), do: state
+
+  # The events a model call's cost is folded from, any agent's: a reply, a compaction's
+  # summariser, and a call the agent stopped, as `Summary` folds them. The cost goes out
+  # at most once a `@cost_report_ms`, whatever else the session does meanwhile.
+  defp spends?("llm_response", _data), do: true
+  defp spends?("compacted", data), do: is_map(data["usage"])
+  defp spends?(_stopped, data), do: is_map(data["stopped"])
+
+  defp cost_moved(%{cost_timer: nil} = state),
+    do: %{state | cost_timer: Process.send_after(self(), :cost_tick, @cost_report_ms)}
+
+  defp cost_moved(state), do: state
 
   defp open_ask(state, key, id, path) do
     status_changed(update_in(state.lifecycle[key], &Map.put(&1, id, Enum.join(path, "/"))))

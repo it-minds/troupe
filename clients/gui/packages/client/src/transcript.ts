@@ -1088,6 +1088,8 @@ function systemText(d: DurableEvent): string {
     case "compacted":
       if (d.data["reason"] === "context_overflow") return "conversation compacted, because the prompt no longer fit the model";
       return d.data["reason"] === "manual" ? "conversation compacted, as asked with /compact" : "conversation compacted";
+    case "compaction_failed":
+      return `conversation not compacted: ${str(d.data["error"], "the summary did not come")}; it goes on as it was`;
     case "budget_warning":
       return `nearly out: ${str(d.data["detail"], str(d.data["dimension"], "a limit"))}`;
     case "agent_done":
@@ -2052,6 +2054,21 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
         error: str(d.data["reason"], "model error"),
         entries: [...state.entries, { kind: "system", ...base, type: d.type, text: systemText(d) }],
       };
+
+    // A summary that never came, and what its call had used (troupe #1050). One /compact
+    // asked for is said by the `llm_error` after it; the harness's own is said here, since
+    // the conversation goes on as it was.
+    case "compaction_failed": {
+      const stopped = (d.data["stopped"] ?? {}) as Record<string, unknown>;
+      const cost = costOf(stopped["gateway"]);
+      const counted = {
+        ...next,
+        usage: addUsage(next.usage, usageOf(stopped["usage"])),
+        costMicros: cost === undefined ? next.costMicros : (next.costMicros ?? 0) + cost,
+      };
+      if (d.data["reason"] === "manual") return counted;
+      return { ...counted, entries: [...state.entries, { kind: "system", ...base, type: d.type, text: systemText(d) }] };
+    }
 
     default:
       if (!SYSTEM_TYPES.has(d.type)) return next;

@@ -113,6 +113,31 @@ defmodule Troupe.TurnCostTest do
     assert Model.tokens(old) == "↑100 ↓1"
   end
 
+  # Root issue #1050: a summary that never came is written, with what its call had used.
+  test "a compaction that failed counts its call, and the harness's own says so" do
+    failed = fn reason ->
+      wire("compaction_failed", %{
+        "reason" => reason,
+        "error" => "the model did not answer in time",
+        "stopped" => %{
+          "model" => "cheap",
+          "usage" => %{"input_tokens" => 900, "cache_read" => 0, "cache_write" => 0, "output_tokens" => 0}
+        }
+      })
+    end
+
+    window = fold(turn("go", 2) ++ [failed.("threshold")])
+    assert Model.tokens(window) == "↑1.1k ↓2"
+
+    assert last_line(window) ==
+             {:system,
+              "context not compacted: the model did not answer in time; the conversation goes on as it was"}
+
+    # One /compact asked for is said by the `llm_error` after it, not twice.
+    asked = fold(turn("go", 1) ++ [failed.("manual")])
+    refute Enum.any?(transcript(asked), &match?({:system, "context not compacted" <> _}, &1))
+  end
+
   test "a log written before turns were counted ends its turns as it did" do
     window = fold(turn("go", 1) ++ [wire("turn_ended", %{})])
     assert turn_lines(window) == []
