@@ -121,7 +121,12 @@ defmodule Troupe.TurnCostTest do
         "error" => "the model did not answer in time",
         "stopped" => %{
           "model" => "cheap",
-          "usage" => %{"input_tokens" => 900, "cache_read" => 0, "cache_write" => 0, "output_tokens" => 0}
+          "usage" => %{
+            "input_tokens" => 900,
+            "cache_read" => 0,
+            "cache_write" => 0,
+            "output_tokens" => 0
+          }
         }
       })
     end

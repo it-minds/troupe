@@ -1267,7 +1267,12 @@ defmodule Troupe.Remote.Translate do
 
   defp not_compacted(emit, data) do
     error = data["error"] || "the summary did not come"
-    [emit.(:remote_note, %{text: "context not compacted: #{error}; the conversation goes on as it was"})]
+
+    [
+      emit.(:remote_note, %{
+        text: "context not compacted: #{error}; the conversation goes on as it was"
+      })
+    ]
   end
 
   defp summarised(emit, %{"usage" => %{} = used}), do: [emit.(:call_usage, %{usage: usage(used)})]
