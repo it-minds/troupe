@@ -1342,15 +1342,16 @@ defmodule Troupe.Plane.Sessions do
     invited = invited_roles(user, others)
     teams = team_roles(user, others)
 
-    Map.new(sessions, fn session ->
-      if session.owner_subject == user.subject do
-        {session.id, :admin}
-      else
-        team = if session.visibility == "team", do: teams[session.team_id]
-        {session.id, stronger(invited[session.id], team)}
-      end
-    end)
+    Map.new(sessions, &{&1.id, page_role(&1, user, invited, teams)})
   end
+
+  defp page_role(%Session{owner_subject: subject}, %User{subject: subject}, _invited, _teams),
+    do: :admin
+
+  defp page_role(%Session{visibility: "team"} = session, _user, invited, teams),
+    do: stronger(invited[session.id], teams[session.team_id])
+
+  defp page_role(session, _user, invited, _teams), do: invited[session.id]
 
   defp invited_roles(_user, []), do: %{}
 
