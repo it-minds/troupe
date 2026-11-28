@@ -4960,17 +4960,18 @@ defmodule Troupe.Plane.Harness do
   # A session by its owner's name as well as their subject, where the plane knows one.
   defp session_json(session, user), do: [session] |> session_rows(user) |> hd()
 
-  # Each with its team by name, which a client says a session is given to: one query for
-  # every row, as for the owners' names.
+  # Each with its team by name, which a client says a session is given to, and the caller's
+  # role on it: a few queries for every row together, as for the owners' names.
   defp session_rows(sessions, user) do
     teams = Sessions.team_names(sessions)
+    roles = Sessions.roles_for(user, sessions)
     current = current_versions(sessions)
     hours = Lifespan.hours()
 
     sessions
     |> Enum.map(fn session ->
       session
-      |> session_row(user)
+      |> session_row(roles[session.id])
       |> Map.put("team", teams[session.team_id])
       |> Map.put("bundle_current", current[session.profile])
       # When a throwaway session is erased if nothing keeps it, `null` for any other: what a
@@ -4991,7 +4992,7 @@ defmodule Troupe.Plane.Harness do
     |> Map.new(&{&1, bundle_version(&1)})
   end
 
-  defp session_row(session, user) do
+  defp session_row(session, role) do
     %{
       "id" => session.id,
       "owner" => session.owner_subject,
@@ -5046,7 +5047,7 @@ defmodule Troupe.Plane.Harness do
       "repositories" => Enum.map(Session.repositories(session), &repository_json/1),
       "reviewed_by" => session.reviewed_by,
       "reviewed_at" => session.reviewed_at && DateTime.to_iso8601(session.reviewed_at),
-      "your_role" => role_name(Sessions.role_for(user, session))
+      "your_role" => role_name(role)
     }
   end
 
