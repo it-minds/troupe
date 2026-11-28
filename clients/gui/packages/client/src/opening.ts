@@ -9,7 +9,7 @@
 // spend, the goal, the tasks) is the checkpoint's and the tail's.
 
 import { sensitiveOf } from "./sensitive.js";
-import { emptyTranscript, fold, foldMany } from "./transcript.js";
+import { emptyTranscript, fold, foldHeld, foldMany } from "./transcript.js";
 import type { EarlierState, Entry, LoopState, TodoItem, TokenUsage, TranscriptState } from "./transcript.js";
 import type { DurableEvent, ScratchDocument, TroupeEvent } from "./types.js";
 import { isDurable } from "./types.js";
@@ -153,13 +153,16 @@ export function withEarlier(state: TranscriptState, page: readonly DurableEvent[
   const fresh = page.filter((e) => e.seq < earlier.from);
   const events = [...fresh, ...earlier.events];
   const seeded = new Set(earlier.seeded);
-  const drawn = foldMany(emptyTranscript, [...events, ...earlier.late]).entries.filter(
+  const entries = foldMany(emptyTranscript, [...events, ...earlier.late]).entries.filter(
     (en) => !(((en.kind === "approval" || en.kind === "question") && seeded.has(en.callId)) || (en.kind === "proposal" && seeded.has(en.id))),
   );
+  // The history drawn, then what was below it, in the one list the filter made.
+  const drawn = entries.length;
+  for (let i = earlier.drawn; i < state.entries.length; i++) entries.push(state.entries[i]!);
   return {
     ...state,
-    entries: [...drawn, ...state.entries.slice(earlier.drawn)],
-    earlier: { ...earlier, events, from: events[0]?.seq ?? earlier.from, more: more && fresh.length > 0, drawn: drawn.length },
+    entries,
+    earlier: { ...earlier, events, from: events[0]?.seq ?? earlier.from, more: more && fresh.length > 0, drawn },
   };
 }
 
@@ -245,10 +248,6 @@ export class TranscriptFeed {
     if (events === null) return;
     this.held = null;
     const checkpoint = this.checkpoint;
-    this.apply((s) => {
-      let state = checkpoint ? fromCheckpoint(checkpoint, s) : s;
-      for (const [e, now] of events) state = fold(state, e, { now });
-      return state;
-    });
+    this.apply((s) => foldHeld(checkpoint ? fromCheckpoint(checkpoint, s) : s, events));
   }
 }
