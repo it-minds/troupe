@@ -64,7 +64,10 @@ describe("what a turn cost", () => {
     const line = await waitFor(() => document.querySelector(".stream .note.turn-cost"), "the turn's line");
     expect(line.textContent).toBe("turn: 3 calls · ↑ 1.1k sent · 2.0k cached · ↓ 42 received · $0.03");
     // Under the reply, in the row with what can be done with it, after what happened last.
-    expect(line.closest(".foot")?.previousElementSibling?.textContent).toBe("conversation compacted");
+    // The summary's frame sits under the compaction's line (troupe #1272).
+    const before = line.closest(".foot")?.previousElementSibling;
+    expect(before?.matches("details.summary-frame")).toBe(true);
+    expect(before?.previousElementSibling?.textContent).toBe("conversation compacted: summarised by cheap");
 
     // The two answers and the summary, not the answers alone.
     await showBackstage();

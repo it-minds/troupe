@@ -3,7 +3,7 @@
 // the same log twice produces the same list, and an ephemeral changes nothing durable.
 
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
   addPending,
@@ -12,6 +12,7 @@ import {
   emptyTranscript,
   FINISH_PARTS,
   fold,
+  foldMany,
   isBusy,
   limitWords,
   loopEnding,
@@ -27,6 +28,7 @@ import {
 import type { DurableEvent, Entry, TranscriptState, TroupeEvent } from "../src/index.js";
 import { when } from "../src/remote.js";
 import { changedText } from "../src/transcript.js";
+import { isDurable } from "../src/types.js";
 
 let seq = 0;
 function durable(type: string, data: Record<string, unknown> = {}, agent = ["root"], subject = "alice"): DurableEvent {
@@ -746,6 +748,34 @@ describe("questions, and what the daemon says about limits (troupe-remote Decisi
     assert.equal(texts[6], "conversation compacted, as asked with /compact");
   });
 
+  // troupe #1272: the summary the agent now remembers the folded part by was not shown.
+  it("keeps a compaction's summary, the range it folded and the model that wrote it on its line", () => {
+    seq = 0;
+    const state = foldAll([
+      durable("compacted", { summary: "Asked for a release.\n\nChanged mix.exs.", reason: "manual", command_id: "c-1", model: "cheap-model", folded_through: 412 }),
+      durable("compacted", { summary: "Later work.", reason: "threshold", folded_through: 900 }),
+    ]);
+
+    const [manual, threshold] = state.entries as Extract<Entry, { kind: "system" }>[];
+    assert.equal(manual!.text, "conversation compacted, as asked with /compact: cheap-model summarised everything through event 412");
+    assert.deepEqual(manual!.compaction, { summary: "Asked for a release.\n\nChanged mix.exs.", through: 412, model: "cheap-model" });
+    assert.equal(threshold!.text, "conversation compacted: everything through event 900 summarised");
+    assert.deepEqual(threshold!.compaction, { summary: "Later work.", through: 900, model: undefined });
+  });
+
+  // troupe #1273: a summary cut off is asked again, and only how that ended is a line.
+  it("draws nothing for a summary asked again, and the cut-off failure as the one line", () => {
+    seq = 0;
+    const cut = (more: Record<string, unknown>) =>
+      durable("compaction_failed", { reason: "threshold", truncated: true, error: "the summary was cut off at its cap of 4000 tokens twice", ...more });
+    const state = foldAll([cut({ asked_again: true, error: "the summary was cut off at its cap of 2000 tokens; it is asked again" }), cut({})]);
+
+    assert.deepEqual(
+      state.entries.map((e) => (e as Extract<Entry, { kind: "system" }>).text),
+      ["conversation not compacted: the summary was cut off at its cap of 4000 tokens twice; it goes on as it was"],
+    );
+  });
+
   it("names the person and the tools when somebody's own tools are offered to the session (troupe #668)", () => {
     seq = 0;
     // As `Troupe.Session.ClientTools` writes it: the person is `actor`, there is no `subject`.
@@ -1134,5 +1164,121 @@ describe("who is here (#58)", () => {
       presentMembers(state).map((p) => [p.subject, p.via ?? "here"]),
       [["bo", "here"]],
     );
+  });
+});
+
+// A replay folded at once works on a list of its own, changed in place (troupe #1274): the
+// state it comes to is the one folding each event in turn comes to, and the list is frozen
+// once it is handed back, so nothing after it writes to a state already set.
+describe("a replay folded at once", () => {
+  const NOW = Date.parse("2026-11-28T12:00:00Z");
+  const oneByOne = (events: TroupeEvent[], from: TranscriptState = emptyTranscript) => events.reduce((s, e) => fold(s, e, { now: NOW }), from);
+
+  // Every kind of event that changes an entry already drawn, found by its call, its name,
+  // its id or its path, many times over.
+  function longReplay(turns: number): TroupeEvent[] {
+    seq = 0;
+    const events: TroupeEvent[] = [durable("session_created", { profile: "dev" })];
+    for (let t = 0; t < turns; t++) {
+      const call = (c: string) => `t${t}-${c}`;
+      const child = ["root", `helper-${t % 3}`];
+      events.push(
+        durable("user_input", { source: "user", text: `turn ${t}` }),
+        ephemeral("llm_delta", { kind: "thinking", text: "hm" }),
+        durable("llm_response", { message: { content: [{ type: "text", text: `on it ${t}` }] }, model: "m" }),
+        durable("tool_call_started", { call_id: call("read"), name: "read_file", args: { path: "a" } }),
+        durable("approval_requested", { call_id: call("bash"), tool: "bash", args: { command: "ls" } }),
+        durable("tool_call_completed", { call_id: call("read"), ok: true, content: "a" }),
+        durable("approval_decided", { call_id: call("bash"), decision: t % 2 === 0 ? "allow" : "deny" }),
+        durable("approval_resolved", { call_id: call("bash"), resolved_by: "bo" }),
+        durable("question_asked", { call_id: call("ask"), question: "which?", options: ["a", "b"] }),
+        ...(t % 4 === 0 ? [] : [durable("question_answered", { call_id: call("ask"), text: "a" })]),
+        durable("tool_call_started", { call_id: call("show"), name: "show", args: { name: `doc-${t % 5}`, content: "x" } }),
+        durable("scratch_updated", { call_id: call("show"), name: `doc-${t % 5}`, version: t + 1, size: 1 }),
+        durable("tool_call_completed", { call_id: call("show"), ok: true, content: "shown" }),
+        durable("scratch_updated", { name: `doc-${t % 5}`, version: t + 2, size: 2 }),
+      );
+      // A delegation and its child's first message, in either order.
+      const brief = { call_id: call("task"), agent: child[1], child_path: child, task: `job ${t}`, wait: t % 2 === 0 };
+      if (t % 2 === 0) events.push(durable("delegation_started", brief), durable("user_input", { source: "user", text: `job ${t}` }, child));
+      else events.push(durable("user_input", { source: "user", text: `job ${t}` }, child), durable("delegation_started", brief));
+      events.push(
+        durable("approval_requested", { call_id: call("child"), tool: "bash", args: {} }, child),
+        durable("tool_call_started", { call_id: call("finish"), name: "finish", args: {} }, child),
+        durable("tool_call_completed", { call_id: call("finish"), ok: true, content: "done" }, child),
+        durable("agent_done", { reason: "finished", report: { ran: true, changed: { files: [`f${t}.ts`] } } }, child),
+        durable("tool_call_completed", { call_id: call("task"), ok: true, content: "done" }),
+      );
+      // A budget question asked, cancelled and asked again under the same id.
+      if (t % 3 === 0) {
+        events.push(
+          durable("budget_ask_started", { call_id: `budget-${t}`, detail: "turns", limit: "turns" }),
+          durable("question_asked", { call_id: `budget-${t}`, question: "more?", options: ["allow", "deny"] }),
+          durable("cancelled", { reason: "user" }),
+          durable("budget_ask_started", { call_id: `budget-${t}`, detail: "turns", limit: "turns" }),
+          durable("question_asked", { call_id: `budget-${t}`, question: "more again?", options: ["allow", "deny"] }),
+          durable("budget_ask_answered", { call_id: `budget-${t}`, decision: "allow" }),
+        );
+      }
+      const draft = { name: `report-${t % 2}`, schedule: "0 9 * * 1" };
+      events.push(
+        durable("proposal_made", { id: `p${t % 7}`, kind: "trigger", draft }),
+        durable("proposal_made", { id: `p${t % 7}`, kind: "trigger", draft }),
+        ...(t % 7 === 6 ? [durable("proposal_answered", { id: `p${t % 7}`, decision: "never" })] : []),
+        durable("turn_ended", { turn: { calls: 2, input_tokens: 10, output_tokens: 5, cost_micros: 3 } }),
+      );
+      if (t % 10 === 9) events.push(durable("log_repaired", { at: "2026-11-28T11:00:00Z", event: seq - 20 }));
+    }
+    return events;
+  }
+
+  it("comes to the state folding each event in turn comes to", () => {
+    const events = longReplay(400);
+    assert.ok(events.length > 10_000);
+    const once = foldMany(emptyTranscript, events, { now: NOW });
+    assert.deepEqual(once, oneByOne(events));
+    // The events above change entries, not only add them.
+    assert.ok(once.entries.some((en) => en.kind === "brief"));
+    assert.ok(once.entries.some((en) => en.kind === "approval" && en.resolvedBy === "bo"));
+    assert.ok(once.entries.some((en) => en.kind === "question" && en.asked === "budget" && en.question === "more again?" && !en.closed));
+    assert.ok(once.entries.some((en) => en.kind === "proposal" && en.decision === "never"));
+    assert.ok(once.entries.some((en) => en.kind === "tool" && en.name === "finish" && en.changed !== undefined));
+    // And again on top of a state that already has entries, and one with history before it.
+    const tail = longReplay(20).map((e) => (isDurable(e) ? { ...e, seq: e.seq + 100_000 } : e));
+    assert.deepEqual(foldMany(once, tail, { now: NOW }), oneByOne(tail, once));
+    const fromCheckpoint: TranscriptState = { ...emptyTranscript, earlier: { through: 100_000, from: 100_001, more: true, events: [], drawn: 0, late: [], seeded: [] } };
+    const answers = [...tail, durable("tool_call_completed", { call_id: "before-the-checkpoint", ok: true, content: "late" })];
+    const paged = foldMany(fromCheckpoint, answers, { now: NOW });
+    assert.deepEqual(paged, oneByOne(answers, fromCheckpoint));
+    assert.equal(paged.earlier?.late.at(-1)?.data["call_id"], "before-the-checkpoint");
+  });
+
+  // Every log the repository's root records, which the image build is not given.
+  const fixtures = new URL("../../../../../test/fixtures/", import.meta.url);
+  it("comes to the state each recorded log folds to one event at a time", { skip: existsSync(fixtures) ? false : "the recorded logs are at the repository's root, outside this build" }, () => {
+    const root = fixtures;
+    const logs = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".jsonl"));
+    assert.ok(logs.length > 10);
+    for (const name of logs) {
+      const events = readFileSync(new URL(name.replaceAll("\\", "/"), root), "utf8")
+        .split(/\r?\n/)
+        .filter((line) => line.trim() !== "")
+        .map((line) => JSON.parse(line) as TroupeEvent);
+      assert.deepEqual(foldMany(emptyTranscript, events, { now: NOW }), oneByOne(events), name);
+    }
+  });
+
+  it("hands back a frozen list that a later fold copies rather than changes", () => {
+    seq = 0;
+    const started = foldMany(emptyTranscript, [durable("user_input", { source: "user", text: "go" }), durable("tool_call_started", { call_id: "c1", name: "read_file", args: {} })]);
+    assert.ok(Object.isFrozen(started.entries));
+    const before = structuredClone(started.entries);
+    const later = fold(started, durable("tool_call_completed", { call_id: "c1", ok: true, content: "read" }));
+    const again = foldMany(started, [durable("llm_response", { message: { content: [{ type: "text", text: "done" }] } })]);
+    assert.deepEqual(started.entries, before);
+    assert.notEqual(later.entries, started.entries);
+    assert.notEqual(again.entries, started.entries);
+    assert.equal(later.entries.find((en) => en.kind === "tool")?.ok, true);
+    assert.equal(again.entries.length, 3);
   });
 });

@@ -212,6 +212,7 @@ export type {
   CurtainState,
   FoldOptions,
   EarlierState,
+  Compaction,
 } from "./transcript.js";
 export { CHECKPOINTS, CHECKPOINT_SHAPE, EARLIER_PAGE, TranscriptFeed, fromCheckpoint, isCheckpoint, withEarlier } from "./opening.js";
 export type { Subscribed } from "./opening.js";

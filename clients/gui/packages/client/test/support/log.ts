@@ -5,6 +5,13 @@
 
 import { createHash } from "node:crypto";
 
+/** What the fakes' `session.compact` summarises a session to: a few paragraphs, as a model writes one. */
+export const COMPACT_SUMMARY = [
+  "The person asked for the release notes for 0.9 and a changelog entry.",
+  "Read CHANGELOG.md and mix.exs; the version is set in mix.exs only.",
+  "Changed: CHANGELOG.md gained a 0.9 section. Remaining: the notes themselves.",
+].join("\n\n");
+
 export interface Actor {
   kind: string;
   subject?: string;

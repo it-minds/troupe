@@ -250,7 +250,7 @@ defmodule Troupe.MCP.Client do
   end
 
   defp post(server, headers, session, body) do
-    Req.request(
+    watched(server.timeout_ms, fn into ->
       [
         method: :post,
         url: server.url,
@@ -260,10 +260,62 @@ defmodule Troupe.MCP.Client do
             {"accept", "application/json, text/event-stream"},
             {"mcp-protocol-version", if(session, do: session.version, else: @protocol_version)}
           ] ++ session_header(session) ++ headers,
-        receive_timeout: server.timeout_ms,
+        # Past the wait, so the wait is what ends it. The body is read by `into`, which
+        # does not decompress, so none is asked for.
+        receive_timeout: server.timeout_ms * 2,
+        compressed: false,
+        into: into,
         retry: false
       ] ++ reach(server)
-    )
+    end)
+  end
+
+  # A request that gets no answer within `idle` ms (a chunk of the answer arriving starts
+  # the count again, as a receive timeout does) runs in a process that is ended when the
+  # wait is up. A connection whose request timed out goes back to the pool still waiting
+  # on the server's answer, and the next request lent it waits behind that answer; one
+  # whose process ended is closed and dropped from the pool.
+  defp watched(idle, options) do
+    watcher = self()
+    mark = make_ref()
+
+    into = fn {:data, data}, {request, response} ->
+      send(watcher, {mark, :chunk})
+      {:cont, {request, %{response | body: response.body <> data}}}
+    end
+
+    task = Task.async(Req, :request, [options.(into)])
+    result = await(task, mark, idle)
+    drain(mark)
+    result
+  end
+
+  defp await(%Task{ref: ref} = task, mark, idle) do
+    receive do
+      {^mark, :chunk} ->
+        await(task, mark, idle)
+
+      {^ref, result} ->
+        Process.demonitor(ref, [:flush])
+        result
+
+      {:DOWN, ^ref, _, _, reason} ->
+        {:error, reason}
+    after
+      idle ->
+        case Task.shutdown(task, :brutal_kill) do
+          {:ok, result} -> result
+          _ended -> {:error, %Req.TransportError{reason: :timeout}}
+        end
+    end
+  end
+
+  defp drain(mark) do
+    receive do
+      {^mark, :chunk} -> drain(mark)
+    after
+      0 -> :ok
+    end
   end
 
   # A person's own server, called from their machine, is reached only where Decision 875

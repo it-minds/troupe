@@ -51,6 +51,28 @@ describe("/compact", () => {
     await sees("conversation compacted, as asked with /compact");
   });
 
+  // troupe #1272: the summary the agent now remembers the folded part by, under the line.
+  it("draws the summary under the line, shut until opened, with the range and the model", async () => {
+    const session = daemon.seed("/home/ada/release");
+    await open("/home/ada/release");
+
+    await command("compact");
+    const frame = await waitFor(() => document.querySelector<HTMLDetailsElement>(".stream details.summary-frame"), "the summary");
+    const through = session.log.events.find((e) => e.type === "compacted")!.data["folded_through"];
+    expect(typeof through).toBe("number");
+    await sees(`conversation compacted, as asked with /compact: fake-small summarised everything through event ${String(through)}`);
+
+    // Inside the transcript's turn window, after its line, and shut.
+    expect(frame.closest(".turn-group[data-turn]")).not.toBeNull();
+    expect(frame.previousElementSibling?.textContent).toContain("conversation compacted");
+    expect(frame.open).toBe(false);
+    expect(frame.querySelector("summary")?.textContent).toBe("summary · 34 words");
+
+    frame.querySelector("summary")!.click();
+    expect(frame.open).toBe(true);
+    expect(frame.querySelector(".frame")?.textContent).toContain("the version is set in mix.exs only");
+  });
+
   it("shows the daemon's reason when it refuses", async () => {
     daemon.seed("/home/ada/release");
     daemon.compactRefusal = "there is too little to compact yet: a compaction keeps the last few messages as they are, and there is nothing before them to summarise";
