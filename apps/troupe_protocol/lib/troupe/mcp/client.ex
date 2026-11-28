@@ -42,6 +42,8 @@ defmodule Troupe.MCP.Client do
   alias Troupe.MCP.{Address, Server, Sessions}
 
   @protocol_version "2025-06-18"
+  # How long the `DELETE` that ends a session is waited on.
+  @ends_within 3_000
 
   @doc "Ask a server what it can do."
   @spec list_tools(Server.t()) :: {:ok, [map()]} | {:error, term()}
@@ -85,23 +87,30 @@ defmodule Troupe.MCP.Client do
 
   @doc """
   End a session at its server, with a `DELETE`. Best-effort: a server may refuse it
-  (`405`), and whatever it answers, the session is not used again.
+  (`405`), and whatever it answers, the session is not used again. Waited on
+  #{@ends_within} ms at most.
+
+  The request runs in a process of its own that is ended when the wait is up, never cut
+  off by a receive timeout: a connection whose request timed out goes back to the pool
+  still waiting on the server's answer, and the next request lent it waits behind that
+  answer, while one whose process ended is closed and dropped from the pool.
   """
   @spec end_session(Sessions.session()) :: :ok
   def end_session(%{id: id, url: url, version: version, ends_with: headers} = session)
       when is_binary(id) and is_list(headers) do
-    _ =
-      Req.request(
-        [
-          method: :delete,
-          url: url,
-          headers: [{"mcp-session-id", id}, {"mcp-protocol-version", version}] ++ headers,
-          receive_timeout: 3_000,
-          connect_options: [timeout: 3_000],
-          retry: false
-        ] ++ reach(session)
-      )
+    request =
+      [
+        method: :delete,
+        url: url,
+        headers: [{"mcp-session-id", id}, {"mcp-protocol-version", version}] ++ headers,
+        # Past the wait, so the wait is what ends it.
+        receive_timeout: @ends_within * 2,
+        connect_options: [timeout: @ends_within],
+        retry: false
+      ] ++ reach(session)
 
+    task = Task.async(Req, :request, [request])
+    _ = Task.yield(task, @ends_within) || Task.shutdown(task, :brutal_kill)
     :ok
   end
 
@@ -201,6 +210,7 @@ defmodule Troupe.MCP.Client do
       # here for a `DELETE` later (`Troupe.MCP.Sessions`).
       ends_with: if(server.credential_mode == :person and headers != [], do: nil, else: headers),
       kept_for: Sessions.kept_for(server),
+      owner: server.owner,
       # The `DELETE` that ends it goes where the server's requests may (Decision 875).
       pinned: server.pinned
     }

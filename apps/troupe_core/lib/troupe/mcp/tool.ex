@@ -114,8 +114,11 @@ defmodule Troupe.MCP.Tool do
   # same issuer, and it has no need to act as anyone.
   defp call(%Server{credential_mode: :person} = server, remote_name, args, ctx) do
     case MCP.person_credential(server, ctx) do
+      # Whose it is goes beside it, so the MCP session it opens replaces only an older one
+      # of the same person's when their token is renewed.
       {:ok, credential} ->
-        dispatch(%{server | credential: credential}, remote_name, args, ctx)
+        server = %{server | credential: credential, owner: MCP.owner_of(ctx)}
+        dispatch(server, remote_name, args, ctx)
 
       {:error, :not_connected} ->
         # A structured refusal the model can read and relay, not a 401 it will retry four
