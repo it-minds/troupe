@@ -103,3 +103,6 @@ export function type(el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElem
   Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(el, value);
   el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
 }
+
+export { layOut, readThrough } from "./layout";
+export type { LaidOut } from "./layout";

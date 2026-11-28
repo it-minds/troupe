@@ -119,7 +119,10 @@ describe("a reply", () => {
     retry.click();
     await waitFor(() => sent().includes("summarise the notes"), "the message sent again");
 
-    button("Publish", foot)!.click();
+    // The message sent again is the newest turn now, so this one is drawn anew beside the
+    // others, out of the part that says what arrives: its row is found again.
+    await waitFor(() => document.querySelectorAll(".turn.person.self:not(.queued)").length === 2, "the message again as a turn");
+    button("Publish", document.querySelector<HTMLElement>(".reply .foot")!)!.click();
     const dialog = await waitFor(() => document.querySelector<HTMLElement>(".dialog"), "the publish dialog");
     await waitFor(() => dialog.textContent?.includes("reply.md"), "the reply as its file");
     expect(dialog.querySelector<HTMLInputElement>('input[aria-label="Title"]')?.value ?? "Summary").toBe("Summary");
