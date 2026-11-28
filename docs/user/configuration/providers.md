@@ -67,7 +67,8 @@ models:
 
 A gateway in front of Anthropic that speaks Anthropic's Messages API is `provider:
 anthropic` with its `base_url`, and `auth: bearer` when it takes its key as a bearer
-token.
+token. A LiteLLM proxy is one at its root or at `<proxy>/anthropic`; what it passes on to
+Anthropic, Bedrock or Vertex is in [Integrations §5](../../admin/integrations.md#5-llm-gateway).
 
 ## Ollama, on your own machine
 
