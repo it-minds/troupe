@@ -73,8 +73,8 @@ defmodule Troupe.Session.Usage do
 
   @doc """
   One record from one `llm_response`, or from the `compacted` that took the summariser's
-  answer, which says what that call used in the same words (Decision 769), or from the
-  `stopped` on the `llm_error` or `cancelled` that gave a call up (Decision 788).
+  answer, which says what that call used in the same words, or from the
+  `stopped` on the `llm_error`, `cancelled` or `compaction_failed` that gave a call up.
 
   Public because the live path folds a single event as it arrives and the catch-up path
   folds a list; both must produce the same row for the same event, and the way to
@@ -82,7 +82,7 @@ defmodule Troupe.Session.Usage do
   """
   @spec record(String.t(), Event.t()) :: t()
   def record(session_id, %Event{type: type, seq: seq, data: data} = event)
-      when type in ["llm_response", "compacted", "llm_error", "cancelled"] do
+      when type in ["llm_response", "compacted", "llm_error", "cancelled", "compaction_failed"] do
     data = call(type, data)
     usage = data["usage"] || %{}
     gateway = data["gateway"] || %{}
@@ -132,18 +132,19 @@ defmodule Troupe.Session.Usage do
 
   # A model call: every `llm_response`, and a `compacted` that says what the summariser's
   # call used. One written before it did says nothing, and is no call of anybody's. A call
-  # the agent stopped is the `stopped` on the `llm_error` or `cancelled` that says so
-  # (Decision 788), a row when it had reported what it used.
+  # the agent stopped is the `stopped` on the `llm_error`, `cancelled` or
+  # `compaction_failed` that says so, a row when it had reported what it used.
   defp billed?(%Event{type: "llm_response"}), do: true
   defp billed?(%Event{type: "compacted", data: %{"usage" => %{}}}), do: true
 
   defp billed?(%Event{type: type, data: %{"stopped" => %{"usage" => %{}}}})
-       when type in ["llm_error", "cancelled"],
+       when type in ["llm_error", "cancelled", "compaction_failed"],
        do: true
 
   defp billed?(_event), do: false
 
-  defp call(type, data) when type in ["llm_error", "cancelled"], do: data["stopped"] || %{}
+  defp call(type, data) when type in ["llm_error", "cancelled", "compaction_failed"],
+    do: data["stopped"] || %{}
   defp call(_type, data), do: data
 
   @doc "The wire shape of a record, as `usage.batch` carries it."

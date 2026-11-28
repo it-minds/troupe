@@ -90,18 +90,23 @@ defmodule Troupe.Agent.TurnCostTest do
     assert second["tools"] == first["tools"]
   end
 
-  test "by default the instruction files count in the conversation, which carries them",
+  # The brief is still told apart there (issue #1050): it said 0 under a stable system
+  # prompt, so the breakdown no longer showed it.
+  test "by default the instruction files count in the conversation, which carries them, as the brief",
        context do
     write_file(context, "AGENTS.md", "Run the tests before you say you are done.\n")
-    sid = run(context, steps: [{:text, "done"}])
+    sid = run(context, steps: [{:text_and_tools, "one", [{"todo_read", %{}}]}, {:text, "done"}])
     await_event(sid, :turn_ended, 10_000)
 
-    [first] = Enum.map(events_of_type(sid, :llm_request), & &1.data["prompt_bytes"])
+    [first, second] = Enum.map(events_of_type(sid, :llm_request), & &1.data["prompt_bytes"])
     go = "go" |> Message.user() |> Message.to_json() |> Jason.encode!() |> byte_size()
 
-    assert first["brief"] == 0
-    assert first["conversation"] > go + byte_size("Run the tests before you say you are done.")
+    assert first["brief"] > byte_size("Run the tests before you say you are done.")
+    assert first["conversation"] > go + first["brief"]
     assert first["total"] == first["system"] + first["tools"] + first["conversation"]
+
+    # The turn's next call carries the same block, and says so.
+    assert second["brief"] == first["brief"]
   end
 
   test "the call that writes a compaction's summary is counted, and says what it was made of",

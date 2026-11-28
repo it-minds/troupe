@@ -65,7 +65,7 @@ defmodule Troupe.Log.Fold do
       agent_started agent_done agent_woken agent_restarted
       user_input llm_request llm_response llm_error
       tool_call_started tool_call_completed tool_results
-      todo_updated profile_switched compacted
+      todo_updated profile_switched compacted compaction_failed config_note
       goal_set goal_cleared cancelled
       delegation_started
       approval_requested approval_decided
@@ -251,6 +251,14 @@ defmodule Troupe.Log.Fold do
   end
 
   defp agent_fold(agent, %Event{type: "llm_error", data: data}), do: add_stopped(agent, data)
+
+  # Compacting held because it no longer brought the prompt under the threshold. Added
+  # only once a log says so, so every recorded fixture's hash holds.
+  defp agent_fold(agent, %Event{type: "config_note", data: %{"key" => "compaction"}}),
+    do: Map.put(agent, "compaction_held", true)
+
+  # A summary that failed changes nothing but what the agent spent.
+  defp agent_fold(agent, %Event{type: "compaction_failed", data: data}), do: add_stopped(agent, data)
 
   defp agent_fold(agent, %Event{type: "agent_done", data: data}) do
     %{agent | "done_reason" => data["reason"]}

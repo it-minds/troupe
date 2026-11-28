@@ -1,6 +1,7 @@
 defmodule Troupe.Agent.CompactionTest do
   use Troupe.SessionCase, async: true
 
+  alias Troupe.Bench.Prefix
   alias Troupe.LLM.{Message, Text, ToolResult, ToolUse}
   alias Troupe.Session.Blobs
 
@@ -224,12 +225,16 @@ defmodule Troupe.Agent.CompactionTest do
       assert Message.text(List.last(Troupe.snapshot(session.id).conversation)) == "done"
     end
 
-    # Every call is over the threshold, so the turn compacts after each result once there
-    # is something old enough, and once more when it ends, where the cut lands on results;
-    # the summariser takes some of the steps. A summary request refused would only be
-    # logged, so the count of them is what says none was.
+    # The turn compacts after a result whenever the prompt is over the threshold and there
+    # is something old enough, where the cut lands on results; the summariser takes some of
+    # the steps. The call after each compaction is under the threshold, as a compaction
+    # that helps leaves it, and the one after that over it again. A summary request
+    # refused would only be logged, so the count of them is what says none was.
     test "compacts again and again without a refusal", context do
-      steps = List.duplicate({:text_and_tools, "reading", [{"todo_read", %{}}]}, 12)
+      read = {:text_and_tools, "reading", [{"todo_read", %{}}]}
+      small = {:input_tokens, 10, read}
+
+      steps = List.duplicate(read, 4) ++ List.flatten(List.duplicate([read, small, read], 3))
 
       %{session: session, fake: fake} =
         start_session(context,
@@ -258,6 +263,14 @@ defmodule Troupe.Agent.CompactionTest do
       turn(session.id, "read the list four times")
 
       assert events_of_type(session.id, "compacted") == []
+
+      # Written all the same (issue #1050), and refused before a word, it is no call: no
+      # `stopped`.
+      assert [%{data: failed}] = events_of_type(session.id, "compaction_failed")
+      assert %{"reason" => "context_overflow", "error" => error} = failed
+      assert error =~ "the summariser is down"
+      refute Map.has_key?(failed, "stopped")
+
       in_memory = Troupe.snapshot(session.id).conversation
 
       # The input, four calls and their results, and the answer: nothing was summarised.
@@ -304,6 +317,23 @@ defmodule Troupe.Agent.CompactionTest do
       assert read =~ "the parser reads a tab as two spaces"
     end
 
+    # Issue #1050: `compacted` said nothing of it, so `Troupe.Bench.Prefix` missed the call.
+    test "one refused for its thinking and sent again says so, and the prefix count reads it",
+         context do
+      steps =
+        List.duplicate({:tools, [{"todo_read", %{}}]}, 4) ++
+          [@overflow, {:thinking_resent, "pattern=tail_kept", {:text, "the summary"}}, {:text, "done"}]
+
+      %{session: session} = start_session(context, steps: steps)
+      Troupe.subscribe(session.id)
+      turn(session.id, "read the list four times")
+
+      assert [compacted] = events_of_type(session.id, "compacted")
+      assert compacted.data["thinking_resent"] == true
+      assert compacted.data["prefix_mismatch"] == "pattern=tail_kept"
+      assert Prefix.count(Troupe.replay_from(session.id, 0))["thinking_resent"] == 1
+    end
+
     # As an agent's own call is given up on after `llm_timeout_ms`; the summary then
     # fails as a refused one does, and changes nothing (Decision 774).
     test "one that never answers is given up on after llm_timeout_ms", context do
@@ -323,6 +353,53 @@ defmodule Troupe.Agent.CompactionTest do
       conversation = Troupe.snapshot(session.id).conversation
       assert length(conversation) == 10
       assert Message.text(List.last(conversation)) == "done"
+    end
+  end
+
+  # Issue #1050: with a context window close to what the prompt is before any conversation,
+  # what a compaction left was still over the threshold, and the agent compacted again
+  # before every call of the turn, a summariser's call each time, with nothing to stop it.
+  describe "a window close to the prompt's own size" do
+    test "compacts once, holds compacting, and says so in a sentence", context do
+      steps = List.duplicate({:text_and_tools, "reading", [{"todo_read", %{}}]}, 12)
+
+      %{session: session, fake: fake} =
+        start_session(context, config_overrides: [context_window: 120, compact_at: 0.5], steps: steps)
+
+      Troupe.subscribe(session.id)
+      turn(session.id, "keep reading the list")
+
+      # The fake's every prompt is 100 tokens, over the 60 at which this window compacts.
+      assert [_one] = events_of_type(session.id, "compacted")
+      assert summaries_asked(fake) == 1
+
+      assert [%{data: note}] =
+               Enum.filter(events_of_type(session.id, "config_note"), &(&1.data["key"] == "compaction"))
+
+      assert %{"model" => "fake-model", "limit" => 60, "message" => message} = note
+      assert message =~ "100 tokens"
+      assert message =~ "over the 60"
+      assert length(String.split(message, ". ")) == 1, "one sentence: #{message}"
+
+      # A restart folds the hold back, and the next turn compacts no more.
+      restart(session.id)
+      turn(session.id, "and once more")
+      assert [_one] = events_of_type(session.id, "compacted")
+    end
+
+    test "lets go once a prompt is under the threshold again", context do
+      read = {:text_and_tools, "reading", [{"todo_read", %{}}]}
+      # Held after the first compaction; the prompt then comes down, and one over it after
+      # that compacts again.
+      steps = List.duplicate(read, 4) ++ [read, read, {:input_tokens, 10, read}, read, read]
+
+      %{session: session} =
+        start_session(context, config_overrides: [context_window: 120, compact_at: 0.5], steps: steps)
+
+      Troupe.subscribe(session.id)
+      turn(session.id, "keep reading the list")
+
+      assert length(events_of_type(session.id, "compacted")) == 2
     end
   end
 

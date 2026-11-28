@@ -533,6 +533,15 @@ defmodule Troupe.Agent.Server do
 
   defp fold_event(%Event{type: "llm_error", data: data}, state), do: fold_stopped(state, data)
 
+  # A summary that failed leaves the conversation as it was, and its call counted as it was
+  # live.
+  defp fold_event(%Event{type: "compaction_failed", data: data}, state), do: fold_stopped(state, data)
+
+  # Compacting held because it no longer brought the prompt under the threshold, until a
+  # prompt is under it again.
+  defp fold_event(%Event{type: "config_note", data: %{"key" => "compaction"}}, state),
+    do: %{state | compaction_held: true}
+
   # A person's own command, which the next model call is given unless it was kept from the
   # agent (Decision 813); the `user_input` from `shell` that gave it clears it below.
   defp fold_event(%Event{type: "user_shell", data: data}, state), do: hold_shell(state, data)
@@ -566,6 +575,7 @@ defmodule Troupe.Agent.Server do
             last_input_tokens: Usage.total_input(usage),
             turn: Spend.call(state.turn, usage, get_in(data, ["gateway", "cost_micros"]))
         }
+        |> replayed_relief(usage)
 
       "tool_results" ->
         results = Enum.map(data["results"], &resolve_results(state, &1))
@@ -653,7 +663,8 @@ defmodule Troupe.Agent.Server do
       | conversation: conversation,
         compacted_through: compacted_through(conversation),
         turn_context: %{},
-        context_sent: %{}
+        context_sent: %{},
+        compaction_check: true
     }
     |> show_todos()
     |> fold_summary_call(data)
@@ -1209,27 +1220,30 @@ defmodule Troupe.Agent.Server do
     resume_after_compaction(state)
   end
 
+  # A summary refused, or whose stream crashed, after the provider had said what it used is
+  # counted by what it said, as a stopped call is; one refused before a word is no call.
   def compacting(:info, {:llm_error, ref, reason}, %State{llm_ref: ref} = state) do
-    state = state |> stream_ended("failed", Provider.describe_error(reason)) |> clear_llm()
-    summary_failed(state, reason)
+    state = stream_ended(state, "failed", Provider.describe_error(reason))
+    {state, stopped} = if state.llm_usage, do: stop_llm(state), else: {clear_llm(state), nil}
+    summary_failed(state, reason, stopped)
   end
 
   # A summary that never comes fails as one refused does, after as long as any other
-  # model call is given (Decision 779), and is stopped as any other is (Decision 788). One
-  # whose first byte never comes is given up on sooner, as a turn's call is.
+  # model call is given, and is stopped as any other is. One whose first byte never comes
+  # is given up on sooner, as a turn's call is.
   def compacting(:info, {:llm_timeout, ref}, %State{llm_ref: ref} = state) do
     reason = {:timeout, state.config.llm_timeout_ms}
     state = stream_ended(state, "failed", Provider.describe_error(reason))
-    {state, _stopped} = stop_llm(state)
-    summary_failed(state, reason)
+    {state, stopped} = stop_llm(state)
+    summary_failed(state, reason, stopped)
   end
 
   def compacting(:info, {:llm_first_byte_timeout, ref}, %State{llm_ref: ref, llm_first_byte_timer: timer} = state)
       when timer != nil do
     reason = {:first_byte, state.llm_host, state.config.llm_first_byte_ms}
     state = stream_ended(state, "failed", Provider.describe_error(reason))
-    {state, _stopped} = stop_llm(state)
-    summary_failed(state, reason)
+    {state, stopped} = stop_llm(state)
+    summary_failed(state, reason, stopped)
   end
 
   def compacting(:info, :cancel, state), do: cancel_everything(state)
@@ -1954,16 +1968,19 @@ defmodule Troupe.Agent.Server do
   defp request_extra(%State{fake: nil} = state), do: %{agent_path: state.agent_path}
   defp request_extra(%State{fake: fake} = state), do: %{fake: fake, agent_path: state.agent_path}
 
-  # What a call's prompt was made of (Decision 769), with the brief `system_prompt/2` put in
-  # it told apart from the rest. A stable system prompt has none in it: it goes with the
-  # turn, and counts in the conversation (Decision 815).
+  # What a call's prompt was made of, in bytes, with the brief told apart from the rest.
+  # Under a stable system prompt it goes with the turn, a part of the conversation, from
+  # the call that put it there until a compaction rewrites the conversation: its size as it
+  # was last put, where it is in the prompt, and 0 before that.
   defp prompt_bytes(state, %Request{} = request) do
     recall? = Enum.any?(request.tools, &(&1.name == "recall"))
+    brief = Instructions.to_prompt(state.instructions, recall: recall?)
 
-    brief =
-      if stable?(state), do: "", else: Instructions.to_prompt(state.instructions, recall: recall?)
+    nothing = Digest.tagged("")
 
-    Spend.prompt_bytes(request, brief)
+    if stable?(state) and Map.get(state.context_sent, "instructions", nothing) == nothing,
+      do: Spend.prompt_bytes(request, ""),
+      else: Spend.prompt_bytes(request, brief)
   end
 
   # The repository's instruction files and the project brief come right after the
@@ -2477,7 +2494,7 @@ defmodule Troupe.Agent.Server do
 
     log(state, :llm_response, data)
 
-    state = count_call(state, response.usage, gateway)
+    state = state |> count_call(response.usage, gateway) |> compaction_relief(response.usage)
 
     # The call is one of the budget's turns; the prompt's whole length, cached or not, is
     # what compaction and the context gauge read (Decision 657).
@@ -4201,8 +4218,53 @@ defmodule Troupe.Agent.Server do
   # Against every token the last prompt contained, cached or not (Decision 657).
   # Anthropic's own `input_tokens` excludes what its cache served, so a warm 200k
   # conversation reads in the hundreds by that figure and compaction would never fire.
-  defp needs_compaction?(state) do
-    state.last_input_tokens >= Config.compact_threshold(state.config, state.definition.model)
+  #
+  # Not while compacting is held: with a context window close to what the prompt is before
+  # any conversation, what a compaction leaves is still over the threshold, and the next call
+  # would compact again, and every call after it.
+  defp needs_compaction?(%State{compaction_held: true}), do: false
+
+  defp needs_compaction?(state), do: state.last_input_tokens >= compact_threshold(state)
+
+  defp compact_threshold(state), do: Config.compact_threshold(state.config, state.definition.model)
+
+  # The first call after a compaction says whether it helped. One whose prompt is still over
+  # the threshold holds compacting until a prompt is under it again, and the person is told
+  # in a sentence, as what the configuration did to the session; the provider refusing a
+  # prompt as too long is still met as before. A replay folds the same from the
+  # `llm_response` and the `config_note`.
+  defp compaction_relief(state, %Usage{} = usage) do
+    used = Usage.total_input(usage)
+    limit = compact_threshold(state)
+
+    cond do
+      used < limit ->
+        %{state | compaction_held: false, compaction_check: false}
+
+      state.compaction_check and not state.compaction_held ->
+        model = state.definition.model || state.config.model
+
+        log(state, :config_note, %{
+          "key" => "compaction",
+          "message" =>
+            "Compaction is paused: the prompt was still #{Words.count(used, "token")} right " <>
+              "after compacting, over the #{limit} at which #{model} compacts, so the agent " <>
+              "goes on without compacting until a prompt is under that again.",
+          "model" => model,
+          "limit" => limit
+        })
+
+        %{state | compaction_held: true, compaction_check: false}
+
+      true ->
+        %{state | compaction_check: false}
+    end
+  end
+
+  defp replayed_relief(state, %Usage{} = usage) do
+    if Usage.total_input(usage) < compact_threshold(state),
+      do: %{state | compaction_held: false, compaction_check: false},
+      else: %{state | compaction_check: false}
   end
 
   defp enter_compaction(state, resume) do
@@ -4372,6 +4434,7 @@ defmodule Troupe.Agent.Server do
         "gateway" => gateway
       })
       |> put_folded(state.compact_head)
+      |> put_thinking_kept(response)
 
     log(state, :compacted, data, actor)
 
@@ -4387,7 +4450,8 @@ defmodule Troupe.Agent.Server do
         compacted_through: compacted_through(conversation),
         last_input_tokens: 0,
         turn_context: %{},
-        context_sent: %{}
+        context_sent: %{},
+        compaction_check: true
     }
     |> show_todos()
     |> instructions_due()
@@ -4449,16 +4513,36 @@ defmodule Troupe.Agent.Server do
 
   # A failed summarisation is not fatal: keep the conversation as it stands and go on. The
   # next turn may exceed the window, and the provider will say so.
-  # One a person asked for says so, since they are waiting to hear: an `llm_error` with no
-  # note, which leaves the conversation as it is on a replay too.
-  defp summary_failed(state, reason) do
+  #
+  # It is written all the same, as `compaction_failed`: why it compacted and what the
+  # summariser was sent, as `compacted` says them, and the call as `stopped`, in the words
+  # `llm_error` uses, so a replay, the listing, the ledger and the session's summary count
+  # it as the agent did live. Not an `llm_error`, which a client and the plane read as the
+  # turn ending on a failed call, where this one goes on.
+  #
+  # One a person asked for says so as well, since they are waiting to hear: an `llm_error`
+  # with no note, which leaves the conversation as it is on a replay too.
+  defp summary_failed(state, reason, stopped) do
     Logger.warning("troupe: compaction failed: #{inspect(reason)}")
+    described = Provider.describe_error(reason)
+    {actor, command_id} = state.compact_command || {nil, nil}
+
+    data =
+      command_data(command_id)
+      |> Map.merge(%{
+        "reason" => state.compact_reason || "threshold",
+        "error" => described,
+        "model" => state.llm_model,
+        "prompt_bytes" => state.compact_prompt
+      })
+      |> Map.reject(fn {_key, value} -> is_nil(value) end)
+      |> put_stopped(stopped)
+
+    log(state, :compaction_failed, data, actor)
 
     if state.compact_reason == "manual" do
       log(state, :llm_error, %{
-        "reason" =>
-          "the compaction failed: #{Provider.describe_error(reason)}; " <>
-            "the conversation is as it was"
+        "reason" => "the compaction failed: #{described}; the conversation is as it was"
       })
     end
 

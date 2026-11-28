@@ -69,7 +69,8 @@ defmodule Troupe.Agent.Spend do
   defp logged(spend, "llm_response", data), do: logged_call(spend, data)
   defp logged(spend, "compacted", %{"usage" => %{}} = data), do: logged_call(spend, data)
 
-  defp logged(spend, type, %{"stopped" => %{} = stopped}) when type in ["llm_error", "cancelled"],
+  defp logged(spend, type, %{"stopped" => %{} = stopped})
+       when type in ["llm_error", "cancelled", "compaction_failed"],
     do: logged_call(spend, stopped)
 
   defp logged(spend, _type, _data), do: spend

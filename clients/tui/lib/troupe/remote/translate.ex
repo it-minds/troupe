@@ -771,6 +771,12 @@ defmodule Troupe.Remote.Translate do
       "compacted" ->
         {[emit.(:remote_note, %{text: compacted_note(data)})] ++ summarised(emit, data), memory}
 
+      # A summary that never came, and what its call had used. One `/compact` asked for is
+      # said by the `llm_error` after it; the harness's own is said here, since the
+      # conversation goes on as it was and the window stays as full.
+      "compaction_failed" ->
+        {not_compacted(emit, data) ++ summarised(emit, data["stopped"] || %{}), memory}
+
       # The limit, where the `agent_done` before it did not name it, goes to the input line.
       "budget_exhausted" ->
         {named, memory} = exhausted_limit(emit, agent, data, memory)
@@ -1256,6 +1262,18 @@ defmodule Troupe.Remote.Translate do
   # One a person asked for with `/compact` says so; the harness's own say nothing more.
   defp compacted_note(%{"reason" => "manual"}), do: "context compacted, as /compact asked"
   defp compacted_note(_data), do: "context compacted"
+
+  defp not_compacted(_emit, %{"reason" => "manual"}), do: []
+
+  defp not_compacted(emit, data) do
+    error = data["error"] || "the summary did not come"
+
+    [
+      emit.(:remote_note, %{
+        text: "context not compacted: #{error}; the conversation goes on as it was"
+      })
+    ]
+  end
 
   defp summarised(emit, %{"usage" => %{} = used}), do: [emit.(:call_usage, %{usage: usage(used)})]
   defp summarised(_emit, _data), do: []

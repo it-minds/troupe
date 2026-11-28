@@ -11,7 +11,7 @@ defmodule Troupe.Bench.Prefix do
   `tools_changed`), and what became of the thinking the call handed back: refused as bound
   to another conversation and sent again without it (`llm_response`'s `thinking_resent`,
   Decision 805), or dropped by Anthropic's thinking-binding beta (`thinking_dropped`, the
-  number of blocks). `count/1` adds them up; the live bench puts them on each run, and
+  number of blocks); a compaction's summariser says the same on its `compacted`. `count/1` adds them up; the live bench puts them on each run, and
   `mix troupe.prefix` over a directory of session logs.
 
   A log written before those fields has `prompt_bytes` (Decision 769): a call whose system
@@ -33,7 +33,8 @@ defmodule Troupe.Bench.Prefix do
   @spec count([Event.t()]) :: map()
   def count(events) do
     requests = Enum.filter(events, &(&1.type == "llm_request" and not &1.ephemeral?))
-    responses = Enum.filter(events, &(&1.type == "llm_response" and not &1.ephemeral?))
+    # A summariser's call says it on the `compacted` that took its answer.
+    responses = Enum.filter(events, &(&1.type in ["llm_response", "compacted"] and not &1.ephemeral?))
     compared = compared(requests)
     dropped = Enum.map(responses, &(&1.data["thinking_dropped"] || 0))
 

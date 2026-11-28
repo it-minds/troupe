@@ -122,7 +122,8 @@ defmodule Troupe.Protocol.Schema do
         "author" => required(:string)
       },
       # `prompt_bytes`: what the prompt was made of, in bytes — `system` (`brief` a part of
-      # it), `tools`, `conversation` (`tool_results` a part of it) and `total` (Decision
+      # it, or of `conversation` under a stable system prompt once the turn put it there),
+      # `tools`, `conversation` (`tool_results` a part of it) and `total` (Decision
       # 769). Absent from a log written before it. `system_changed` and `tools_changed`:
       # whether the system prompt and the tools differ from the agent's call before, absent
       # on its first and on the first after a restart; `turn_context`: the sections a stable
@@ -332,7 +333,28 @@ defmodule Troupe.Protocol.Schema do
         "gateway" => optional(:object),
         # The range it folded: the agent's events through this seq, the log's head when the
         # summariser was asked. Absent from a log written before it.
-        "folded_through" => optional(:integer)
+        "folded_through" => optional(:integer),
+        # What became of the summariser's call as `llm_response` says it of one: sent again
+        # without the thinking it was refused for, the blocks the beta dropped, and the API's
+        # words of why. Present only when anything did.
+        "thinking_resent" => optional(:boolean),
+        "thinking_dropped" => optional(:integer),
+        "prefix_mismatch" => optional(:string)
+      },
+      # A compaction whose summary never came: refused, timed out or crashed. The
+      # conversation is as it was, and the agent goes on. `reason` as the `compacted` would
+      # have had it, `error` a sentence of what went wrong, `model` and `prompt_bytes` the
+      # summariser's call as `compacted` says them, and `stopped` that call in `llm_error`'s
+      # words when the agent stopped it or the provider had said what it used, which a replay,
+      # the listing and the ledger count. One a person asked for is followed by an `llm_error`
+      # saying so.
+      "compaction_failed" => %{
+        "reason" => required(:string),
+        "error" => required(:string),
+        "command_id" => optional(:string),
+        "model" => optional(:string),
+        "prompt_bytes" => optional(:object),
+        "stopped" => optional(:object)
       },
       # What the log comes to at `through`, the root's rest after the root's `compacted` at
       # `compacted`, written by the session itself (`Troupe.Session.Checkpoint`). A cache in
@@ -395,6 +417,9 @@ defmodule Troupe.Protocol.Schema do
       # shows as it is. The one there is: an organisation's enforced `max_tokens` (`limit`,
       # from `source`, the plane's URL or the managed file) shortened the thinking `model`'s
       # `effort` asks for to `thinking` tokens, 0 where it left none (issue #644). Key
+      # `compaction`, under the agent it holds, each time it starts to: the prompt was still
+      # over the `limit` at which `model` compacts right after a compaction, so compacting is
+      # held until a prompt is under it again (#1050). Key
       # `memory_proposals`: an administrator accepted or declined what an agent of the
       # session proposed for a team's or the organisation's memory (#55); `proposal` is its
       # id, and the message says which and why.

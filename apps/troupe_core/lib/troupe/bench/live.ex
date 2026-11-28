@@ -592,6 +592,10 @@ defmodule Troupe.Bench.Live do
   defp note(acc, %Event{type: "llm_error", agent: agent, data: data}, _at),
     do: spent(%{acc | pending: Map.delete(acc.pending, agent)}, data["stopped"] || %{})
 
+  # And a summary given up on, which had no request of its own.
+  defp note(acc, %Event{type: "compaction_failed", data: data}, _at),
+    do: spent(acc, data["stopped"] || %{})
+
   # A tool call by its agent as well as its id: a provider that gives no ids gets
   # `call_0`, `call_1`, ... from the harness, in every agent alike.
   defp note(acc, %Event{type: "tool_call_started", agent: agent, data: %{"call_id" => id}}, at),
