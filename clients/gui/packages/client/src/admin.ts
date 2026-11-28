@@ -32,6 +32,10 @@ export interface AdminSessionRow {
   owner_name?: string | null;
   profile: string | null;
   state: string;
+  /** The agent it runs as (troupe #1267); absent from an older plane. */
+  agent?: string | null;
+  /** Why it stopped: `agent_not_here` for one parked because its pod would not run it as its agent. Absent from an older plane. */
+  failed_reason?: string | null;
   visibility: string | null;
   epoch?: number | null;
   last_seq?: number | null;
@@ -96,6 +100,19 @@ export interface SessionErasePreview {
   survivors: string[];
   survivor_count: number;
   confirm: string;
+}
+
+/**
+ * What `admin.sessions.agent.move` answers (troupe #1267): how many sessions it moved, how
+ * many it left because they run now, and each one whose team may not run `to`, with why.
+ */
+export interface AgentMoved {
+  profile: string;
+  from: string;
+  to: string;
+  moved: number;
+  running: number;
+  refused: Array<{ session_id: string; reason: string }>;
 }
 
 /** What `admin.session.erase` answers: `erasure_pending` where the key was not destroyed, and erasing again retries. */
@@ -737,6 +754,12 @@ export interface BundlePreview {
   changes: AuditChanges;
   removed: Array<{ kind: string; name: string }>;
   losers: Array<{ team: string; profile: string; kind: string; name: string }>;
+  /**
+   * How many sessions on the channel's profiles, erased ones aside, run as an agent this
+   * document does not offer there: parked at their next start unless moved first (troupe
+   * #1267). Absent from an older plane.
+   */
+  stranded?: number;
 }
 
 export interface AuditRow {
@@ -1565,6 +1588,8 @@ export interface AdminFilter {
   trigger?: string;
   /** Sessions in one state: `active`, `dormant` or `read_only`. */
   state?: string;
+  /** Sessions recorded as running as one agent (troupe #1267). */
+  agent?: string;
   /** Sessions an unattended run left for a person to look at. */
   needs_review?: boolean;
   /** Audit rows by one actor, of one kind (`team`, `setting`), or about one thing. */
@@ -1893,6 +1918,19 @@ export class AdminApi {
   /** Erase a session. Irreversible: confirmed by typing its id. */
   eraseSession(sessionId: string): Promise<SessionErased> {
     return this.rpc<SessionErased>("admin.session.erase", { session_id: sessionId });
+  }
+
+  /**
+   * Move a session parked because its pod would not run it as its agent to one its profile
+   * offers now (troupe #1267): asleep again, woken by its next open as that agent. Its row.
+   */
+  setSessionAgent(sessionId: string, agent: string): Promise<AdminSessionRow> {
+    return this.rpc<AdminSessionRow>("admin.sessions.agent.set", { session_id: sessionId, agent });
+  }
+
+  /** Move every session on a profile recorded as running as `from` to `to`, for a renamed agent: how many moved, and how many run on as `from`. */
+  moveSessionsAgent(profile: string, from: string, to: string): Promise<AgentMoved> {
+    return this.rpc<AgentMoved>("admin.sessions.agent.move", { profile, from, to });
   }
 
   /** Who has connected a personal credential to which server, and whose identity each session carries. Never a credential. */

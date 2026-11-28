@@ -82,6 +82,7 @@
     "commands/remote.offer.json",
     "commands/remote.withdraw.json",
     "commands/scratch.list.json",
+    "commands/session.agent.set.json",
     "commands/session.archive.json",
     "commands/session.bundle.raise.json",
     "commands/session.claim.json",

@@ -117,6 +117,22 @@ defmodule Troupe.Worker.SessionRestartTest do
     assert Sessions.whereis(sid) == nil
   end
 
+  # A session moved off an agent its profile stopped offering (#1267) has a log whose last
+  # switch names that agent; started again as the one the plane sent, it must not report
+  # the gone one, which would put it back on the row and park the session at its next wake.
+  test "a tree that runs as another agent than its log's last switch does not report the switch",
+       context do
+    sid = context.sid
+    {:ok, _} = activate(context, bundle: @v12, report: reporter_to(self()), fake: fake([]))
+    {:ok, _seq} = Log.append(sid, ["root"], :profile_switched, %{"from" => "build", "to" => "gone"})
+    assert %{"agent" => "gone"} = await_status(&(&1["agent"] == "gone"))
+
+    assert {:ok, %{"restarted" => true}} = Commands.handle("session.restart", raise_push(sid))
+
+    assert %{"agent" => nil} = await_status(&(&1["bundle_version"] == 14))
+    assert %{profile: "build"} = Troupe.snapshot(sid)
+  end
+
   test "a session not up here, or at another epoch, is not restarted", context do
     assert {:error, %{message: "not_found"}} = Commands.handle("session.restart", raise_push(context.sid))
 

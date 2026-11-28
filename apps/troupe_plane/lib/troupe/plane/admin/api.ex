@@ -199,6 +199,11 @@ defmodule Troupe.Plane.Admin.API do
       type: :string,
       description: "Narrow to sessions in one state: active, dormant or read_only."
     },
+    %Argument{
+      name: "agent",
+      type: :string,
+      description: "Narrow to sessions recorded as running as one agent, by name."
+    },
     %Argument{name: "actor", type: :string, description: "Narrow to one actor's changes."},
     %Argument{name: "kind", type: :string, description: "Narrow to one kind of audit entry."},
     %Argument{name: "subject_id", type: :string, description: "Narrow to one changed thing."},
@@ -1111,7 +1116,7 @@ defmodule Troupe.Plane.Admin.API do
       name: "admin.sessions.list",
       function: :sessions_list,
       summary:
-        "Session metadata: who, which profile, what state, what it cost, which pod an active session is on (pod, null for none), and for a running pod session whether its last turn read the memory in force for it (memory: current or behind), and whether it is sensitive (sensitive: {at, by, how} as a session's own row says it, or null). Never content — there is no method that returns content.",
+        "Session metadata: who, which profile, what state, which agent it runs as (agent) and why it stopped (failed_reason: agent_not_here for one parked because its pod would not run it as its agent), what it cost, which pod an active session is on (pod, null for none), and for a running pod session whether its last turn read the memory in force for it (memory: current or behind), and whether it is sensitive (sensitive: {at, by, how} as a session's own row says it, or null). Never content — there is no method that returns content.",
       risk: :read,
       arguments: [
         %Argument{
@@ -1119,6 +1124,54 @@ defmodule Troupe.Plane.Admin.API do
           type: :object,
           description: "Narrowing, all optional.",
           properties: @filter_properties
+        }
+      ]
+    },
+    %Method{
+      name: "admin.sessions.agent.set",
+      function: :sessions_agent_set,
+      summary:
+        "Move a session parked because its pod would not run it as its agent (failed_reason: agent_not_here) to an agent its profile offers now under its team's grant, and put it back to sleep: the next open wakes it as that agent. A session pinned to an older bundle version is owed a raise to the current one, which offers it. Refused as conflict for a session not parked so, and as invalid_params naming the agents offered for one the profile does not offer. Audited session.agent.set with you, from and to; allowed on a gitops plane, since it writes a session and not a resource.",
+      risk: :write,
+      arguments: [
+        %Argument{
+          name: "session_id",
+          type: :string,
+          required: true,
+          description: "The session's id."
+        },
+        %Argument{
+          name: "agent",
+          type: :string,
+          required: true,
+          description: "The agent it runs as from now on, one of its profile's."
+        }
+      ]
+    },
+    %Method{
+      name: "admin.sessions.agent.move",
+      function: :sessions_agent_move,
+      summary:
+        "Move every session on a profile recorded as running as one agent to another, for a renamed or split agent: those asleep or waiting start as the new agent next, those parked for their agent are put back to sleep, those running are left and counted (running), and one its team's grant does not let run the new agent is named in refused. Answers how many it moved. Each moved session is its own session.agent.set audit row; allowed on a gitops plane.",
+      risk: :write,
+      arguments: [
+        %Argument{
+          name: "profile",
+          type: :string,
+          required: true,
+          description: "The profile whose sessions move."
+        },
+        %Argument{
+          name: "from",
+          type: :string,
+          required: true,
+          description: "The agent they are recorded as running as now."
+        },
+        %Argument{
+          name: "to",
+          type: :string,
+          required: true,
+          description: "The agent they run as from now on, one the profile offers."
         }
       ]
     },
@@ -1338,7 +1391,7 @@ defmodule Troupe.Plane.Admin.API do
       name: "admin.bundle.preview",
       function: :bundle_preview,
       summary:
-        "What publishing this document would change against the channel's current version, and which teams lose an entitlement because an entry they are allowed no longer exists. Read this before publishing: it is the same diff the audit record is written from.",
+        "What publishing this document would change against the channel's current version, which teams lose an entitlement because an entry they are allowed no longer exists, and how many sessions on the channel's profiles, erased ones aside, run as an agent this document does not offer there (stranded): each is parked for its agent at its next start unless admin.sessions.agent.move moves it first. Read this before publishing: it is the same diff the audit record is written from.",
       risk: :read,
       arguments: [
         %Argument{
@@ -1366,7 +1419,7 @@ defmodule Troupe.Plane.Admin.API do
       function: :bundle_publish,
       role: :platform_admin,
       summary:
-        "Publish a new version of a channel, which pushes config.updated to every pod on it. History is append-only: a rollback is a new version carrying the old content, and on a channel a repository holds it is a revert commit, which the plane publishes as a new version. Refused, with Cilium or without, for an MCP server at a loopback or link-local address when a profile whose workers are pods follows the channel. Refused on a gitops plane as managed_by_gitops for a channel a ConfigBundle holds; every other channel there publishes as on a direct plane.",
+        "Publish a new version of a channel, which pushes config.updated to every pod on it, and say how many sessions on its profiles run as an agent it does not offer (stranded), as admin.bundle.preview does. History is append-only: a rollback is a new version carrying the old content, and on a channel a repository holds it is a revert commit, which the plane publishes as a new version. Refused, with Cilium or without, for an MCP server at a loopback or link-local address when a profile whose workers are pods follows the channel. Refused on a gitops plane as managed_by_gitops for a channel a ConfigBundle holds; every other channel there publishes as on a direct plane.",
       risk: :write,
       arguments: [
         %Argument{name: "channel", type: :string, required: true, description: "The channel."},

@@ -73,6 +73,8 @@ defmodule Troupe.Plane.Admin.Console do
     sessions_list: {:area, :sessions},
     session_erase: {:area, :sessions},
     session_erase_preview: {:area, :sessions},
+    sessions_agent_set: {:area, :sessions},
+    sessions_agent_move: {:area, :sessions},
     connections: {:area, :connections},
     runs_list: {:area, :runs},
     run_review: {:area, :runs},

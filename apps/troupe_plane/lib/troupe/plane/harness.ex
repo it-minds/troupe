@@ -53,7 +53,7 @@ defmodule Troupe.Plane.Harness do
   alias Troupe.Plane.Identity.User
   alias Troupe.Plane.Memory.InEffect
   alias Troupe.Plane.Provision
-  alias Troupe.Plane.Sessions.{ACL, Lifespan, Sensitive, Session, Share, ShareRequest}
+  alias Troupe.Plane.Sessions.{ACL, AgentMove, Lifespan, Sensitive, Session, Share, ShareRequest}
   alias Troupe.Plane.Settings
   alias Troupe.Plane.Settings.Ladder
   alias Troupe.Plane.{Tokens, Triggers}
@@ -185,6 +185,9 @@ defmodule Troupe.Plane.Harness do
     "session.proposal.accept" => :control,
     # Raised to its channel's current bundle version: its owner's, as archiving is.
     "session.bundle.raise" => :control,
+    # Moved to another agent its profile offers, when its pod would not run it as its own:
+    # its owner's, as a raise is.
+    "session.agent.set" => :control,
     # A GitHub repository attached to a running or dormant session, or taken off: its
     # owner's, as a raise is.
     "session.repository.add" => :control,
@@ -1703,6 +1706,17 @@ defmodule Troupe.Plane.Harness do
          {:ok, team} <- granted_for_raise(session),
          {:ok, channel, target} <- raise_target(session) do
       raise_to(session, team, channel, target, user)
+    end
+  end
+
+  # A session parked because its pod would not run it as its agent, moved to one its profile
+  # offers now by its owner or a holder of the owner role, as a raise is. It is asleep after,
+  # and the next open wakes it as that agent (`Troupe.Plane.Sessions.AgentMove`).
+  defp handle("session.agent.set", params, %{user: user}) do
+    with {:ok, session} <- visible(params["session_id"], user),
+         :ok <- must_administer(user, session),
+         {:ok, moved} <- AgentMove.move(session, params["agent"], user.subject, "owner") do
+      {:ok, session_json(moved, user)}
     end
   end
 
@@ -3612,6 +3626,27 @@ defmodule Troupe.Plane.Harness do
     end
 
     :ok
+  end
+
+  # Parked because its pod would not run it as its agent: refused before any pod is asked, as
+  # any read-only session is, naming the agent that is gone and the ones it may move to.
+  defp activate(%{state: "read_only", failed_reason: "agent_not_here"} = session, _user, _role) do
+    agents =
+      case AgentMove.offered(session) do
+        {:ok, agents} -> agents
+        {:error, _no_grant} -> []
+      end
+
+    {:error,
+     Error.new(:forbidden, %{
+       reason:
+         "#{session.agent || "its agent"} is not an agent on #{session.profile} any more, so this " <>
+           "session is read-only; its owner can move it to one #{session.profile} offers",
+       failed_reason: "agent_not_here",
+       agent: session.agent,
+       agents: agents,
+       session_id: session.id
+     })}
   end
 
   defp activate(%{state: "read_only"} = session, _user, _role) do

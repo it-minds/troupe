@@ -5,7 +5,10 @@
 // that, so there is nothing here that could show it. Every session for a platform admin,
 // their teams' for a team admin, as `admin.sessions.list` answers each.
 //
-// Filtered by state and profile at the plane, searched here over what came back, and paged.
+// Filtered by state, profile and agent at the plane, searched here over what came back, and paged.
+// Each row says the agent it runs as, and one parked because its pod would not run it as that
+// agent (troupe #1267) says the agent is gone and is moved to another from its row; narrowed
+// to a profile and an agent, the page moves every session there at once, as a rename needs.
 // A session is erased behind `admin.session.erase.preview`: what goes, that its key goes
 // with it, and the forks that survive because each has its own; then typed by its id.
 //
@@ -14,9 +17,9 @@
 
 import { useState } from "react";
 import type { JSX } from "react";
-import { bytes, lifespanMark, lifespanOf, nameOrSubject, repositoriesOf, repositoryName, sensitiveMark, sensitiveOf } from "@troupe/client";
-import type { AdminSessionRow, SessionErasePreview, SessionErased, SessionGitHub, SessionRepository } from "@troupe/client";
-import { recorded, useConsole, useLoad } from "../console";
+import { AGENT_NOT_HERE, bytes, movedSentence, lifespanMark, lifespanOf, nameOrSubject, repositoriesOf, repositoryName, sensitiveMark, sensitiveOf } from "@troupe/client";
+import type { AdminSessionRow, AgentMoved, SessionErasePreview, SessionErased, SessionGitHub, SessionRepository } from "@troupe/client";
+import { describeError, recorded, useConsole, useLoad } from "../console";
 import { href } from "../route";
 import { AuditNote, Empty, Field, Loaded, Preview, Status, count, sessionState, when } from "./bits";
 import { MySessions } from "./Yours";
@@ -65,11 +68,16 @@ export function Sessions({ query: initial = "" }: { query?: string } = {}): JSX.
   const { admin, me, notify } = useConsole();
   const [state, setState] = useState("");
   const [profile, setProfile] = useState("");
+  const [agent, setAgent] = useState("");
+  const [moved, setMoved] = useState<AgentMoved | null>(null);
+  const [movingOne, setMovingOne] = useState<AdminSessionRow | null>(null);
   const [query, setQuery] = useState(initial);
   const [page, setPage] = useState(0);
   const [erasing, setErasing] = useState<AdminSessionRow | null>(null);
   const [done, setDone] = useState<{ id: string; answer: SessionErased; detail: Record<string, unknown> | null } | null>(null);
-  const [load, reload] = useLoad(() => admin.sessions({ ...(state ? { state } : {}), ...(profile ? { profile } : {}) }), [admin, state, profile]);
+  const [load, reload] = useLoad(() => admin.sessions({ ...(state ? { state } : {}), ...(profile ? { profile } : {}), ...(agent ? { agent } : {}) }), [admin, state, profile, agent]);
+  // The agents the rows came back running as, for the filter, with the one chosen.
+  const agents = [...new Set([...(load.state === "ready" ? load.data.flatMap((s) => (s.agent ? [s.agent] : [])) : []), ...(agent ? [agent] : [])])].sort();
   const [profiles] = useLoad(() => admin.profiles().catch(() => []), [admin]);
 
   const q = query.trim().toLowerCase();
@@ -118,7 +126,65 @@ export function Sessions({ query: initial = "" }: { query?: string } = {}): JSX.
             </select>
           )}
         </Field>
+        <Field label="Agent">
+          {(p) => (
+            <select {...p} value={agent} onChange={(e) => narrow(() => setAgent(e.target.value))}>
+              <option value="">any</option>
+              {agents.map((a) => (
+                <option key={a} value={a}>
+                  {a}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
       </div>
+      {moved && (
+        <p className="note" role="status">
+          {movedWords(moved)} Each moved session is its own <code>session.agent.set</code> row in the audit.
+        </p>
+      )}
+      {movingOne && movingOne.profile && movingOne.agent && (
+        <MoveCard
+          label={`Move ${movingOne.id} to another agent`}
+          lead={
+            <>
+              <code>{movingOne.id}</code> ran as <code>{movingOne.agent}</code>, which {movingOne.profile} no longer offers, so it is read-only. Moved to another agent{" "}
+              {movingOne.profile} offers, it is asleep again and its next open wakes it as that agent.
+            </>
+          }
+          profile={movingOne.profile}
+          from={movingOne.agent}
+          verb={(to) => (to ? `Move ${movingOne.id} to ${to}` : `Move ${movingOne.id}`)}
+          onCancel={() => setMovingOne(null)}
+          onMove={async (to) => {
+            await admin.setSessionAgent(movingOne.id, to);
+            notify(movedSentence(to));
+            setMovingOne(null);
+            reload();
+          }}
+        />
+      )}
+      {profile && agent && (
+        <MoveCard
+          label={`Move ${profile}'s sessions off ${agent}`}
+          lead={
+            <>
+              Move every session on {profile} running as <code>{agent}</code> to another agent {profile} offers. Asleep or waiting, each starts as that agent next;
+              read-only because <code>{agent}</code> is gone, each is asleep again and wakes as it; running, each is left as it is.
+            </>
+          }
+          profile={profile}
+          from={agent}
+          verb={(to) => (to ? `Move them to ${to}` : "Move them")}
+          onMove={async (to) => {
+            const answer = await admin.moveSessionsAgent(profile, agent, to);
+            setMoved(answer);
+            notify(movedWords(answer));
+            reload();
+          }}
+        />
+      )}
       {erasing !== null && (
         <Erase
           session={erasing}
@@ -138,8 +204,8 @@ export function Sessions({ query: initial = "" }: { query?: string } = {}): JSX.
           const shown = sessions.filter((s) => !q || [s.id, s.owner, s.owner_name ?? "", s.profile ?? ""].some((v) => v.toLowerCase().includes(q)));
           if (sessions.length === 0) {
             return (
-              <Empty title={state || profile ? "No session in this state or on this profile" : "No sessions yet"}>
-                {state || profile ? "Widen the filters above." : "A session appears here once somebody in a team you administer starts one."}
+              <Empty title={state || profile || agent ? "No session matches these filters" : "No sessions yet"}>
+                {state || profile || agent ? "Widen the filters above." : "A session appears here once somebody in a team you administer starts one."}
               </Empty>
             );
           }
@@ -157,6 +223,7 @@ export function Sessions({ query: initial = "" }: { query?: string } = {}): JSX.
                       <th>Owner</th>
                       <th>Profile</th>
                       <th>State</th>
+                      <th>Agent</th>
                       <th className="num">Objects</th>
                       <th className="num">Workspace</th>
                       <th>Pinned</th>
@@ -169,7 +236,13 @@ export function Sessions({ query: initial = "" }: { query?: string } = {}): JSX.
                   </thead>
                   <tbody>
                     {rows.map((s) => (
-                      <SessionRow key={s.id} session={s} busy={erasing !== null} onErase={() => setErasing(s)} />
+                      <SessionRow
+                        key={s.id}
+                        session={s}
+                        busy={erasing !== null}
+                        onErase={() => setErasing(s)}
+                        onMove={() => setMovingOne(s)}
+                      />
                     ))}
                   </tbody>
                 </table>
@@ -200,8 +273,9 @@ export function Sessions({ query: initial = "" }: { query?: string } = {}): JSX.
   );
 }
 
-function SessionRow({ session: s, busy, onErase }: { session: AdminSessionRow; busy: boolean; onErase: () => void }): JSX.Element {
+function SessionRow({ session: s, busy, onErase, onMove }: { session: AdminSessionRow; busy: boolean; onErase: () => void; onMove: () => void }): JSX.Element {
   const st = sessionState(s.state);
+  const parked = s.state === "read_only" && s.failed_reason === AGENT_NOT_HERE;
   return (
     <tr>
       <td className="mono">{s.id}</td>
@@ -217,7 +291,10 @@ function SessionRow({ session: s, busy, onErase }: { session: AdminSessionRow; b
             · memory: behind
           </span>
         )}
+        {s.failed_reason && <span className="muted" title={failedTitle(s.failed_reason, s.agent ?? null)}> · {failedWord(s.failed_reason)}</span>}
       </td>
+      {/* A plane from before it does not say; a row with none runs its profile's default. */}
+      <td className="mono">{s.agent === undefined ? <span className="muted">—</span> : (s.agent ?? <span className="muted">its default</span>)}</td>
       <td className="num">{bytes(s.object_bytes)}</td>
       <td className="num">{bytes(s.workspace_bytes)}</td>
       <td>{s.pinned ? (s.pinned_by ? `pinned by ${s.pinned_by}` : "pinned") : <span className="muted">no</span>}</td>
@@ -230,6 +307,11 @@ function SessionRow({ session: s, busy, onErase }: { session: AdminSessionRow; b
       </td>
       <td>{when(s.last_active_at)}</td>
       <td className="row-actions">
+        {!busy && parked && s.agent && s.profile && (
+          <button type="button" onClick={onMove} title={`Move it to an agent ${s.profile} offers; narrow by profile and agent to move every session running as ${s.agent}`}>
+            Move
+          </button>
+        )}
         {!busy && (
           <button type="button" onClick={onErase}>
             Erase
@@ -322,4 +404,110 @@ function eraseWords(e: SessionErasePreview, owner: string): string[] {
       : `${count(e.survivor_count, "fork survives", "forks survive")}: ${e.survivors.join(", ")}. A fork has its own key; erase each one on its own if that is what you meant.`,
     "Its owner is not told; what it spent stays in the month's total; the audit keeps the erasure, with your name on it.",
   ];
+}
+
+/**
+ * Sessions moved off an agent their profile no longer offers to one it does (troupe #1267):
+ * one parked session, or every session on a profile recorded as running as one agent, which a
+ * renamed agent needs. `lead` says which and what happens; `verb` names the button.
+ */
+function MoveCard({
+  label,
+  lead,
+  profile,
+  from,
+  verb,
+  onMove,
+  onCancel,
+}: {
+  label: string;
+  lead: JSX.Element;
+  profile: string;
+  from: string;
+  verb: (to: string | null) => string;
+  /** Move to this agent; rejects with the plane's refusal, said here. */
+  onMove: (to: string) => Promise<void>;
+  onCancel?: () => void;
+}): JSX.Element {
+  const { admin } = useConsole();
+  // The primaries the profile offers, where this administrator may read them; else a name typed.
+  const [targets] = useLoad(
+    () =>
+      admin
+        .profileAgents(profile)
+        .then((a) => a.agents.filter((x) => x.mode === "primary" && x.offered && x.name !== from).map((x) => x.name))
+        .catch(() => null),
+    [admin, profile, from],
+  );
+  const [to, setTo] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const choices = targets.state === "ready" ? targets.data : null;
+  const move = async (): Promise<void> => {
+    setBusy(true);
+    setError(null);
+    try {
+      await onMove(to);
+      setTo("");
+    } catch (e) {
+      setError(describeError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="card" aria-label={label}>
+      <p>{lead}</p>
+      <div className="toolbar">
+        <Field label="To">
+          {(p) =>
+            choices ? (
+              <select {...p} value={to} onChange={(e) => setTo(e.target.value)}>
+                <option value="">choose an agent</option>
+                {choices.map((a) => (
+                  <option key={a} value={a}>
+                    {a}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input {...p} value={to} placeholder="an agent's name" onChange={(e) => setTo(e.target.value.trim())} />
+            )
+          }
+        </Field>
+        <button type="button" className="primary" disabled={!to || busy} onClick={() => void move()}>
+          {busy ? "Moving…" : verb(to || null)}
+        </button>
+        {onCancel && (
+          <button type="button" disabled={busy} onClick={onCancel}>
+            Cancel
+          </button>
+        )}
+      </div>
+      {error && (
+        <p className="field-error" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** What a move of a profile's sessions did, in a line. */
+function movedWords(m: AgentMoved): string {
+  const moved = `${count(m.moved, "session")} on ${m.profile} moved from ${m.from} to ${m.to}`;
+  const running = m.running ? `; ${count(m.running, "running session was", "running sessions were")} left as ${m.from}` : "";
+  const refused = m.refused.length ? `; ${count(m.refused.length, "session was", "sessions were")} not moved, their team's grant not allowing ${m.to}` : "";
+  return `${moved}${running}${refused}.`;
+}
+
+/** Why a session stopped, in a word for its row. */
+function failedWord(reason: string): string {
+  return reason === AGENT_NOT_HERE ? "its agent is gone" : `stopped: ${reason.replace(/_/g, " ")}`;
+}
+
+function failedTitle(reason: string, agent: string | null): string {
+  return reason === AGENT_NOT_HERE
+    ? `${agent ?? "Its agent"} is not on its profile any more, so it is read-only. Move it to another agent to wake it again.`
+    : `Its last turn stopped: ${reason.replace(/_/g, " ")}.`;
 }
