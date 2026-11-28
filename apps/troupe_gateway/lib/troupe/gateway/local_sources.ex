@@ -22,8 +22,8 @@ defmodule Troupe.Gateway.LocalSources do
   prints it; the files themselves are read and written by the paths they had.
   """
 
-  alias Troupe.Gateway.Sensitive
-  alias Troupe.MCP.{Import, Local, OAuth, Secrets, Tool, Trust}
+  alias Troupe.Gateway.{MCPSessions, Sensitive}
+  alias Troupe.MCP.{Import, Local, OAuth, Secrets, Sessions, Tool, Trust}
   alias Troupe.Paths
   alias Troupe.Protocol.Error
   alias Troupe.Session.MCP, as: LocalMCP
@@ -31,22 +31,29 @@ defmodule Troupe.Gateway.LocalSources do
 
   @type outcome :: {:ok, map()} | {:error, Error.t()}
 
-  @doc "Dispatch one of these methods, with the daemon already known to be the server."
-  @spec call(String.t(), map()) :: outcome()
-  def call("mcp.list", params), do: list_servers(params)
-  def call("mcp.add", params), do: add_server(params)
-  def call("mcp.remove", params), do: remove_server(params)
-  def call("mcp.secret", params), do: put_secret(params)
-  def call("mcp.check", params), do: check_server(params)
-  def call("mcp.sign_in", params), do: sign_in(params)
-  def call("mcp.sign_out", params), do: sign_out(params)
-  def call("mcp.tools", params), do: server_tools(params)
-  def call("mcp.call", params), do: call_tool(params)
-  def call("skills.list", params), do: list_skills(params)
-  def call("skills.discover", params), do: discover_skills(params)
-  def call("skills.add", params), do: add_skill(params)
-  def call("skills.remove", params), do: remove_skill(params)
-  def call(method, _params), do: {:error, Error.new(:method_not_found, %{method: method})}
+  @doc """
+  Dispatch one of these methods, with the daemon already known to be the server, for the
+  connection that asked: the MCP sessions its `mcp.tools` and `mcp.call` open are kept for
+  it (`Troupe.Gateway.MCPSessions`), and with no connection each is ended after its call.
+  """
+  @spec call(String.t(), map(), pid() | nil) :: outcome()
+  def call(method, params, connection \\ nil)
+  def call("mcp.list", params, _connection), do: list_servers(params)
+  def call("mcp.add", params, _connection), do: params |> add_server() |> retained()
+  def call("mcp.remove", params, _connection), do: params |> remove_server() |> retained()
+  def call("mcp.secret", params, _connection), do: put_secret(params)
+  def call("mcp.check", params, _connection), do: check_server(params)
+  def call("mcp.sign_in", params, _connection), do: sign_in(params)
+  def call("mcp.sign_out", params, _connection), do: sign_out(params)
+  def call("mcp.tools", params, connection), do: server_tools(params, connection)
+  def call("mcp.call", params, connection), do: call_tool(params, connection)
+  def call("skills.list", params, _connection), do: list_skills(params)
+  def call("skills.discover", params, _connection), do: discover_skills(params)
+  def call("skills.add", params, _connection), do: add_skill(params)
+  def call("skills.remove", params, _connection), do: remove_skill(params)
+
+  def call(method, _params, _connection),
+    do: {:error, Error.new(:method_not_found, %{method: method})}
 
   # -- servers -------------------------------------------------------------------
 
@@ -355,14 +362,15 @@ defmodule Troupe.Gateway.LocalSources do
     do: OAuth.binding(server.name, server.config.url, server.config.oauth, nil)
 
   # One of the person's servers for a client that offers its tools to a session somewhere
-  # else, a pod's (Decision 748): its tools as a session is given them, and a call made
-  # here, with the person's sign-in, answered as that session's model reads it. The token
-  # stays where the sign-in put it; the session sees names, schemas, arguments and what
-  # came back. A server with a `url` only: one that runs a command is a process a local
-  # session keeps, and nothing here starts one for somebody else's session.
-  defp server_tools(params) do
-    with {:ok, server} <- callable(params) do
-      {status, tools} = LocalMCP.discover(server)
+  # else, a pod's: its tools as a session is given them, and a call made here, with the
+  # person's sign-in, answered as that session's model reads it. The token stays where the
+  # sign-in put it; the session sees names, schemas, arguments and what came back. A server
+  # with a `url` only: one that runs a command is a process a local session keeps, and
+  # nothing here starts one for somebody else's session. The MCP session the server issues
+  # is the asking connection's, kept for its calls after and ended when it closes.
+  defp server_tools(params, connection) do
+    with {:ok, server, sessions} <- callable(params, connection) do
+      {status, tools} = LocalMCP.discover(server, sessions)
 
       {:ok,
        %{
@@ -397,12 +405,12 @@ defmodule Troupe.Gateway.LocalSources do
   # agents' are (#1239): it marks the session where this computer's `sensitive.marked_by`
   # names it, before it is made, and is refused once the session is sensitive where `deny`
   # does. A pod session's calls are judged by its pod's gate, against its profile.
-  defp call_tool(params) do
-    with {:ok, server} <- callable(params),
+  defp call_tool(params, connection) do
+    with {:ok, server, sessions} <- callable(params, connection),
          {:ok, tool} <- fetch(params, "tool"),
          {:ok, arguments} <- arguments_of(params),
          :ok <- gated(params["session_id"], Troupe.MCP.tool_name(server.name, tool), arguments) do
-      case server |> LocalMCP.server() |> Tool.invoke(tool, arguments, %{}) do
+      case server |> LocalMCP.server(sessions) |> Tool.invoke(tool, arguments, %{}) do
         {:ok, content} ->
           {:ok, %{"server" => server.name, "tool" => tool, "content" => content}}
 
@@ -419,18 +427,47 @@ defmodule Troupe.Gateway.LocalSources do
     end
   end
 
-  defp callable(%{"name" => name} = params) when is_binary(name) and name != "" do
-    with {:ok, workspace} <- workspace_of(params) do
-      {servers, _warnings} = resolve(workspace)
-
-      case Enum.find(servers, &(&1.name == name)) do
-        nil -> {:error, Error.new(:not_found, %{kind: "mcp_server", name: name})}
-        server -> may_call(server, trust_of(server, workspace))
-      end
+  # The server, and the table its MCP session is kept in for this connection and workspace,
+  # once the sessions of servers the files no longer name, or no longer let be called, are
+  # ended: a file edited by hand is caught up with here.
+  defp callable(%{"name" => name} = params, connection) when is_binary(name) and name != "" do
+    with {:ok, workspace} <- workspace_of(params),
+         {servers, _warnings} = resolve(workspace),
+         {:ok, server} <- named(servers, name, workspace) do
+      sessions = MCPSessions.table(connection, workspace)
+      :ok = Sessions.retain(sessions, callable_servers(servers, workspace))
+      {:ok, server, sessions}
     end
   end
 
-  defp callable(_params), do: invalid("give the name of the server")
+  defp callable(_params, _connection), do: invalid("give the name of the server")
+
+  defp named(servers, name, workspace) do
+    case Enum.find(servers, &(&1.name == name)) do
+      nil -> {:error, Error.new(:not_found, %{kind: "mcp_server", name: name})}
+      server -> may_call(server, trust_of(server, workspace))
+    end
+  end
+
+  # What `mcp.tools` and `mcp.call` may call in a workspace, as the servers they call.
+  defp callable_servers(servers, workspace) do
+    for server <- servers,
+        {:ok, callable} <- [may_call(server, trust_of(server, workspace))],
+        do: LocalMCP.server(callable)
+  end
+
+  # A server's entry written or taken out ends the sessions of what no connection may call
+  # any longer, in every workspace one has called a server in.
+  defp retained({:ok, _result} = outcome) do
+    MCPSessions.retain(fn workspace ->
+      {servers, _warnings} = resolve(workspace)
+      callable_servers(servers, workspace)
+    end)
+
+    outcome
+  end
+
+  defp retained(outcome), do: outcome
 
   defp may_call(%{config: %{refused: why}}, _trust) when is_binary(why), do: invalid(why)
   defp may_call(%{name: name, disabled?: true}, _trust), do: invalid("#{name} is turned off")

@@ -1074,22 +1074,31 @@ defmodule Troupe.Plane.Sessions do
   the ones their teams share.
 
   One query, because it is asked on every listing and a three-pass version would drift
-  the first time one of them grew a condition the others did not.
+  the first time one of them grew a condition the others did not. Most recently active
+  first, as it leaves the database, so a `limit` keeps the newest rows: the ACL is asked
+  with `exists` rather than joined, because a join needs a `distinct` on the id, and
+  Postgres sorts a `DISTINCT ON` by its expression before anything else.
   """
   @spec visible_to(User.t(), keyword()) :: [Session.t()]
   def visible_to(%User{} = user, opts \\ []) do
     team_ids = member_team_ids(user)
 
+    invited =
+      from(a in ACL,
+        where: a.session_id == parent_as(:session).id and a.subject == ^user.subject,
+        select: 1
+      )
+
     query =
       from(s in Session,
-        left_join: a in ACL,
-        on: a.session_id == s.id and a.subject == ^user.subject,
+        as: :session,
         where:
           s.state != "erased" and
-            (s.owner_subject == ^user.subject or not is_nil(a.id) or
+            (s.owner_subject == ^user.subject or exists(invited) or
                (s.visibility == "team" and s.team_id in ^team_ids)),
-        distinct: s.id,
-        order_by: [desc: s.last_active_at]
+        # A session nothing has happened on yet sorts last, and two at the same instant
+        # newest made first, so a page boundary falls in the same place twice.
+        order_by: [desc_nulls_last: s.last_active_at, desc: s.inserted_at, asc: s.id]
       )
 
     query
@@ -1318,6 +1327,65 @@ defmodule Troupe.Plane.Sessions do
     end
   end
 
+  @doc """
+  What a user may do with each of these sessions, as `%{session_id => role}`: `role_for/2`'s
+  answer for every one, in a number of queries that does not grow with the page.
+
+  One ACL query over the page's ids, the user's team memberships once, and the teams the
+  page is given to once, each through the ladder, rather than three queries a session.
+  """
+  @spec roles_for(User.t(), [Session.t()]) :: %{
+          String.t() => :admin | :control | :observe | nil
+        }
+  def roles_for(%User{} = user, sessions) do
+    others = Enum.reject(sessions, &(&1.owner_subject == user.subject))
+    invited = invited_roles(user, others)
+    teams = team_roles(user, others)
+
+    Map.new(sessions, &{&1.id, page_role(&1, user, invited, teams)})
+  end
+
+  defp page_role(%Session{owner_subject: subject}, %User{subject: subject}, _invited, _teams),
+    do: :admin
+
+  defp page_role(%Session{visibility: "team"} = session, _user, invited, teams),
+    do: stronger(invited[session.id], teams[session.team_id])
+
+  defp page_role(session, _user, invited, _teams), do: invited[session.id]
+
+  defp invited_roles(_user, []), do: %{}
+
+  defp invited_roles(user, sessions) do
+    ids = Enum.map(sessions, & &1.id)
+
+    from(a in ACL, where: a.subject == ^user.subject and a.session_id in ^ids)
+    |> Repo.all()
+    |> Map.new(&{&1.session_id, ACL.scope(&1.role)})
+  end
+
+  # The role each team on the page gives the user, for the teams they are in; a team absent
+  # from the map gives them nothing, as `team_role/2` answers for a team they are not in or
+  # one that is gone.
+  defp team_roles(user, sessions) do
+    on_page =
+      sessions
+      |> Enum.filter(&(&1.visibility == "team" and not is_nil(&1.team_id)))
+      |> Enum.map(& &1.team_id)
+      |> Enum.uniq()
+
+    theirs = if on_page == [], do: [], else: member_team_ids(user)
+
+    case Enum.filter(on_page, &(&1 in theirs)) do
+      [] ->
+        %{}
+
+      ids ->
+        from(t in Team, where: t.id in ^ids)
+        |> Repo.all()
+        |> Map.new(&{&1.id, team_gives(&1)})
+    end
+  end
+
   @ladder [nil, :observe, :control, :admin]
 
   defp stronger(a, b) do
@@ -1330,14 +1398,17 @@ defmodule Troupe.Plane.Sessions do
     with team_id when not is_nil(team_id) <- session.team_id,
          %Team{} = team <- Repo.get(Team, team_id),
          true <- member?(user, team) do
-      # Through the ladder, not off the column: a platform that has turned this off
-      # turns it off for every team, and a team that has it on in its own row stops
-      # being able to steer at the next request rather than at the next edit.
-      if Ladder.resolve(team).members_may_control, do: :control, else: :observe
+      team_gives(team)
     else
       _ -> nil
     end
   end
+
+  # Through the ladder, not off the column: a platform that has turned this off turns it
+  # off for every team, and a team that has it on in its own row stops being able to steer
+  # at the next request rather than at the next edit.
+  defp team_gives(team),
+    do: if(Ladder.resolve(team).members_may_control, do: :control, else: :observe)
 
   # A principal is a member of the team that owns it and of no other; a person is a
   # member of whatever the identity provider says.
