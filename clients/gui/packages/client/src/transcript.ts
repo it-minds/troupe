@@ -948,8 +948,8 @@ function withChanged(entries: Entry[], d: DurableEvent): Entry[] {
   const report = d.data["report"];
   if (typeof report !== "object" || report === null || !("ran" in report)) return entries;
   const text = changedText((report as Record<string, unknown>)["changed"]);
-  const at = lastIndex(entries, (en) => en.kind === "tool" && en.name === "finish" && samePath(en.agent, d.agent));
-  return at < 0 ? entries : entries.map((en, i) => (i === at && en.kind === "tool" ? { ...en, changed: text } : en));
+  const at = findAt(entries, finishKey(d.agent), (en) => en.kind === "tool" && en.name === "finish" && samePath(en.agent, d.agent), "last");
+  return at < 0 ? entries : changedAt(entries, at, (en) => (en.kind === "tool" ? { ...en, changed: text } : en));
 }
 
 // The files a count names before it says how many more there are, as the harness's own.
@@ -1340,6 +1340,134 @@ function writtenAt(d: DurableEvent): number | undefined {
   return Number.isFinite(at) ? at : undefined;
 }
 
+// The entries of a replay folded at once (troupe #1274). One event folded live copies the
+// list, as a state that is a value must; a replay of 40,000 events copying it once per
+// event costs the square of its length. `foldMany` instead hands the fold a list of its
+// own, which every event appends to and changes in place, with indexes from what an event
+// looks an entry up by (its call, the person's message a delegation's brief replaces, a
+// scratch card's name, a proposal's id, an agent's `finish` frame, the approvals and
+// questions still open) to where the entries are. The list is frozen into the state
+// `foldMany` returns, and nothing after it writes to it: a state whose entries are not the
+// list being built is changed by copying.
+
+/** The keys an entry is found by while a replay is folded. */
+function keysOf(en: Entry): string[] {
+  const keys: string[] = [];
+  if ("callId" in en) keys.push(callKey(en.callId));
+  if (en.kind === "user") keys.push(userKey(en.agent, en.text));
+  if (en.kind === "delegation") keys.push(delegationKey(en.childPath, en.task));
+  if (en.kind === "scratch") keys.push(scratchKey(en.name));
+  if (en.kind === "proposal") keys.push(proposalKey(en.id));
+  if (en.kind === "tool" && en.name === "finish") keys.push(finishKey(en.agent));
+  if ((en.kind === "approval" && en.decision === undefined && !en.closed) || (en.kind === "question" && en.answer === undefined && !en.closed)) keys.push(OPEN);
+  return keys;
+}
+
+// A path's key is the same for two paths `samePath` holds for; a lookup tests the entry itself.
+const callKey = (id: string): string => `call\u0000${id}`;
+const userKey = (agent: string[], text: string): string => `user\u0000${pathKey(agent)}\u0000${text}`;
+const delegationKey = (childPath: string[], task: string): string => `delegation\u0000${pathKey(childPath)}\u0000${task}`;
+const scratchKey = (name: string): string => `scratch\u0000${name}`;
+const proposalKey = (id: string): string => `proposal\u0000${id}`;
+const finishKey = (agent: string[]): string => `finish\u0000${pathKey(agent)}`;
+/** The approvals and questions nobody has answered and nothing has closed. */
+const OPEN = "open";
+
+class Builder {
+  readonly entries: Entry[] = [];
+  private readonly at = new Map<string, Set<number>>();
+
+  constructor(from: readonly Entry[]) {
+    for (const en of from) this.push(en);
+  }
+
+  push(en: Entry): void {
+    this.entries.push(en);
+    for (const key of keysOf(en)) this.index(key).add(this.entries.length - 1);
+  }
+
+  set(i: number, en: Entry): void {
+    const was = this.entries[i]!;
+    if (was === en) return;
+    this.entries[i] = en;
+    const before = keysOf(was);
+    const after = keysOf(en);
+    for (const key of before) if (!after.includes(key)) this.at.get(key)?.delete(i);
+    for (const key of after) if (!before.includes(key)) this.index(key).add(i);
+  }
+
+  /** An entry ahead of others, which moves every index after it: the indexes are made again. */
+  insert(i: number, en: Entry): void {
+    this.entries.splice(i, 0, en);
+    this.at.clear();
+    this.entries.forEach((e, j) => {
+      for (const key of keysOf(e)) this.index(key).add(j);
+    });
+  }
+
+  /** Where the entries under `key` are, in no order. */
+  under(key: string): number[] {
+    return [...(this.at.get(key) ?? [])];
+  }
+
+  private index(key: string): Set<number> {
+    let found = this.at.get(key);
+    if (!found) this.at.set(key, (found = new Set()));
+    return found;
+  }
+}
+
+/** The list a replay is being folded into, while `foldMany` folds it. */
+let building: Builder | undefined;
+
+const built = (entries: Entry[]): Builder | undefined => (building !== undefined && building.entries === entries ? building : undefined);
+
+/** The entries with `more` after them. */
+function added(entries: Entry[], ...more: Entry[]): Entry[] {
+  const b = built(entries);
+  if (!b) return [...entries, ...more];
+  for (const en of more) b.push(en);
+  return entries;
+}
+
+/**
+ * Where the first (or last) entry `test` holds for is, of those under `key`; -1 if none.
+ * `test` must hold only for entries under `key`.
+ */
+function findAt(entries: Entry[], key: string, test: (en: Entry) => boolean, which: "first" | "last" = "first"): number {
+  const b = built(entries);
+  if (!b) return which === "first" ? entries.findIndex(test) : lastIndex(entries, test);
+  let found = -1;
+  for (const i of b.under(key)) {
+    if ((found < 0 || (which === "first" ? i < found : i > found)) && test(entries[i]!)) found = i;
+  }
+  return found;
+}
+
+/** Every entry under `key` as `change` makes it, which leaves any other entry as it is. */
+function changed(entries: Entry[], key: string, change: (en: Entry) => Entry): Entry[] {
+  const b = built(entries);
+  if (!b) return entries.map(change);
+  for (const i of b.under(key)) b.set(i, change(entries[i]!));
+  return entries;
+}
+
+/** The entry at `i` as `change` makes it. */
+function changedAt(entries: Entry[], i: number, change: (en: Entry) => Entry): Entry[] {
+  const b = built(entries);
+  if (!b) return entries.map((en, j) => (j === i ? change(en) : en));
+  b.set(i, change(entries[i]!));
+  return entries;
+}
+
+/** `en` put in at `i`, ahead of the entry there. */
+function insertedAt(entries: Entry[], i: number, en: Entry): Entry[] {
+  const b = built(entries);
+  if (!b) return [...entries.slice(0, i), en, ...entries.slice(i)];
+  b.insert(i, en);
+  return entries;
+}
+
 /**
  * Fold one event into the transcript.
  *
@@ -1349,13 +1477,14 @@ function writtenAt(d: DurableEvent): number | undefined {
  * reads (`FoldOptions`); it is the clock's when not given.
  */
 export function fold(state: TranscriptState, e: TroupeEvent, options: FoldOptions = {}): TranscriptState {
-  const next = foldOne(state, e, options);
   const earlier = state.earlier;
-  if (!earlier || !isDurable(e) || !ANSWERS_EARLIER.has(e.type)) return next;
+  if (!earlier || !isDurable(e) || !ANSWERS_EARLIER.has(e.type)) return foldOne(state, e, options);
   // An answer to something the tail drew is the tail's; one to something before the
-  // checkpoint waits for its page, which may not be in yet.
+  // checkpoint waits for its page, which may not be in yet. What the tail drew is asked
+  // before the answer is folded, which may change the entries in place.
   const id = str(e.data["call_id"]);
-  const ours = id !== "" && state.entries.some((en) => en.seq > earlier.through && "callId" in en && en.callId === id);
+  const ours = id !== "" && findAt(state.entries, callKey(id), (en) => en.seq > earlier.through && "callId" in en && en.callId === id) >= 0;
+  const next = foldOne(state, e, options);
   return ours ? next : { ...next, earlier: { ...earlier, late: [...earlier.late, e] } };
 }
 
@@ -1370,11 +1499,38 @@ const ANSWERS_EARLIER: ReadonlySet<string> = new Set([
   "scratch_updated",
 ]);
 
-/** Every event in turn, as `fold` folds one: a replay folded at once, to be set once. */
+/**
+ * Every event in turn, as `fold` folds one: a replay folded at once, to be set once. The
+ * state is the one-at-a-time fold's, in time linear in the events; its entries are frozen.
+ */
 export function foldMany(state: TranscriptState, events: readonly TroupeEvent[], options: FoldOptions = {}): TranscriptState {
-  let s = state;
-  for (const e of events) s = fold(s, e, options);
-  return s;
+  return foldBuilt(state, events.length, (s, i) => fold(s, events[i]!, options));
+}
+
+/** Every held event in turn, each with the time it arrived, as `foldMany` folds them. */
+export function foldHeld(state: TranscriptState, held: ReadonlyArray<readonly [TroupeEvent, number]>): TranscriptState {
+  return foldBuilt(state, held.length, (s, i) => fold(s, held[i]![0], { now: held[i]![1] }));
+}
+
+function foldBuilt(state: TranscriptState, count: number, step: (s: TranscriptState, i: number) => TranscriptState): TranscriptState {
+  const outer = building;
+  let b = new Builder(state.entries);
+  building = b;
+  try {
+    let s: TranscriptState = { ...state, entries: b.entries };
+    for (let i = 0; i < count; i++) {
+      s = step(s, i);
+      // An event that made a list of its own is right, only slower: the fold goes on in a
+      // builder made from it.
+      if (s.entries !== b.entries) {
+        building = b = new Builder(s.entries);
+        s = { ...s, entries: b.entries };
+      }
+    }
+    return { ...s, entries: Object.freeze(b.entries) as Entry[] };
+  } finally {
+    building = outer;
+  }
 }
 
 function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = {}): TranscriptState {
@@ -1438,25 +1594,26 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
       if (str(d.data["source"]) === "harness") {
         return {
           ...started,
-          entries: [...state.entries, { kind: "system", ...base, type: "harness_note", text: `the harness said: ${str(d.data["text"])}` }],
+          entries: added(state.entries, { kind: "system", ...base, type: "harness_note", text: `the harness said: ${str(d.data["text"])}` }),
         };
       }
       // The end of a child the agent started in the background, handed to it once (troupe
       // Decision 853): whose and how it ended, in a line. What it had done is the child's own
       // `agent_done`, and its agent's next answer.
       if (str(d.data["source"]) === "subagent") {
-        return { ...started, entries: [...state.entries, { kind: "system", ...base, type: "subagent_end", text: subagentEndText(d) }] };
+        return { ...started, entries: added(state.entries, { kind: "system", ...base, type: "subagent_end", text: subagentEndText(d) }) };
       }
       // A subagent's first message is the brief it was handed, which its delegation has
       // already said, or will say as soon as it is written (the two race).
       const text = str(d.data["text"]);
-      const handed = isRoot(d.agent)
-        ? undefined
-        : state.entries.find((en): en is Extract<Entry, { kind: "delegation" }> => en.kind === "delegation" && samePath(en.childPath, d.agent) && en.task === text);
+      const at = isRoot(d.agent)
+        ? -1
+        : findAt(state.entries, delegationKey(d.agent, text), (en) => en.kind === "delegation" && samePath(en.childPath, d.agent) && en.task === text);
+      const handed = at < 0 ? undefined : (state.entries[at] as Extract<Entry, { kind: "delegation" }>);
       return {
         ...started,
-        entries: [
-          ...state.entries,
+        entries: added(
+          state.entries,
           handed
             ? briefOf(handed, base.seq)
             : {
@@ -1468,7 +1625,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
                 source: str(d.data["source"], "user"),
                 ...(typeof d.actor["via"] === "string" ? { via: d.actor["via"] } : {}),
               },
-        ],
+        ),
       };
     }
 
@@ -1480,13 +1637,13 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
     // The turn is over, so nothing of it is waited on any more.
     case "turn_ended": {
       const rested = isRoot(d.agent) ? { ...next, curtain: { ...next.curtain, sentAt: undefined, requestAt: undefined, byteAt: undefined } } : next;
-      if (!isRoot(d.agent) || str(d.data["reason"]) !== "agent_failed") return { ...rested, entries: [...state.entries, ...spent(base, d)] };
+      if (!isRoot(d.agent) || str(d.data["reason"]) !== "agent_failed") return { ...rested, entries: added(state.entries, ...spent(base, d)) };
       const detail = str(d.data["detail"]) || undefined;
       return {
         ...rested,
         failed: { reason: "agent_failed", detail },
         agentState: { ...next.agentState, [pathKey(d.agent)]: "idle" },
-        entries: [...state.entries, { kind: "system", ...base, type: "agent_failed", text: failedText(detail) }, ...spent(base, d)],
+        entries: added(state.entries, { kind: "system", ...base, type: "agent_failed", text: failedText(detail) }, ...spent(base, d)),
       };
     }
 
@@ -1498,7 +1655,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
         ...next,
         usage: addUsage(next.usage, usageOf(d.data["usage"])),
         costMicros: cost === undefined ? next.costMicros : (next.costMicros ?? 0) + cost,
-        entries: [...state.entries, { kind: "system", ...base, type: d.type, text: systemText(d) }],
+        entries: added(state.entries, { kind: "system", ...base, type: d.type, text: systemText(d) }),
       };
     }
 
@@ -1520,11 +1677,11 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
           : logged
             ? [{ kind: "reasoning", ...base, text: logged, ms: undefined }]
             : [];
-      const entries = [
-        ...state.entries,
+      const entries = added(
+        state.entries,
         ...thought,
         ...(text ? [{ kind: "assistant" as const, ...base, text, model: str(d.data["model"]) || undefined, costMicros: cost }] : []),
-      ];
+      );
       return {
         ...next,
         entries,
@@ -1543,23 +1700,20 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
     // A `show` is a card for the document it wrote, not a call with the whole document in
     // its arguments (issue #472).
     case "tool_call_started":
-      if (str(d.data["name"]) === "show") return { ...next, entries: [...state.entries, showCard(base, d, state.scratch)] };
+      if (str(d.data["name"]) === "show") return { ...next, entries: added(state.entries, showCard(base, d, state.scratch)) };
       return {
         ...next,
-        entries: [
-          ...state.entries,
-          {
-            kind: "tool",
-            ...base,
-            callId: str(d.data["call_id"]),
-            name: str(d.data["name"]),
-            args: d.data["args"],
-            ok: undefined,
-            content: undefined,
-            startedAt: writtenAt(d),
-            endedAt: undefined,
-          },
-        ],
+        entries: added(state.entries, {
+          kind: "tool",
+          ...base,
+          callId: str(d.data["call_id"]),
+          name: str(d.data["name"]),
+          args: d.data["args"],
+          ok: undefined,
+          content: undefined,
+          startedAt: writtenAt(d),
+          endedAt: undefined,
+        }),
       };
 
     // The call is over, and so is an approval or a question it was still waiting for: a
@@ -1571,7 +1725,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
       const refused = str(d.data["refused"]) || undefined;
       return {
         ...next,
-        entries: state.entries.map((en) =>
+        entries: changed(state.entries, callKey(id), (en) =>
           en.kind === "tool" && en.callId === id
             ? { ...en, ok, content: contentOf(d.data["content"]), endedAt: writtenAt(d), ...(refused ? { refused } : {}) }
             : en.kind === "scratch" && en.callId === id
@@ -1598,7 +1752,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
         title: str(d.data["title"]) || undefined,
         localPath: str(d.data["local_path"]) || undefined,
       };
-      return { ...next, entries: [...state.entries, file] };
+      return { ...next, entries: added(state.entries, file) };
     }
 
     // A document written to the scratchpad (issue #472): the session's list of them, and
@@ -1608,12 +1762,12 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
       const doc = scratchDocumentOf(d);
       if (!doc) return next;
       const waiting = doc.call_id
-        ? state.entries.findIndex((en) => en.kind === "scratch" && en.callId === doc.call_id)
-        : lastIndex(state.entries, (en) => en.kind === "scratch" && en.name === doc.name && en.version === undefined);
+        ? findAt(state.entries, callKey(doc.call_id), (en) => en.kind === "scratch" && en.callId === doc.call_id)
+        : findAt(state.entries, scratchKey(doc.name), (en) => en.kind === "scratch" && en.name === doc.name && en.version === undefined, "last");
       return {
         ...next,
         scratch: foldScratch(state.scratch, d),
-        entries: waiting < 0 ? state.entries : state.entries.map((en, i) => (i === waiting && en.kind === "scratch" ? fillCard(en, doc) : en)),
+        entries: waiting < 0 ? state.entries : changedAt(state.entries, waiting, (en) => (en.kind === "scratch" ? fillCard(en, doc) : en)),
       };
     }
 
@@ -1625,11 +1779,11 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
     case "cancelled":
       return {
         ...next,
-        entries: [
-          ...state.entries.map((en) => ((en.kind === "approval" || en.kind === "question") && within(en.agent, d.agent) ? closeUnanswered(en) : en)),
+        entries: added(
+          changed(state.entries, OPEN, (en) => ((en.kind === "approval" || en.kind === "question") && within(en.agent, d.agent) ? closeUnanswered(en) : en)),
           { kind: "system", ...base, type: d.type, text: systemText(d) },
           ...spent(base, d),
-        ],
+        ),
       };
 
     case "delegation_started": {
@@ -1646,9 +1800,9 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
       };
       // The child's first message may have been written first: it is the brief, not a
       // person's turn.
-      const first = state.entries.findIndex((en) => en.kind === "user" && samePath(en.agent, childPath) && en.text === delegation.task);
-      const entries = first < 0 ? state.entries : state.entries.map((en, i) => (i === first ? briefOf(delegation, en.seq) : en));
-      return { ...next, entries: [...entries, delegation] };
+      const first = findAt(state.entries, userKey(childPath, delegation.task), (en) => en.kind === "user" && samePath(en.agent, childPath) && en.text === delegation.task);
+      const entries = first < 0 ? state.entries : changedAt(state.entries, first, (en) => briefOf(delegation, en.seq));
+      return { ...next, entries: added(entries, delegation) };
     }
 
     // A question for a person. The harness's budget question rides on the same path under
@@ -1663,7 +1817,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
       const callId = str(d.data["call_id"]);
       const limits = ceilingOf(next.limits, d);
       if (hasQuestion(state, callId)) return { ...next, limits, entries: reopen(state.entries, callId) };
-      return { ...next, limits, entries: [...state.entries, budgetQuestion(base, callId, str(d.data["detail"], "budget exhausted"), [])] };
+      return { ...next, limits, entries: added(state.entries, budgetQuestion(base, callId, str(d.data["detail"], "budget exhausted"), [])) };
     }
 
     case "question_asked": {
@@ -1672,34 +1826,31 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
         const question = str(d.data["question"], "budget exhausted");
         const options = optionsOf(d.data["options"]);
         if (hasQuestion(state, callId)) return { ...next, entries: fillBudget(reopen(state.entries, callId), callId, question, options) };
-        return { ...next, entries: [...state.entries, budgetQuestion(base, callId, question, options)] };
+        return { ...next, entries: added(state.entries, budgetQuestion(base, callId, question, options)) };
       }
       if (hasQuestion(state, callId)) return { ...next, entries: reopen(state.entries, callId) };
       const preview = d.data["preview"];
       return {
         ...next,
-        entries: [
-          ...state.entries,
-          {
-            kind: "question",
-            ...base,
-            callId,
-            question: str(d.data["question"]),
-            options: optionsOf(d.data["options"]),
-            multiple: d.data["multiple"] === true,
-            asked: "agent",
-            ...(typeof preview === "string" ? { preview } : {}),
-            answer: undefined,
-            closed: false,
-          },
-        ],
+        entries: added(state.entries, {
+          kind: "question",
+          ...base,
+          callId,
+          question: str(d.data["question"]),
+          options: optionsOf(d.data["options"]),
+          multiple: d.data["multiple"] === true,
+          asked: "agent",
+          ...(typeof preview === "string" ? { preview } : {}),
+          answer: undefined,
+          closed: false,
+        }),
       };
     }
 
     // A workspace's command that asked before it was first sent and was not (troupe
     // Decision 814): the harness's sentence says how to run it later.
     case "command_declined":
-      return { ...next, entries: [...state.entries, { kind: "system", ...base, type: d.type, text: str(d.data["reason"], "the command was not sent") }] };
+      return { ...next, entries: added(state.entries, { kind: "system", ...base, type: d.type, text: str(d.data["reason"], "the command was not sent") }) };
 
     // The harness's own word on its question, beside the person's answer or instead of
     // it: under `approvals: deny` nobody is asked, and the budget says `deny` and the
@@ -1715,7 +1866,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
       const byName = person ? nameOf(person).authorName : undefined;
       return {
         ...next,
-        entries: state.entries.map((en) =>
+        entries: changed(state.entries, callKey(callId), (en) =>
           en.kind === "question" && en.callId === callId && en.answer === undefined
             ? { ...en, answer, ...(typeof by === "string" && by !== "" ? { answeredBy: by } : {}), ...(byName ? { answeredByName: byName } : {}) }
             : en,
@@ -1727,7 +1878,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
     // pod, a working copy's that the bundle's or a built-in's name beats; in a worktree,
     // one the main checkout has not committed. Said as the terminal client says it.
     case "files_skipped":
-      return { ...next, entries: [...state.entries, { kind: "system", ...base, type: d.type, text: filesSkippedText(d) }] };
+      return { ...next, entries: added(state.entries, { kind: "system", ...base, type: d.type, text: filesSkippedText(d) }) };
 
     // A wake past what the agent could not read (`session.repair`): one line where the
     // skipped event was, which the log keeps; the session is awake again, so not failed.
@@ -1736,7 +1887,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
       const line: Entry = { kind: "system", ...base, type: d.type, text: at ? `An event from ${when(at)} could not be read and was skipped` : "An event could not be read and was skipped" };
       const skipped = d.data["event"];
       const after = typeof skipped === "number" ? state.entries.findIndex((e) => e.seq > skipped) : -1;
-      const entries = after < 0 ? [...state.entries, line] : [...state.entries.slice(0, after), line, ...state.entries.slice(after)];
+      const entries = after < 0 ? added(state.entries, line) : insertedAt(state.entries, after, line);
       return { ...next, failed: undefined, entries };
     }
 
@@ -1769,7 +1920,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
           briefVersion: num(d.data["brief_version"]) ?? undefined,
           surveyVersion: num(d.data["survey_version"]) ?? undefined,
         },
-        entries: [...state.entries, { kind: "system", ...base, type: d.type, text: str(d.data["message"], "other tools' files are here: troupe onboard brings them in") }],
+        entries: added(state.entries, { kind: "system", ...base, type: d.type, text: str(d.data["message"], "other tools' files are here: troupe onboard brings them in") }),
       };
     }
 
@@ -1777,17 +1928,17 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
     // harness's own sentence (troupe #644, an organisation's output ceiling shortened the
     // thinking).
     case "config_note":
-      return { ...next, entries: [...state.entries, { kind: "system", ...base, type: d.type, text: str(d.data["message"], "a setting was held") }] };
+      return { ...next, entries: added(state.entries, { kind: "system", ...base, type: d.type, text: str(d.data["message"], "a setting was held") }) };
 
     // The organisation's memory changed while the session ran (troupe #55): a save on the
     // plane reached it, and this turn read the new versions. The harness's own sentence.
     case "memory_changed":
-      return { ...next, entries: [...state.entries, { kind: "system", ...base, type: d.type, text: str(d.data["message"], "the organisation's memory changed") }] };
+      return { ...next, entries: added(state.entries, { kind: "system", ...base, type: d.type, text: str(d.data["message"], "the organisation's memory changed") }) };
 
     // Somebody wrote a comment on an artifact this session published (troupe #62): said once,
     // with who, which artifact and what, for whoever steers the session to act on. Never input.
     case "artifact_commented":
-      return { ...next, entries: [...state.entries, { kind: "system", ...base, type: d.type, text: commentedText(d) }] };
+      return { ...next, entries: added(state.entries, { kind: "system", ...base, type: d.type, text: commentedText(d) }) };
 
     // Its configuration moved to another bundle version (troupe #1177): its owner raised it,
     // or its version was retired. One line, and the version the panel says from now on.
@@ -1795,7 +1946,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
       return {
         ...next,
         bundleVersion: str(d.data["to"]) || next.bundleVersion,
-        entries: [...state.entries, { kind: "system", ...base, type: d.type, text: upgradedText(d.data) }],
+        entries: added(state.entries, { kind: "system", ...base, type: d.type, text: upgradedText(d.data) }),
       };
 
     // Its owner gave the session to its team, or took it back (troupe #1169): one line, and
@@ -1803,8 +1954,8 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
     // What the harness offers the owner, at the root's rest: a card, once, whatever replays it.
     case "proposal_made": {
       const proposal = proposalOf(d.data);
-      if (!proposal || state.entries.some((e) => e.kind === "proposal" && e.id === proposal.id)) return next;
-      return { ...next, entries: [...state.entries, { kind: "proposal", ...base, ...proposal }] };
+      if (!proposal || findAt(state.entries, proposalKey(proposal.id), (e) => e.kind === "proposal" && e.id === proposal.id) >= 0) return next;
+      return { ...next, entries: added(state.entries, { kind: "proposal", ...base, ...proposal }) };
     }
 
     // The owner's answer, once: the card becomes its line.
@@ -1818,7 +1969,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
       const edited = Array.isArray(d.data["edited"]) ? d.data["edited"].filter((f): f is string => typeof f === "string") : undefined;
       return {
         ...next,
-        entries: state.entries.map((en) =>
+        entries: changed(state.entries, proposalKey(id), (en) =>
           en.kind === "proposal" && en.id === id && en.decision === undefined
             ? {
                 ...en,
@@ -1835,13 +1986,13 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
 
     case "session_visibility_changed": {
       const visibility = str(d.data["visibility"]) || undefined;
-      return { ...next, visibility, entries: [...state.entries, { kind: "system", ...base, type: d.type, text: visibilityChangedText(d) }] };
+      return { ...next, visibility, entries: added(state.entries, { kind: "system", ...base, type: d.type, text: visibilityChangedText(d) }) };
     }
 
     // Its owner changed how long it lasts (troupe #1209): one line, and the word for the head.
     case "session_lifespan_changed": {
       const lifespan = str(d.data["to"]) || undefined;
-      return { ...next, lifespan, entries: [...state.entries, { kind: "system", ...base, type: d.type, text: lifespanChangedText(d) }] };
+      return { ...next, lifespan, entries: added(state.entries, { kind: "system", ...base, type: d.type, text: lifespanChangedText(d) }) };
     }
 
     // The session became sensitive (troupe #1239), once and for good: a durable line, as a
@@ -1849,12 +2000,12 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
     case "session_marked_sensitive": {
       const mark = sensitiveOf(d.data);
       if (!mark || state.sensitive) return next;
-      return { ...next, sensitive: mark, entries: [...state.entries, { kind: "system", ...base, type: d.type, text: sensitiveLine(mark), mark }] };
+      return { ...next, sensitive: mark, entries: added(state.entries, { kind: "system", ...base, type: d.type, text: sensitiveLine(mark), mark }) };
     }
 
     // A reply the output cap cut, or one with nothing in it (troupe-remote Decision 659).
     case "truncated":
-      return { ...next, entries: [...state.entries, { kind: "system", ...base, type: d.type, text: truncatedText(d) }] };
+      return { ...next, entries: added(state.entries, { kind: "system", ...base, type: d.type, text: truncatedText(d) }) };
 
     case "approval_requested": {
       const gate = gateOf(d.data["delegation"]);
@@ -1863,23 +2014,20 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
       const cwd = d.data["cwd"];
       return {
         ...next,
-        entries: [
-          ...state.entries,
-          {
-            kind: "approval",
-            ...base,
-            callId: str(d.data["call_id"]),
-            tool: str(d.data["tool"]),
-            args: d.data["args"],
-            decision: undefined,
-            resolvedBy: undefined,
-            closed: false,
-            ...(gate ? { delegation: gate } : {}),
-            ...(publication ? { publication } : {}),
-            ...(rule ? { rule } : {}),
-            ...(typeof cwd === "string" && cwd !== "" ? { cwd } : {}),
-          },
-        ],
+        entries: added(state.entries, {
+          kind: "approval",
+          ...base,
+          callId: str(d.data["call_id"]),
+          tool: str(d.data["tool"]),
+          args: d.data["args"],
+          decision: undefined,
+          resolvedBy: undefined,
+          closed: false,
+          ...(gate ? { delegation: gate } : {}),
+          ...(publication ? { publication } : {}),
+          ...(rule ? { rule } : {}),
+          ...(typeof cwd === "string" && cwd !== "" ? { cwd } : {}),
+        }),
       };
     }
 
@@ -1890,7 +2038,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
       const byName = d.actor ? nameOf(d.actor).authorName : undefined;
       return {
         ...next,
-        entries: state.entries.map((en) =>
+        entries: changed(state.entries, callKey(id), (en) =>
           en.kind === "approval" && en.callId === id
             ? {
                 ...en,
@@ -1909,7 +2057,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
       const id = str(d.data["call_id"]);
       return {
         ...next,
-        entries: state.entries.map((en) =>
+        entries: changed(state.entries, callKey(id), (en) =>
           en.kind === "approval" && en.callId === id ? { ...en, resolvedBy: str(d.data["resolved_by"]) } : en,
         ),
       };
@@ -1920,17 +2068,17 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
       return {
         ...next,
         todo: items,
-        entries: [...state.entries, { kind: "todo", ...base, items, source: str(d.data["source"], "agent") }],
+        entries: added(state.entries, { kind: "todo", ...base, items, source: str(d.data["source"], "agent") }),
       };
     }
 
     // The goal (issue #59): said once in the transcript, where it happened, and kept for
     // the session's header, which shows it for as long as it is set.
     case "goal_set":
-      return { ...next, goal: str(d.data["text"]), entries: [...state.entries, { kind: "system", ...base, type: d.type, text: `goal: ${str(d.data["text"])}` }] };
+      return { ...next, goal: str(d.data["text"]), entries: added(state.entries, { kind: "system", ...base, type: d.type, text: `goal: ${str(d.data["text"])}` }) };
 
     case "goal_cleared":
-      return { ...next, goal: undefined, entries: [...state.entries, { kind: "system", ...base, type: d.type, text: "goal cleared" }] };
+      return { ...next, goal: undefined, entries: added(state.entries, { kind: "system", ...base, type: d.type, text: "goal cleared" }) };
 
     // A loop towards the goal: said in the transcript as it goes, as the terminal client
     // says it, and kept for the header — where it is while it runs, how it ended after.
@@ -1939,7 +2087,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
       return {
         ...next,
         loop: freshLoop(str(d.data["loop_id"]), max),
-        entries: [...state.entries, { kind: "system", ...base, type: d.type, text: max ? `loop: up to ${max} iterations towards the goal` : "loop: towards the goal" }],
+        entries: added(state.entries, { kind: "system", ...base, type: d.type, text: max ? `loop: up to ${max} iterations towards the goal` : "loop: towards the goal" }),
       };
     }
 
@@ -1952,7 +2100,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
         loop,
         // An iteration is a turn of its own, and the curtain line's words start again.
         curtain: { ...next.curtain, phases: {}, turn: next.curtain.turn + 1, turnAt: now() },
-        entries: [...state.entries, { kind: "system", ...base, type: d.type, text: `loop iteration ${iteration}${loop.max ? `/${loop.max}` : ""}` }],
+        entries: added(state.entries, { kind: "system", ...base, type: d.type, text: `loop iteration ${iteration}${loop.max ? `/${loop.max}` : ""}` }),
       };
     }
 
@@ -1960,7 +2108,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
       if (d.data["outcome"] !== "failed") return next;
       return {
         ...next,
-        entries: [...state.entries, { kind: "system", ...base, type: d.type, text: `loop iteration ${str(d.data["iteration"], "?")} failed${said(d.data["detail"])}` }],
+        entries: added(state.entries, { kind: "system", ...base, type: d.type, text: `loop iteration ${str(d.data["iteration"], "?")} failed${said(d.data["detail"])}` }),
       };
 
     case "loop_stopped": {
@@ -1973,7 +2121,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
         summary: str(d.data["summary"]) || undefined,
         iterations: num(d.data["iterations"]) ?? undefined,
       };
-      return { ...next, loop, entries: [...state.entries, { kind: "system", ...base, type: d.type, text: loopEnding(loop) }] };
+      return { ...next, loop, entries: added(state.entries, { kind: "system", ...base, type: d.type, text: loopEnding(loop) }) };
     }
 
     case "session_created":
@@ -1982,7 +2130,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
         profile: str(d.data["profile"]) || next.profile,
         bundleVersion: str(d.data["bundle_version"]) || next.bundleVersion,
         lifespan: str(d.data["lifespan"]) || next.lifespan,
-        entries: [...state.entries, { kind: "system", ...base, type: d.type, text: systemText(d) }],
+        entries: added(state.entries, { kind: "system", ...base, type: d.type, text: systemText(d) }),
       };
 
     case "agent_started":
@@ -1991,14 +2139,14 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
         bundleVersion: str(d.data["bundle_version"]) || next.bundleVersion,
         doneReason: isRoot(d.agent) ? undefined : next.doneReason,
         doneLimit: isRoot(d.agent) ? undefined : next.doneLimit,
-        entries: [...state.entries, { kind: "system", ...base, type: d.type, text: systemText(d) }],
+        entries: added(state.entries, { kind: "system", ...base, type: d.type, text: systemText(d) }),
       };
 
     case "profile_switched":
       return {
         ...next,
         profile: str(d.data["to"]) || next.profile,
-        entries: [...state.entries, { kind: "system", ...base, type: d.type, text: systemText(d) }],
+        entries: added(state.entries, { kind: "system", ...base, type: d.type, text: systemText(d) }),
       };
 
     // The session is finished when its root agent is: a subagent reporting, or one a
@@ -2011,7 +2159,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
         doneReason: isRoot(d.agent) ? str(d.data["reason"], "finished") : next.doneReason,
         doneLimit: isRoot(d.agent) ? str(d.data["limit"]) || undefined : next.doneLimit,
         agentState: { ...next.agentState, [pathKey(d.agent)]: "done" },
-        entries: [...withChanged(state.entries, d), { kind: "system", ...base, type: d.type, text: systemText(d) }, ...spent(base, d)],
+        entries: added(withChanged(state.entries, d), { kind: "system", ...base, type: d.type, text: systemText(d) }, ...spent(base, d)),
       };
 
     // The limit a budget stop ran into, where the `agent_done` before it did not name it.
@@ -2019,14 +2167,14 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
       return {
         ...next,
         doneLimit: isRoot(d.agent) ? next.doneLimit || str(d.data["limit"]) || undefined : next.doneLimit,
-        entries: [...state.entries, { kind: "system", ...base, type: d.type, text: systemText(d) }],
+        entries: added(state.entries, { kind: "system", ...base, type: d.type, text: systemText(d) }),
       };
 
     case "budget_warning":
       return {
         ...next,
         limits: ceilingOf(next.limits, d),
-        entries: [...state.entries, { kind: "system", ...base, type: d.type, text: systemText(d) }],
+        entries: added(state.entries, { kind: "system", ...base, type: d.type, text: systemText(d) }),
       };
 
     // A root that had finished took new input as a turn: it is no longer done. The line
@@ -2036,7 +2184,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
         ...next,
         doneReason: isRoot(d.agent) ? undefined : next.doneReason,
         doneLimit: isRoot(d.agent) ? undefined : next.doneLimit,
-        entries: [...state.entries, { kind: "system", ...base, type: d.type, text: WOKEN }],
+        entries: added(state.entries, { kind: "system", ...base, type: d.type, text: WOKEN }),
       };
 
     // Input a done agent did not take: dropped, and said so with why and what to do, from
@@ -2044,7 +2192,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
     case "input_after_done":
       return {
         ...next,
-        entries: [...state.entries, { kind: "system", ...base, type: d.type, text: notTakenText(next) }],
+        entries: added(state.entries, { kind: "system", ...base, type: d.type, text: notTakenText(next) }),
       };
 
     case "llm_error":
@@ -2052,7 +2200,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
         ...next,
         curtain: isRoot(d.agent) ? heard(next.curtain, now) : next.curtain,
         error: str(d.data["reason"], "model error"),
-        entries: [...state.entries, { kind: "system", ...base, type: d.type, text: systemText(d) }],
+        entries: added(state.entries, { kind: "system", ...base, type: d.type, text: systemText(d) }),
       };
 
     // A summary that never came, and what its call had used (troupe #1050). One /compact
@@ -2067,12 +2215,12 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
         costMicros: cost === undefined ? next.costMicros : (next.costMicros ?? 0) + cost,
       };
       if (d.data["reason"] === "manual") return counted;
-      return { ...counted, entries: [...state.entries, { kind: "system", ...base, type: d.type, text: systemText(d) }] };
+      return { ...counted, entries: added(state.entries, { kind: "system", ...base, type: d.type, text: systemText(d) }) };
     }
 
     default:
       if (!SYSTEM_TYPES.has(d.type)) return next;
-      return { ...next, entries: [...state.entries, { kind: "system", ...base, type: d.type, text: systemText(d) }] };
+      return { ...next, entries: added(state.entries, { kind: "system", ...base, type: d.type, text: systemText(d) }) };
   }
 }
 
@@ -2194,12 +2342,12 @@ function closeUnanswered(en: Extract<Entry, { kind: "approval" | "question" }>):
 }
 
 function hasQuestion(state: TranscriptState, callId: string): boolean {
-  return state.entries.some((en) => en.kind === "question" && en.callId === callId);
+  return findAt(state.entries, callKey(callId), (en) => en.kind === "question" && en.callId === callId) >= 0;
 }
 
 /** The question under `callId` asked again: open, unless somebody has answered it. */
 function reopen(entries: Entry[], callId: string): Entry[] {
-  return entries.map((en) => (en.kind === "question" && en.callId === callId && en.closed && en.answer === undefined ? { ...en, closed: false } : en));
+  return changed(entries, callKey(callId), (en) => (en.kind === "question" && en.callId === callId && en.closed && en.answer === undefined ? { ...en, closed: false } : en));
 }
 
 function budgetQuestion(base: { seq: number; agent: string[] }, callId: string, question: string, options: QuestionOption[]): Entry {
@@ -2208,7 +2356,7 @@ function budgetQuestion(base: { seq: number; agent: string[] }, callId: string, 
 
 /** The budget question's own words and options, once the question it rides on arrives. */
 function fillBudget(entries: Entry[], callId: string, question: string, options: QuestionOption[]): Entry[] {
-  return entries.map((en) => (en.kind === "question" && en.callId === callId && en.asked === "budget" ? { ...en, question, options } : en));
+  return changed(entries, callKey(callId), (en) => (en.kind === "question" && en.callId === callId && en.asked === "budget" ? { ...en, question, options } : en));
 }
 
 function optionsOf(v: unknown): QuestionOption[] {

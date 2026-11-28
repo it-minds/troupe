@@ -18,6 +18,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
+    "bench:fold": "tsx test/fold.bench.ts",
     "test": "node --test --import tsx --import ./test/support/image-reads.ts \"test/**/*.test.ts\""
   },
   "devDependencies": {
