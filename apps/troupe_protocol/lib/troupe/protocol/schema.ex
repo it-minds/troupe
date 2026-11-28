@@ -1025,6 +1025,9 @@ defmodule Troupe.Protocol.Schema do
       # A pod session raised to its channel's current bundle version by its owner: the
       # plane's, which the clients ask directly.
       "session.bundle.raise" => %{"session_id" => required(:string)},
+      # A pod session parked because its pod would not run it as its agent, moved by its
+      # owner to one its profile offers now: the plane's, which the clients ask directly.
+      "session.agent.set" => %{"session_id" => required(:string), "agent" => required(:string)},
       # A GitHub repository attached to a pod session by its owner, cloned by its pod into
       # `<owner>/<name>` without a restart, or one taken off: the plane's, which the clients
       # ask directly. `repository` is `owner/name`, or `{owner, name, ref}` to attach.

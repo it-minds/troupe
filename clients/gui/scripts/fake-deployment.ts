@@ -85,6 +85,9 @@ plane.seed("alice@example.com", { title: "Draft the pricing memo", profile: "dev
 // offers Erase now and Keep it; either is changed from its ⋯.
 plane.seed("alice@example.com", { title: "Which port does the gateway listen on?", profile: "dev", lifespan: "throwaway" });
 plane.seed("alice@example.com", { title: "Quarterly cost report", profile: "dev", lifespan: "persistent" });
+// A session parked because dev no longer offers the agent it ran as (#1267): it says which agent
+// is gone and offers dev's agents to move it to, after which it opens asleep.
+plane.park(plane.seed("alice@example.com", { title: "Review the ledger PR", profile: "dev" }).id, "pr-reviewer");
 // A session a records lookup made sensitive (#1239), where a publish was then refused: its row
 // and head are marked, its transcript says when and draws the refusal; giving it to the team
 // is refused or waits as SENSITIVE_SHARING says. Make it sensitive is on any other's ⋯.

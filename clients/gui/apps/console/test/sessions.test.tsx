@@ -24,6 +24,13 @@ const row = (id: string): HTMLTableRowElement | null => rows().find((r) => says(
 
 const { open, close } = opener(() => fake);
 
+/** The move's To, once it lists `agent` among those the profile offers. */
+const offering = (agent: string): Promise<HTMLSelectElement> =>
+  waitFor(() => {
+    const select = field("To") as HTMLSelectElement | null;
+    return select && [...select.options].some((o) => o.value === agent) ? select : null;
+  }, `the agents offered, ${agent} among them`);
+
 describe("sessions", () => {
   it("lists every session a platform admin may see, newest first, with owner, profile, state, size and pin", async () => {
     await open("#/sessions");
@@ -137,5 +144,54 @@ describe("sessions", () => {
     button("Next")!.click();
     await waitFor(() => says("26–40 of 40"), "the second page");
     expect(rows()).toHaveLength(15);
+  });
+  // A session parked because its pod would not run it as its agent (troupe #1267): each row
+  // says the agent it runs as, the parked one that its agent is gone; the list narrows by
+  // agent at the plane; and narrowed to a profile and an agent, every session there moves to
+  // another agent the profile offers, the parked one asleep again.
+  it("says each session's agent, narrows by agent, and moves a profile's sessions off a gone one", async () => {
+    await open("#/sessions");
+    await waitFor(() => row("s-7f3a9c26"), "the sessions");
+    const parked = row("s-7f3a9c26")!;
+    await sees("pr-reviewer", parked);
+    await sees("its agent is gone", parked);
+    await sees("build", () => row("s-7f3a9c21"));
+    expect(says("its agent is gone", row("s-7f3a9c21")!)).toBe(false);
+
+    type(field("Agent")!, "pr-reviewer");
+    await waitFor(() => rows().length === 1 && row("s-7f3a9c26") !== null, "the sessions running as pr-reviewer");
+    type(field("Agent")!, "");
+    await waitFor(() => rows().length === 10, "every session again");
+
+    // Its row's Move moves this one session.
+    button("Move", row("s-7f3a9c26")!)!.click();
+    await waitFor(() => says("s-7f3a9c26 ran as pr-reviewer, which dev no longer offers"), "the move of one");
+    type(await offering("build"), "build");
+    (await seesButton("Move s-7f3a9c26 to build")).click();
+
+    await waitFor(() => says("Moved to build."), "what it did");
+    const moved = fake.admin.sessions.find((s) => s.id === "s-7f3a9c26")!;
+    expect(moved.state).toBe("dormant");
+    expect(moved.agent).toBe("build");
+    expect(fake.admin.audit.filter((a) => a.action === "session.agent.set" && a.subject_id === "s-7f3a9c26")).toHaveLength(1);
+    await waitFor(() => !says("its agent is gone", row("s-7f3a9c26")!), "the row asleep again");
+  });
+
+  it("moves every session on a profile running as one agent, narrowed to both", async () => {
+    fake.admin.sessions.push({ ...fake.admin.sessions.find((s) => s.id === "s-7f3a9c22")!, id: "s-renamed-1", agent: "pr-reviewer", pinned: false });
+    await open("#/sessions");
+    await waitFor(() => row("s-7f3a9c26"), "the sessions");
+    type(field("Profile")!, "dev");
+    type(field("Agent")!, "pr-reviewer");
+    await waitFor(() => rows().length === 2 && says("Move every session on dev running as pr-reviewer"), "the move, narrowed");
+    type(await offering("build"), "build");
+    (await seesButton("Move them to build")).click();
+
+    await waitFor(() => says("2 sessions on dev moved from pr-reviewer to build."), "what it did");
+    for (const id of ["s-7f3a9c26", "s-renamed-1"]) {
+      expect(fake.admin.sessions.find((s) => s.id === id)!.agent).toBe("build");
+      expect(fake.admin.audit.some((a) => a.action === "session.agent.set" && a.subject_id === id && (a.detail as { via?: string }).via === "bulk")).toBe(true);
+    }
+    await waitFor(() => says("No session matches these filters"), "none left running as pr-reviewer");
   });
 });

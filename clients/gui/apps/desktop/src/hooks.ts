@@ -208,6 +208,12 @@ export interface Marks {
    * raise kept for when it is done, which the row says from then on.
    */
   raise: (row: FleetRow) => Promise<void>;
+  /**
+   * Move a pod session parked because its pod would not run it as its agent to one its
+   * profile offers, at the plane (troupe #1267): asleep again, which the row says at once, so
+   * the screen opens it. Its owner's alone. Rejects with the refusal.
+   */
+  move: (row: FleetRow, agent: string) => Promise<void>;
   /** How long it lasts, where it runs (`session.lifespan.set`, troupe #1209). Rejects with the refusal. */
   relive: (row: FleetRow, lifespan: Lifespan) => Promise<void>;
   /** Erase it now, where it runs (`session.erase`): a throwaway session's head offers it. Irreversible. */
@@ -316,6 +322,20 @@ export function useMarks(store: FleetStore, auth: AuthSession | null, daemon: Da
     },
     [store, auth],
   );
+  const move = useCallback(
+    async (row: FleetRow, agent: string) => {
+      if (row.kind !== "team" || !auth) throw new Error("Only a session on the platform is moved to another agent");
+      const answered = await auth.plane.setSessionAgent(await auth.token(), row.id, agent);
+      const raw = (row.raw && typeof row.raw === "object" ? row.raw : {}) as Record<string, unknown>;
+      store.patch(row.id, {
+        state: answered.state,
+        failed: null,
+        raw: { ...raw, state: answered.state, agent: answered.agent ?? agent, failed_reason: null, bundle_raise_to: answered.bundle_raise_to ?? null },
+      });
+      await store.refreshAfterChange();
+    },
+    [store, auth],
+  );
   const repository = useCallback(
     async (row: FleetRow, change: { attach: RepositoryName } | { takeOff: string }) => {
       if (row.kind !== "team" || !auth) throw new Error("Only a session on the platform works on a GitHub repository");
@@ -357,8 +377,8 @@ export function useMarks(store: FleetStore, auth: AuthSession | null, daemon: Da
     [store, where],
   );
   return useMemo(
-    () => ({ rename, keep, share, sensitive, raise, repository, relive, erase }),
-    [rename, keep, share, sensitive, raise, repository, relive, erase],
+    () => ({ rename, keep, share, sensitive, raise, move, repository, relive, erase }),
+    [rename, keep, share, sensitive, raise, move, repository, relive, erase],
   );
 }
 

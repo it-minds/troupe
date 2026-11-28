@@ -77,6 +77,8 @@ export function RowStatus({ row }: { row: FleetRow }): JSX.Element | null {
 const FAILED: Record<string, string> = {
   agent_failed: "The agent kept crashing and the session stopped",
   tool_failures: "A tool kept failing and the harness stopped the turn",
+  // Parked because its pod would not run it as its agent (troupe #1267).
+  agent_not_here: "Its agent is not on its profile any more, so it is read-only until its owner moves it to another",
 };
 
 /** What a row whose last turn failed says on hover: why, and what the agent raised where the source says. */

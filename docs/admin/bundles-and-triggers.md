@@ -131,6 +131,20 @@ panel, `/bundle update`) or `admin.bundle.retire` retires it, at its next start,
 `config_upgraded`. A channel with nothing published offers the built-in agents, unless the
 profile's `spec.agents` rule leaves some out ([profile options](profile-options.md#which-agents-a-profile-has)).
 
+**Renaming or removing an agent strands the sessions that run as it.** A session keeps the
+agent it was created as or switched to; at its next start on a version, or under a
+`spec.agents` rule, that does not offer it, it is parked read-only with
+`failed_reason: agent_not_here` (Decision 979), and its history stays readable.
+`admin.bundle.preview` and `admin.bundle.publish` answer `stranded`, how many sessions on the
+channel's profiles run as an agent the document does not offer. Move them before or after
+the publish (Decision 1127): every session on a profile at once with
+`admin.sessions.agent.move {profile, from, to}` (the console's Sessions narrowed to the
+profile and the agent, *Move them to*), asleep or waiting ones starting as `to` next, parked
+ones asleep again, running ones left and counted; one with `admin.sessions.agent.set
+{session_id, agent}`, or by its owner on its screen in the desktop app. Each moved session is
+owed a raise to the channel's current version and is one `session.agent.set` audit row;
+`admin.sessions.list` shows `agent` and `failed_reason`, and filters by `agent`.
+
 **A server that accepts only a signed-in person** is not a bundle server. Some MCP servers
 publish OAuth protected-resource metadata, answer a call without a token with `401`, and
 act as the person who signed in, refusing a service account's token: a bundle server's

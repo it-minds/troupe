@@ -1292,6 +1292,12 @@ function AgentBuilder({
 function publishWords(channel: string, preview: BundlePreview, profiles: string[]): string[] {
   const out: string[] = [];
   for (const l of preview.losers) out.push(`${l.team} loses the ${l.kind.replace("_", " ")} ${l.name} on ${l.profile}: its grant allows an entry this version no longer has.`);
+  // Sessions recorded as an agent this version does not offer are parked for it at their next start (troupe #1267).
+  if (preview.stranded) {
+    out.push(
+      `${count(preview.stranded, "session runs", "sessions run")} as an agent this version does not offer: each turns read-only at its next start unless you move it to another agent first (Sessions, filtered by profile and agent).`,
+    );
+  }
   out.push(profiles.length ? `Every pod on ${profiles.join(", ")} is told to update, and new sessions there get this version.` : `No profile follows ${channel} yet: nothing runs it until one does.`);
   out.push("Sessions already running keep the version they started on.");
   out.push("History is append-only: this is a new version, and an older one's content can be published again later.");

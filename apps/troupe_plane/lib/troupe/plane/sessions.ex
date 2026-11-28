@@ -534,6 +534,87 @@ defmodule Troupe.Plane.Sessions do
   def owe_raise(session_id, version, by),
     do: put_fields(session_id, %{bundle_raise_to: version, bundle_raise_by: by})
 
+  @doc """
+  A session parked because its pod would not run it as its agent, given another and put
+  back to sleep: `dormant`, with no `failed_reason`, so the next open wakes it as `agent`.
+  One conditional write, so a session that is no longer parked so, by a second move or an
+  erasure, is `{:error, :not_parked}` and stays as it is.
+  """
+  @spec unpark_as(String.t(), String.t()) :: {:ok, Session.t()} | {:error, :not_parked}
+  def unpark_as(session_id, agent) do
+    query =
+      from(s in Session,
+        where: s.id == ^session_id and s.state == "read_only" and s.failed_reason == "agent_not_here",
+        select: s
+      )
+
+    case Repo.update_all(query,
+           set: [agent: agent, state: "dormant", failed_reason: nil, updated_at: DateTime.utc_now()]
+         ) do
+      {1, [session]} -> {:ok, session}
+      {0, _} -> {:error, :not_parked}
+    end
+  end
+
+  @doc """
+  The agent a session no pod runs is recorded as, changed from `from` to `to`: one asleep or
+  waiting for a place, which its next start sends `to`. A session that started, moved or was
+  erased since it was read is `{:error, :moved}` and stays as it is.
+  """
+  @spec rename_agent(String.t(), String.t(), String.t()) :: {:ok, Session.t()} | {:error, :moved}
+  def rename_agent(session_id, from, to) do
+    query =
+      from(s in Session,
+        where: s.id == ^session_id and s.agent == ^from and s.state in ["dormant", "pending"],
+        select: s
+      )
+
+    case Repo.update_all(query, set: [agent: to, updated_at: DateTime.utc_now()]) do
+      {1, [session]} -> {:ok, session}
+      {0, _} -> {:error, :moved}
+    end
+  end
+
+  @doc """
+  The pod sessions on `profile` recorded as running as `agent` that a move of every one of
+  them reaches: asleep, waiting, running, and parked because their pod would not run them
+  as it. Parked for another reason, erased or on a computer, a session is not one. `:all`
+  for every team, or the ids of the teams an administrator sees.
+  """
+  @spec naming_agent(String.t(), String.t(), :all | [Ecto.UUID.t()]) :: [Session.t()]
+  def naming_agent(profile, agent, teams) do
+    query =
+      from(s in Session,
+        where:
+          s.profile == ^profile and s.agent == ^agent and s.kind == "team" and
+            (s.state in ["dormant", "pending", "active"] or
+               (s.state == "read_only" and s.failed_reason == "agent_not_here")),
+        order_by: s.id
+      )
+
+    case teams do
+      :all -> Repo.all(query)
+      ids -> Repo.all(from(s in query, where: s.team_id in ^ids))
+    end
+  end
+
+  @doc """
+  How many pod sessions on `profile` that are not erased are recorded as running as an
+  agent outside `agents`: what a bundle that offers only `agents` there leaves without the
+  agent they run as. A row with no agent runs the profile's default and is not counted.
+  """
+  @spec count_off_agents(String.t(), [String.t()]) :: non_neg_integer()
+  def count_off_agents(profile, agents) do
+    Repo.one(
+      from(s in Session,
+        where:
+          s.profile == ^profile and s.kind == "team" and not is_nil(s.agent) and
+            s.agent not in ^agents and s.state not in ^@erasing,
+        select: count(s.id)
+      )
+    )
+  end
+
   @doc "Set a session's lifecycle state directly. Erasure is the only caller."
   @spec put_state(String.t(), String.t()) :: {:ok, Session.t()} | {:error, term()}
   def put_state(session_id, state), do: put_fields(session_id, %{state: state})
@@ -1139,6 +1220,9 @@ defmodule Troupe.Plane.Sessions do
 
       {:team_id, team_id}, acc ->
         from(s in acc, where: s.team_id == ^team_id)
+
+      {:agent, agent}, acc when is_binary(agent) ->
+        from(s in acc, where: s.agent == ^agent)
 
       {:kind, kind}, acc ->
         from(s in acc, where: s.kind == ^kind)
