@@ -151,7 +151,12 @@ defmodule Troupe.TurnCostTest do
         "truncated" => true,
         "asked_again" => true,
         "stopped" => %{
-          "usage" => %{"input_tokens" => 900, "cache_read" => 0, "cache_write" => 0, "output_tokens" => 0}
+          "usage" => %{
+            "input_tokens" => 900,
+            "cache_read" => 0,
+            "cache_write" => 0,
+            "output_tokens" => 0
+          }
         }
       })
 
