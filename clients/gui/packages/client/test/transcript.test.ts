@@ -746,6 +746,34 @@ describe("questions, and what the daemon says about limits (troupe-remote Decisi
     assert.equal(texts[6], "conversation compacted, as asked with /compact");
   });
 
+  // troupe #1272: the summary the agent now remembers the folded part by was not shown.
+  it("keeps a compaction's summary, the range it folded and the model that wrote it on its line", () => {
+    seq = 0;
+    const state = foldAll([
+      durable("compacted", { summary: "Asked for a release.\n\nChanged mix.exs.", reason: "manual", command_id: "c-1", model: "cheap-model", folded_through: 412 }),
+      durable("compacted", { summary: "Later work.", reason: "threshold", folded_through: 900 }),
+    ]);
+
+    const [manual, threshold] = state.entries as Extract<Entry, { kind: "system" }>[];
+    assert.equal(manual!.text, "conversation compacted, as asked with /compact: cheap-model summarised everything through event 412");
+    assert.deepEqual(manual!.compaction, { summary: "Asked for a release.\n\nChanged mix.exs.", through: 412, model: "cheap-model" });
+    assert.equal(threshold!.text, "conversation compacted: everything through event 900 summarised");
+    assert.deepEqual(threshold!.compaction, { summary: "Later work.", through: 900, model: undefined });
+  });
+
+  // troupe #1273: a summary cut off is asked again, and only how that ended is a line.
+  it("draws nothing for a summary asked again, and the cut-off failure as the one line", () => {
+    seq = 0;
+    const cut = (more: Record<string, unknown>) =>
+      durable("compaction_failed", { reason: "threshold", truncated: true, error: "the summary was cut off at its cap of 4000 tokens twice", ...more });
+    const state = foldAll([cut({ asked_again: true, error: "the summary was cut off at its cap of 2000 tokens; it is asked again" }), cut({})]);
+
+    assert.deepEqual(
+      state.entries.map((e) => (e as Extract<Entry, { kind: "system" }>).text),
+      ["conversation not compacted: the summary was cut off at its cap of 4000 tokens twice; it goes on as it was"],
+    );
+  });
+
   it("names the person and the tools when somebody's own tools are offered to the session (troupe #668)", () => {
     seq = 0;
     // As `Troupe.Session.ClientTools` writes it: the person is `actor`, there is no `subject`.

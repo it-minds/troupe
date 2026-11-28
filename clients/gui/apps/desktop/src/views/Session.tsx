@@ -109,7 +109,7 @@ import type { PaletteScreen, Sides } from "./CommandPalette";
 import { Files } from "./Files";
 import { PodConfig } from "./PodConfig";
 import { Publish } from "./Publish";
-import { Curtain, InlineMarkdown, Markdown, ProseFrame, ReasoningFrame, StripLine, ToolFrame, useNow } from "./Frames";
+import { Curtain, InlineMarkdown, Markdown, ProseFrame, ReasoningFrame, StripLine, SummaryFrame, ToolFrame, useNow } from "./Frames";
 import { GoalLine, LoopStatus } from "./Goal";
 import { LocalControls } from "./LocalControls";
 import { Instructions } from "./Instructions";
@@ -2170,6 +2170,7 @@ const StreamEntry = memo(function StreamEntry({
                 ? sensitiveLine(entry.mark, { here: local })
                 : entry.text}
           </p>
+          {entry.compaction?.summary && <SummaryFrame text={entry.compaction.summary} open={level === "everything"} />}
           {step && (
             <p className="note">
               {step}

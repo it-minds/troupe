@@ -244,7 +244,7 @@ export type Entry =
    * `mark` on the line that says it became sensitive, for a view that says whose rules hold
    * it where the session runs (`sensitiveLine` with `here`); `text` says the profile's.
    */
-  | { kind: "system"; seq: number; agent: string[]; type: string; text: string; mark?: SensitiveMark }
+  | { kind: "system"; seq: number; agent: string[]; type: string; text: string; mark?: SensitiveMark; compaction?: Compaction }
   /**
    * Something the harness offers the session's owner (troupe #1208): a card while it is
    * open, which only the owner answers, and its answer's line once it is not. Nothing waits
@@ -257,6 +257,33 @@ export type Entry =
    * `through`; what came before is drawn above it as it is paged in.
    */
   | { kind: "earlier"; seq: number; agent: string[]; summary: string; at: string | undefined };
+
+/**
+ * What a `compacted` replaced the conversation before it with (troupe #1272): the summary
+ * the agent now remembers that part by, the log's seq it stands for everything through
+ * (`folded_through`), and the model that wrote it. Absent from a log written before each.
+ */
+export interface Compaction {
+  summary: string;
+  through: number | undefined;
+  model: string | undefined;
+}
+
+function compactionOf(data: Record<string, unknown>): Compaction {
+  return {
+    summary: str(data["summary"]),
+    through: num(data["folded_through"]) ?? undefined,
+    model: str(data["model"]) || undefined,
+  };
+}
+
+/** Which part a compaction folded, and who wrote its summary, after the line's colon; nothing where the log does not say. */
+function foldedWords(c: Compaction): string {
+  if (c.model && c.through !== undefined) return `: ${c.model} summarised everything through event ${c.through}`;
+  if (c.through !== undefined) return `: everything through event ${c.through} summarised`;
+  if (c.model) return `: summarised by ${c.model}`;
+  return "";
+}
 
 /**
  * The session's latest loop towards its goal (`session.loop.start`), as its events say:
@@ -1085,9 +1112,11 @@ function systemText(d: DurableEvent): string {
       return `agent restarted, replaying ${str(d.data["replayed_events"], "0")} events`;
     case "profile_switched":
       return switchedText(d);
-    case "compacted":
-      if (d.data["reason"] === "context_overflow") return "conversation compacted, because the prompt no longer fit the model";
-      return d.data["reason"] === "manual" ? "conversation compacted, as asked with /compact" : "conversation compacted";
+    case "compacted": {
+      const folded = foldedWords(compactionOf(d.data));
+      if (d.data["reason"] === "context_overflow") return `conversation compacted, because the prompt no longer fit the model${folded}`;
+      return d.data["reason"] === "manual" ? `conversation compacted, as asked with /compact${folded}` : `conversation compacted${folded}`;
+    }
     case "compaction_failed":
       return `conversation not compacted: ${str(d.data["error"], "the summary did not come")}; it goes on as it was`;
     case "budget_warning":
@@ -1498,7 +1527,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
         ...next,
         usage: addUsage(next.usage, usageOf(d.data["usage"])),
         costMicros: cost === undefined ? next.costMicros : (next.costMicros ?? 0) + cost,
-        entries: [...state.entries, { kind: "system", ...base, type: d.type, text: systemText(d) }],
+        entries: [...state.entries, { kind: "system", ...base, type: d.type, text: systemText(d), compaction: compactionOf(d.data) }],
       };
     }
 
@@ -2066,7 +2095,9 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
         usage: addUsage(next.usage, usageOf(stopped["usage"])),
         costMicros: cost === undefined ? next.costMicros : (next.costMicros ?? 0) + cost,
       };
-      if (d.data["reason"] === "manual") return counted;
+      // One cut off and asked again (troupe #1273) is not over: a `compacted`, or another
+      // of these, says how it ended.
+      if (d.data["reason"] === "manual" || d.data["asked_again"] === true) return counted;
       return { ...counted, entries: [...state.entries, { kind: "system", ...base, type: d.type, text: systemText(d) }] };
     }
 

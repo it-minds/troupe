@@ -341,20 +341,24 @@ defmodule Troupe.Protocol.Schema do
         "thinking_dropped" => optional(:integer),
         "prefix_mismatch" => optional(:string)
       },
-      # A compaction whose summary never came: refused, timed out or crashed. The
-      # conversation is as it was, and the agent goes on. `reason` as the `compacted` would
-      # have had it, `error` a sentence of what went wrong, `model` and `prompt_bytes` the
-      # summariser's call as `compacted` says them, and `stopped` that call in `llm_error`'s
-      # words when the agent stopped it or the provider had said what it used, which a replay,
-      # the listing and the ledger count. One a person asked for is followed by an `llm_error`
-      # saying so.
+      # A summary given up on: refused, timed out, crashed, or cut off by its output cap.
+      # The conversation is as it was, and the agent goes on. `reason` as the `compacted`
+      # would have had it, `error` a sentence of what went wrong, `model` and `prompt_bytes`
+      # the summariser's call as `compacted` says them, and `stopped` that call in
+      # `llm_error`'s words when the agent stopped it or the provider had said what it used,
+      # which a replay, the listing and the ledger count. `truncated` on one the cap cut off;
+      # with `asked_again` the summariser was asked once more, and a `compacted` or another
+      # `compaction_failed` follows, so a client draws nothing for it. One a person asked
+      # for, not asked again, is followed by an `llm_error` saying so.
       "compaction_failed" => %{
         "reason" => required(:string),
         "error" => required(:string),
         "command_id" => optional(:string),
         "model" => optional(:string),
         "prompt_bytes" => optional(:object),
-        "stopped" => optional(:object)
+        "stopped" => optional(:object),
+        "truncated" => optional(:boolean),
+        "asked_again" => optional(:boolean)
       },
       # What the log comes to at `through`, the root's rest after the root's `compacted` at
       # `compacted`, written by the session itself (`Troupe.Session.Checkpoint`). A cache in

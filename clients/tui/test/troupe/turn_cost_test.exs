@@ -141,6 +141,23 @@ defmodule Troupe.TurnCostTest do
     # One /compact asked for is said by the `llm_error` after it, not twice.
     asked = fold(turn("go", 1) ++ [failed.("manual")])
     refute Enum.any?(transcript(asked), &match?({:system, "context not compacted" <> _}, &1))
+
+    # Root issue #1273: a summary cut off and asked again is counted, and says nothing,
+    # since the compaction is not over.
+    again =
+      wire("compaction_failed", %{
+        "reason" => "threshold",
+        "error" => "the summary was cut off at its cap of 2000 tokens",
+        "truncated" => true,
+        "asked_again" => true,
+        "stopped" => %{
+          "usage" => %{"input_tokens" => 900, "cache_read" => 0, "cache_write" => 0, "output_tokens" => 0}
+        }
+      })
+
+    cut = fold(turn("go", 2) ++ [again])
+    assert Model.tokens(cut) == "↑1.1k ↓2"
+    refute Enum.any?(transcript(cut), &match?({:system, "context not compacted" <> _}, &1))
   end
 
   test "a log written before turns were counted ends its turns as it did" do

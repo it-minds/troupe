@@ -1264,6 +1264,8 @@ defmodule Troupe.Remote.Translate do
   defp compacted_note(_data), do: "context compacted"
 
   defp not_compacted(_emit, %{"reason" => "manual"}), do: []
+  # A summary cut off and asked again: a `compacted` or another of these follows.
+  defp not_compacted(_emit, %{"asked_again" => true}), do: []
 
   defp not_compacted(emit, data) do
     error = data["error"] || "the summary did not come"

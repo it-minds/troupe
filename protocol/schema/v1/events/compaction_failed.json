@@ -3,6 +3,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": true,
   "properties": {
+    "asked_again": {
+      "type": "boolean"
+    },
     "command_id": {
       "type": "string"
     },
@@ -20,6 +23,9 @@
     },
     "stopped": {
       "type": "object"
+    },
+    "truncated": {
+      "type": "boolean"
     }
   },
   "required": [
