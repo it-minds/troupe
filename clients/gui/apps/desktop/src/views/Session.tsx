@@ -93,6 +93,7 @@ import type { Marks, SessionHandle } from "../hooks";
 import { curtainLine, curtainUp, DEFAULT_DETAIL, isDetail, layout, waitingOn, waitingWords } from "../frames";
 import type { Detail, Drawn, LayoutCache } from "../frames";
 import { holdPlace } from "../anchor";
+import { useTurnWindow } from "../window";
 import { copyText } from "../clipboard";
 import { saveFile, shell } from "../shell";
 import { AgentSwitch, sessionAgents } from "./AgentSwitch";
@@ -1650,16 +1651,24 @@ function Stream({
   // Where two or more people steer, an answered question names who answered it.
   const several = severalSteer(state, self);
 
+  // The turns as the chat draws them: the person's line that began each, then the rest.
+  const groups = useMemo(() => groupsOf(drawn), [drawn]);
+  const keys = useMemo(() => groups.map((g) => g.turn), [groups]);
+  // Only the turns near the reader are drawn; the others keep their room above and below.
+  const stream = useRef<HTMLDivElement>(null);
+  const win = useTurnWindow(keys, stream);
+  const toTail = win.toTail;
+
   const bottom = useRef<HTMLDivElement>(null);
   // What the session adds goes at the bottom; a page of its history drawn above is not that.
   const tail = state.entries.length - (state.earlier?.drawn ?? 0);
   useEffect(() => {
-    // Scrolling is not focus: an arriving event must never move the caret.
-    bottom.current?.scrollIntoView({ block: "end" });
+    // Scrolling is not focus: an arriving event must never move the caret. Where the reader
+    // had scrolled away from the newest turns, they are drawn again first.
+    toTail(() => bottom.current?.scrollIntoView({ block: "end" }));
   }, [tail, state.streaming, state.pending.length, notes.length, state.thinking === "", line === null]);
 
   // A page of history goes in above what is on screen, which stays where it was.
-  const stream = useRef<HTMLDivElement>(null);
   const place = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
     place.current?.();
@@ -1669,18 +1678,6 @@ function Stream({
     place.current = holdPlace(stream.current);
     void onEarlier();
   };
-
-  // The turns as the chat draws them: the person's line that began each, then the rest.
-  const groups: Group[] = [];
-  drawn.forEach((d, i) => {
-    const next = drawn[i + 1]?.entry.seq ?? Infinity;
-    const group = groups.at(-1);
-    if (!group || group.turn !== d.turn) {
-      const opens = d.entry.kind === "user" && isRoot(d.entry.agent);
-      groups.push({ turn: d.turn, person: opens ? d : null, rest: opens ? [] : [{ d, next }] });
-      if (opens) groups.at(-1)!.rest.push({ d: drawnAside(d), next });
-    } else group.rest.push({ d, next });
-  });
 
   // What is under way now, in the last reply: reasoning as it comes, the answer as it is
   // written, and the line that says what runs.
@@ -1703,8 +1700,37 @@ function Stream({
   // The last turn is still being answered while it has not said what it cost.
   const lastOpen = drawn.at(-1)?.entry.kind !== "turn";
 
+  // The newest turn is drawn in the part that says what arrives; the others before it.
+  const newestDrawn = win.atTail && groups.length > 0;
+  const turnOf = (g: Group): JSX.Element => {
+    const last = g === groups.at(-1);
+    return (
+      <TurnGroup
+        key={g.turn}
+        group={g}
+        working={last && working}
+        liveParts={last && lastOpen ? liveParts : null}
+        startWords={startWords}
+        notes={notes}
+        reply={replies.get(g.turn)}
+        self={self}
+        several={several}
+        local={local}
+        readBlob={readBlob}
+        onSetup={onSetup}
+        onScratch={onScratch}
+        onSave={onSave}
+        onRetry={onRetry}
+        onPublish={onPublish}
+        onProposal={onProposal}
+        owner={owner}
+        onToggle={toggle}
+      />
+    );
+  };
+
   return (
-    <div className="stream" aria-live="polite" ref={stream}>
+    <div className="stream" ref={stream}>
       {state.entries.length === 0 && <Loading what="Reading the session. The newest part arrives first." />}
       {state.earlier?.more && (
         <p className="note earlier-more">
@@ -1725,59 +1751,57 @@ function Stream({
       )}
 
       <NotesAt notes={notes} from={-Infinity} to={state.entries[0]?.seq ?? Infinity} />
-      {groups.map((g, gi) => {
-        const last = gi === groups.length - 1;
-        const reply = replies.get(g.turn);
-        return (
-          <TurnGroup
-            key={g.turn}
-            group={g}
-            working={last && working}
-            liveParts={last && lastOpen ? liveParts : null}
-            startWords={startWords}
-            notes={notes}
-            reply={reply}
-            self={self}
-            several={several}
-            local={local}
-            readBlob={readBlob}
-            onSetup={onSetup}
-            onScratch={onScratch}
-            onSave={onSave}
-            onRetry={onRetry}
-            onPublish={onPublish}
-            onProposal={onProposal}
-            owner={owner}
-            onToggle={toggle}
-          />
-        );
-      })}
-      {/* Under way with nothing of the turn drawn yet, or after a turn that said its cost. */}
-      {working && (groups.length === 0 || !lastOpen) && (
-        <div className="reply">
-          <span className="avatar" aria-hidden="true">
-            <Mask size={20} />
-          </span>
-          <div className="reply-body">
-            <span className="who">Troupe</span>
-            {liveParts}
-          </div>
-        </div>
-      )}
+      {win.above > 0 && <div className="window-gap above" aria-hidden="true" style={{ height: win.above }} />}
+      {groups.slice(win.start, newestDrawn ? win.end - 1 : win.end).map(turnOf)}
+      {win.below > 0 && <div className="window-gap below" aria-hidden="true" style={{ height: win.below }} />}
 
-      {/* Queued, not optimistic: it is not in the stream until the server says it is. */}
-      {state.pending.map((p) => (
-        <article key={p.commandId} className="turn person self queued">
-          <div className="byline">
-            <Pill status="queued">{p.queued ? "Queued" : "Sending"}</Pill>
+      {/* What the session adds is said as it comes: the newest turn, what is under way and
+          what is queued. The turns drawn as the reader scrolls are outside it, so moving
+          through the transcript announces nothing. */}
+      <div className="live-tail" aria-live="polite">
+        {newestDrawn && turnOf(groups.at(-1)!)}
+        {/* Under way with nothing of the turn drawn yet, or after a turn that said its cost. */}
+        {working && (groups.length === 0 || !lastOpen) && (
+          <div className="reply">
+            <span className="avatar" aria-hidden="true">
+              <Mask size={20} />
+            </span>
+            <div className="reply-body">
+              <span className="who">Troupe</span>
+              {liveParts}
+            </div>
           </div>
-          <div className="body">{p.text}</div>
-        </article>
-      ))}
+        )}
+
+        {/* Queued, not optimistic: it is not in the stream until the server says it is. */}
+        {state.pending.map((p) => (
+          <article key={p.commandId} className="turn person self queued">
+            <div className="byline">
+              <Pill status="queued">{p.queued ? "Queued" : "Sending"}</Pill>
+            </div>
+            <div className="body">{p.text}</div>
+          </article>
+        ))}
+      </div>
 
       <div ref={bottom} />
     </div>
   );
+}
+
+/** The turns as the chat draws them: the person's line that began each, then the rest. */
+function groupsOf(drawn: Drawn[]): Group[] {
+  const groups: Group[] = [];
+  drawn.forEach((d, i) => {
+    const next = drawn[i + 1]?.entry.seq ?? Infinity;
+    const group = groups.at(-1);
+    if (!group || group.turn !== d.turn) {
+      const opens = d.entry.kind === "user" && isRoot(d.entry.agent);
+      groups.push({ turn: d.turn, person: opens ? d : null, rest: opens ? [] : [{ d, next }] });
+      if (opens) groups.at(-1)!.rest.push({ d: drawnAside(d), next });
+    } else group.rest.push({ d, next });
+  });
+  return groups;
 }
 
 // The person's line that began a turn, drawn on its own, stands in the reply only for the
@@ -1847,7 +1871,7 @@ const TurnGroup = memo(function TurnGroup({ group: g, working, liveParts, startW
   // A reply is the troupe's part of a turn; the session's own lines stand on their own.
   const isReply = g.rest.some(({ d }) => REPLY_KINDS.has(d.entry.kind) && !(d.hidden && d.entry.kind === "user")) || working;
   return (
-    <>
+    <div className="turn-group" data-turn={g.turn}>
       {g.person && <StreamEntry drawn={g.person} words={null} self={entry.self} local={entry.local} readBlob={entry.readBlob} onScratch={entry.onScratch} onSave={entry.onSave} />}
       {isReply ? (
         <div className="reply">
@@ -1863,7 +1887,7 @@ const TurnGroup = memo(function TurnGroup({ group: g, working, liveParts, startW
       ) : (
         g.rest.map(entryOf)
       )}
-    </>
+    </div>
   );
 }, sameGroup);
 

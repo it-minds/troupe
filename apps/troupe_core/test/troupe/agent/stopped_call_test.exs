@@ -8,6 +8,8 @@ defmodule Troupe.Agent.StoppedCallTest do
 
   use Troupe.SessionCase, async: true
 
+  alias Troupe.Agent.Spend
+  alias Troupe.Session.{Summary, Usage}
   alias Troupe.Test.EndlessStandIn
 
   @overflow {:error, {:http_status, 400, "prompt is too long: 250000 tokens > 200000 maximum"}}
@@ -49,6 +51,33 @@ defmodule Troupe.Agent.StoppedCallTest do
 
       # Five replies and the summary that was stopped, which had reported its prompt.
       assert %{"calls" => 6, "input_tokens" => 600} = ended.data["turn"]
+
+      # Written, so it is counted from the log and not live only (issue #1050): what the
+      # summariser was asked and why, and the call as `llm_error` says a stopped one.
+      assert [failed] = events_of_type(sid, :compaction_failed)
+      assert %{"reason" => "context_overflow", "model" => "fake-model", "error" => error} = failed.data
+      assert error =~ "did not answer in time"
+      assert %{"total" => bytes} = failed.data["prompt_bytes"]
+      assert bytes > 0
+      assert %{"model" => "fake-model", "usage" => %{"input_tokens" => 100}} = failed.data["stopped"]
+
+      # The session's summary says what the listing and the ledger read off the same log.
+      events = Troupe.replay_from(sid, 0)
+      spent = Spend.of(events, ["root"])
+      summary = Summary.snapshot(sid)
+      assert summary["cost_micros"] == spent.cost_micros
+      assert summary["tokens"] == spent.usage.input_tokens + spent.usage.output_tokens
+      assert %{input_tokens: 100, model: "fake-model"} = Usage.record(sid, failed)
+
+      # And a restart charges the budget for it, as it was live.
+      before = budget(sid).input_tokens
+      agent = Registry.agent_pid(sid, ["root"])
+      ref = Process.monitor(agent)
+      Process.exit(agent, :kill)
+      assert_receive {:DOWN, ^ref, :process, ^agent, :killed}, 2_000
+      await_event(sid, :agent_restarted)
+      await_state(sid, [:idle])
+      assert budget(sid).input_tokens == before
     end
 
     test "that reported nothing is counted as a call nobody priced", context do

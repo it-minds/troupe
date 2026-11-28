@@ -129,6 +129,26 @@ describe("what a turn cost (issue #389)", () => {
     assert.deepEqual(old.usage, { input_tokens: 100, cache_read: 1_000, cache_write: 0, output_tokens: 1 });
     assert.equal((last(old) as Extract<Entry, { kind: "system" }>).text, "conversation compacted");
   });
+
+  it("counts the call of a compaction that failed, and says so when the harness started it", () => {
+    const failed = (reason: string) =>
+      durable("compaction_failed", {
+        reason,
+        error: "the model did not answer in time",
+        stopped: { model: "cheap", usage: { input_tokens: 900, cache_read: 0, cache_write: 0, output_tokens: 0 }, gateway: { cost_micros: 2_000 } },
+      });
+    seq = 0;
+    const state = foldAll([...turn("go", 2), failed("threshold")]);
+    assert.equal(state.costMicros, 27_000);
+    assert.deepEqual(state.usage, { input_tokens: 1_100, cache_read: 2_000, cache_write: 0, output_tokens: 2 });
+    assert.equal((last(state) as Extract<Entry, { kind: "system" }>).text, "conversation not compacted: the model did not answer in time; it goes on as it was");
+
+    // One /compact asked for is said by the `llm_error` after it, and counted all the same.
+    seq = 0;
+    const asked = foldAll([...turn("go", 1), failed("manual")]);
+    assert.equal(asked.costMicros, 14_500);
+    assert.ok(!asked.entries.some((e) => e.kind === "system" && e.type === "compaction_failed"));
+  });
 });
 
 describe("the turn line's figures", () => {

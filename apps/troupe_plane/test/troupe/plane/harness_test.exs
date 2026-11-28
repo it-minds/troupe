@@ -163,6 +163,93 @@ defmodule Troupe.Plane.HarnessTest do
       assert {:ok, %{"sessions" => []}} = Harness.call("sessions.list", %{}, context(stranger))
     end
 
+    # The order a client receives is the order a `limit` cuts, so it has to be recency on
+    # the wire: ids that sort the other way round from activity show which one it is.
+    test "most recently active first, and a limit keeps the most recent" do
+      team = team_with_grant("engineering", "dev", name: "engineering")
+      ada = person("ada@example.test", ["engineering"])
+      grace = person("grace@example.test", ["engineering"])
+
+      oldest = session!("s-c", ada, team, visibility: "private")
+      middle = session!("s-b", grace, team, visibility: "team")
+      newest = session!("s-a", grace, team, visibility: "private")
+      idle = session!("s-0", ada, team, visibility: "private")
+      {:ok, _} = Sessions.grant_access(newest.id, ada.subject, "viewer", grace.subject)
+
+      now = DateTime.utc_now()
+      active_at(oldest, DateTime.add(now, -300))
+      active_at(middle, DateTime.add(now, -200))
+      active_at(newest, DateTime.add(now, -100))
+      active_at(idle, nil)
+
+      list = fn params ->
+        {:ok, %{"sessions" => rows}} = Harness.call("sessions.list", params, context(ada))
+        Enum.map(rows, & &1["id"])
+      end
+
+      assert list.(%{}) == [newest.id, middle.id, oldest.id, idle.id]
+      assert list.(%{"limit" => 2}) == [newest.id, middle.id]
+    end
+
+    # A role is computed for the page, not per row: the queries a listing costs do not
+    # grow with the sessions a person can see through their team or an invitation.
+    test "a listing costs the same number of queries for two sessions as for ten" do
+      team = team_with_grant("engineering", "dev", name: "engineering")
+      ada = person("ada@example.test", ["engineering"])
+      grace = person("grace@example.test", ["engineering"])
+
+      add = fn n ->
+        for i <- 1..n do
+          session!("s-team-#{i}", grace, team, visibility: "team")
+          invited = session!("s-acl-#{i}", grace, team, visibility: "private")
+          {:ok, _} = Sessions.grant_access(invited.id, ada.subject, "viewer", grace.subject)
+        end
+      end
+
+      list = fn -> Harness.call("sessions.list", %{}, context(ada)) end
+
+      add.(1)
+      {{:ok, %{"sessions" => two}}, few} = queries(list)
+      add.(4)
+      {{:ok, %{"sessions" => ten}}, many} = queries(list)
+
+      assert {length(two), length(ten)} == {2, 10}
+      assert Enum.all?(ten, &(&1["your_role"] == "viewer"))
+      assert many == few
+    end
+
+    # The same answer as asking one session at a time, for every road to a session.
+    test "the roles on a page are the ones asked one session at a time" do
+      team = team_with_grant("engineering", "dev", name: "engineering")
+      other = team_with_grant("design", "ux", name: "design")
+      ada = person("ada@example.test", ["engineering"])
+      grace = person("grace@example.test", ["engineering", "design"])
+
+      sessions = [
+        session!("s-own", ada, team, visibility: "private"),
+        session!("s-team", grace, team, visibility: "team"),
+        session!("s-not-mine", grace, other, visibility: "team"),
+        session!("s-both", grace, team, visibility: "team"),
+        session!("s-invited", grace, other, visibility: "private"),
+        session!("s-hidden", grace, team, visibility: "private")
+      ]
+
+      [_, _, _, both, invited, _] = sessions
+      {:ok, _} = Sessions.grant_access(both.id, ada.subject, "viewer", grace.subject)
+      {:ok, _} = Sessions.grant_access(invited.id, ada.subject, "collaborator", grace.subject)
+
+      roles = fn ->
+        expected = Map.new(sessions, &{&1.id, Sessions.role_for(ada, &1)})
+        assert Sessions.roles_for(ada, sessions) == expected
+        Enum.map(sessions, &expected[&1.id])
+      end
+
+      assert roles.() == [:admin, :observe, nil, :observe, :control, nil]
+
+      {:ok, _} = Identity.update_team(team, %{members_may_control: true})
+      assert roles.() == [:admin, :control, nil, :control, :control, nil]
+    end
+
     # What the worker last reported, so an inbox is this listing and not a replay: a
     # question waits on a person as an approval does (#172).
     test "a row carries the approvals and the questions still open" do
@@ -1416,6 +1503,33 @@ defmodule Troupe.Plane.HarnessTest do
   # -- helpers ----------------------------------------------------------------
 
   defp context(user), do: %{user: user, platform_admin?: false}
+
+  defp active_at(session, at) do
+    Repo.update_all(from(s in Sessions.Session, where: s.id == ^session.id),
+      set: [last_active_at: at]
+    )
+  end
+
+  # What `fun` answers and how many queries it sent, counted from the repository's own
+  # telemetry in this process alone, so nothing another process does is in the number.
+  defp queries(fun) do
+    handler = "queries-#{System.unique_integer([:positive])}"
+    counter = :counters.new(1, [])
+    config = %{pid: self(), counter: counter}
+    :telemetry.attach(handler, [:troupe, :plane, :repo, :query], &__MODULE__.count/4, config)
+
+    try do
+      result = fun.()
+      {result, :counters.get(counter, 1)}
+    after
+      :telemetry.detach(handler)
+    end
+  end
+
+  @doc false
+  def count(_event, _measurements, _metadata, %{pid: pid, counter: counter}) do
+    if self() == pid, do: :counters.add(counter, 1, 1)
+  end
 
   defp session!(id, owner, team, opts) do
     {:ok, session} =

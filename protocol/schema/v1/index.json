@@ -161,6 +161,7 @@
     "events/checkpoint.json",
     "events/command_declined.json",
     "events/compacted.json",
+    "events/compaction_failed.json",
     "events/config_note.json",
     "events/config_upgraded.json",
     "events/context_status.json",

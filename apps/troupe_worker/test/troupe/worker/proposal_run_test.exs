@@ -22,6 +22,11 @@ defmodule Troupe.Worker.ProposalRunTest do
     context = requires_tier(context)
     test = self()
 
+    # The pod's whole host first, then this test's publish over it: the gate asks the host
+    # what the plane says of a new version before it asks anyone, and the host left behind
+    # by whatever ran before in this VM (a daemon's, in the umbrella's run) is not a pod's.
+    :ok = Troupe.Worker.Artifacts.install()
+
     Troupe.Artifacts.install(fn params, _ctx ->
       send(test, {:published, params})
 

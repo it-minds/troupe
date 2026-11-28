@@ -1671,8 +1671,27 @@ main {
   margin: 0;
 }
 .stream > .note + .note,
+.turn-group > .note + .note,
+.stream > .note + .turn-group > .note:first-child,
+.turn-group:has(> .note:last-child) + .turn-group > .note:first-child,
+.turn-group:has(> .note:last-child) + .live-tail > .turn-group:first-child > .note:first-child,
 .reply-body > .note + .note {
   margin-top: -18px;
+}
+/* A turn is a key for the window over the transcript, not a box: what is in it lays out
+   as the stream's own children. The turns not drawn keep their room in a block above and
+   one below what is (`window.ts`). The newest turn, what is under way and what is queued
+   are a box of their own, the one that says what arrives, spaced as the stream is. */
+.turn-group {
+  display: contents;
+}
+.window-gap {
+  flex: none;
+}
+.live-tail {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
 }
 /* The start: a line in the screen face across the column. */
 .stream > .divider {

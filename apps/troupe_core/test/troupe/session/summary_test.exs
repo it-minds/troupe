@@ -9,6 +9,7 @@ defmodule Troupe.Session.SummaryTest do
 
   use Troupe.SessionCase, async: true
 
+  alias Troupe.Agent.Spend
   alias Troupe.Session.Log
   alias Troupe.Session.Summary
 
@@ -247,6 +248,35 @@ defmodule Troupe.Session.SummaryTest do
       end
     end
   end
+
+  # Issue #1050: the fold counted `llm_response` only, and the listing counts the
+  # summariser's call on `compacted` and a stopped one on the event that says so.
+  test "counts every call the listing counts: a reply, a summariser's, and a stopped one" do
+    call = fn input, micros ->
+      %{"usage" => %{"input_tokens" => input, "output_tokens" => 1}, "gateway" => %{"cost_micros" => micros}}
+    end
+
+    events = [
+      fold_event(1, "llm_response", Map.put(call.(100, 10), "message", %{"role" => "assistant", "content" => []})),
+      fold_event(2, "compacted", Map.merge(call.(200, 20), %{"summary" => "s", "conversation" => []})),
+      fold_event(3, "compaction_failed", %{"reason" => "threshold", "error" => "e", "stopped" => call.(300, 30)}),
+      fold_event(4, "llm_error", %{"reason" => "timed out", "stopped" => call.(400, 40)}),
+      fold_event(5, "cancelled", %{"stopped" => call.(500, 50)}),
+      # Written before they carried figures, or a call that reported nothing.
+      fold_event(6, "compacted", %{"summary" => "s", "conversation" => []}),
+      fold_event(7, "llm_error", %{"reason" => "refused", "stopped" => %{"model" => "m"}})
+    ]
+
+    folded = Enum.reduce(events, Summary.empty(), &Summary.fold(&2, &1))
+
+    assert folded["tokens"] == 1_500 + 5
+    assert folded["cost_micros"] == 150
+    assert folded["cost"] == 150 / 1_000_000
+    assert folded["cost_micros"] == Spend.of(events, ["root"]).cost_micros
+  end
+
+  defp fold_event(seq, type, data),
+    do: %Event{seq: seq, type: type, agent: ["root"], data: data, ts: "2026-11-28T00:00:00Z"}
 
   defp recorded(name), do: fold_log(@recorded, name)
   defp asked(name), do: fold_log(@questions, name)

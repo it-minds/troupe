@@ -53,7 +53,9 @@ defmodule Troupe.LLM.Fake do
       `{:endless, ms}` never answers but streams a delta every `ms` for as long as it is
       let, after reporting the prompt's usage as Anthropic's `message_start` does, and
       `{:endless, ms, :no_usage}` reports none, as an OpenAI-compatible stream says its
-      usage only at the end
+      usage only at the end; `{:input_tokens, n, step}` answers `step` reporting a prompt
+      of `n` tokens rather than 100; `{:thinking_resent, mismatch, step}` answers it as a
+      call sent again without its thinking, `mismatch` the header's words or `nil`
     * `:routes` — per-agent scripts, `%{"root" => [...], "explore" => [...]}`, keyed by
       agent name. Several agents run concurrently, so one shared list cannot say which
       answer belongs to whom; a route can. Falls back to `:steps` for agents with no
@@ -351,6 +353,31 @@ defmodule Troupe.LLM.Fake do
     case render(step, state) do
       {:ok, response, delay} -> {:ok, %{response | stop_reason: stop_reason}, delay}
       other -> other
+    end
+  end
+
+  # A prompt of `tokens`, for a test of what compaction reads: every other step reports the
+  # same 100 whatever was sent.
+  defp render({:input_tokens, tokens, step}, state) do
+    case render(step, state) do
+      {:ok, %Response{usage: usage} = response, delay} ->
+        usage = %{usage | input_tokens: tokens}
+        {:ok, %{response | usage: usage, gateway: gateway(usage, state.cost_micros)}, delay}
+
+      other ->
+        other
+    end
+  end
+
+  # An answer to a call the API refused for its thinking and was sent again without it, as
+  # the Anthropic adapter reports one, with the header's words.
+  defp render({:thinking_resent, mismatch, step}, state) do
+    case render(step, state) do
+      {:ok, response, delay} ->
+        {:ok, %{response | thinking_resent: true, prefix_mismatch: mismatch}, delay}
+
+      other ->
+        other
     end
   end
 

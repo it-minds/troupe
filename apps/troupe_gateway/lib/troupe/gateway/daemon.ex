@@ -22,7 +22,8 @@ defmodule Troupe.Gateway.Daemon do
       ├── Idle          shuts the daemon down after a quiet period
       ├── Memory        the organisation's memory, asked for again while a token is held
       ├── Policy        the plane's word on this machine, asked for again while a token is held
-      └── Lifespan      erases the throwaway sessions here whose window has passed
+      ├── Lifespan      erases the throwaway sessions here whose window has passed
+      └── MCPSessions   the MCP sessions a connection's `mcp.tools` and `mcp.call` hold
 
   `Troupe.Sessions` and the session trees themselves live in `troupe_core`'s own
   supervision tree, so the daemon can restart its listener without disturbing a
@@ -40,6 +41,7 @@ defmodule Troupe.Gateway.Daemon do
     Listener,
     LocalOnly,
     Loopback,
+    MCPSessions,
     Memory,
     Plane,
     Policy,
@@ -116,7 +118,10 @@ defmodule Troupe.Gateway.Daemon do
       {Policy, Keyword.get(opts, :policy, [])},
       # The throwaway sessions on this computer whose window has passed, erased every ten
       # minutes; it serves nobody, so a restart of it restarts nothing a client uses.
-      {Lifespan, Keyword.get(opts, :lifespan, [])}
+      {Lifespan, Keyword.get(opts, :lifespan, [])},
+      # Last, so a restart of it restarts nothing else, and so it stops first: each
+      # connection's MCP sessions are ended while the daemon goes, a short wait at most.
+      MCPSessions
     ]
 
     # rest_for_one: the Listener hands sockets to Connections and the Idle watcher

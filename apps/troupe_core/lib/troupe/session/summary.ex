@@ -204,21 +204,19 @@ defmodule Troupe.Session.Summary do
     snapshot |> Map.put("tool", nil) |> close_approvals(ids) |> close_questions(ids)
   end
 
-  def fold(snapshot, %Event{type: "llm_response", data: data}) do
-    usage = Map.get(data, "usage") || %{}
-    tokens = Map.get(usage, "input_tokens", 0) + Map.get(usage, "output_tokens", 0)
-    gateway = Map.get(data, "gateway") || %{}
-    micros = Map.get(snapshot, "cost_micros", 0) + (Map.get(gateway, "cost_micros") || 0)
+  # Every model call the listing counts: a reply, the summariser's on the `compacted` that
+  # took its answer, and a call the agent stopped on the event that says so. A `compacted`
+  # or a stop written before they carried figures adds nothing.
+  def fold(snapshot, %Event{type: "llm_response", data: data}), do: spent(snapshot, data)
 
-    snapshot
-    |> Map.update("tokens", tokens, &(&1 + tokens))
-    |> Map.put("cost_micros", micros)
-    |> Map.put("cost", micros / 1_000_000)
-  end
+  def fold(snapshot, %Event{type: "compacted", data: data}), do: spent(snapshot, data)
 
   def fold(snapshot, %Event{type: "llm_error", data: data}) do
-    Map.put(snapshot, "error", data["reason"])
+    snapshot |> spent(data["stopped"]) |> Map.put("error", data["reason"])
   end
+
+  def fold(snapshot, %Event{type: "compaction_failed", data: data}),
+    do: spent(snapshot, data["stopped"])
 
   def fold(snapshot, %Event{type: "approval_requested", agent: path, data: data}) do
     id = data["call_id"]
@@ -262,8 +260,9 @@ defmodule Troupe.Session.Summary do
   # A cancel stops the agent it reached and every agent under it, and one it took down
   # never logs another word — so an approval or a question anywhere in that subtree ends
   # here. The same rule the TUI keeps for what it shows as pending.
-  def fold(snapshot, %Event{type: "cancelled", agent: path}) do
+  def fold(snapshot, %Event{type: "cancelled", agent: path, data: data}) do
     snapshot
+    |> spent(data["stopped"])
     |> close_approvals(asked_below(snapshot, @approval_agents, path))
     |> close_questions(asked_below(snapshot, @question_agents, path))
   end
@@ -293,6 +292,21 @@ defmodule Troupe.Session.Summary do
   end
 
   def fold(snapshot, %Event{}), do: snapshot
+
+  # A call's `usage` and `gateway`, in `llm_response`'s words, added to the totals.
+  defp spent(snapshot, %{} = call) do
+    usage = Map.get(call, "usage") || %{}
+    tokens = Map.get(usage, "input_tokens", 0) + Map.get(usage, "output_tokens", 0)
+    gateway = Map.get(call, "gateway") || %{}
+    micros = Map.get(snapshot, "cost_micros", 0) + (Map.get(gateway, "cost_micros") || 0)
+
+    snapshot
+    |> Map.update("tokens", tokens, &(&1 + tokens))
+    |> Map.put("cost_micros", micros)
+    |> Map.put("cost", micros / 1_000_000)
+  end
+
+  defp spent(snapshot, _none), do: snapshot
 
   # Only where there is a list to close them in: `tool_call_completed` is in every log,
   # and a projection that gained an empty `approvals` from it would be a different map
