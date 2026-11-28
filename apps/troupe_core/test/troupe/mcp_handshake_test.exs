@@ -203,6 +203,45 @@ defmodule Troupe.MCPHandshakeTest do
       :ok = GenServer.stop(holder)
     end
 
+    test "a person's renewed token drops their older session, and leaves another person's",
+         context do
+      {:ok, holder} = Sessions.start_link()
+      table = Sessions.table(holder)
+
+      person = %Server{
+        name: "notes",
+        url: context.fake.url,
+        credential_mode: :person,
+        sessions: table
+      }
+
+      ada = %{person | owner: "idp|ada"}
+      bo = %{person | owner: "idp|bo"}
+
+      assert {:ok, _} = Client.call_tool(%{ada | credential: "ada-1"}, "search", %{"topic" => "a"})
+      assert {:ok, _} = Client.call_tool(%{bo | credential: "bo-1"}, "search", %{"topic" => "b"})
+      assert {:ok, _} = Client.call_tool(%{ada | credential: "ada-2"}, "search", %{"topic" => "c"})
+
+      # Ada's first session is out of the table: her renewed token is the same person's.
+      # Bo's is another person's and stays.
+      assert kept(table) == [{"session-2", "idp|bo"}, {"session-3", "idp|ada"}]
+
+      # Dropped, not ended: a pod holds a person's credential only for a call, so nothing
+      # here can end the session it opened, and the server expires it.
+      refute Enum.any?(requests(), &(&1.method == "DELETE"))
+      assert Map.has_key?(FakeMCP.sessions(context.fake), "session-1")
+
+      # A person-mode session nobody said the owner of replaces nothing.
+      assert {:ok, _} =
+               Client.call_tool(%{person | credential: "who-1"}, "search", %{"topic" => "d"})
+
+      assert {:ok, _} =
+               Client.call_tool(%{person | credential: "who-2"}, "search", %{"topic" => "e"})
+
+      assert length(kept(table)) == 4
+      :ok = GenServer.stop(holder)
+    end
+
     test "the session ends at the server when the local session stops", context do
       %{session: session} = with_server(context)
       await_mcp(session.id, "notes", [:ready])
@@ -406,6 +445,14 @@ defmodule Troupe.MCPHandshakeTest do
       call_id: "call-1",
       agent_pid: self()
     }
+  end
+
+  # The sessions a table keeps, by id and whose they are.
+  defp kept(table) do
+    table
+    |> :ets.tab2list()
+    |> Enum.map(fn {_key, session} -> {session.id, Map.get(session, :owner)} end)
+    |> Enum.sort()
   end
 
   # What the server has seen since the last time this was asked, in order.

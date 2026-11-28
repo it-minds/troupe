@@ -1948,8 +1948,8 @@ defmodule Troupe.Gateway.Dispatch do
 
   # The person's own MCP servers and skills (Decision 700): the daemon's alone, for the
   # same reason as the settings. `mcp.status`, which a pod answers too, is above.
-  defp handle("mcp." <> _ = method, params, _context), do: local_sources(method, params)
-  defp handle("skills." <> _ = method, params, _context), do: local_sources(method, params)
+  defp handle("mcp." <> _ = method, params, context), do: local_sources(method, params, context)
+  defp handle("skills." <> _ = method, params, context), do: local_sources(method, params, context)
 
   # A first run's questions (Decision 705): the daemon's alone, since they write the
   # settings file and start a session on this machine. An answer that wrote the settings
@@ -2055,9 +2055,9 @@ defmodule Troupe.Gateway.Dispatch do
          reason: "name the items by id, or pass all: true"
        })}
 
-  defp local_sources(method, params) do
+  defp local_sources(method, params, context) do
     if Process.whereis(Troupe.Gateway.Daemon),
-      do: LocalSources.call(method, params),
+      do: LocalSources.call(method, params, context.connection),
       else: {:error, Error.new(:method_not_found, %{method: method})}
   end
 

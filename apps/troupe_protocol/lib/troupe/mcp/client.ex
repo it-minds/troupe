@@ -201,6 +201,7 @@ defmodule Troupe.MCP.Client do
       # here for a `DELETE` later (`Troupe.MCP.Sessions`).
       ends_with: if(server.credential_mode == :person and headers != [], do: nil, else: headers),
       kept_for: Sessions.kept_for(server),
+      owner: server.owner,
       # The `DELETE` that ends it goes where the server's requests may (Decision 875).
       pinned: server.pinned
     }

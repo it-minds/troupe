@@ -1,33 +1,37 @@
 defmodule Troupe.MCP.Sessions do
   @moduledoc """
-  The MCP sessions one caller holds with the servers it calls (Decision 746).
+  The MCP sessions one caller holds with the servers it calls.
 
   A server that keeps state per client hands one an `Mcp-Session-Id` in its answer to
   `initialize` and wants it on every request after; `Troupe.MCP.Client` opens the session
   and this keeps it, so every call to that server reuses it rather than opening its own.
   The caller is whoever lives as long as the sessions should: a local session keeps one of
-  these in its supervision tree, a worker pod one in its application's, and the sessions
-  end when it stops.
+  these in its supervision tree, a worker pod one in its application's, the daemon one for
+  each connection that calls a person's server through `mcp.tools` and `mcp.call`
+  (`owner:`, the process whose end is theirs), and the sessions end when it stops.
 
   **The key is the server and the credential that went out.** A server binds a session to
   whoever opened it, so a person's token and a profile's are never one session, and a
   credential that changes (a token refreshed) opens a new one. The credential is hashed into
   the key, not held in it.
 
-  **A credential that replaced another ends the other's session** (Decision 757). Each
-  session is also kept for a configured server and whose credential it carries
-  (`kept_for/1`), and a session kept for the same as an older one, under another key, is a
-  token renewed or a sign-in refreshed: the older one is taken out and ended. Not a
-  person-mode server's, where every person is a caller of their own and nothing here tells
-  one person's renewed token from another person's. A server the caller no longer calls
-  has its sessions ended too (`retain/2`).
+  **A credential that replaced another ends the other's session.** Each session is also
+  kept for a configured server and whose credential it carries (`kept_for/1`), and a
+  session kept for the same as an older one, under another key, is a token renewed or a
+  sign-in refreshed: the older one is taken out and ended. On a person-mode server every
+  person is a caller of their own, so there it is the same person's older session that is
+  taken out, told by the owner the call carried (`Troupe.MCP.Server`'s `owner`), and one
+  whose owner nobody said is left. A server the caller no longer calls has its sessions
+  ended too (`retain/2`).
 
-  **Ending them is best-effort.** When the holder stops, each session the server issued is
-  ended with a `DELETE`, which a server may refuse with `405` and which nothing waits on
-  for long; a server forgets an idle session in time anyway. That `DELETE` needs the
-  credential the session was opened with, so it is kept beside the session, except a
-  person's credential on a pod, which the pod holds only for as long as a call takes
-  (`Troupe.MCP.person_credential/2`): that session is left to the server's own expiry.
+  **Ending them is best-effort, and waited on once.** When the holder stops, each session
+  the server issued is ended with a `DELETE`, all at once, and whatever has not answered
+  within one short wait is let go: a slow server costs a stop that wait, never one per
+  session, and a server forgets an idle session in time anyway. A `405` is let be. That
+  `DELETE` needs the credential the session was opened with, so it is kept beside the
+  session, except a person's credential on a pod, which the pod holds only for as long as
+  a call takes (`Troupe.MCP.person_credential/2`): that session, taken out or left at the
+  end, is left to the server's own expiry.
 
   An ETS table rather than this process's state, because a lookup is on the path of every
   call to every server and must not queue behind another. It is public: the callers write
@@ -39,11 +43,14 @@ defmodule Troupe.MCP.Sessions do
 
   alias Troupe.MCP.Client
 
+  # How long a stop waits for the `DELETE`s it sends, all of them together.
+  @ends_within 1_500
+
   @typedoc """
   A session, as a server issued it: its id (`nil` when the server keeps none), the
   protocol version it chose, where it is, the headers that end it (`nil` when they are
-  not held), what it is kept for, and whether its server is reached only at an address
-  checked first (Decision 875).
+  not held), what it is kept for, whose a person-mode session is when that was said, and
+  whether its server is reached only at an address its name was checked at first.
   """
   @type session :: %{
           required(:id) => String.t() | nil,
@@ -51,6 +58,7 @@ defmodule Troupe.MCP.Sessions do
           required(:url) => String.t(),
           required(:ends_with) => [{String.t(), String.t()}] | nil,
           required(:kept_for) => kept_for(),
+          optional(:owner) => String.t() | nil,
           optional(:pinned) => boolean()
         }
 
@@ -133,24 +141,31 @@ defmodule Troupe.MCP.Sessions do
   @doc """
   Take out the sessions a session just kept under `key` replaces, for the caller to end:
   those kept for the same server and caller under another credential, which a renewed
-  token or a refreshed sign-in leaves behind. None for a person-mode server, whose
-  credentials are as many people's.
+  token or a refreshed sign-in leaves behind. On a person-mode server, whose credentials
+  are as many people's, only the same owner's, and none when nobody said whose it is.
   """
   @spec superseded(table(), term(), session()) :: [session()]
   def superseded(nil, _key, _session), do: []
-  def superseded(_table, _key, %{kept_for: {_url, _name, :person}}), do: []
 
-  def superseded(table, key, %{kept_for: kept_for}) do
-    table
-    |> entries()
-    |> Enum.filter(fn {other, older} -> other != key and older.kept_for == kept_for end)
-    |> take(table)
+  def superseded(table, key, %{kept_for: kept_for} = session) do
+    owner = Map.get(session, :owner)
+
+    if match?({_url, _name, :person}, kept_for) and not is_binary(owner) do
+      []
+    else
+      table
+      |> entries()
+      |> Enum.filter(fn {other, older} ->
+        other != key and older.kept_for == kept_for and Map.get(older, :owner) == owner
+      end)
+      |> take(table)
+    end
   end
 
   @doc """
   Keep only the sessions of these servers, and end the others: what a caller does when a
   server it called is no longer one it calls. Each is taken out, and ended as the holder's
-  stopping ends them, a few seconds at most.
+  stopping ends them, with the one short wait.
   """
   @spec retain(table(), [Troupe.MCP.Server.t()]) :: :ok
   def retain(nil, _servers), do: :ok
@@ -181,35 +196,50 @@ defmodule Troupe.MCP.Sessions do
     ArgumentError -> []
   end
 
+  # Every `DELETE` at once, and one wait for them all: a slow server's is let go when the
+  # wait is up, so a stop takes that wait however many sessions it ends, and one server
+  # that does not answer does not hold up another's. A request cut off there takes its
+  # connection with it: the pool watches whoever checked a connection out, and closes
+  # one whose holder died rather than lending it again.
   defp end_all(sessions) do
     sessions
     |> Enum.filter(&(is_binary(&1.id) and is_list(&1.ends_with)))
-    |> Task.async_stream(&Client.end_session/1,
-      max_concurrency: 8,
-      timeout: 4_000,
-      on_timeout: :kill_task
-    )
-    |> Stream.run()
+    |> Enum.map(&Task.async(Client, :end_session, [&1]))
+    |> Task.yield_many(timeout: @ends_within, on_timeout: :kill_task)
+
+    :ok
   end
 
   # -- the holder ---------------------------------------------------------------
 
   @impl GenServer
-  def init(_opts) do
+  def init(opts) do
     Process.set_label("troupe mcp sessions")
     # Trapped, so a supervisor's shutdown runs `terminate/2`, which is where they end.
     Process.flag(:trap_exit, true)
-    {:ok, :ets.new(__MODULE__, [:set, :public, read_concurrency: true])}
+
+    # A holder kept for another process ends with it: a connection's, when it closes.
+    owner =
+      case Keyword.get(opts, :owner) do
+        pid when is_pid(pid) -> Process.monitor(pid)
+        _none -> nil
+      end
+
+    {:ok, {:ets.new(__MODULE__, [:set, :public, read_concurrency: true]), owner}}
   end
 
   @impl GenServer
-  def handle_call(:table, _from, table), do: {:reply, table, table}
+  def handle_call(:table, _from, {table, _owner} = state), do: {:reply, table, state}
 
   @impl GenServer
-  def handle_info(_message, table), do: {:noreply, table}
+  def handle_info({:DOWN, owner, :process, _pid, _reason}, {_table, owner} = state)
+      when is_reference(owner),
+      do: {:stop, :normal, state}
+
+  def handle_info(_message, state), do: {:noreply, state}
 
   @impl GenServer
-  def terminate(_reason, table) do
+  def terminate(_reason, {table, _owner}) do
     table
     |> :ets.tab2list()
     |> Enum.map(fn {_key, session} -> session end)

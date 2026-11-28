@@ -28,6 +28,10 @@ defmodule Troupe.MCP.Server do
     # is the profile's own identity, a token the pod gets by signing an assertion through
     # the key manager and puts in `credential` per call (Decision 747).
     credential_mode: :profile,
+    # Whose `credential` a person-mode call carries: the session's owner, as the pod was
+    # told at activation, set per call beside the credential. `nil` when nobody said, and
+    # on every other mode.
+    owner: nil,
     header: "authorization",
     timeout_ms: 30_000,
     # What a bundle said about this server's tools: the permission they start at, and
@@ -64,6 +68,7 @@ defmodule Troupe.MCP.Server do
           url: String.t(),
           credential: String.t() | nil,
           credential_ref: String.t() | nil,
+          owner: String.t() | nil,
           header: String.t(),
           timeout_ms: pos_integer(),
           permission: :ask | :auto,

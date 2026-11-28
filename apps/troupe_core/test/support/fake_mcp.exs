@@ -24,11 +24,17 @@ unless Code.ensure_loaded?(Troupe.Test.FakeMCP) do
     import Troupe.Test.LoopbackHTTP, only: [headers: 1, read_request: 1, respond: 4]
 
     @version "2025-03-26"
+    # How long a `delete: :slow` server takes over a `DELETE`: longer than anything waits.
+    @slow_ms 8_000
 
     def version, do: @version
 
+    @doc "Change how it answers from here on: `set(fake, :delete, :ok)`."
+    def set(fake, option, value), do: Agent.update(fake.agent, &Map.put(&1, option, value))
+
     @doc """
-    Start one. Options: `stateful` (true), `delete` (`:ok`, or `:not_allowed` for `405`),
+    Start one. Options: `stateful` (true), `delete` (`:ok`, `:not_allowed` for `405`, or
+    `:slow` to say `{:fake_mcp_slow_delete, id}` and answer nothing for #{@slow_ms} ms),
     `forgotten` (`404`, or `400`) and `bad_calls` (false).
     """
     def start(test, opts \\ []) do
@@ -137,6 +143,14 @@ unless Code.ensure_loaded?(Troupe.Test.FakeMCP) do
     defp route("DELETE", _rpc, headers, agent) do
       state = Agent.get(agent, & &1)
       id = headers["mcp-session-id"]
+
+      # A server too slow to answer: it says it was asked, and the connection hangs until
+      # it is dropped unanswered.
+      if state.delete == :slow do
+        send(state.test, {:fake_mcp_slow_delete, id})
+        Process.sleep(@slow_ms)
+        exit(:normal)
+      end
 
       cond do
         state.delete == :not_allowed ->
