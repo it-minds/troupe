@@ -24,7 +24,8 @@ unless Code.ensure_loaded?(Troupe.Test.FakeMCP) do
     import Troupe.Test.LoopbackHTTP, only: [headers: 1, read_request: 1, respond: 4]
 
     @version "2025-03-26"
-    # How long a `delete: :slow` server takes over a `DELETE`: longer than anything waits.
+    # How long a `delete: :slow` server takes over a `DELETE`, and a `calls: :slow` one over a
+    # `tools/call`: longer than anything waits.
     @slow_ms 8_000
 
     def version, do: @version
@@ -35,7 +36,9 @@ unless Code.ensure_loaded?(Troupe.Test.FakeMCP) do
     @doc """
     Start one. Options: `stateful` (true), `delete` (`:ok`, `:not_allowed` for `405`, or
     `:slow` to say `{:fake_mcp_slow_delete, id}` and answer nothing for #{@slow_ms} ms),
-    `forgotten` (`404`, or `400`) and `bad_calls` (false).
+    `calls` (`:ok`, `:trickle` to answer a `tools/call` as a stream in pieces 300 ms apart, or
+    `:slow` to say `{:fake_mcp_slow_call, id}` and answer no `tools/call`
+    for the same time), `forgotten` (`404`, or `400`) and `bad_calls` (false).
     """
     def start(test, opts \\ []) do
       {:ok, listener} =
@@ -49,6 +52,7 @@ unless Code.ensure_loaded?(Troupe.Test.FakeMCP) do
             test: test,
             stateful: Keyword.get(opts, :stateful, true),
             delete: Keyword.get(opts, :delete, :ok),
+            calls: Keyword.get(opts, :calls, :ok),
             forgotten: Keyword.get(opts, :forgotten, 404),
             bad_calls: Keyword.get(opts, :bad_calls, false),
             sessions: %{},
@@ -112,7 +116,7 @@ unless Code.ensure_loaded?(Troupe.Test.FakeMCP) do
            }}
         )
 
-        :gen_tcp.send(socket, response)
+        if is_function(response), do: response.(socket), else: :gen_tcp.send(socket, response)
       end
 
       :gen_tcp.close(socket)
@@ -169,17 +173,67 @@ unless Code.ensure_loaded?(Troupe.Test.FakeMCP) do
       state = Agent.get(agent, & &1)
       id = headers["mcp-session-id"]
 
+      if state.calls != :ok and rpc["method"] == "tools/call",
+        do: scripted(state.calls, state, rpc, id),
+        else: checked(state, rpc, headers)
+    end
+
+    defp checked(state, rpc, headers) do
+      id = headers["mcp-session-id"]
+
       cond do
-        not state.stateful -> answer(rpc)
-        id == nil -> refuse(400, "Bad Request: No valid session ID provided")
-        not Map.has_key?(state.sessions, id) -> forgotten(state.forgotten)
-        state.sessions[id] != headers["authorization"] -> refuse(403, "Not this session's")
-        state.bad_calls and rpc["method"] == "tools/call" -> refuse(400, "Bad Request: no")
-        true -> answer(rpc)
+        not state.stateful ->
+          answer(rpc)
+
+        id == nil ->
+          refuse(400, "Bad Request: No valid session ID provided")
+
+        not Map.has_key?(state.sessions, id) ->
+          forgotten(state.forgotten)
+
+        state.sessions[id] != headers["authorization"] ->
+          refuse(403, "Not this session's")
+
+        state.bad_calls and rpc["method"] == "tools/call" ->
+          refuse(400, "Bad Request: no")
+
+        true ->
+          answer(rpc)
       end
     end
 
     defp route(_method, _rpc, _headers, _agent), do: {405, respond(405, "text/plain", "", [])}
+
+    defp scripted(:trickle, _state, rpc, _id), do: trickle(rpc)
+
+    # Says it was asked, and sits on the connection until it is dropped unanswered.
+    defp scripted(:slow, state, _rpc, id) do
+      send(state.test, {:fake_mcp_slow_call, id})
+      Process.sleep(@slow_ms)
+      exit(:normal)
+    end
+
+    # An answer as an event stream that arrives in four pieces, 300 ms apart: longer than a
+    # short timeout in all, never silent for that long.
+    defp trickle(%{"id" => id}) do
+      payload =
+        Jason.encode!(%{"jsonrpc" => "2.0", "id" => id, "result" => %{"content" => []}})
+
+      pieces = [": a\n", ": b\n", ": c\n", "data: " <> payload <> "\n\n"]
+
+      {200,
+       fn socket ->
+         :gen_tcp.send(
+           socket,
+           "HTTP/1.1 200 X\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n"
+         )
+
+         Enum.each(pieces, fn piece ->
+           Process.sleep(300)
+           :gen_tcp.send(socket, piece)
+         end)
+       end}
+    end
 
     defp forgotten(404), do: refuse(404, "Session not found")
     defp forgotten(400), do: refuse(400, "Bad Request: No valid session ID provided")
