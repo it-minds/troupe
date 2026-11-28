@@ -829,6 +829,11 @@ defmodule Troupe.Plane.Triggers do
     end
   end
 
+  # Counted in two halves, the runs still waiting for their session and the runs whose
+  # session is live, because a run keeps `created` after its session ends: asked as one,
+  # the count reads every run there ever was, under the lock each firing on a repository
+  # waits for. Apart, each half starts from its few rows, through an index on each; one
+  # statement still, so a run whose session is made between the halves is counted once.
   defp live_repository_runs(%Run{id: except}, narrow) do
     query =
       from(r in Run,
@@ -840,14 +845,24 @@ defmodule Troupe.Plane.Triggers do
         on: s.id == r.session_id,
         where:
           r.id != ^except and r.state == "created" and
-            fragment("(?->>'repository') IS NOT NULL", t.source) and
-            (is_nil(r.session_id) or s.status == "waiting" or
-               (s.state == "active" and s.status not in ["done", "interrupted"] and
-                  is_nil(s.failed_reason))),
-        select: count(r.id)
+            fragment("(?->>'repository') IS NOT NULL", t.source),
+        select: %{runs: count(r.id)}
       )
 
-    Repo.one(narrow_runs(query, narrow)) || 0
+    pending = from([r, _t, _v, _s] in query, where: is_nil(r.session_id))
+
+    going =
+      from([r, _t, _v, s] in query,
+        where:
+          not is_nil(r.session_id) and
+            (s.status == "waiting" or
+               (s.state == "active" and s.status not in ["done", "interrupted"] and
+                  is_nil(s.failed_reason)))
+      )
+
+    both = union_all(narrow_runs(pending, narrow), ^narrow_runs(going, narrow))
+
+    Repo.one(from(c in subquery(both), select: type(coalesce(sum(c.runs), 0), :integer))) || 0
   end
 
   defp narrow_runs(query, profile: profile),
