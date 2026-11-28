@@ -36,7 +36,7 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { FakeAgents, agentHash, checkAgent } from "./agents.js";
 import { COMMANDS, DEFINED, expandDefined } from "./commands.js";
 import { inEffect, parse, render, type FakeLevel } from "./entries.js";
-import { SessionLog, type LoggedEvent } from "./log.js";
+import { COMPACT_SUMMARY, SessionLog, type LoggedEvent } from "./log.js";
 import { PROVIDER_TYPES, SETUP_KINDS } from "./provider-types.js";
 import { FakeScratch } from "./scratch.js";
 import type { ProfileView } from "../../src/profile.js";
@@ -1877,7 +1877,7 @@ evoked where nothing is set and there was a sign-in. */
         if (refusal) return reply(ws, id, null, { code: -32006, message: "conflict", data: { reason: refusal } });
         session.log.append(
           "compacted",
-          { summary: "the earlier work, summarised", reason: "manual", conversation: [], command_id: params["command_id"] },
+          { summary: COMPACT_SUMMARY, reason: "manual", conversation: [], command_id: params["command_id"], model: "fake-small", folded_through: session.log.headSeq },
           { kind: "user", subject: this.principal.subject },
         );
         return reply(ws, id, { accepted: true });

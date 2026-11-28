@@ -14,7 +14,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { JSX, ReactNode } from "react";
 import { Lexer } from "marked";
 import type { Token, Tokens } from "marked";
-import { BRIEF_PARTS, FINISH_PARTS, errorText, isBlobRef, partsOf } from "@troupe/client";
+import { BRIEF_PARTS, FINISH_PARTS, countWords, errorText, isBlobRef, partsOf } from "@troupe/client";
 import type { BlobRef, Entry } from "@troupe/client";
 import { bytes, cut, dataOf, diffOf, fenceOf, moreLines, numberedSource, saidInHead, stripParts, toolHead, took } from "../frames";
 import type { CurtainLine, Detail, Strip } from "../frames";
@@ -638,6 +638,20 @@ export function ReasoningFrame({ text, ms, open }: { text: string; ms: number | 
   return (
     <details className="reasoning-frame" open={open}>
       <summary className="frame-head">thinking{duration ? ` · ${duration}` : ""}</summary>
+      <div className="frame">{text}</div>
+    </details>
+  );
+}
+
+/**
+ * The summary a compaction left the agent with, under its line: shut until opened, as the
+ * thinking before a reply is, with how long it is (troupe #1272).
+ */
+export function SummaryFrame({ text, open }: { text: string; open: boolean }): JSX.Element {
+  const words = text.split(/\s+/).filter((w) => w !== "").length;
+  return (
+    <details className="reasoning-frame summary-frame" open={open}>
+      <summary className="frame-head">summary · {countWords(words, "word")}</summary>
       <div className="frame">{text}</div>
     </details>
   );

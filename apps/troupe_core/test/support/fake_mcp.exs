@@ -178,6 +178,8 @@ unless Code.ensure_loaded?(Troupe.Test.FakeMCP) do
         else: checked(state, rpc, headers)
     end
 
+    defp route(_method, _rpc, _headers, _agent), do: {405, respond(405, "text/plain", "", [])}
+
     defp checked(state, rpc, headers) do
       id = headers["mcp-session-id"]
 
@@ -201,8 +203,6 @@ unless Code.ensure_loaded?(Troupe.Test.FakeMCP) do
           answer(rpc)
       end
     end
-
-    defp route(_method, _rpc, _headers, _agent), do: {405, respond(405, "text/plain", "", [])}
 
     defp scripted(:trickle, _state, rpc, _id), do: trickle(rpc)
 

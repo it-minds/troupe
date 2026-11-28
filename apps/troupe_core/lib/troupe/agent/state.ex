@@ -210,6 +210,10 @@ defmodule Troupe.Agent.State do
     # The log's head when the summariser was asked: nothing joins the conversation while it
     # compacts, so the summary and what it keeps stand for the agent's events through it.
     compact_head: nil,
+    # The output cap the summariser's call in flight was sent with, and whether it is the
+    # second ask after a summary the cap cut off: a summary is asked again once.
+    compact_cap: nil,
+    compact_asked_again: false,
     # Whether the next call's prompt says if the last compaction helped, and whether
     # compacting is held because it did not: what it left was still over the threshold, so
     # it would have compacted again before every call. Let go once a prompt is under it.
@@ -328,6 +332,8 @@ defmodule Troupe.Agent.State do
           compact_prompt: map() | nil,
           compact_command: {Troupe.Protocol.Event.Actor.t() | nil, String.t() | nil} | nil,
           compact_head: non_neg_integer() | nil,
+          compact_cap: pos_integer() | nil,
+          compact_asked_again: boolean(),
           compaction_check: boolean(),
           compaction_held: boolean(),
           compacted_through: non_neg_integer(),
