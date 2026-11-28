@@ -1152,9 +1152,17 @@ defmodule Troupe.Plane.Sessions do
       {:status, statuses}, acc ->
         from(s in acc, where: s.status in ^List.wrap(statuses))
 
-      # A row written before origins existed has none, and was a person's.
+      # A row written before origins existed has none, and was a person's. Asked of the
+      # kind itself, not of a default put in its place, so the index on it serves both.
+      {:origin, "user"}, acc ->
+        from(s in acc,
+          where:
+            fragment("?->>'kind'", s.origin) == "user" or
+              is_nil(fragment("?->>'kind'", s.origin))
+        )
+
       {:origin, kind}, acc ->
-        from(s in acc, where: coalesce(fragment("?->>'kind'", s.origin), "user") == ^kind)
+        from(s in acc, where: fragment("?->>'kind'", s.origin) == ^kind)
 
       {:trigger, name}, acc ->
         from(s in acc, where: fragment("?->>'trigger'", s.origin) == ^name)

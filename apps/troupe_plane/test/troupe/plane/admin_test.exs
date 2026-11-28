@@ -268,6 +268,36 @@ defmodule Troupe.Plane.AdminTest do
       assert {:ok, [_]} = Admin.sessions_list(context.lead, trigger: "nightly-deps")
       assert {:ok, []} = Admin.sessions_list(context.lead, origin: "a2a")
     end
+
+    # A row from before origins has none, and one may carry an origin without a kind:
+    # both were a person's, and the filter for a person's sessions finds them beside the
+    # ones that say so, and the filter for any other kind finds none of them.
+    test "a person's sessions are those that say so and those with no kind", context do
+      for {id, origin} <- [
+            {"s-said", %{"kind" => "user"}},
+            {"s-none", nil},
+            {"s-kindless", %{"source" => "console"}},
+            {"s-run", %{"kind" => "trigger", "trigger" => "nightly-deps"}}
+          ] do
+        {:ok, _} =
+          Sessions.create(%{
+            id: id,
+            owner_subject: "someone@example.test",
+            team_id: context.engineering.id,
+            profile: "dev",
+            origin: origin
+          })
+      end
+
+      ids = fn opts ->
+        {:ok, sessions} = Admin.sessions_list(context.lead, opts)
+        sessions |> Enum.map(& &1.id) |> Enum.sort()
+      end
+
+      assert ids.(origin: "user") == ["s-kindless", "s-none", "s-said"]
+      assert ids.(origin: "trigger") == ["s-run"]
+      assert ids.(origin: "agent") == []
+    end
   end
 
   describe "what a team admin sees" do
