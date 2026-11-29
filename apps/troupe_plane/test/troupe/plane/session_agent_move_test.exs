@@ -12,7 +12,7 @@ defmodule Troupe.Plane.SessionAgentMoveTest do
 
   import Ecto.Query
 
-  alias Troupe.Plane.{Admin, Audit, Bundles, FakePod, Fleet, Harness, Repo, Sessions}
+  alias Troupe.Plane.{Admin, Audit, Bundles, Drain, FakePod, Fleet, Harness, Repo, Sessions}
   alias Troupe.Plane.Admin.API
   alias Troupe.Plane.Control.{Connections, Listener}
 
@@ -151,7 +151,7 @@ defmodule Troupe.Plane.SessionAgentMoveTest do
 
   test "a session parked for its team's grant drops the prompt it waited with", context do
     session = session!(context, state: "pending", agent: "pr-reviewer", prompt: "review the diff")
-    Troupe.Plane.Drain.park(Sessions.get(session.id))
+    Drain.park(Sessions.get(session.id))
 
     assert Sessions.get(session.id).pending_prompt == nil
   end
@@ -307,7 +307,7 @@ defmodule Troupe.Plane.SessionAgentMoveTest do
   # took it, as a refusing pod leaves it.
   defp parked_unrun!(context, prompt) do
     session = session!(context, state: "pending", agent: "pr-reviewer", prompt: prompt)
-    {:ok, _} = Troupe.Plane.Sessions.read_only(session.id, keep_prompt: true)
+    {:ok, _} = Sessions.read_only(session.id, keep_prompt: true)
     {:ok, _} = Sessions.put_status(session.id, %{"failed_reason" => "agent_not_here"})
     Sessions.get(session.id)
   end
