@@ -76,6 +76,7 @@ defmodule Troupe.KMS.PolicyTest do
     assert by_id["plane-signing"] == Policy.plane_signing()
     assert by_id["erasure"] == Policy.plane()
     assert by_id["github-app"] == Policy.github_app()
+    assert by_id["trigger-signatures"] == Policy.trigger_signatures()
   end
 
   test "a rule's pattern becomes a path OpenBao can be asked about" do

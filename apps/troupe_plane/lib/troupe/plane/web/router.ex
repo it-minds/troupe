@@ -15,7 +15,7 @@ defmodule Troupe.Plane.Web.Router do
       GET  /.well-known/oauth-protected-resource
                                        which provider an MCP client should authenticate to
       POST /rpc                        the harness JSON-RPC (§ Plane API)
-      POST /trigger/<id>               fire one trigger, with that trigger's own key
+      POST /trigger/<id>               fire one trigger, with its own key or its sender's signature
       POST /webhook/github             the GitHub App's events, signed with its webhook secret
       POST /mcp                        the same admin methods, as MCP tools
       POST /mcp/session                four of them, for an agent already inside
@@ -412,9 +412,11 @@ defmodule Troupe.Plane.Web.Router do
   get("/mcp", do: send_json(conn, 405, %{"error" => "this server does not stream"}))
   delete("/mcp", do: send_json(conn, 405, %{"error" => "this server has no sessions to end"}))
 
-  # A trigger's own door. The credential is the trigger's key and nothing else: it fires
-  # this one trigger and can do nothing at all besides, which is what makes it the thing
-  # to put in a CI secret store. Everything a person's token can do stays at `/rpc`.
+  # A trigger's own door. The credential is the trigger's key, or the signature its sender
+  # makes over the body with the secret the trigger holds in transit, and nothing else: it
+  # fires this one trigger and can do nothing at all besides, which is what makes it the
+  # thing to put in a CI secret store or a provider's webhook settings. Everything a
+  # person's token can do stays at `/rpc`.
   #
   # Stateless, so any replica answers — the scheduler is the singleton, this is not.
   #
@@ -423,6 +425,7 @@ defmodule Troupe.Plane.Web.Router do
   post "/trigger/:id" do
     case fire_from_webhook(conn, id) do
       {:ok, fired} -> send_json(conn, 202, fired)
+      {:challenge, challenge} -> send_json(conn, 200, %{"challenge" => challenge})
       {:error, error} -> send_json(conn, webhook_status(error), error_json(error))
     end
   end
@@ -1026,44 +1029,82 @@ defmodule Troupe.Plane.Web.Router do
   # -- the trigger ingress ----------------------------------------------------
 
   defp fire_from_webhook(conn, id) do
-    with {:ok, key} <- trigger_key(conn),
-         {:ok, trigger} <- trigger_for(id, key),
+    {body, conn} = raw_body(conn)
+
+    with {:ok, trigger, by} <- trigger_for(conn, id, body),
          {:ok, event} <- webhook_event(conn.body_params) do
-      case fire_webhook(conn, trigger, event) do
-        {:ok, fired} -> {:ok, Triggers.fired_json(fired)}
-        {:error, %Error{} = error} -> {:error, error}
+      case slack_challenge(trigger, event) do
+        {:ok, challenge} -> {:challenge, challenge}
+        nil -> fired(fire_webhook(conn, trigger, by, event))
       end
     end
   end
 
-  # The caller's own key where it sends one, and the minute from the firing it repeats
-  # where it does not. An executor that retries a failed POST blindly gets the run it
-  # already made.
-  defp fire_webhook(conn, trigger, event) do
-    case get_req_header(conn, "idempotency-key") do
-      [key | _rest] when byte_size(key) > 0 ->
-        Triggers.fire(trigger, "webhook", "webhook:#{trigger.id}:#{key}", event, "trigger-key")
+  defp fired({:ok, fired}), do: {:ok, Triggers.fired_json(fired)}
+  defp fired({:error, %Error{} = error}), do: {:error, error}
 
-      _none ->
-        Triggers.fire_in_window(trigger, "webhook", event, "trigger-key")
+  # Slack checks a URL before it sends it anything else, with a signed `url_verification`
+  # that expects its `challenge` back. It is an exchange with Slack, not an event, and
+  # makes no run.
+  defp slack_challenge(%{signature_scheme: "slack_v0"}, %{
+         "type" => "url_verification",
+         "challenge" => challenge
+       })
+       when is_binary(challenge),
+       do: {:ok, challenge}
+
+  defp slack_challenge(_trigger, _event), do: nil
+
+  # The caller's own key where it sends one, a Standard Webhooks sender's signed
+  # `webhook-id` where it does not, and the minute from the firing it repeats where there
+  # is neither. A sender that retries a failed POST, blindly or by its message id, gets the
+  # run it already made.
+  defp fire_webhook(conn, trigger, by, event) do
+    case {get_req_header(conn, "idempotency-key"), message_id(conn, trigger, by)} do
+      {[key | _rest], _message} when byte_size(key) > 0 ->
+        Triggers.fire(trigger, "webhook", "webhook:#{trigger.id}:#{key}", event, by)
+
+      {_none, message} when is_binary(message) ->
+        Triggers.fire(trigger, "webhook", "webhook:#{trigger.id}:#{message}", event, by)
+
+      _neither ->
+        Triggers.fire_in_window(trigger, "webhook", event, by)
     end
   end
 
-  # The same header a person's token arrives in, and never a query parameter: a
-  # credential in a URL is a credential in every access log between here and the caller.
-  defp trigger_key(conn) do
-    case bearer(conn) do
-      {:ok, key} when byte_size(key) > 0 -> {:ok, key}
-      _none -> {:error, Error.new(:unauthenticated, %{reason: "no trigger key"})}
+  defp message_id(conn, %{signature_scheme: "standard_webhooks"}, "trigger-signature") do
+    case get_req_header(conn, "webhook-id") do
+      [id | _rest] when byte_size(id) > 0 -> id
+      _none -> nil
     end
   end
 
-  # One answer for "no such trigger" and "wrong key", because two answers are an oracle:
-  # a caller holding nothing could walk the id space and learn which triggers exist.
-  defp trigger_for(id, key) do
-    case Triggers.by_key(id, key) do
-      nil -> {:error, Error.new(:unauthenticated, %{reason: "no trigger answers that key"})}
-      trigger -> {:ok, trigger}
+  defp message_id(_conn, _trigger, _by), do: nil
+
+  # The trigger's key, in the same header a person's token arrives in and never a query
+  # parameter (a credential in a URL is a credential in every access log between here and
+  # the caller), or the sender's signature over the body, in the header its scheme names.
+  #
+  # One answer for no such trigger, a wrong key, a wrong signature and none at all, because
+  # two answers are an oracle: a caller holding nothing could walk the id space and learn
+  # which triggers exist, or which of them check a signature.
+  defp trigger_for(conn, id, body) do
+    keyed =
+      case bearer(conn) do
+        {:ok, key} when byte_size(key) > 0 -> Triggers.by_key(id, key)
+        _none -> nil
+      end
+
+    cond do
+      keyed ->
+        {:ok, keyed, "trigger-key"}
+
+      signed = Triggers.by_signature(id, Map.new(conn.req_headers), body) ->
+        {:ok, signed, "trigger-signature"}
+
+      true ->
+        {:error,
+         Error.new(:unauthenticated, %{reason: "no trigger answers that key or signature"})}
     end
   end
 

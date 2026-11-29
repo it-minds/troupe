@@ -78,10 +78,13 @@ and its **key**, which is never in a resource: a key in a manifest would be a cr
 a repository, and a reference to a Kubernetes Secret would give the internet-facing plane a
 grant on Secrets its Role deliberately lacks, only to hash a value it can mint itself. A
 rotation also answers a leak, which cannot wait for a review and an applier's interval, so
-`admin.trigger.key.rotate` works in `gitops` mode as in `direct`. A trigger's row is changed
-in place when its resource changes, so its URL (`/trigger/<id>`) and its key survive every
-commit; a trigger removed from the repository and added again is a new trigger, with a new
-URL and no key.
+`admin.trigger.key.rotate` works in `gitops` mode as in `direct`. So does a **sender's
+signature** ([trigger-signatures.md](trigger-signatures.md)), whose secret is
+in OpenBao and never in a resource: `admin.trigger.key.rotate` with `which: signature` and
+`signature: {scheme, header}` gives a resource's trigger one, and the export notes it as it
+notes the key. A trigger's row is changed in place when its resource changes, so its URL
+(`/trigger/<id>`), its key and its signature survive every commit; a trigger removed from
+the repository and added again is a new trigger, with a new URL and neither.
 
 **Teams, principals and grants** stay in the plane's database, and a trigger names them.
 Enable the team and make the principal before the manifest merges, or the resource is

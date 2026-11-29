@@ -16,11 +16,13 @@ defmodule Troupe.Plane.KMSCheck do
 
   The GitHub App's grant is the list's one optional grant, and it is optional only while
   the plane has no App: once one is set up (`Troupe.Plane.GitHub.configured?/0`), missing
-  it stops the App signing, so it is required and the plane is not healthy without it.
+  it stops the App signing, so it is required and the plane is not healthy without it. The
+  grant for webhook triggers' signature secrets is the same, once a trigger checks one
+  (`Troupe.Plane.Triggers.signatures?/0`).
   """
 
   alias Troupe.KMS.Policy
-  alias Troupe.Plane.{GitHub, Signing, Tokens}
+  alias Troupe.Plane.{GitHub, Signing, Tokens, Triggers}
   alias Troupe.Plane.GitHub.{Key, WebhookSecret}
 
   require Logger
@@ -106,6 +108,10 @@ defmodule Troupe.Plane.KMSCheck do
 
   # The App's grant is needed only for an App, and needed once there is one.
   defp required_now(%{id: "github-app"} = grant), do: %{grant | required: GitHub.configured?()}
+  # The trigger signatures' grant is needed once a trigger checks one.
+  defp required_now(%{id: "trigger-signatures"} = grant),
+    do: %{grant | required: Triggers.signatures?()}
+
   defp required_now(grant), do: grant
 
   # The deployment's mounts and key names, as the modules that use them read them.

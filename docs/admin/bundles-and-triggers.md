@@ -274,7 +274,9 @@ a webhook that names no repository has a key: a schedule is fired by the plane, 
 trigger by a person or a principal, and a trigger on a GitHub repository by the App's
 signed deliveries, so rotating one of those is refused, and a trigger whose source changes
 to one of those loses its key (changed back, it has none until a rotation; a listing's
-`has_key` says which have one).
+`has_key` says which have one). A sender that signs its deliveries and sets no
+`Authorization` header (Linear, Slack, a Standard Webhooks sender) fires the same URL with
+its signature instead: [trigger-signatures.md](trigger-signatures.md).
 
 **Runs** store only what the plane decided — `created`, `skipped`, `failed` — and read the
 rest from the session: `running`, `waiting` (on an approval), `done`, `failed`. A turn the

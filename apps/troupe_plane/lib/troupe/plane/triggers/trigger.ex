@@ -22,6 +22,11 @@ defmodule Troupe.Plane.Triggers.Trigger do
   credential the plane has: it fires this one trigger and does nothing else, which is
   what makes it the thing to give a CI job. The key is never readable after the rotation
   that minted it — the columns hold a hash and a salt, and neither reconstructs it.
+
+  Beside the key, a webhook trigger may check a **sender's signature**
+  (`Troupe.Plane.Triggers.Signature`): an issue tracker or a chat that signs its
+  deliveries with an HMAC and sets no `Authorization` header fires it with that. The row
+  holds the scheme and the header; the secret is in transit, and not here at all.
   """
 
   use Ecto.Schema
@@ -74,6 +79,15 @@ defmodule Troupe.Plane.Triggers.Trigger do
     field(:key_salt, :string)
     field(:key_rotated_at, :utc_datetime_usec)
     field(:key_rotated_by, :string)
+
+    # A sender's signature, checked beside the key: the scheme and the header, and the
+    # version of the transit key its secret is in, never the secret. Written by
+    # `Triggers.rotate_signature/3` and `Triggers.drop_signature/1` alone, as the key is.
+    field(:signature_scheme, :string)
+    field(:signature_header, :string)
+    field(:signature_version, :integer)
+    field(:signature_rotated_at, :utc_datetime_usec)
+    field(:signature_rotated_by, :string)
 
     # In GitOps mode, the generation of the `Trigger` resource this row was last read from
     # (Decision 737), and `nil` for a row no resource was ever read into. Not in `@fields`
@@ -129,6 +143,18 @@ defmodule Troupe.Plane.Triggers.Trigger do
   @spec key_changeset(t(), map()) :: Ecto.Changeset.t()
   def key_changeset(trigger, attrs) do
     cast(trigger, attrs, [:key_hash, :key_salt, :key_rotated_at, :key_rotated_by])
+  end
+
+  @doc "Set or remove the sender's signature a trigger checks. Separate, as the key's is."
+  @spec signature_changeset(t(), map()) :: Ecto.Changeset.t()
+  def signature_changeset(trigger, attrs) do
+    cast(trigger, attrs, [
+      :signature_scheme,
+      :signature_header,
+      :signature_version,
+      :signature_rotated_at,
+      :signature_rotated_by
+    ])
   end
 
   @doc "Record the generation of the resource a row was read from, in GitOps mode."

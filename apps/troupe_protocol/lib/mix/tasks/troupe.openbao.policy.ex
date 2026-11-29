@@ -195,6 +195,9 @@ defmodule Mix.Tasks.Troupe.Openbao.Policy do
 
   defp only_where(%{required: true}), do: ""
   defp only_where(%{id: "invites"}), do: " Only where people are invited into private sessions."
+  defp only_where(%{id: "trigger-signatures"}),
+    do: " Only where a webhook trigger checks a sender's signature."
+
   defp only_where(_grant), do: " Only where the plane has a GitHub App."
 
   defp section(grant) do

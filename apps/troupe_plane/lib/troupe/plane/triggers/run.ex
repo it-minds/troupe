@@ -44,7 +44,7 @@ defmodule Troupe.Plane.Triggers.Run do
 
   # What a caller at the plane's API may say about itself. The other four are vouched for
   # by the door rather than claimed: `schedule` is the scheduler's alone, `manual` the
-  # console's, `webhook` the trigger-key ingress's, and `agent` the in-system MCP
+  # console's, `webhook` the trigger URL's, and `agent` the in-system MCP
   # projection's. A source anybody could claim is a discriminator that discriminates
   # nothing — an executor calling `/rpc` could label its runs `schedule` and disappear
   # into the cron rows.
