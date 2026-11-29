@@ -25,6 +25,13 @@ const row = (id: string): HTMLTableRowElement | null => rows().find((r) => says(
 const { open, close } = opener(() => fake);
 
 /** The move's To, once it lists `agent` among those the profile offers. */
+/** A filter's select once it offers `value`, which a read of its own fills in. */
+const offers = (label: string, value: string): Promise<HTMLSelectElement> =>
+  waitFor(() => {
+    const select = field(label) as HTMLSelectElement | null;
+    return select && [...select.options].some((o) => o.value === value) ? select : null;
+  }, `the ${label} filter offering ${value}`);
+
 const offering = (agent: string): Promise<HTMLSelectElement> =>
   waitFor(() => {
     const select = field("To") as HTMLSelectElement | null;
@@ -61,7 +68,7 @@ describe("sessions", () => {
     await waitFor(() => row("s-7f3a9c21"), "the sessions");
     type(field("State")!, "dormant");
     await waitFor(() => rows().length === 5, "the dormant sessions");
-    type(field("Profile")!, "ux");
+    type(await offers("Profile", "ux"), "ux");
     await waitFor(() => rows().length === 3 && row("s-7f3a9c27") !== null, "the dormant sessions on ux");
     type(document.querySelector<HTMLInputElement>('[aria-label="Search sessions"]')!, "fay@");
     await waitFor(() => rows().length === 1 && row("s-4b81d004") !== null, "the search");
@@ -181,7 +188,9 @@ describe("sessions", () => {
     fake.admin.sessions.push({ ...fake.admin.sessions.find((s) => s.id === "s-7f3a9c22")!, id: "s-renamed-1", agent: "pr-reviewer", pinned: false });
     await open("#/sessions");
     await waitFor(() => row("s-7f3a9c26"), "the sessions");
-    type(field("Profile")!, "dev");
+    // The profiles are a read of their own, answered after the sessions as often as not: a
+    // select set to a profile it does not offer yet stays on "any", so the option is waited for.
+    type(await offers("Profile", "dev"), "dev");
     type(field("Agent")!, "pr-reviewer");
     await waitFor(() => rows().length === 2 && says("Move every session on dev running as pr-reviewer"), "the move, narrowed");
     type(await offering("build"), "build");
