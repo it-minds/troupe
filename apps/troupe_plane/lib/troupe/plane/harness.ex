@@ -2480,8 +2480,12 @@ defmodule Troupe.Plane.Harness do
   # the agent away since the plane chose it: parked read-only with why on its row, as one
   # whose workspace is gone is. Trying it again every tick, or at every message, would meet
   # the same refusal and only climb its epoch.
+  #
+  # A session that never ran keeps the prompt it waited with: its owner can move it to
+  # another agent, and it starts on that one with the person's own words. Every other
+  # parking drops it, because nothing starts those again.
   defp park_refused(session) do
-    Drain.park(session)
+    Drain.park(session, keep_prompt: true)
     Sessions.put_status(session.id, %{"failed_reason" => "agent_not_here"})
   end
 
@@ -3899,6 +3903,18 @@ defmodule Troupe.Plane.Harness do
   # `on_failure: :requeue` is a woken session that waited: a pod that does not take it
   # leaves it waiting for the next pass, its slot given back, as a create that waited is
   # left, since its owner has been told it is coming.
+  # A session that never ran and still holds the prompt it waited with (parked for its agent
+  # and moved, then woken) has an empty log: the pod starts it as a create would, with the
+  # prompt and where its workspace comes from. One that ran holds none, and the pod
+  # replays its log.
+  defp first_start_params(%Session{pending_prompt: prompt} = session) when is_binary(prompt) do
+    %{"prompt" => prompt, "source" => session.workspace_source}
+    |> Map.merge(fork_params(session))
+    |> Map.reject(fn {_key, value} -> is_nil(value) end)
+  end
+
+  defp first_start_params(%Session{}), do: %{}
+
   defp restore_on_pod(worker, session, opts \\ []) do
     params =
       %{
@@ -3925,10 +3941,12 @@ defmodule Troupe.Plane.Harness do
       |> Map.merge(session_terms(session))
       |> Map.merge(idle_params(team_of(session)))
       |> Map.merge(repository_params(session))
+      |> Map.merge(first_start_params(session))
 
     case Router.push(worker, "session.activate", params) do
       {:ok, result} ->
         activated(worker, session, params)
+        :ok = Sessions.prompt_sent(session.id)
         {:ok, result}
 
       # The pod could not put the tree back and says why: the directory the session was
@@ -5120,6 +5138,10 @@ defmodule Troupe.Plane.Harness do
       "status" => session.status,
       "done_reason" => session.done_reason,
       "failed_reason" => session.failed_reason,
+      # Whether the plane holds the prompt it was created with, for a first start that has
+      # not happened: a session parked for its agent before it ran still does. Never the
+      # prompt itself.
+      "has_prompt" => is_binary(session.pending_prompt),
       "pending_approvals" => session.pending_approvals,
       "pending_questions" => session.pending_questions,
       "cost_micros" => session.cost_micros,

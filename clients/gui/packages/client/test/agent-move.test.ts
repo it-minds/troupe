@@ -11,11 +11,16 @@ import { startHarness } from "./support/harness.js";
 test("a parked row says which agent is gone, and the words say what to do", () => {
   const row = rowFromPlane({ id: "s-1", profile: "dev", state: "read_only", failed_reason: "agent_not_here", agent: "pr-reviewer" } as SessionRow);
   const parked = parkedFor(row);
-  assert.deepEqual(parked, { agent: "pr-reviewer", profile: "dev" });
+  assert.deepEqual(parked, { agent: "pr-reviewer", profile: "dev", hasPrompt: false });
   assert.equal(parkedSentence(parked!), "This session ran as pr-reviewer, which dev no longer offers, so it is read-only. Everything it did is still here.");
   assert.equal(moveAsk(parked!, true), "Move it to an agent dev offers to carry on: it wakes as that agent when you send.");
   assert.equal(moveAsk(parked!, false), "Its owner can move it to an agent dev offers.");
   assert.equal(movedSentence("triager"), "Moved to triager. It is asleep; sending wakes it as triager.");
+
+  // One that never ran still holds the prompt it waited with, and says so rather than that it ran.
+  const unrun = parkedFor(rowFromPlane({ id: "s-4", profile: "dev", state: "read_only", failed_reason: "agent_not_here", agent: "pr-reviewer", has_prompt: true } as SessionRow));
+  assert.deepEqual(unrun, { agent: "pr-reviewer", profile: "dev", hasPrompt: true });
+  assert.equal(parkedSentence(unrun!), "This session was to run as pr-reviewer, which dev no longer offers, so it is read-only. It still has the prompt you gave it.");
 
   // Read-only for another reason, or asleep, is not parked for its agent.
   assert.equal(parkedFor(rowFromPlane({ id: "s-2", profile: "dev", state: "read_only" } as SessionRow)), null);
