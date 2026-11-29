@@ -137,6 +137,16 @@ refused, saying why, when the new version no longer has the agent the session ru
 There is no going back to an older version; an administrator republishes the old content
 instead, and you update to that.
 
+## A session whose agent is gone
+
+When a profile stops offering the agent a session on the platform ran as, the session is
+parked: you can read everything it did, and it is read-only. The session list says *parked:
+its agent is gone*. Its owner moves it to an agent the profile offers now, and it wakes as
+that agent. In the terminal `/agent` alone says which agent is gone and lists the ones to
+move it to, and `/agent build` moves it to `build` and wakes it; the desktop app has a
+button for each agent in the composer's place. Anybody else who tries is told that only its
+owner moves it.
+
 ## Private session
 
 A session on your machine sealed under your own key, listed by the
