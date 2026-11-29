@@ -208,9 +208,11 @@ defmodule Troupe.Plane.Harness do
     "people.search" => :observe,
     "session.review" => :control,
     "trigger.fire" => :control,
-    # The caller's own triggers, the ones a yes of theirs made under their own sponsored
-    # principal: listed, switched off and on, and removed, by them as by an administrator.
+    # The caller's own triggers, the ones under their own sponsored principal that a yes of
+    # theirs made or they put: listed, put, switched off and on, and removed, by them as by
+    # an administrator.
     "trigger.own.list" => :observe,
+    "trigger.own.put" => :control,
     "trigger.own.disable" => :control,
     "trigger.own.enable" => :control,
     "trigger.own.delete" => :control,
@@ -436,7 +438,8 @@ defmodule Troupe.Plane.Harness do
          # plane from before them makes every session normal, whatever it was asked.
          # `sensitive`: a row's `sensitive`, `session.sensitive.set`, `session.create`'s
          # `sensitive` and the share requests a sensitive session's profile holds.
-         # `own_triggers`: `trigger.own.list`, `.disable`, `.enable` and `.delete`.
+         # `own_triggers`: `trigger.own.list`, `.put`, `.disable`, `.enable` and `.delete`;
+         # a list row's `kind` says whether a put may edit it.
          "capabilities" => %{"lifespans" => true, "sensitive" => true, "own_triggers" => true}
        }}
     end
@@ -1521,6 +1524,8 @@ defmodule Troupe.Plane.Harness do
   # A person's own triggers, named as `trigger.fire` names one (`trigger`: an id, `name` or
   # `team/name`), within the teams they are in; any other trigger is refused as not theirs.
   defp handle("trigger.own.list", _params, %{user: user}), do: {:ok, Triggers.Own.list(user)}
+
+  defp handle("trigger.own.put", params, %{user: user}), do: Triggers.Own.put(user, params)
 
   defp handle("trigger.own.disable", params, %{user: user}),
     do: Triggers.Own.switch(user, params["trigger"], false)

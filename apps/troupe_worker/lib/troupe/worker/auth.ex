@@ -70,8 +70,8 @@ defmodule Troupe.Worker.Auth do
   # A person's own triggers are the plane's rows, about no session.
   @plane_methods ~w(session.archive session.unarchive session.pin session.unpin session.erase session.fork
                     session.title.set session.lifespan.set session.sensitive.set session.share_requests
-                    session.share_request.decide trigger.own.list trigger.own.disable
-                    trigger.own.enable trigger.own.delete)
+                    session.share_request.decide trigger.own.list trigger.own.put
+                    trigger.own.disable trigger.own.enable trigger.own.delete)
 
   @enforce_keys [:worker_id]
   defstruct [:worker_id, :issuer, jwks: %{"keys" => []}, acl: %{}, revoked: MapSet.new()]

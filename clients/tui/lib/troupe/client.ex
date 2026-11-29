@@ -170,6 +170,10 @@ defmodule Troupe.Client do
               {:ok, String.t()} | {:error, String.t()}
   @callback own_triggers(session_id(), Troupe.Client.OwnTriggers.verb()) ::
               {:ok, String.t()} | {:error, String.t()}
+  @callback own_trigger_form(session_id(), :new | {:edit, String.t()}) ::
+              {:ok, Troupe.Client.OwnTriggers.form()} | {:error, String.t()}
+  @callback own_trigger_put(session_id(), Troupe.Client.OwnTriggers.form(), String.t()) ::
+              {:ok, String.t()} | {:error, String.t()}
   @callback lifespan(session_id(), Troupe.Client.Lifespan.verb()) ::
               {:ok, String.t()} | {:error, String.t()}
   @callback sensitive(session_id(), :status | :mark) :: {:ok, String.t()} | {:error, String.t()}
@@ -679,7 +683,21 @@ defmodule Troupe.Client do
           {:ok, String.t()} | {:error, String.t()}
   def own_triggers(sid, verb), do: impl(sid).own_triggers(sid, verb)
 
-  @doc "What `/trigger` names after the command: `off`, `on` or `remove`, and the trigger."
+  @doc """
+  A trigger of the person's own (root #1281), as a document for their editor: a new one
+  (`:new`) or one they put (`{:edit, name}`), with the profiles they may use and what the
+  profile lets a run do unasked.
+  """
+  @spec own_trigger_form(session_id(), :new | {:edit, String.t()}) ::
+          {:ok, Troupe.Client.OwnTriggers.form()} | {:error, String.t()}
+  def own_trigger_form(sid, which), do: impl(sid).own_trigger_form(sid, which)
+
+  @doc "The document the editor left, put at the plane as the person (`trigger.own.put`); the sentence to show."
+  @spec own_trigger_put(session_id(), Troupe.Client.OwnTriggers.form(), String.t()) ::
+          {:ok, String.t()} | {:error, String.t()}
+  def own_trigger_put(sid, form, text), do: impl(sid).own_trigger_put(sid, form, text)
+
+  @doc "What `/trigger` names after the command: `new`, or `edit`, `off`, `on` or `remove` and the trigger."
   @spec own_trigger_args(String.t()) ::
           {:ok, Troupe.Client.OwnTriggers.verb()} | {:error, String.t()}
   defdelegate own_trigger_args(text), to: Troupe.Client.OwnTriggers, as: :parse

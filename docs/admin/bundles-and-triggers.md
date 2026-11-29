@@ -297,7 +297,7 @@ the run opened, or `null`.
 A member makes no trigger with the admin API. In a pod session they started, the harness
 may propose one when the turn published an artifact after the session read live data, and
 the owner's **Turn on** (`session.proposal.accept`, Decision 1111;
-[reruns](../user/reruns.md)) makes it:
+[reruns](../user/reruns.md)) makes it, or they put a prompt of their own (below):
 
 - **The person's own principal**, `svc:<team>/own-<handle>`, made once per team and reused,
   sponsored by them, with the session's profile among its profiles. Its spend lands on the
@@ -316,31 +316,33 @@ the owner's **Turn on** (`session.proposal.accept`, Decision 1111;
 
 A team admin turns this off for their team with **Members may schedule a report** on the
 team's *Limits* tab (`members_may_schedule`, on by default, under the platform setting of
-the same name, which may only narrow it); off, no session of the team proposes one, and the
-triggers already made keep running. A person holds at most five such triggers per team. On a
-gitops plane Turn on makes nothing: the owner is handed the `Trigger` resource, with no
-principal, to commit. A "never for this report" is kept per person and artifact.
+the same name, which may only narrow it); off, nothing new is made, and the triggers
+already made keep running. A person holds at most five per team, reruns and puts together.
+On a gitops plane Turn on makes nothing: the owner is handed the `Trigger` resource, with
+no principal, to commit. A "never for this report" is kept per person and artifact.
+
+**A prompt of their own** (Decision 1131; [reruns](../user/reruns.md#a-schedule-of-your-own)):
+`trigger.own.put` makes one as a yes does from typed fields, `allow` only what the profile
+neither asks before nor denies, and edits one the person put; refused as a yes is, audited
+`trigger.put` with `via: own` ([PROTOCOL.md](../../PROTOCOL.md)).
 
 **The person stops their own** (Decision 1123; [reruns](../user/reruns.md#stopping-what-you-turned-on)).
-A trigger whose principal is the caller's own sponsored principal in its team is theirs,
-through member methods that take `trigger` as `trigger.fire` does (an id, `name` or
-`team/name`, within the teams they are in); `initialize` says `own_triggers` where the plane
-has them:
+A trigger under the caller's own sponsored principal in its team is theirs, through member
+methods that take `trigger` as `trigger.fire` does (an id, `name` or `team/name`, within
+their teams); `initialize` says `own_triggers` where the plane has them:
 
-- `trigger.own.list` — the caller's own across their teams, each with `enabled`, `cron`,
-  `next_run_at`, `last_run` `{fired_at, state, reason}`, `budget_micros`, and the
-  `session_id` and `artifact_id` its yes came from; `most_per_team` is the cap.
+- `trigger.own.list` — the caller's own across their teams, `kind` `rerun` or `own`, each
+  with its schedule, next and last run and budget; `most_per_team` is the cap.
 - `trigger.own.disable` and `trigger.own.enable` — a put of `enabled` alone, audited
-  `trigger.put` with the person as actor and `via: own`, as `admin.trigger.put` is audited.
-  Switching on is refused where the team no longer lets members schedule.
+  `trigger.put` with the person as actor and `via: own`; switching on is refused where the
+  team no longer lets members schedule.
 - `trigger.own.delete` — audited `trigger.delete` with `via: own`; its runs go, their
-  sessions stay, and the slot is freed: the five count every trigger a yes made, on or off.
+  sessions stay, and the slot is freed: the five count every own trigger, on or off.
 
-Any other trigger of their teams, a team admin's among them, is refused `forbidden` naming
-the principal it runs as; one outside their teams is `not_found`. On a gitops plane a switch
-is refused `managed_by_gitops` as `admin.trigger.put` is, the attempt audited, and a removal
-too except of a row the cluster has no resource for. `admin.triggers.list` marks each such
-trigger with `own_by`, the person whose it is, and the console's Triggers page says so.
+Any other trigger of their teams is refused `forbidden` naming the principal it runs as; one
+outside them is `not_found`. On a gitops plane a switch is refused `managed_by_gitops`, the
+attempt audited, and a removal too except of a row the cluster has no resource for.
+`admin.triggers.list` marks each own trigger `own_by` the person, as the Triggers page does.
 
 ## 3. Unattended session terms
 

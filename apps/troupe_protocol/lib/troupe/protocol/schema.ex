@@ -1015,10 +1015,21 @@ defmodule Troupe.Protocol.Schema do
         "id" => required(:string),
         "decision" => required(:string)
       },
-      # The caller's own triggers, the ones a yes of theirs made under their own sponsored
-      # principal, listed, switched off or on, and removed: the plane's, which the clients ask
-      # directly. `trigger` is an id, a name or `team/name`, as `trigger.fire` takes it.
+      # The caller's own triggers, the ones under their own sponsored principal that a yes of
+      # theirs made or they put, listed, put, switched off or on, and removed: the plane's,
+      # which the clients ask directly. `trigger` is an id, a name or `team/name`, as
+      # `trigger.fire` takes it. A put of a name they hold edits it, sending what changes.
       "trigger.own.list" => %{},
+      "trigger.own.put" => %{
+        "team" => required(:string),
+        "name" => required(:string),
+        "profile" => optional(:string),
+        "agent" => optional(:string),
+        "cron" => optional(:string),
+        "prompt" => optional(:string),
+        "budget_micros" => optional(:integer),
+        "allow" => optional({:array, :string})
+      },
       "trigger.own.disable" => %{"trigger" => required(:string)},
       "trigger.own.enable" => %{"trigger" => required(:string)},
       "trigger.own.delete" => %{"trigger" => required(:string)},

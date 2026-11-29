@@ -1,15 +1,21 @@
-// A person's own triggers (troupe #1235), in the words both web apps say them: the ones a
-// yes of theirs to a proposal made, which run as their own principal in a team and spend
-// their budget, so they are theirs to switch off, switch on again and remove, without
-// asking an administrator. The plane lists them (`trigger.own.list`) and changes one
-// (`trigger.own.disable`, `.enable`, `.delete`), and says it has them in `initialize`'s
-// `own_triggers`; a client offers the controls only then.
+// A person's own triggers (troupe #1235, #1281), in the words both web apps say them: the
+// ones a yes of theirs to a proposal made, and the ones they put themselves, a prompt of
+// theirs on a schedule, which run as their own principal in a team and spend their budget,
+// so they are theirs to switch off, switch on again and remove, without asking an
+// administrator. The plane lists them (`trigger.own.list`), makes or edits one of their
+// own (`trigger.own.put`) and changes one (`trigger.own.disable`, `.enable`, `.delete`),
+// and says it has them in `initialize`'s `own_triggers`; a client offers the controls only
+// then. A plane of the release before answers a put `method_not_found`, which the form says.
 
 import { TroupeRpcError } from "./connection.js";
 import { planeCapabilities } from "./lifespan.js";
 import type { PlaneAsker } from "./lifespan.js";
 import type { ProposalState } from "./proposals.js";
 import { scheduleWords } from "./proposals.js";
+import { cronOf, cronProblem, scheduleOf } from "./proposals.js";
+import type { ScheduleChoice } from "./proposals.js";
+import { ruleText } from "./profile.js";
+import type { ProfileViewRule } from "./profile.js";
 import { ErrorCodes } from "./types.js";
 import { errorText, moneyWords } from "./words.js";
 
@@ -25,6 +31,11 @@ export interface OwnTriggerRun {
 
 /** One of the person's own triggers, as `trigger.own.list` answers it. */
 export interface OwnTrigger {
+  /**
+   * `rerun` where a yes to a proposal made it, `own` where the person put it; absent from a
+   * plane before puts, whose every row is a rerun.
+   */
+  kind?: "rerun" | "own";
   id: string;
   team: string;
   name: string;
@@ -42,6 +53,10 @@ export interface OwnTrigger {
   /** The session whose yes made it, and the artifact it reruns. */
   session_id: string | null;
   artifact_id: string | null;
+  /** An own one's: the agent its runs start as (null for the profile's default), its prompt, and what it may do unasked. */
+  agent?: string | null;
+  prompt?: string;
+  allow?: string[];
 }
 
 export interface OwnTriggers {
@@ -130,9 +145,122 @@ export function proposalTriggerLine(t: OwnTrigger | null | undefined): string | 
   return t.next_run_at ? `It is on; next run ${utcWords(t.next_run_at)}.` : "It is on.";
 }
 
-/** What an administrator's Triggers page says of a person's own: whose, and that it is theirs to stop. */
+/** What an administrator's Triggers page says of a person's own, a rerun or a prompt they put: whose, and that it is theirs to stop. */
 export function ownByLine(subject: string, name?: string | null): string {
-  return `${name ?? subject}'s own: turned on from a session of theirs, and theirs to switch off or remove`;
+  return `${name ?? subject}'s own: it runs as them, on their budget, and is theirs to switch off or remove`;
+}
+
+// -- a trigger of the person's own: the form ----------------------------------------
+
+/** What `trigger.own.put` takes. An edit sends the team and the name, and the rest it changes. */
+export interface OwnTriggerPut {
+  team: string;
+  name: string;
+  profile?: string;
+  agent?: string | null;
+  cron?: string;
+  prompt?: string;
+  budget_micros?: number;
+  allow?: string[];
+}
+
+/** The form's fields, as a person fills them in. */
+export interface OwnTriggerFields {
+  team: string;
+  name: string;
+  profile: string;
+  /** Empty for the profile's default agent. */
+  agent: string;
+  schedule: ScheduleChoice;
+  prompt: string;
+  /** In dollars, as typed. */
+  budget: string;
+  allow: string[];
+}
+
+/** A new one's fields: the first profile and its first team, every weekday at 07:00 UTC, $1 a run. */
+export function blankOwnTrigger(profile: string, team: string): OwnTriggerFields {
+  return { team, name: "", profile, agent: "", schedule: scheduleOf("0 7 * * 1-5"), prompt: "", budget: "1", allow: [] };
+}
+
+/** An own one's fields, to edit. */
+export function ownTriggerFields(t: OwnTrigger): OwnTriggerFields {
+  return {
+    team: t.team,
+    name: t.name,
+    profile: t.profile ?? "",
+    agent: t.agent ?? "",
+    schedule: scheduleOf(t.cron ?? "0 7 * * 1-5"),
+    prompt: t.prompt ?? "",
+    budget: String((t.budget_micros ?? 1_000_000) / 1_000_000),
+    allow: t.allow ?? [],
+  };
+}
+
+/** Whether a row is one the person put, and so one a put edits. */
+export function editableOwnTrigger(t: Pick<OwnTrigger, "kind">): boolean {
+  return t.kind === "own";
+}
+
+/** What a run may do unasked: the profile's own `allow` rules, as `profile.get` says them, each once. */
+export function autoRules(rules: ProfileViewRule[] | null | undefined): string[] {
+  return [...new Set((rules ?? []).filter((r) => r.access === "allow").map(ruleText))];
+}
+
+const NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
+
+/** What is wrong with the fields before they are sent, in the form's words; null when nothing. */
+export function ownTriggerProblem(f: OwnTriggerFields): string | null {
+  if (!NAME.test(f.name)) return "A name is lowercase letters, digits and dashes, such as morning-summary.";
+  if (!f.profile) return "Choose the profile its runs start on.";
+  if (f.schedule.every === "custom") {
+    const problem = cronProblem(cronOf(f.schedule));
+    if (problem) return problem;
+  }
+  if (!f.prompt.trim()) return "Say what each run is asked.";
+  const micros = Math.round(Number(f.budget) * 1_000_000);
+  if (!Number.isFinite(micros) || micros < 1) return "A run's budget is an amount above nothing, in dollars.";
+  return null;
+}
+
+/** What a put sends: every field for a new one; for an edit, the team, the name and what changed. */
+export function ownTriggerPut(f: OwnTriggerFields, editing?: OwnTrigger): OwnTriggerPut {
+  const whole: Required<OwnTriggerPut> = {
+    team: f.team,
+    name: f.name,
+    profile: f.profile,
+    agent: f.agent || null,
+    cron: cronOf(f.schedule),
+    prompt: f.prompt,
+    budget_micros: Math.round(Number(f.budget) * 1_000_000),
+    allow: f.allow,
+  };
+  if (!editing) return whole;
+  const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+  const was: Record<string, unknown> = { profile: editing.profile, agent: editing.agent ?? null, cron: editing.cron, prompt: editing.prompt, budget_micros: editing.budget_micros, allow: editing.allow ?? [] };
+  const put: OwnTriggerPut = { team: f.team, name: f.name };
+  for (const key of ["profile", "agent", "cron", "prompt", "budget_micros", "allow"] as const) {
+    if (!same(whole[key], was[key])) (put as unknown as Record<string, unknown>)[key] = whole[key];
+  }
+  return put;
+}
+
+/** Why a put did not go through, in words under the form: the plane's own, or that this plane cannot. */
+export function ownTriggerPutRefusal(e: unknown, editing: boolean): string {
+  const lead = editing ? "It was not saved" : "It was not made";
+  if (e instanceof TroupeRpcError && e.code === ErrorCodes.method_not_found) return `${lead}: this plane does not take a trigger of your own yet; a team admin can make one, on the console's Triggers page.`;
+  if (e instanceof TroupeRpcError && e.code === ErrorCodes.managed_by_gitops) {
+    const data = (e.data ?? {}) as { path?: string };
+    return `${lead}: triggers on this plane are kept in a repository; commit the file below there${data.path ? `, as ${data.path}` : ""}.`;
+  }
+  return `${lead}: ${errorText(e)}.`;
+}
+
+/** On a gitops plane, the `Trigger` resource a refused put hands back to commit; null otherwise. */
+export function ownTriggerYaml(e: unknown): string | null {
+  if (!(e instanceof TroupeRpcError) || e.code !== ErrorCodes.managed_by_gitops) return null;
+  const yaml = (e.data as { yaml?: unknown } | undefined)?.yaml;
+  return typeof yaml === "string" ? yaml : null;
 }
 
 /** Why a switch or a removal did not go through, in words for the row. */

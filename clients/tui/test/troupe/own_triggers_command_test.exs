@@ -123,6 +123,149 @@ defmodule Troupe.OwnTriggersCommandTest do
     end)
   end
 
+  describe "a prompt of the person's own on a schedule" do
+    setup do
+      on_exit(fn -> Application.delete_env(:troupe, :edit_file) end)
+    end
+
+    # The editor the person has: what it is given is kept, and it leaves `write.(text)`.
+    defp editor(write) do
+      test = self()
+
+      Application.put_env(:troupe, :edit_file, fn path ->
+        given = File.read!(path)
+        send(test, {:given, given})
+        File.write!(path, write.(given))
+        :ok
+      end)
+    end
+
+    @profile %{
+      "name" => "code",
+      "health" => "ok",
+      "capacity" => %{"free" => 3, "total" => 4},
+      "teams" => ["eng"],
+      "agents" => [%{"name" => "build"}, %{"name" => "plan"}],
+      "rules" => [
+        %{"tool" => "web_fetch", "pattern" => nil, "access" => "allow", "from" => "profile"},
+        %{"tool" => "shell", "pattern" => "git push *", "access" => "ask", "from" => "profile"}
+      ]
+    }
+
+    test "/trigger new opens the fields in the editor and puts what it leaves" do
+      editor(fn given ->
+        given
+        |> String.replace(~r/^name: .*$/m, "name: morning-prs")
+        |> String.replace(~r/^budget: .*$/m, "budget: 2.50")
+        |> String.replace(~r/^allow: .*$/m, "allow: web_fetch")
+        |> Kernel.<>("Summarise the night's pull requests.\n")
+      end)
+
+      {remote, pid} = on_a_pod(own_triggers: [@mine], profiles: [@profile])
+      say(pid, "/trigger new")
+
+      assert_receive {:given, given}, 5_000
+      assert given =~ "team: eng"
+      assert given =~ "profile: code"
+      assert given =~ "cron: 0 7 * * 1-5"
+      assert given =~ "budget: 1.00"
+      assert given =~ "# agent: one code offers (build, plan), or empty for its default"
+      assert given =~ "of what code allows: web_fetch\n"
+      refute given =~ "git push"
+
+      eventually(fn ->
+        noticed?(pid, "made: morning-prs in eng, a prompt of yours: on, cron 0 7 * * 1-5 (UTC)")
+      end)
+
+      assert {"trigger.own.put",
+              %{
+                "team" => "eng",
+                "name" => "morning-prs",
+                "profile" => "code",
+                "agent" => nil,
+                "cron" => "0 7 * * 1-5",
+                "prompt" => "Summarise the night's pull requests.",
+                "budget_micros" => 2_500_000,
+                "allow" => ["web_fetch"]
+              }} in FakeRemote.calls(remote)
+
+      # `/triggers` marks it, and the rerun not.
+      say(pid, "/triggers")
+      eventually(fn -> noticed?(pid, "morning-prs in eng, a prompt of yours: on") end)
+      assert noticed?(pid, "rerun-weekly-numbers in eng: on")
+
+      editor(&String.replace(&1, ~r/---\n.*\z/s, "---\nOnly the merged ones.\n"))
+      say(pid, "/trigger edit morning-prs")
+      assert_receive {:given, again}, 5_000
+      assert again =~ "# name and team stay as they are: this edits eng/morning-prs"
+      assert again =~ "Summarise the night's pull requests."
+      eventually(fn -> noticed?(pid, "saved: morning-prs in eng, a prompt of yours") end)
+
+      assert Enum.any?(
+               FakeRemote.calls(remote),
+               &match?(
+                 {"trigger.own.put",
+                  %{"name" => "morning-prs", "prompt" => "Only the merged ones."}},
+                 &1
+               )
+             )
+    end
+
+    test "says the plane's refusal, a rerun is not edited, and a file left empty makes nothing" do
+      editor(&(&1 <> "Go.\n"))
+      refusal = "shell(git push x): the profile code asks before shell(git push *)"
+
+      {_remote, pid} =
+        on_a_pod(own_triggers: [@mine], profiles: [@profile], own_trigger_refusal: refusal)
+
+      say(pid, "/trigger new")
+      eventually(fn -> noticed?(pid, "not made: " <> refusal) end)
+
+      say(pid, "/trigger edit rerun-weekly-numbers")
+
+      eventually(fn ->
+        noticed?(pid, "rerun-weekly-numbers reruns a report a session of yours published")
+      end)
+
+      editor(fn _given -> "" end)
+      say(pid, "/trigger new")
+      eventually(fn -> noticed?(pid, "nothing made: the file was left empty") end)
+    end
+  end
+
+  test "a document reads back as the put it is" do
+    text =
+      OwnTriggers.document(nil, [%{"name" => "code", "teams" => ["eng"], "agents" => ["build"]}], [
+        "web_fetch"
+      ])
+
+    filled =
+      text
+      |> String.replace("name: \n", "name: nightly\n")
+      |> String.replace("allow: \n", "allow: web_fetch, shell(ls)\n")
+      |> Kernel.<>("Look.\n")
+
+    assert {:ok,
+            %{
+              "name" => "nightly",
+              "team" => "eng",
+              "profile" => "code",
+              "agent" => nil,
+              "cron" => "0 7 * * 1-5",
+              "budget_micros" => 1_000_000,
+              "allow" => ["web_fetch", "shell(ls)"],
+              "prompt" => "Look."
+            }} = OwnTriggers.read(filled, nil)
+
+    assert OwnTriggers.read("# only comments\n---\n", nil) == :empty
+
+    assert {:error, "budget is dollars above nothing, such as 1.50"} =
+             OwnTriggers.read(String.replace(filled, "budget: 1.00", "budget: lots"), nil)
+
+    assert {:ok, %{"name" => "kept", "team" => "eng"}} =
+             OwnTriggers.read(filled, %{"name" => "kept", "team" => "eng"})
+  end
+
   test "a plane from before them says so" do
     {_remote, pid} = on_a_pod([])
 
@@ -150,6 +293,8 @@ defmodule Troupe.OwnTriggersCommandTest do
            }) =~ "last ran Mon 23 Nov 06:00 UTC: skipped, one at a time"
 
     assert OwnTriggers.parse("remove eng/rerun") == {:ok, {:remove, "eng/rerun"}}
+    assert OwnTriggers.parse("new") == {:ok, :new}
+    assert OwnTriggers.parse("edit morning-prs") == {:ok, {:edit, "morning-prs"}}
     assert {:error, _} = OwnTriggers.parse("off")
     assert OwnTriggers.not_here() =~ "a session on the platform"
   end
