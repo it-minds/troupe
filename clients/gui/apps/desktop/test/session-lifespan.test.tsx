@@ -198,9 +198,16 @@ describe("changing how long it lasts", () => {
     const h = await signedIn();
     const report = h.plane.seed("alice@example.com", { title: "Quarterly report" });
     unmount = render(<App />).unmount;
-    const row = await waitFor(() => entry("Quarterly report"), "the row");
-    (await waitFor(() => row.querySelector<HTMLButtonElement>('button[aria-label="More actions for Quarterly report"]'), "the row's ⋯")).click();
-    (await seesButton("Make it throwaway", row)).click();
+    // The list is drawn again as the daemon and the plane answer, so the row is found afresh
+    // at each step: a row held across a wait can be one the list no longer shows, and a click
+    // on it reaches nothing.
+    (await waitFor(() => entry("Quarterly report")?.querySelector<HTMLButtonElement>('button[aria-label="More actions for Quarterly report"]'), "the row's ⋯")).click();
+    (
+      await waitFor(() => {
+        const row = entry("Quarterly report");
+        return row ? button("Make it throwaway", row) : null;
+      }, 'the button "Make it throwaway"')
+    ).click();
     await waitFor(() => report.lifespan === "throwaway", "the plane told");
     await waitFor(() => entry("Quarterly report")!.querySelector(".lasts")?.textContent?.startsWith("throwaway"), "the row's mark");
   });
