@@ -216,6 +216,22 @@ defmodule Troupe.KMS.Policy do
   end
 
   @doc """
+  The policy for the secrets webhook triggers check a sender's signature with: one HMAC key
+  per trigger, `troupe-trigger-<id>`, imported as the App's webhook secret is, asked for the
+  HMAC of each delivery, and deleted with the trigger; never exported.
+  """
+  @spec trigger_signatures(String.t()) :: String.t()
+  def trigger_signatures(mount \\ "transit"), do: render(trigger_signature_rules(mount))
+
+  defp trigger_signature_rules(mount) do
+    [
+      {"#{mount}/wrapping_key", ["read"]},
+      {"#{mount}/keys/troupe-trigger-*", ["create", "read", "update", "delete"]},
+      {"#{mount}/hmac/troupe-trigger-*", ["create", "update"]}
+    ]
+  end
+
+  @doc """
   The policy for a profile's own identity at its MCP servers (Decision 747): sign with a
   transit key named after the pod's own namespace, `<namespace>.<anything>`, and nothing
   else.
@@ -356,6 +372,17 @@ defmodule Troupe.KMS.Policy do
             Keyword.get(opts, :github_key, "troupe-github-app"),
             Keyword.get(opts, :github_webhook_key, "troupe-github-webhook")
           )
+      },
+      %{
+        id: "trigger-signatures",
+        policy: "troupe-plane-trigger-signatures",
+        required: false,
+        only: "only for webhook triggers that check a sender's signature",
+        for:
+          "import, check deliveries against and delete the secrets webhook triggers check a sender's signature with",
+        without:
+          "a webhook trigger cannot be given a sender's signature, and one given one before is fired only by its key",
+        rules: trigger_signature_rules(transit)
       }
     ]
   end

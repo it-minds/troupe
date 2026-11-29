@@ -68,11 +68,16 @@ const rewrite = plane.seed("alice@example.com", { title: "Rewrite the placement 
 // It works on a clone of widgets at its root; Alice attaches gadgets from its Backstage (#1207).
 rewrite.repositories = [{ owner: "example-org", name: "widgets", ref: null, path: ".", attached_by: "alice@example.com", attached_at: new Date().toISOString(), github: null }];
 // WAKE_FULL=1: that session is asleep on a full dev profile, so opening it waits for a
-// place (#1149), and the plane gives it one every twenty seconds it has waited.
+// place (#1149), and the plane gives it a pod every twenty seconds it has waited, which
+// starts it ten seconds later (#1289).
 if (process.env["WAKE_FULL"]) {
   rewrite.state = "dormant";
   plane.setRoom("dev", { capacity: 1, active: 1 });
-  setInterval(() => plane.placeWaiting(rewrite.id), 20_000).unref?.();
+  setInterval(() => {
+    if (rewrite.state !== "pending") return;
+    plane.givePod(rewrite.id);
+    setTimeout(() => plane.placeWaiting(rewrite.id), 10_000).unref?.();
+  }, 20_000).unref?.();
 }
 plane.seed("alice@example.com", { title: "Nightly dependency sweep", profile: "ux", origin: { kind: "trigger", trigger: "nightly" } });
 // The ux channel published v4 since that session started on v3: its panel says so, and

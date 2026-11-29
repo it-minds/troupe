@@ -18,8 +18,7 @@ defmodule Troupe.Plane.GitHub.WebhookSecret do
   key's mount. `Troupe.KMS.Policy.github_app/3` names what the plane's role needs for it.
   """
 
-  alias Troupe.Plane.GitHub.Key
-  alias Troupe.Plane.Tokens
+  alias Troupe.Plane.TransitHmac
 
   @default_name "troupe-github-webhook"
 
@@ -60,12 +59,7 @@ defmodule Troupe.Plane.GitHub.WebhookSecret do
   """
   @spec import(String.t(), keyword()) :: {:ok, pos_integer()} | {:error, term()}
   def import(secret, opts \\ []) do
-    with :ok <- read(secret),
-         {:ok, wrapping} <- Key.wrapping_key(opts),
-         ciphertext = Key.wrap(secret, wrapping),
-         {:ok, _} <- import_or_rotate(ciphertext, opts) do
-      Tokens.latest_version(name(opts), opts)
-    end
+    with :ok <- read(secret), do: TransitHmac.import(name(opts), secret, opts)
   end
 
   @doc """
@@ -73,7 +67,7 @@ defmodule Troupe.Plane.GitHub.WebhookSecret do
   signed with it is taken again. `:ok` where there was none.
   """
   @spec destroy(keyword()) :: :ok | {:error, term()}
-  def destroy(opts \\ []), do: Key.destroy_key(name(opts), opts)
+  def destroy(opts \\ []), do: TransitHmac.destroy(name(opts), opts)
 
   @doc """
   Whether `signature`, the `X-Hub-Signature-256` header as GitHub sends it, is the HMAC of
@@ -87,7 +81,7 @@ defmodule Troupe.Plane.GitHub.WebhookSecret do
 
   def check(body, "sha256=" <> hex, opts) when is_binary(body) and byte_size(hex) == 64 do
     with {:ok, presented} <- Base.decode16(hex, case: :mixed) |> or_unsigned(),
-         {:ok, expected} <- hmac(body, opts) do
+         {:ok, expected} <- TransitHmac.hmac(name(opts), body, opts) do
       if :crypto.hash_equals(expected, presented), do: :ok, else: {:error, :mismatch}
     end
   end
@@ -96,53 +90,4 @@ defmodule Troupe.Plane.GitHub.WebhookSecret do
 
   defp or_unsigned({:ok, bytes}), do: {:ok, bytes}
   defp or_unsigned(:error), do: {:error, :unsigned}
-
-  # Transit answers `vault:v<version>:<base64>`; the 32 bytes after it are the HMAC.
-  defp hmac(body, opts) do
-    path = "/v1/#{Tokens.mount(opts)}/hmac/#{name(opts)}/sha2-256"
-
-    case Tokens.request(:post, path, %{"input" => Base.encode64(body)}, opts) do
-      {:ok, %{"data" => %{"hmac" => "vault:v" <> rest}}} ->
-        [_version, encoded] = String.split(rest, ":", parts: 2)
-        {:ok, Base.decode64!(encoded)}
-
-      {:ok, other} ->
-        {:error, {:unexpected_response, other}}
-
-      {:error, :not_found} ->
-        {:error, :no_secret}
-
-      error ->
-        error
-    end
-  end
-
-  defp import_or_rotate(ciphertext, opts) do
-    path = "/v1/#{Tokens.mount(opts)}/keys/#{name(opts)}"
-
-    case Tokens.request(:get, path, nil, opts) do
-      {:error, :not_found} ->
-        Tokens.request(
-          :post,
-          path <> "/import",
-          %{
-            "ciphertext" => ciphertext,
-            "type" => "hmac",
-            "hash_function" => "SHA256",
-            "exportable" => false,
-            "allow_plaintext_backup" => false
-          },
-          opts
-        )
-
-      {:ok, %{"data" => %{"type" => "hmac"}}} ->
-        Tokens.request(:post, path <> "/import_version", %{"ciphertext" => ciphertext}, opts)
-
-      {:ok, %{"data" => %{"type" => other}}} ->
-        {:error, {:key_type, other, "hmac"}}
-
-      error ->
-        error
-    end
-  end
 end

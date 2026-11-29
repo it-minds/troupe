@@ -690,27 +690,33 @@ defmodule Troupe.Commands do
             "runs under. What the plane does not say is shown as not said. q or Esc closes it.",
         example: "/profile code"
       ),
-      entry("triggers", "workspace", "List the triggers you turned on, and how each stands",
+      entry("triggers", "workspace", "List your triggers, and how each stands",
         usage: "/triggers",
         availability: "tui",
         detail:
-          "From a session on the platform. Each rerun you turned on with /proposal yes, in " <>
-            "every team of yours: whether it is on and when it runs next, how its last run " <>
-            "went, and what a run may spend. They run as you, on your budget, so they are " <>
-            "yours to switch off and remove: /trigger does it.",
+          "From a session on the platform. Each rerun you turned on with /proposal yes and " <>
+            "each prompt of yours you put on a schedule with /trigger new, in every team of " <>
+            "yours: whether it is on and when it runs next, how its last run went, and what " <>
+            "a run may spend; a prompt of yours is marked so. They run as you, on your " <>
+            "budget, so they are yours to switch off and remove: /trigger does it.",
         example: "/triggers"
       ),
-      entry("trigger", "workspace", "Switch one of your triggers off or on, or remove it",
-        usage: "/trigger off|on|remove NAME",
-        args: [arg("verb", true, "text"), arg("name", true, "text")],
+      entry("trigger", "workspace", "Make or change a trigger of yours",
+        usage: "/trigger new | edit|off|on|remove NAME",
+        args: [arg("verb", true, "text"), arg("name", false, "text")],
         availability: "tui",
         detail:
-          "From a session on the platform, and only for a trigger you turned on with " <>
-            "/proposal yes: /trigger off stops it running until /trigger on; /trigger remove " <>
-            "takes it away for good, its runs' sessions staying, and frees one of the five you " <>
-            "may turn on in a team. NAME is its name, or TEAM/NAME where two teams have one. " <>
-            "Anybody else's trigger is a team admin's to change.",
-        example: "/trigger off rerun-weekly-numbers"
+          "From a session on the platform. /trigger new opens a trigger of your own in your " <>
+            "editor: its name, team, profile and agent, the schedule (five fields of cron, " <>
+            "UTC), a run's budget in dollars, what it may do unasked of what the profile " <>
+            "allows, and under a line of dashes what each run is asked; save and close and it " <>
+            "is made, under the rules a proposed rerun runs by: as you, on your budget, each " <>
+            "run asking you to review it. /trigger edit NAME opens one you put the same way. " <>
+            "/trigger off stops one running until /trigger on; /trigger remove takes it away " <>
+            "for good, its runs' sessions staying, and frees one of the five you may hold in " <>
+            "a team. NAME is its name, or TEAM/NAME where two teams have one. Anybody else's " <>
+            "trigger is a team admin's to change.",
+        example: "/trigger new"
       ),
       entry("copy", "workspace", "Copy a transcript to the clipboard",
         usage: "/copy [window]",

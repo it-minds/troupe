@@ -30,7 +30,7 @@ defmodule Troupe.Plane.Triggers do
   alias Troupe.Plane.{Harness, Identity, Principals, Proposals, Repo, Sessions}
   alias Troupe.Plane.Identity.{Team, User}
   alias Troupe.Plane.Sessions.Session
-  alias Troupe.Plane.Triggers.{Notify, Revision, Run, Template, Trigger}
+  alias Troupe.Plane.Triggers.{Notify, Revision, Run, Signature, Template, Trigger}
   alias Troupe.Protocol.{Canonical, Digest, Error, Origin, PermissionRule, Principal}
 
   require Logger
@@ -299,10 +299,14 @@ defmodule Troupe.Plane.Triggers do
     end
   end
 
-  @doc "Remove a trigger. Its runs go with it; the sessions they made do not."
+  @doc """
+  Remove a trigger. Its runs go with it; the sessions they made do not; nor does the
+  secret its sender signs with stay in transit.
+  """
   @spec delete(Trigger.t()) :: :ok
   def delete(%Trigger{} = trigger) do
     Repo.delete_all(from(t in Trigger, where: t.id == ^trigger.id))
+    if trigger.signature_version, do: destroy_secret(trigger)
     :ok
   end
 
@@ -417,25 +421,26 @@ defmodule Troupe.Plane.Triggers do
     {:ok, trigger, key}
   end
 
-  # A trigger that stops taking a key loses the one it had: it opened nothing any more, and
-  # kept, a listing said the trigger had a key. One changed back to a webhook is given a new
-  # key by a rotation, as any webhook made another way is.
-  defp drop_dead_key(%Trigger{key_hash: hash} = trigger) when is_binary(hash) do
-    if keyed?(trigger) do
-      trigger
-    else
-      trigger
-      |> Trigger.key_changeset(%{
-        key_hash: nil,
-        key_salt: nil,
-        key_rotated_at: nil,
-        key_rotated_by: nil
-      })
-      |> Repo.update!()
-    end
+  # A trigger that stops taking a key loses the one it had, and its sender's signature with
+  # it: neither opened anything any more, and kept, a listing said the trigger had them. One
+  # changed back to a webhook is given a new key by a rotation, as any webhook made another
+  # way is.
+  defp drop_dead_key(%Trigger{} = trigger) do
+    if keyed?(trigger), do: trigger, else: trigger |> drop_key() |> drop_signature()
   end
 
-  defp drop_dead_key(trigger), do: trigger
+  defp drop_key(%Trigger{key_hash: nil} = trigger), do: trigger
+
+  defp drop_key(trigger) do
+    trigger
+    |> Trigger.key_changeset(%{
+      key_hash: nil,
+      key_salt: nil,
+      key_rotated_at: nil,
+      key_rotated_by: nil
+    })
+    |> Repo.update!()
+  end
 
   @doc """
   The trigger this id and key name, or `nil`.
@@ -487,6 +492,127 @@ defmodule Troupe.Plane.Triggers do
   defp key_matches?(%Trigger{key_hash: hash, key_salt: salt}, key) do
     presented = key_hash(salt, key)
     byte_size(presented) == byte_size(hash) and :crypto.hash_equals(presented, hash)
+  end
+
+  # -- the sender's signature -------------------------------------------------
+
+  @doc """
+  Set the sender's signature a webhook trigger checks beside its key, replacing whatever it
+  had, from what `Signature.read/2` made of the request: the scheme, the header, and a
+  secret pasted from the sender, or `nil` to have one minted. Answers the minted secret
+  once, or `nil` for a pasted one, which the caller already holds.
+
+  The secret goes into transit as the next version of the trigger's own HMAC key, and the
+  old one stops verifying the moment this returns, as an old key does.
+  """
+  @spec rotate_signature(Trigger.t(), map(), String.t()) ::
+          {:ok, Trigger.t(), String.t() | nil} | {:error, term()}
+  def rotate_signature(%Trigger{} = trigger, %{scheme: scheme, header: header} = read, by) do
+    minted = if is_nil(read.secret), do: Signature.mint(scheme)
+
+    with {:ok, version} <- Signature.store(trigger.id, scheme, read.secret || minted) do
+      {:ok, trigger} =
+        trigger
+        |> Trigger.signature_changeset(%{
+          signature_scheme: scheme,
+          signature_header: header,
+          signature_version: version,
+          signature_rotated_at: DateTime.utc_now(),
+          signature_rotated_by: by
+        })
+        |> Repo.update()
+
+      {:ok, trigger, minted}
+    end
+  end
+
+  @doc """
+  Stop a trigger checking a sender's signature, and take the secret out of transit. A
+  transit that does not answer leaves the key there, said in the log; the row no longer
+  names it, so nothing asks it for an HMAC again.
+  """
+  @spec drop_signature(Trigger.t()) :: Trigger.t()
+  def drop_signature(%Trigger{signature_version: nil} = trigger), do: trigger
+
+  def drop_signature(%Trigger{} = trigger) do
+    destroy_secret(trigger)
+
+    trigger
+    |> Trigger.signature_changeset(%{
+      signature_scheme: nil,
+      signature_header: nil,
+      signature_version: nil,
+      signature_rotated_at: nil,
+      signature_rotated_by: nil
+    })
+    |> Repo.update!()
+  end
+
+  defp destroy_secret(trigger) do
+    case Signature.destroy(trigger.id) do
+      :ok ->
+        :ok
+
+      {:error, reason} ->
+        Logger.warning(
+          "troupe plane: the signature secret of trigger #{trigger.id} is still in transit " <>
+            "(#{Signature.transit_name(trigger.id)}): #{inspect(reason)}"
+        )
+    end
+  end
+
+  @doc "Whether any trigger checks a sender's signature, whose secret is in transit."
+  @spec signatures?() :: boolean()
+  def signatures? do
+    Repo.exists?(from(t in Trigger, where: not is_nil(t.signature_version)))
+  rescue
+    error ->
+      Logger.warning("troupe plane: could not read the triggers: #{inspect(error)}")
+      false
+  catch
+    :exit, reason ->
+      Logger.warning("troupe plane: could not read the triggers: #{inspect(reason)}")
+      false
+  end
+
+  @doc "A trigger's signature by scheme and header, never the secret; `nil` for none."
+  @spec signature(Trigger.t()) :: %{scheme: String.t(), header: String.t()} | nil
+  def signature(%Trigger{signature_version: version} = trigger) when is_integer(version) do
+    if keyed?(trigger), do: %{scheme: trigger.signature_scheme, header: trigger.signature_header}
+  end
+
+  def signature(%Trigger{}), do: nil
+
+  @doc """
+  The trigger this id names, if the delivery carries the signature its scheme asks for, or
+  `nil`; one with no signature matches nothing. `headers` are the request's by lower-case
+  name, `body` the bytes as they arrived. A transit that did not answer is `nil` as well,
+  said in the log, so that no answer tells a caller which triggers check a signature.
+  """
+  @spec by_signature(String.t(), map(), binary()) :: Trigger.t() | nil
+  def by_signature(id, headers, body) when is_binary(id) and is_binary(body) do
+    with %Trigger{} = trigger <- fetch(id),
+         %{} = signature <- signature(trigger),
+         :ok <- verify_signature(signature, trigger, headers, body) do
+      trigger
+    else
+      _refused -> nil
+    end
+  end
+
+  defp verify_signature(signature, trigger, headers, body) do
+    case Signature.verify(signature, trigger.id, headers, body, System.os_time(:second)) do
+      {:error, reason} ->
+        Logger.warning(
+          "troupe plane: transit could not check a delivery to trigger #{trigger.id}: " <>
+            inspect(reason)
+        )
+
+        :refused
+
+      answer ->
+        answer
+    end
   end
 
   @doc """
@@ -1432,6 +1558,10 @@ defmodule Troupe.Plane.Triggers do
       "has_key" => keyed?(trigger) and is_binary(trigger.key_hash),
       "key_rotated_at" => trigger.key_rotated_at && DateTime.to_iso8601(trigger.key_rotated_at),
       "key_rotated_by" => trigger.key_rotated_by,
+      # The sender's signature it checks beside the key, by scheme and header, never the
+      # secret, which is in transit and nowhere a listing could carry it.
+      "has_signature" => not is_nil(signature(trigger)),
+      "signature" => signature_json(trigger),
       "last_fired_at" => trigger.last_fired_at && DateTime.to_iso8601(trigger.last_fired_at),
       "created_by" => trigger.created_by,
       "updated_at" => trigger.updated_at && DateTime.to_iso8601(trigger.updated_at),
@@ -1440,6 +1570,21 @@ defmodule Troupe.Plane.Triggers do
       "copied_from" => trigger.copied_from,
       "copied_generation" => trigger.copied_generation
     }
+  end
+
+  defp signature_json(trigger) do
+    case signature(trigger) do
+      nil ->
+        nil
+
+      %{scheme: scheme, header: header} ->
+        %{
+          "scheme" => scheme,
+          "header" => header,
+          "rotated_at" => DateTime.to_iso8601(trigger.signature_rotated_at),
+          "rotated_by" => trigger.signature_rotated_by
+        }
+    end
   end
 
   defp own_by(%{subject: subject, sponsor_subject: sponsor}, team)

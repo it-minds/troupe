@@ -294,8 +294,10 @@ defmodule Troupe.Worker.PlaneLinkTest do
       assert {:ok, _} = activate(context, report: Link.reporter(link))
       run_turn(context.session_id, "hello")
 
-      # On this pod as far as the plane knows, the way `session.create` puts it there.
+      # On this pod as far as the plane knows, the way `session.create` puts it there: placed,
+      # then `active` once the pod has answered.
       assert {:ok, %{worker: worker}} = Placement.reserve("dev", context.session_id)
+      assert {:ok, _} = PlaneSessions.admitted(context.session_id)
 
       owner = %User{subject: "someone@example.test"}
 
@@ -342,6 +344,7 @@ defmodule Troupe.Worker.PlaneLinkTest do
       assert {:ok, _} = activate(context, report: Link.reporter(link))
       run_turn(context.session_id, "hello")
       assert {:ok, %{worker: _}} = Placement.reserve("dev", context.session_id)
+      assert {:ok, _} = PlaneSessions.admitted(context.session_id)
 
       :ok = Identity.revoke(team, "dev")
 

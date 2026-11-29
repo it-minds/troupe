@@ -819,6 +819,9 @@ export interface Trigger {
   has_key?: boolean;
   key_rotated_at?: string | null;
   key_rotated_by?: string | null;
+  /** Whether it checks a sender's signature beside its key, and by which scheme and header; never the secret. */
+  has_signature?: boolean;
+  signature?: TriggerSignature | null;
   /** The revision its document now hashes to. */
   revision?: TriggerRevision | null;
   /** On a `gitops` plane: the resource it comes from, and what the last pass made of it. */
@@ -826,6 +829,32 @@ export interface Trigger {
   /** On a `direct` plane: the Trigger resource an administrator copied it from, and its generation then; null for a row nobody copied. */
   copied_from?: string | null;
   copied_generation?: number | null;
+}
+
+/** The schemes a webhook trigger checks a sender's signature by. */
+export type SignatureScheme = "hmac_sha256_hex" | "standard_webhooks" | "slack_v0";
+
+/** A sender's signature a webhook trigger checks, as a listing gives it: never the secret. */
+export interface TriggerSignature {
+  scheme: SignatureScheme;
+  /** The header the signature is read from. */
+  header: string;
+  rotated_at?: string | null;
+  rotated_by?: string | null;
+}
+
+/** What `admin.trigger.put`'s `signature` takes: the secret where the sender issues one, left out to have one minted. */
+export interface SignatureRequest {
+  scheme: SignatureScheme;
+  header?: string;
+  secret?: string;
+}
+
+/** A signature as a put or a rotation answers it: `secret` only where the plane minted it, this once. */
+export interface SignatureSet {
+  scheme: SignatureScheme;
+  header: string;
+  secret?: string;
 }
 
 /**
@@ -909,6 +938,20 @@ export interface TriggerPut {
   revision: TriggerRevision;
   key?: string;
   url?: string;
+  /** The signature this put set; its `secret` only where the plane minted it. */
+  signature?: SignatureSet;
+  /** Where OpenBao would not take the signature's secret: the trigger is saved, and this says why it checks none. */
+  signature_refused?: string;
+}
+
+/** What `admin.trigger.key.rotate` with `which: "signature"` answers: where to send, and the signature, its minted secret this once. */
+export interface TriggerSignatureRotated {
+  team: string;
+  name: string;
+  which: "signature";
+  url: string;
+  signature: SignatureSet;
+  rotated_at: string;
 }
 
 /**
@@ -2091,7 +2134,7 @@ export class AdminApi {
   }
 
   /** Upsert by team and name; partial on update, so `{enabled: false}` is a switch-off. */
-  putTrigger(trigger: Partial<Trigger> & { team: string; name: string }): Promise<TriggerPut> {
+  putTrigger(trigger: Partial<Omit<Trigger, "signature">> & { team: string; name: string; signature?: SignatureRequest | null }): Promise<TriggerPut> {
     return this.rpc<TriggerPut>("admin.trigger.put", { trigger });
   }
 
@@ -2130,6 +2173,11 @@ export class AdminApi {
   /** Mint a trigger's webhook key, answered this once; the one it had stops working at once. */
   rotateTriggerKey(team: string, name: string): Promise<TriggerKey> {
     return this.rpc<TriggerKey>("admin.trigger.key.rotate", { team, name });
+  }
+
+  /** Set a trigger's sender's signature anew, its scheme and header kept where left out; a minted secret is answered this once and the old one stops working at once. */
+  rotateTriggerSignature(team: string, name: string, signature?: Partial<SignatureRequest>): Promise<TriggerSignatureRotated> {
+    return this.rpc<TriggerSignatureRotated>("admin.trigger.key.rotate", { team, name, which: "signature", signature: signature ?? null });
   }
 
   /** One team's runs where `team` is named, every team the caller administers where it is not. */

@@ -190,6 +190,26 @@ defmodule Troupe.NewSessionKeysTest do
                "— Esc goes back; it starts when a place frees "
     end
 
+    test "says the pod is starting the session once the plane has given it one, and no longer waits for a place" do
+      {_remote, origin} = plane()
+      page = page(origin, where: :platform) |> typed("ship it")
+
+      assert {:start, casting, _origin, _params} =
+               NewSessionPage.key(page, %Key{code: "enter", modifiers: []})
+
+      queued = NewSessionPage.waiting(casting, "waiting_for_a_pod")
+
+      assert {"waiting", "Waiting for a free place in " <> _} =
+               Enum.at(NewSessionPage.steps(queued.casting), 1)
+
+      starting = NewSessionPage.waiting(queued, "pod_starting")
+
+      assert {"now", "The pod is starting the session in " <> _} =
+               Enum.at(NewSessionPage.steps(starting.casting), 1)
+
+      refute NewSessionPage.footer(starting) =~ "place frees"
+    end
+
     test "goes back to the form with the one start going on; Enter there starts no second, and the session opens once placed" do
       {remote, pid, session} = queued_start("wait your turn")
 

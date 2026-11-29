@@ -174,7 +174,15 @@ export { SCHEDULE_CHOICES, WEEKDAYS, answeredLine, cronOf, cronProblem, editsOf,
 export type { ProposalDecision, ProposalResult, ProposalState, ScheduleChoice, ScheduleEvery, TriggerDraft } from "./proposals.js";
 export {
   OWN_TRIGGER_ACTIONS,
+  autoRules,
+  blankOwnTrigger,
+  editableOwnTrigger,
   knowsOwnTriggers,
+  ownTriggerFields,
+  ownTriggerProblem,
+  ownTriggerPut,
+  ownTriggerPutRefusal,
+  ownTriggerYaml,
   ownByLine,
   lastRunWords,
   ownBudgetWords,
@@ -186,7 +194,7 @@ export {
   triggerOfProposal,
   utcWords,
 } from "./ownTriggers.js";
-export type { OwnTrigger, OwnTriggerAction, OwnTriggerRun, OwnTriggers } from "./ownTriggers.js";
+export type { OwnTrigger, OwnTriggerAction, OwnTriggerFields, OwnTriggerPut, OwnTriggerRun, OwnTriggers } from "./ownTriggers.js";
 export { behind, configurationLine, owedLine, raiseKept, raiseRefusal, updateLine, upgradedText, versionOf } from "./bundle.js";
 export { AGENT_NOT_HERE, moveAsk, movedSentence, moveRefusal, parkedFor, parkedRefusal, parkedSentence } from "./agentMove.js";
 export type { Parked } from "./agentMove.js";
@@ -340,6 +348,11 @@ export type {
   Trigger,
   TriggerFired,
   TriggerKey,
+  TriggerSignature,
+  TriggerSignatureRotated,
+  SignatureRequest,
+  SignatureScheme,
+  SignatureSet,
   TriggerRun,
   Ceiling,
   Connections,

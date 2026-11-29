@@ -83,6 +83,212 @@ defmodule Troupe.Plane.OwnTriggersTest do
     end
   end
 
+  describe "trigger.own.put" do
+    test "makes the person's own principal and the trigger under a yes's rules", %{team: team} do
+      cy = person("cy@example.test", ["eng"])
+
+      assert {:ok, %{"created" => true, "trigger" => row}} =
+               call("trigger.own.put", put_params(%{"allow" => ["web_fetch"]}), cy)
+
+      assert row["kind"] == "own"
+      assert row["principal"] == "svc:eng/own-cy-example-test"
+      assert row["cron"] == "0 7 * * 1-5"
+      assert row["prompt"] == "Summarise yesterday's pull requests."
+      assert row["allow"] == ["web_fetch"]
+      assert row["budget_micros"] == 2_000_000
+      assert row["session_id"] == nil
+
+      principal = Principals.get("svc:eng/own-cy-example-test")
+      assert principal.sponsor_subject == cy.subject
+      assert "dev" in principal.profiles
+
+      trigger = Triggers.get(team, "morning-prs")
+      assert trigger.principal_id == principal.id
+      assert trigger.review == "required"
+      assert trigger.notify == [cy.subject]
+      assert trigger.concurrency == 1
+      assert trigger.visibility == "team"
+      assert trigger.lifespan == "normal"
+      assert trigger.enabled
+
+      assert trigger.terms == %{
+               "budget_micros" => 2_000_000,
+               "approvals" => "deny",
+               "allow" => ["web_fetch"]
+             }
+
+      assert [made] = audited("principal.create", principal.subject)
+      assert made.detail["via"] == "own"
+
+      assert [put] = audited("trigger.put", "eng/morning-prs")
+      assert put.actor == cy.subject
+      assert put.detail["via"] == "own"
+      assert put.detail["principal"] == principal.subject
+      assert put.detail["__revision__"] == 1
+
+      assert {:ok, %{"triggers" => [listed]}} = call("trigger.own.list", %{}, cy)
+      assert listed["kind"] == "own"
+      assert listed["prompt"] == "Summarise yesterday's pull requests."
+    end
+
+    test "a rerun a yes made lists as one, without the put's fields", %{ada: ada} do
+      assert {:ok, %{"triggers" => [row]}} = call("trigger.own.list", %{}, ada)
+      assert row["kind"] == "rerun"
+      refute Map.has_key?(row, "prompt")
+    end
+
+    test "reuses the principal a yes made, and counts its reruns among the five", %{
+      ada: ada,
+      team: team
+    } do
+      for n <- 2..4, do: own_trigger(team, ada, "t#{n}")
+
+      assert {:ok, %{"trigger" => %{"principal" => "svc:eng/own-ada-example-test"}}} =
+               call("trigger.own.put", put_params(%{"name" => "fifth"}), ada)
+
+      assert {:error, %{message: "forbidden", data: %{limit: 5, held: 5, reason: reason}}} =
+               call("trigger.own.put", put_params(%{"name" => "sixth"}), ada)
+
+      assert reason =~ "you hold 5 triggers in eng, on or off, the most there may be"
+      assert Triggers.get(team, "sixth") == nil
+
+      # An edit takes no new slot.
+      assert {:ok, %{"created" => false}} =
+               call(
+                 "trigger.own.put",
+                 %{"team" => "eng", "name" => "fifth", "cron" => "0 9 * * *"},
+                 ada
+               )
+
+      # A proposal's check counts the put among the five too.
+      assert Proposals.held(team, ada) == 5
+    end
+
+    test "is refused where the team does not let members schedule", %{bea: bea, team: team} do
+      {:ok, _} = Identity.update_team(team, %{members_may_schedule: false})
+
+      assert {:error,
+              %{message: "forbidden", data: %{reason: "eng does not let members schedule" <> _}}} =
+               call("trigger.own.put", put_params(), bea)
+
+      assert Triggers.get(team, "morning-prs") == nil
+      assert Principals.get("svc:eng/own-bea-example-test") == nil
+    end
+
+    test "refuses a tool the profile asks before, naming it", %{bea: bea, team: team} do
+      {:ok, _} =
+        Fleet.put_profile(%{
+          name: "dev",
+          replicas: 1,
+          sessions_per_pod: 2,
+          spec: %{"permissions" => %{"ask" => ["shell(curl)"], "allow" => ["web_fetch"]}}
+        })
+
+      assert {:error,
+              %{
+                message: "invalid_params",
+                data: %{field: "allow", rule: "shell(curl https://x)", reason: reason}
+              }} =
+               call(
+                 "trigger.own.put",
+                 put_params(%{"allow" => ["web_fetch", "shell(curl https://x)"]}),
+                 bea
+               )
+
+      assert reason =~ "shell(curl https://x): the profile dev asks before shell(curl)"
+      assert Triggers.get(team, "morning-prs") == nil
+    end
+
+    test "checks each field in the plane's words", %{bea: bea} do
+      refused = fn params ->
+        {:error, %{data: data}} = call("trigger.own.put", put_params(params), bea)
+        data
+      end
+
+      assert %{field: "name"} = refused.(%{"name" => "Morning PRs"})
+
+      assert %{field: "cron", reason: "the schedule is not readable" <> _} =
+               refused.(%{"cron" => "every monday"})
+
+      assert %{field: "prompt"} = refused.(%{"prompt" => "  "})
+      assert %{field: "prompt"} = refused.(%{"prompt" => String.duplicate("a", 65_537)})
+      assert %{field: "budget_micros"} = refused.(%{"budget_micros" => 50_000_001})
+
+      assert %{field: "allow", reason: "allow takes at most 16 rules"} =
+               refused.(%{"allow" => Enum.map(1..17, &"shell(t#{&1})")})
+
+      assert %{field: "profile", reason: "you start no sessions on ops through eng"} =
+               refused.(%{"profile" => "ops"})
+
+      assert %{field: "agent", agents: agents, reason: reason} = refused.(%{"agent" => "nobody"})
+      assert reason =~ "dev offers no agent called nobody"
+      assert is_list(agents)
+
+      assert {:error, %{message: "not_found"}} =
+               call("trigger.own.put", put_params(%{"team" => "ops"}), bea)
+    end
+
+    test "a run's budget is at most the person's own", %{bea: bea} do
+      {:ok, bea} = Identity.set_budget(bea, 500_000)
+
+      assert {:error, %{data: %{field: "budget_micros", reason: reason}}} =
+               call("trigger.own.put", put_params(), bea)
+
+      assert reason == "a run's budget is at most your own, 500000 micros"
+    end
+
+    test "a put of a name they hold edits it, revised and audited", %{bea: bea, team: team} do
+      {:ok, _} = call("trigger.own.put", put_params(), bea)
+      {:ok, _} = call("trigger.own.disable", %{"trigger" => "morning-prs"}, bea)
+
+      assert {:ok, %{"created" => false, "trigger" => row}} =
+               call(
+                 "trigger.own.put",
+                 %{
+                   "team" => "eng",
+                   "name" => "morning-prs",
+                   "prompt" => "Only the merged ones.",
+                   "cron" => "0 8 * * *"
+                 },
+                 bea
+               )
+
+      assert row["prompt"] == "Only the merged ones."
+      assert row["cron"] == "0 8 * * *"
+      assert row["budget_micros"] == 2_000_000
+      # An edit leaves the switch where it was.
+      assert row["enabled"] == false
+
+      numbers =
+        team |> Triggers.get("morning-prs") |> Triggers.revisions() |> Enum.map(& &1.revision)
+
+      newest = Enum.max(numbers)
+      assert length(numbers) >= 2
+
+      [_made, _off, edited] = audited("trigger.put", "eng/morning-prs")
+      assert edited.detail["via"] == "own"
+
+      assert edited.detail["prompt_template"] == %{
+               "from" => "Summarise yesterday's pull requests.",
+               "to" => "Only the merged ones."
+             }
+
+      assert edited.detail["__revision__"] == newest
+    end
+
+    test "a name somebody else's trigger has, or a rerun's, is not taken", %{ada: ada, bea: bea} do
+      assert {:error, %{message: "conflict", data: %{field: "name", reason: reason}}} =
+               call("trigger.own.put", put_params(%{"name" => "admins-nightly"}), bea)
+
+      assert reason =~ "eng has a trigger called admins-nightly already, and it is not yours"
+
+      assert {:error, %{message: "conflict", data: %{reason: rerun}}} =
+               call("trigger.own.put", put_params(%{"name" => "weekly"}), ada)
+
+      assert rerun =~ "weekly reruns a report a session of yours published"
+    end
+  end
+
   describe "switching off and on" do
     test "the owner may, audited as trigger.put with them as actor and via own", %{
       ada: ada,
@@ -218,6 +424,22 @@ defmodule Troupe.Plane.OwnTriggersTest do
       assert [%{detail: %{"outcome" => "refused"}}] = audited("trigger.delete", "eng/weekly")
     end
 
+    test "a put makes nothing and hands back the resource to commit", %{bea: bea, team: team} do
+      assert {:error,
+              %{message: "managed_by_gitops", data: %{kind: "Trigger", yaml: yaml, path: path}}} =
+               call("trigger.own.put", put_params(), bea)
+
+      assert path == "triggers/eng/morning-prs.yaml"
+      assert yaml =~ "kind: Trigger"
+      assert yaml =~ "Summarise yesterday"
+      assert yaml =~ "review: required"
+      assert Triggers.get(team, "morning-prs") == nil
+      assert Principals.get("svc:eng/own-bea-example-test") == nil
+
+      assert [%{detail: %{"outcome" => "refused", "via" => "own"}}] =
+               audited("trigger.put", "eng/morning-prs")
+    end
+
     test "a row the cluster has no resource for is removed, as an administrator's is", %{
       ada: ada,
       team: team
@@ -304,6 +526,20 @@ defmodule Troupe.Plane.OwnTriggersTest do
     ])
 
     trigger
+  end
+
+  defp put_params(overrides \\ %{}) do
+    Map.merge(
+      %{
+        "team" => "eng",
+        "name" => "morning-prs",
+        "profile" => "dev",
+        "cron" => "0 7 * * 1-5",
+        "prompt" => "Summarise yesterday's pull requests.",
+        "budget_micros" => 2_000_000
+      },
+      overrides
+    )
   end
 
   defp held(team, user),

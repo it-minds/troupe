@@ -1491,7 +1491,8 @@ defmodule Troupe.Plane.GitHub do
   defp fired_by(%{fired_by: "github:" <> login} = run),
     do: "#{login} on GitHub (#{trigger_words(run.trigger)})"
 
-  defp fired_by(%{fired_by: by} = run) when by in ["scheduler", "trigger-key", nil],
+  defp fired_by(%{fired_by: by} = run)
+       when by in ["scheduler", "trigger-key", "trigger-signature", nil],
     do: trigger_words(run.trigger)
 
   defp fired_by(%{fired_by: subject}), do: person(subject)

@@ -46,6 +46,7 @@ ServiceAccount token says so at start, and on the Overview, with the role line a
 | `erasure` | `troupe-plane` | destroy an erased session's key, a team's or a person's, and see which credentials a person has connected | erasing a session cannot destroy its key, and the console cannot say who has connected what |
 | `invites` (only for inviting people into private sessions) | `troupe-plane-invites` | destroy the copy of a private session's key its owner's daemon put in an invitee's own slot, when the invitation is taken back or the session erased | an erasure of a private session somebody was invited into stays pending, and taking an invitation back leaves the copy it gave in the invitee's slot |
 | `github-app` (only with a GitHub App) | `troupe-plane-github` | import, sign with and delete the GitHub App's key and webhook secret | a GitHub App cannot be set up, and one set up before stops signing |
+| `trigger-signatures` (only for webhook triggers that check a sender's signature) | `troupe-plane-trigger-signatures` | import, check deliveries against and delete the secrets webhook triggers check a sender's signature with | a webhook trigger cannot be given a sender's signature, and one given one before is fired only by its key |
 
 `token_policies` replaces the role's whole list, so each section below ends with the
 same line, naming every policy in the table, the optional ones too: OpenBao grants
@@ -67,7 +68,7 @@ path "transit/keys/troupe-session-tokens" {
   capabilities = ["read"]
 }
 POLICY
-bao write auth/kubernetes/role/troupe-plane token_policies=troupe-plane-session-tokens,troupe-plane-signing,troupe-plane,troupe-plane-invites,troupe-plane-github
+bao write auth/kubernetes/role/troupe-plane token_policies=troupe-plane-session-tokens,troupe-plane-signing,troupe-plane,troupe-plane-invites,troupe-plane-github,troupe-plane-trigger-signatures
 ```
 
 ### `troupe-plane-signing`
@@ -88,7 +89,7 @@ path "transit/sign/troupe-plane-signing" {
   capabilities = ["create", "update"]
 }
 POLICY
-bao write auth/kubernetes/role/troupe-plane token_policies=troupe-plane-session-tokens,troupe-plane-signing,troupe-plane,troupe-plane-invites,troupe-plane-github
+bao write auth/kubernetes/role/troupe-plane token_policies=troupe-plane-session-tokens,troupe-plane-signing,troupe-plane,troupe-plane-invites,troupe-plane-github,troupe-plane-trigger-signatures
 ```
 
 ### `troupe-plane`
@@ -109,7 +110,7 @@ path "secret/metadata/troupe/people/+/mcp/*" {
   capabilities = ["list", "read"]
 }
 POLICY
-bao write auth/kubernetes/role/troupe-plane token_policies=troupe-plane-session-tokens,troupe-plane-signing,troupe-plane,troupe-plane-invites,troupe-plane-github
+bao write auth/kubernetes/role/troupe-plane token_policies=troupe-plane-session-tokens,troupe-plane-signing,troupe-plane,troupe-plane-invites,troupe-plane-github,troupe-plane-trigger-signatures
 ```
 
 ### `troupe-plane-invites`
@@ -122,7 +123,7 @@ path "secret/metadata/troupe/people/+/invited/*" {
   capabilities = ["delete"]
 }
 POLICY
-bao write auth/kubernetes/role/troupe-plane token_policies=troupe-plane-session-tokens,troupe-plane-signing,troupe-plane,troupe-plane-invites,troupe-plane-github
+bao write auth/kubernetes/role/troupe-plane token_policies=troupe-plane-session-tokens,troupe-plane-signing,troupe-plane,troupe-plane-invites,troupe-plane-github,troupe-plane-trigger-signatures
 ```
 
 ### `troupe-plane-github`
@@ -175,7 +176,28 @@ path "transit/hmac/troupe-github-webhook/sha2-256" {
   capabilities = ["create", "update"]
 }
 POLICY
-bao write auth/kubernetes/role/troupe-plane token_policies=troupe-plane-session-tokens,troupe-plane-signing,troupe-plane,troupe-plane-invites,troupe-plane-github
+bao write auth/kubernetes/role/troupe-plane token_policies=troupe-plane-session-tokens,troupe-plane-signing,troupe-plane,troupe-plane-invites,troupe-plane-github,troupe-plane-trigger-signatures
+```
+
+### `troupe-plane-trigger-signatures`
+
+To import, check deliveries against and delete the secrets webhook triggers check a sender's signature with. Only where a webhook trigger checks a sender's signature.
+
+```sh
+bao policy write troupe-plane-trigger-signatures - <<'POLICY'
+path "transit/wrapping_key" {
+  capabilities = ["read"]
+}
+
+path "transit/keys/troupe-trigger-*" {
+  capabilities = ["create", "read", "update", "delete"]
+}
+
+path "transit/hmac/troupe-trigger-*" {
+  capabilities = ["create", "update"]
+}
+POLICY
+bao write auth/kubernetes/role/troupe-plane token_policies=troupe-plane-session-tokens,troupe-plane-signing,troupe-plane,troupe-plane-invites,troupe-plane-github,troupe-plane-trigger-signatures
 ```
 
 ## 3. Workers and people

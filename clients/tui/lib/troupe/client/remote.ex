@@ -461,6 +461,116 @@ defmodule Troupe.Client.Remote do
     end
   end
 
+  # A trigger of the person's own, new or one they put (root #1281): its document for the
+  # editor, with the profiles they may use and what the profile lets a run do unasked.
+  @impl true
+  def own_trigger_form(sid, which) do
+    case attachment(sid) do
+      %{plane_url: plane} when is_binary(plane) -> trigger_form_on(plane, which)
+      _ -> {:error, message(:not_attached)}
+    end
+  end
+
+  defp trigger_form_on(plane, which) do
+    with {:ok, editing} <- editing(plane, which),
+         {:ok, profiles} <- trigger_profiles(plane) do
+      profile =
+        (editing && editing["profile"]) ||
+          (Enum.find(profiles, &(&1["teams"] != [])) || %{})["name"]
+
+      {:ok,
+       %{
+         text: OwnTriggers.document(editing, profiles, allow_rules(plane, profile)),
+         editing: editing
+       }}
+    end
+  end
+
+  defp editing(_plane, :new), do: {:ok, nil}
+
+  defp editing(plane, {:edit, ref}) do
+    case call(plane, "trigger.own.list") do
+      {:ok, %{"triggers" => triggers}} ->
+        found = Enum.find(triggers, &(ref in [&1["id"], &1["name"], "#{&1["team"]}/#{&1["name"]}"]))
+
+        if found && OwnTriggers.editable?(found),
+          do: {:ok, found},
+          else: {:error, OwnTriggers.not_editable(ref, found)}
+
+      {:error, %{code: -32_601}} ->
+        {:error, OwnTriggers.not_known()}
+
+      {:error, reason} ->
+        {:error, refusal(reason)}
+    end
+  end
+
+  defp trigger_profiles(plane) do
+    case call(plane, "profiles.list") do
+      {:ok, list} ->
+        {:ok, for(%{"name" => _} = row <- unwrap(list, "profiles"), do: trigger_profile(row))}
+
+      {:error, reason} ->
+        {:error, refusal(reason)}
+    end
+  end
+
+  defp trigger_profile(row) do
+    %{
+      "name" => row["name"],
+      "teams" => List.wrap(row["teams"]),
+      "agents" => Enum.map(List.wrap(row["agents"]), &agent_name/1)
+    }
+  end
+
+  defp agent_name(%{"name" => name}), do: name
+  defp agent_name(name), do: name
+
+  # What the profile lets a run do unasked: its own allow rules, as `profile.get` says them.
+  defp allow_rules(_plane, nil), do: []
+
+  defp allow_rules(plane, profile) do
+    case call(plane, "profile.get", %{name: profile}) do
+      {:ok, %{"tools" => %{"rules" => rules}}} ->
+        for %{"access" => "allow", "tool" => tool} = rule <- rules,
+            uniq: true,
+            do: if(rule["pattern"], do: "#{tool}(#{rule["pattern"]})", else: tool)
+
+      _ ->
+        []
+    end
+  end
+
+  @impl true
+  def own_trigger_put(sid, form, text) do
+    case {attachment(sid), OwnTriggers.read(text, form.editing)} do
+      {_attached, :empty} ->
+        {:ok, OwnTriggers.left_empty(form.editing != nil)}
+
+      {_attached, {:error, why}} ->
+        {:error, OwnTriggers.put_refused(form.editing != nil, why)}
+
+      {%{plane_url: plane}, {:ok, params}} when is_binary(plane) ->
+        put_on(plane, params, form.editing != nil)
+
+      _ ->
+        {:error, message(:not_attached)}
+    end
+  end
+
+  defp put_on(plane, params, editing?) do
+    case call(plane, "trigger.own.put", params) do
+      {:ok, %{"trigger" => t} = answer} ->
+        {:ok, OwnTriggers.put_done(t, answer["created"] == true)}
+
+      {:error, %{code: -32_601}} ->
+        {:error, OwnTriggers.put_refused(editing?, OwnTriggers.put_not_known())}
+
+      {:error, reason} ->
+        {:error, OwnTriggers.put_refused(editing?, refusal(reason))}
+    end
+  end
+
   # With nothing open: what a yes in this session turned on, as it stands now, where the
   # plane lists the person's own triggers.
   defp made_here(sid) do

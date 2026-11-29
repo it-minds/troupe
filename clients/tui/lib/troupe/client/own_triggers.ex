@@ -1,30 +1,185 @@
 defmodule Troupe.Client.OwnTriggers do
   @moduledoc """
-  A person's own triggers in the terminal (root #1235): the ones a yes of theirs to a
-  proposal made, which run as their own principal in a team and spend their budget, so are
-  theirs to switch off, on again, and remove. `/triggers` lists them, each with whether it
-  is on and when it runs next, how its last run went and what a run may spend;
+  A person's own triggers in the terminal (root #1235, #1281): the ones a yes of theirs to a
+  proposal made, and the ones they put themselves, a prompt of theirs on a schedule, which
+  run as their own principal in a team and spend their budget, so are theirs to switch off,
+  on again, and remove. `/triggers` lists them, each with whether it is on and when it runs
+  next, how its last run went and what a run may spend, a prompt of theirs marked so;
   `/trigger off|on|remove NAME` changes one at the plane, as this person
   (`trigger.own.disable`, `.enable`, `.delete`). Anybody else's trigger is refused by the
   plane, saying whose it is.
+
+  `/trigger new` and `/trigger edit NAME` open the trigger's fields as a document in the
+  person's editor, the way the TUI edits an agent's definition: a field a line, what each
+  run is asked under a line of dashes, the profiles, the agents and what the profile lets a
+  run do unasked said in comments beside them. Saved and closed, it is put
+  (`trigger.own.put`); left empty, nothing is.
   """
 
   @typedoc "What `/triggers` and `/trigger` ask."
-  @type verb :: :list | {:off | :on | :remove, String.t()}
+  @type verb :: :list | :new | {:edit, String.t()} | {:off | :on | :remove, String.t()}
 
-  @doc "What `/trigger` names after the command: `off`, `on` or `remove`, and the trigger."
+  @typedoc "A form opened in the editor: its document, and the trigger it edits, or `nil`."
+  @type form :: %{text: String.t(), editing: map() | nil}
+
+  @usage "/trigger new, /trigger edit NAME, /trigger off NAME, /trigger on NAME or /trigger remove NAME; /triggers lists yours"
+
+  @doc "What `/trigger` names after the command: `new`, or `edit`, `off`, `on` or `remove` and the trigger."
   @spec parse(String.t()) :: {:ok, verb()} | {:error, String.t()}
   def parse(args) do
     case String.split(String.trim(args), ~r/\s+/, parts: 2) do
+      ["new"] ->
+        {:ok, :new}
+
+      ["edit", name] when name != "" ->
+        {:ok, {:edit, String.trim(name)}}
+
       [word, name] when word in ["off", "on", "remove"] and name != "" ->
         {:ok,
          {Map.fetch!(%{"off" => :off, "on" => :on, "remove" => :remove}, word), String.trim(name)}}
 
       _ ->
-        {:error,
-         "/trigger off NAME, /trigger on NAME or /trigger remove NAME; /triggers lists yours"}
+        {:error, @usage}
     end
   end
+
+  # -- a trigger of the person's own, in the editor ------------------------------------
+
+  @doc """
+  The document `/trigger new` or `/trigger edit` opens: the fields of `trigger` (a row
+  `trigger.own.list` gives, or `nil` for a new one), with `profiles` (`%{"name",
+  "teams", "agents"}`) and `rules`, what the profile in it lets a run do unasked, said in
+  comments. A new one starts on the first profile open through a team, every weekday at
+  07:00 UTC, $1.00 a run.
+  """
+  @spec document(map() | nil, [map()], [String.t()]) :: String.t()
+  def document(trigger, profiles, rules) do
+    first = Enum.find(profiles, &(&1["teams"] != [])) || %{"name" => "", "teams" => []}
+    t = trigger || %{}
+    profile = t["profile"] || first["name"]
+    agents = (Enum.find(profiles, &(&1["name"] == profile)) || %{})["agents"] || []
+
+    open_to =
+      Enum.map_join(profiles, ", ", &"#{&1["name"]} (#{Enum.join(&1["teams"], ", ")})")
+
+    head = [
+      "# A trigger of your own: a prompt of yours on a schedule. It runs as you, on your",
+      "# budget, with nobody there to answer a question, and each run asks you to review it.",
+      "# Fill in the fields, write what each run is asked under the line of dashes, then",
+      "# save and close. A file left empty makes nothing.",
+      "name: #{t["name"] || ""}",
+      "team: #{t["team"] || List.first(first["teams"]) || ""}",
+      "profile: #{profile}",
+      "agent: #{t["agent"] || ""}",
+      "cron: #{t["cron"] || "0 7 * * 1-5"}",
+      "budget: #{dollars(t["budget_micros"] || 1_000_000)}",
+      "allow: #{Enum.join(t["allow"] || [], ", ")}",
+      if(trigger, do: "# name and team stay as they are: this edits #{t["team"]}/#{t["name"]}"),
+      "# profiles you may use, with the teams they are open to you through: #{open_to}",
+      "# agent: one #{profile} offers (#{Enum.join(agents, ", ")}), or empty for its default",
+      "# cron: five fields in UTC, minute hour day-of-month month day-of-week",
+      "# budget: dollars, what one run may spend",
+      "# allow: what it may do unasked, comma-separated, of what #{profile} allows: " <>
+        if(rules == [], do: "nothing", else: Enum.join(rules, ", ")),
+      "---"
+    ]
+
+    Enum.join(Enum.reject(head, &is_nil/1) ++ [t["prompt"] || ""], "\n") <> "\n"
+  end
+
+  @doc """
+  What a document left in the editor puts: `{:ok, params}` for `trigger.own.put`, every
+  field it has, `:empty` where nothing is left of it but comments, or `{:error, why}`.
+  An edit keeps the team and the name it was opened on.
+  """
+  @spec read(String.t(), map() | nil) :: {:ok, map()} | :empty | {:error, String.t()}
+  def read(text, editing) do
+    {head, prompt} =
+      case String.split(text, ~r/^---[ \t]*\r?$/m, parts: 2) do
+        [head, prompt] -> {head, prompt |> String.trim_leading("\n") |> String.trim_trailing()}
+        [head] -> {head, ""}
+      end
+
+    fields =
+      for line <- String.split(head, ~r/\r?\n/),
+          not String.starts_with?(String.trim_leading(line), "#"),
+          [key, value] <- [String.split(line, ":", parts: 2)],
+          into: %{},
+          do: {String.trim(key), String.trim(value)}
+
+    if Enum.all?(fields, fn {_key, value} -> value == "" end) and prompt == "",
+      do: :empty,
+      else: params(fields, prompt, editing)
+  end
+
+  defp params(fields, prompt, editing) do
+    with {:ok, micros} <- micros(fields["budget"]) do
+      {:ok,
+       %{
+         "team" => (editing && editing["team"]) || fields["team"] || "",
+         "name" => (editing && editing["name"]) || fields["name"] || "",
+         "profile" => fields["profile"] || "",
+         "agent" => blank_nil(fields["agent"]),
+         "cron" => fields["cron"] || "",
+         "prompt" => prompt,
+         "budget_micros" => micros,
+         "allow" => rules(fields["allow"])
+       }}
+    end
+  end
+
+  defp rules(nil), do: []
+
+  defp rules(text),
+    do: text |> String.split(",") |> Enum.map(&String.trim/1) |> Enum.reject(&(&1 == ""))
+
+  defp micros(nil), do: {:ok, 1_000_000}
+
+  defp micros(text) do
+    case Float.parse(String.trim_leading(text, "$")) do
+      {dollars, ""} when dollars > 0 -> {:ok, round(dollars * 1_000_000)}
+      _ -> {:error, "budget is dollars above nothing, such as 1.50"}
+    end
+  end
+
+  defp blank_nil(nil), do: nil
+  defp blank_nil(""), do: nil
+  defp blank_nil(text), do: text
+
+  defp dollars(micros), do: :erlang.float_to_binary(micros / 1_000_000, decimals: 2)
+
+  @doc "Whether a row is one the person put, which `/trigger edit` opens; a rerun a yes made is not."
+  @spec editable?(map()) :: boolean()
+  def editable?(t), do: t["kind"] == "own"
+
+  @doc "Why `/trigger edit NAME` opens nothing."
+  @spec not_editable(String.t(), map() | nil) :: String.t()
+  def not_editable(name, nil),
+    do: "no trigger of yours called #{name}; /triggers lists yours, /trigger new makes one"
+
+  def not_editable(_name, t),
+    do:
+      "#{t["name"]} reruns a report a session of yours published, and is switched off or removed, not edited; /trigger new makes one of your own"
+
+  @doc "What a put answers: the trigger as it now is, made or saved."
+  @spec put_done(map(), boolean()) :: String.t()
+  def put_done(t, true), do: "made: " <> line(t)
+  def put_done(t, false), do: "saved: " <> line(t)
+
+  @doc "Why a put did not go through, in a sentence; a plane from before puts says so."
+  @spec put_refused(boolean(), String.t()) :: String.t()
+  def put_refused(editing?, why), do: "#{if editing?, do: "not saved", else: "not made"}: #{why}"
+
+  @doc "What a plane from before puts says to one."
+  @spec put_not_known() :: String.t()
+  def put_not_known,
+    do:
+      "this plane does not take a trigger of your own yet; a team administrator can make one, on the console's Configure → Triggers"
+
+  @doc "What a document left empty in the editor makes."
+  @spec left_empty(boolean()) :: String.t()
+  def left_empty(true), do: "nothing saved: the file was left empty"
+  def left_empty(false), do: "nothing made: the file was left empty"
 
   @doc "The method a change is asked as."
   @spec method(:off | :on | :remove) :: String.t()
@@ -36,24 +191,30 @@ defmodule Troupe.Client.OwnTriggers do
   @spec list([map()]) :: String.t()
   def list([]),
     do:
-      "no triggers of yours: one you turn on with /proposal yes in a session on the platform is listed here"
+      "no triggers of yours: /trigger new puts a prompt of yours on a schedule, and one you turn on with /proposal yes in a session on the platform is listed here"
 
   def list(triggers) do
     lines = Enum.map(triggers, &("  " <> line(&1)))
 
     Enum.join(
       [
-        "Your triggers; /trigger off NAME switches one off, /trigger remove NAME removes it:"
+        "Your triggers; /trigger off NAME switches one off, /trigger remove NAME removes it, " <>
+          "/trigger edit NAME changes a prompt of yours, /trigger new makes one:"
         | lines
       ],
       "\n"
     )
   end
 
-  @doc "One trigger in a line: name, team, state, its last run and what a run may spend."
+  @doc """
+  One trigger in a line: name, team, whether it is a prompt the person put, its state, its
+  last run and what a run may spend.
+  """
   @spec line(map()) :: String.t()
   def line(t) do
-    "#{t["name"]} in #{t["team"]}: #{state(t)}; #{last_run(t["last_run"])}; #{budget(t["budget_micros"])}"
+    yours = if editable?(t), do: ", a prompt of yours", else: ""
+
+    "#{t["name"]} in #{t["team"]}#{yours}: #{state(t)}; #{last_run(t["last_run"])}; #{budget(t["budget_micros"])}"
   end
 
   @doc "What a change answers: the trigger as it now is, or that it was removed."

@@ -90,6 +90,7 @@ defmodule Troupe.Worker.AuthTest do
     "session.fork",
     # A person's own triggers, rows of the plane's about no session.
     "trigger.own.list",
+    "trigger.own.put",
     "trigger.own.disable",
     "trigger.own.enable",
     "trigger.own.delete"

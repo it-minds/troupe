@@ -1674,9 +1674,7 @@ defmodule Troupe.Remote.Worker do
         ms = max(result["retry_after_ms"] || 2_000, 250)
         Process.send_after(self(), :placed?, ms)
 
-        {:error,
-         "#{waiting_line(result)}: the session wakes by itself when one frees; send this again then",
-         state}
+        {:error, "#{waiting_line(result)}; send this again then", state}
 
       {:ok, %{} = result} ->
         if is_binary(result["token"]),
@@ -1700,10 +1698,15 @@ defmodule Troupe.Remote.Worker do
     end
   end
 
-  defp waiting_line(%{"profile" => profile}) when is_binary(profile),
-    do: "waiting for a free place in #{profile}"
+  # Given a pod, the plane still answers `pending` until that pod has made the session.
+  defp waiting_line(%{"step" => "pod_starting"}),
+    do: "the pod is starting the session: it is awake once the pod has it"
 
-  defp waiting_line(_answer), do: "waiting for a free place"
+  defp waiting_line(%{"profile" => profile}) when is_binary(profile),
+    do: "waiting for a free place in #{profile}: the session wakes by itself when one frees"
+
+  defp waiting_line(_answer),
+    do: "waiting for a free place: the session wakes by itself when one frees"
 
   # Asked again while the session waits for a place. Placed, it is connected and a note
   # says it is awake; still waiting, `reopen/2` has scheduled the next ask; a plane that

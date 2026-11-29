@@ -188,7 +188,7 @@ defmodule Troupe.Plane.AdminParityTest do
   # the whole row, which was a bound rather than a list.
   defp reads do
     %{
-      {"admin.trigger.put", "trigger"} => ["team" | Triggers.put_keys()],
+      {"admin.trigger.put", "trigger"} => ["team", "signature" | Triggers.put_keys()],
       {"admin.profile.put", "profile"} => Admin.profile_keys(),
       {"admin.profile.preview", "profile"} => Admin.profile_keys(),
       {"admin.principal.create", "principal"} => Principals.create_keys(),

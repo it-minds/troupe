@@ -42,7 +42,7 @@ defmodule Troupe.Plane.MemoryReadTest do
       ada = person("ada@example.test", [])
       {:ok, %{now: v1}} = Memory.put(:organisation, "Everyone.", "root@example.test", 0)
       {:ok, _} = Sessions.create(%{id: "s-read", owner_subject: ada.subject, owner_id: ada.id, profile: "dev"})
-      {:ok, _} = Sessions.place("s-read", pod)
+      {:ok, _} = started_on("s-read", pod)
 
       # Its first turn read version 1, as its activation carried it: current, and kept.
       assert {:ok, %{"current" => true} = first} =
@@ -73,9 +73,9 @@ defmodule Troupe.Plane.MemoryReadTest do
       [here, other] = Enum.sort_by(Fleet.list_workers("dev"), & &1.pod_name)
 
       {:ok, _} = Sessions.create(%{id: "s-mine", owner_subject: "idp|ada", profile: "dev"})
-      {:ok, _} = Sessions.place("s-mine", here)
+      {:ok, _} = started_on("s-mine", here)
       {:ok, _} = Sessions.create(%{id: "s-theirs", owner_subject: "idp|bo", profile: "dev"})
-      {:ok, _} = Sessions.place("s-theirs", other)
+      {:ok, _} = started_on("s-theirs", other)
 
       assert {:error, %{"message" => "not_found"}} =
                call(mine, "session.memory.read", %{"session_id" => "s-theirs", "documents" => []})
@@ -144,7 +144,7 @@ defmodule Troupe.Plane.MemoryReadTest do
           profile: "dev"
         })
 
-      {:ok, _} = Sessions.place("s-pod", pod)
+      {:ok, _} = started_on("s-pod", pod)
       {:ok, _} = call(worker, "session.memory.read", %{"session_id" => "s-pod", "documents" => [read_of(v1)]})
 
       # Her laptop's daemon says, with its poll, what its one running session read.
@@ -215,7 +215,7 @@ defmodule Troupe.Plane.MemoryReadTest do
       ada = person("ada@example.test", [])
       {:ok, %{now: v1}} = Memory.put(:organisation, "Everyone.", "root@example.test", 0)
       {:ok, _} = Sessions.create(%{id: "s-nudge", owner_subject: ada.subject, owner_id: ada.id, profile: "dev"})
-      {:ok, _} = Sessions.place("s-nudge", pod)
+      {:ok, _} = started_on("s-nudge", pod)
       {:ok, _} = call(worker, "session.memory.read", %{"session_id" => "s-nudge", "documents" => [read_of(v1)]})
 
       sessions = [%{"session_id" => "laptop-2", "documents" => [read_of(v1)]}]

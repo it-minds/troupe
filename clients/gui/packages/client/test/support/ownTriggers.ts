@@ -1,6 +1,9 @@
-// A person's own triggers as the plane answers them (troupe #1235): `trigger.own.list`,
-// `.disable`, `.enable` and `.delete`, over the rows a fake keeps, the administrative half's
-// where there is one, so the console's Triggers page and a person's own list are one set.
+// A person's own triggers as the plane answers them (troupe #1235, #1281): `trigger.own.list`,
+// `.put`, `.disable`, `.enable` and `.delete`, over the rows a fake keeps, the administrative
+// half's where there is one, so the console's Triggers page and a person's own list are one set.
+// A put is checked as `Troupe.Plane.Triggers.Own.put/2` checks it, in its words: the team,
+// the name, the profile and its agents, the schedule, the prompt, the budget, a rule the
+// profile asks before or denies, the five, the team's switch and a gitops plane.
 // A trigger is a person's own where its `own_by` is them; any other in their teams is
 // refused `forbidden` saying whose it is, and one outside them is `not_found`, as
 // `Troupe.Plane.Triggers.Own` answers.
@@ -17,6 +20,113 @@ export interface OwnTriggerPlane {
   held: (subject: string, action: string, name: string) => Answer | null;
   record: (actor: string, action: string, subject: string, detail: Record<string, unknown>) => void;
   now?: () => Date;
+  /** The profiles the caller starts sessions on, and the agents each offers them. */
+  profiles?: string[];
+  agentsOf?: (profile: string) => string[];
+  /** A profile's rules that ask before or deny, as its spec writes them. */
+  asksOf?: (profile: string) => Array<{ action: "ask" | "deny"; rule: string }>;
+  /** Whether a team lets its members schedule; every team does unless this says not. */
+  membersMaySchedule?: (team: string) => boolean;
+}
+
+const MOST = 5;
+const NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
+
+function invalid(field: string, reason: string, more: Record<string, unknown> = {}): Answer {
+  return { error: { code: -32602, message: "invalid_params", data: { field, reason, ...more } } };
+}
+
+function ownSubject(team: string, subject: string): string {
+  return `svc:${team}/own-${subject.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+}
+
+// A rule the profile asks before or denies covers the wanted one where the tool is the same
+// and the patterns overlap, as `Troupe.Plane.Proposals` reads it.
+function refusedBy(rules: Array<{ action: "ask" | "deny"; rule: string }>, wanted: string): string | null {
+  const parse = (text: string): { tool: string; pattern: string | null } => {
+    const m = /^([^()]+)(?:\((.*)\))?$/.exec(text.trim());
+    return { tool: m?.[1] ?? text, pattern: m?.[2] ?? null };
+  };
+  const want = parse(wanted);
+  for (const r of rules) {
+    const theirs = parse(r.rule);
+    if (theirs.tool !== want.tool) continue;
+    const prefix = theirs.pattern?.replace(/\*+$/, "").trim() ?? null;
+    if (prefix === null || want.pattern === null || want.pattern.startsWith(prefix) || prefix.startsWith(want.pattern)) {
+      return `${wanted}: the profile ${r.action === "deny" ? "denies" : "asks before"} ${r.rule}, which a run needs and nobody is there to answer; an administrator of the profile can allow it, or a team admin can make the trigger by hand`;
+    }
+  }
+  return null;
+}
+
+function put(plane: OwnTriggerPlane, subject: string, params: Record<string, unknown>, now: Date): Answer {
+  const team = params["team"];
+  if (typeof team !== "string" || !plane.teams.includes(team)) return { error: { code: -32005, message: "not_found", data: { team, reason: `you are in no team called ${String(team)}` } } };
+  const name = params["name"];
+  if (typeof name !== "string" || !NAME.test(name)) return invalid("name", "a name is lowercase letters, digits and dashes, at most 63");
+  const existing = plane.rows.find((r) => r.team === team && r.name === name);
+  if (existing && existing.own_by !== subject) return { error: { code: -32006, message: "conflict", data: { field: "name", reason: `${team} has a trigger called ${name} already, and it is not yours; choose another name` } } };
+  if (existing?.made) return { error: { code: -32006, message: "conflict", data: { field: "name", reason: `${name} reruns a report a session of yours published, and is switched off or removed, not edited; choose another name for a trigger of your own` } } };
+  if (plane.membersMaySchedule && !plane.membersMaySchedule(team)) return { error: { code: -32004, message: "forbidden", data: { reason: `${team} does not let members schedule; a team admin can make a trigger there` } } };
+  const held = plane.rows.filter((r) => r.own_by === subject && r.team === team).length;
+  if (!existing && held >= MOST) return { error: { code: -32004, message: "forbidden", data: { limit: MOST, held, reason: `you hold ${held} triggers in ${team}, on or off, the most there may be; remove one to make another` } } };
+  const pick = <T>(key: string, was: T): unknown => (key in params ? params[key] : was);
+  const terms = existing?.terms ?? {};
+  const profile = pick("profile", existing?.profile);
+  if (typeof profile !== "string" || !(plane.profiles ?? []).includes(profile)) return { error: { code: -32005, message: "not_found", data: { field: "profile", profile, reason: `you start no sessions on ${String(profile)} through ${team}` } } };
+  const agent = pick("agent", existing?.agent ?? null);
+  const agents = plane.agentsOf?.(profile) ?? [];
+  if (agent !== null && agent !== "" && !agents.includes(String(agent))) return invalid("agent", `${profile} offers no agent called ${String(agent)}${agents.length ? `; it offers ${agents.join(", ")}` : ""}`, { agent, agents });
+  const cron = pick("cron", existing?.source["cron"]);
+  if (typeof cron !== "string" || cron.trim().split(/\s+/).length !== 5) return invalid("cron", "the schedule is not readable: a schedule is five fields");
+  const prompt = pick("prompt", existing?.prompt_template);
+  if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 65_536) return invalid("prompt", "the prompt is text of 1 to 65536 bytes");
+  const budget = pick("budget_micros", terms["budget_micros"] ?? 1_000_000) ?? 1_000_000;
+  if (typeof budget !== "number" || !Number.isInteger(budget) || budget < 1 || budget > 50_000_000) return invalid("budget_micros", "a run's budget is 1 to 50000000 micros");
+  const allow = pick("allow", terms["allow"] ?? []) ?? [];
+  if (!Array.isArray(allow) || allow.length > 16) return invalid("allow", "allow takes at most 16 rules");
+  for (const rule of allow as string[]) {
+    const refused = refusedBy(plane.asksOf?.(profile) ?? [], rule);
+    if (refused) return invalid("allow", refused, { rule });
+  }
+  const full = `${team}/${name}`;
+  const held2 = plane.held(subject, "trigger.put", full);
+  if (held2) {
+    if ("error" in held2) held2.error.data = { ...(held2.error.data as Record<string, unknown>), yaml: `apiVersion: troupe.dev/v1alpha1\nkind: Trigger\nmetadata:\n  name: ${team}.${name}\nspec:\n  profile: ${profile}\n  promptTemplate: ${JSON.stringify(prompt)}\n  review: required\n`, path: `triggers/${team}/${name}.yaml` };
+    return held2;
+  }
+  const at = now.toISOString();
+  const row: FakeTrigger = existing ?? {
+    id: `trg-own-${team}-${name}`,
+    team,
+    name,
+    principal: ownSubject(team, subject),
+    own_by: subject,
+    profile,
+    agent: null,
+    enabled: true,
+    source: {},
+    prompt_template: "",
+    terms: {},
+    visibility: "team",
+    review: "required",
+    notify: [subject],
+    notify_url: null,
+    concurrency: 1,
+    last_fired_at: null,
+    created_by: subject,
+    updated_at: at,
+    revisions: [],
+  };
+  row.profile = profile;
+  row.agent = agent === "" || agent === null ? null : String(agent);
+  row.source = { kind: "schedule", cron: cron.trim(), tz: "UTC" };
+  row.prompt_template = prompt;
+  row.terms = { budget_micros: budget, approvals: "deny", allow: [...new Set(allow as string[])] };
+  row.updated_at = at;
+  if (!existing) plane.rows.push(row);
+  plane.record(subject, "trigger.put", full, { via: "own", principal: row.principal });
+  return { result: { trigger: json(row, now), created: !existing } };
 }
 
 // The first minute after `now` a five-field cron in UTC matches, within a year: numbers,
@@ -82,7 +192,10 @@ export function ownTriggerRow(fields: { team: string; name: string; owner: strin
 
 function json(row: FakeTrigger, now: Date): Record<string, unknown> {
   const cron = row.source["kind"] === "schedule" && typeof row.source["cron"] === "string" ? (row.source["cron"] as string) : null;
+  const own = row.made ? {} : { agent: row.agent, prompt: row.prompt_template ?? "", allow: Array.isArray(row.terms?.["allow"]) ? row.terms["allow"] : [] };
   return {
+    kind: row.made ? "rerun" : "own",
+    ...own,
     id: row.id,
     team: row.team,
     name: row.name,
@@ -104,14 +217,15 @@ export function ownTriggerRpc(plane: OwnTriggerPlane, subject: string, method: s
   const now = plane.now?.() ?? new Date();
   const mine = plane.rows.filter((r) => r.own_by === subject && plane.teams.includes(r.team));
   if (method === "trigger.own.list") {
-    return { result: { triggers: [...mine].sort((a, b) => `${a.team}/${a.name}`.localeCompare(`${b.team}/${b.name}`)).map((r) => json(r, now)), most_per_team: 5 } };
+    return { result: { triggers: [...mine].sort((a, b) => `${a.team}/${a.name}`.localeCompare(`${b.team}/${b.name}`)).map((r) => json(r, now)), most_per_team: MOST } };
   }
+  if (method === "trigger.own.put") return put(plane, subject, params, now);
   const ref = params["trigger"];
   if (typeof ref !== "string" || ref === "") return { error: { code: -32602, message: "invalid_params", data: { missing: "trigger" } } };
   const found = plane.rows.filter((r) => plane.teams.includes(r.team) && (r.id === ref || `${r.team}/${r.name}` === ref || r.name === ref));
   const row = found[0];
   if (!row) return { error: { code: -32005, message: "not_found", data: { trigger: ref } } };
-  const own = `svc:${row.team}/own-${subject.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+  const own = ownSubject(row.team, subject);
   if (row.own_by !== subject) {
     return {
       error: {
