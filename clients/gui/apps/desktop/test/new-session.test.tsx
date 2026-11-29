@@ -190,6 +190,12 @@ describe("the new-session screen", () => {
     // at once: still waiting, so nothing has opened.
     expect(document.querySelector('textarea[aria-label="Message"]')).toBeNull();
 
+    // Given a pod, the step says the pod is starting it, and nothing opens until it has.
+    h.plane.givePod(pending.id);
+    await sees("The pod is starting the session in dev");
+    expect(document.querySelector('textarea[aria-label="Message"]')).toBeNull();
+    expect([...document.querySelectorAll("button")].some((b) => b.textContent?.startsWith("Stop waiting"))).toBe(false);
+
     h.plane.placeWaiting(pending.id);
     await waitFor(() => document.querySelector('textarea[aria-label="Message"]'), "the session, once placed");
   });

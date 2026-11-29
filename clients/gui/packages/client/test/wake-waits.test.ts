@@ -84,6 +84,36 @@ describe("a wake that waits for a place", () => {
     }
   });
 
+  it("says the pod is starting it once it has a place, and opens the pod only after (#1289)", async () => {
+    const starting: Attachment = { ...waiting, step: "pod_starting", reason: "the pod is starting the session" };
+    const statuses: [AttachStatus, string | undefined][] = [];
+    const answers = [{ ...waiting, step: "waiting_for_a_pod" }, starting, starting];
+    let mints = 0;
+
+    const a = await SessionAttachment.open({
+      sessionId: SESSION,
+      mode: "activate",
+      open: async () => answers[0]!,
+      mint: async () => answers[++mints] ?? placedOn(worker),
+      onStatus: (s, d) => statuses.push([s, d]),
+    });
+
+    try {
+      assert.equal(a.status, "live");
+      assert.deepEqual(
+        statuses.filter(([s]) => s === "waiting" || s === "starting"),
+        [
+          ["waiting", "the profile is full and another worker is coming up"],
+          ["starting", "the pod is starting the session"],
+          ["starting", "the pod is starting the session"],
+        ],
+      );
+      assert.equal(mints, 3);
+    } finally {
+      await a.close();
+    }
+  });
+
   it("stops asking once whoever opened it has gone", async () => {
     let mints = 0;
     let wanted = true;

@@ -27,7 +27,8 @@ Starting a session begins with the message (*New session*, `/new`). One sentence
 it says how it runs, "Runs on the platform with dev as build · everyone on core can open
 it", each word a picker; the profile is the last used with room, else the first with room,
 and a line says which. `@dev`, `#plan`, `/local` in the message set those and are removed
-before the agent reads it; a full profile says *Queue it* and starts when a place frees. If
+before the agent reads it; a full profile says *Queue it* and starts when a place frees,
+saying *The pod is starting the session* once it has one and opening once that pod has it. If
 two of your teams may use the profile you pick the team once (its budget pays); it is kept.
 On the platform, *Only me, until I invite people* (`/new --only-me`, `troupe run
 --only-me`) starts it as yours alone on the team's profile, marked *only you*, until you

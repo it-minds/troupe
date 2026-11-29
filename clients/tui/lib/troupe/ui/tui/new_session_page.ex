@@ -371,7 +371,14 @@ defmodule Troupe.UI.TUI.NewSessionPage do
   # The start Esc left running, as the form says it.
   defp starting(%{} = c) do
     on = if c.where == :local, do: "this computer", else: c.profile
-    wait = if c.waiting, do: " Waiting for a free place.", else: ""
+
+    wait =
+      cond do
+        Map.get(c, :starting) -> " The pod is starting the session."
+        c.waiting -> " Waiting for a free place."
+        true -> ""
+      end
+
     "Starting #{c.title} on #{on}…" <> wait
   end
 
@@ -762,15 +769,26 @@ defmodule Troupe.UI.TUI.NewSessionPage do
 
   ## What the server tells it
 
-  @doc "The plane says the session waits for a place."
-  @spec waiting(t()) :: t()
-  def waiting(%{casting: %{} = c} = page),
-    do: %{page | casting: %{c | done: 1, queued: true, waiting: true}}
+  @doc """
+  The plane says the session waits: for a place, or (`step` `pod_starting`) for the pod it
+  was given to make it.
+  """
+  @spec waiting(t(), String.t() | nil) :: t()
+  def waiting(page, step \\ nil)
 
-  def waiting(%{pending: %{} = c} = page),
-    do: %{page | pending: %{c | done: 1, queued: true, waiting: true}}
+  def waiting(%{casting: %{} = c} = page, step),
+    do: %{page | casting: waited(c, step)}
 
-  def waiting(page), do: page
+  def waiting(%{pending: %{} = c} = page, step),
+    do: %{page | pending: waited(c, step)}
+
+  def waiting(page, _step), do: page
+
+  # Given its place, it no longer waits for one: the pod it was given is starting it.
+  defp waited(c, step) do
+    starting = step == "pod_starting"
+    Map.merge(c, %{done: 1, queued: true, waiting: not starting, starting: starting})
+  end
 
   @doc """
   The start Esc left running finished, or failed: the form stops saying it is starting.
@@ -795,10 +813,16 @@ defmodule Troupe.UI.TUI.NewSessionPage do
         do: "Opening #{c.folder} on this computer",
         else: "Finding a machine on the platform"
       ),
-      if(c.queued,
-        do: "Waiting for a free place in #{c.profile}",
-        else: "Setting up #{if c.where == :local, do: c.agent, else: "#{c.profile} as #{c.agent}"}"
-      ),
+      cond do
+        Map.get(c, :starting) ->
+          "The pod is starting the session in #{c.profile}"
+
+        c.queued ->
+          "Waiting for a free place in #{c.profile}"
+
+        true ->
+          "Setting up #{if c.where == :local, do: c.agent, else: "#{c.profile} as #{c.agent}"}"
+      end,
       if(c.has_text, do: "Handing over your instruction", else: "Ready for your first message")
     ]
 

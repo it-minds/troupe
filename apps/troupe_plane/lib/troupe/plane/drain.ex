@@ -338,11 +338,12 @@ defmodule Troupe.Plane.Drain do
   @doc """
   Mark dormant a session counted as running that names no pod (`Sessions.adrift/1`), as
   its pod's idle timer would have: the same write, the slot counted again and the budget
-  slice given back, so a client reads it as asleep and wakes it as usual.
+  slice given back, so a client reads it as asleep and wakes it as usual. The same for one
+  a pod was given and never started (`Sessions.unstarted/1`), on the pod its row names.
   """
   @spec rest(Session.t()) :: {:ok, String.t()} | {:error, term()}
   def rest(%Session{} = session) do
-    case Sessions.dormant_on(session.id, nil) do
+    case Sessions.dormant_on(session.id, session.worker_id) do
       {:ok, _session} ->
         Placement.release(session.profile, session.id)
         release_budget(session.id)

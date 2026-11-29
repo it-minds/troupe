@@ -684,10 +684,10 @@ defmodule Troupe.UI.TUI.Server do
   # The start `/new`'s screen is waiting on: the plane's wait for a place, then the session,
   # or why not. One start at a time: going back to the form, or closing the screen, leaves
   # it running, and its answer is still this screen's.
-  def handle_info({:new_session_wait, ref}, %{new_task: ref, new_page: %{} = page} = state) do
+  def handle_info({:new_session_wait, ref, step}, %{new_task: ref, new_page: %{} = page} = state) do
     start = state.new_start && %{state.new_start | done: 1, queued: true, waiting: true}
-    state = %{state | new_page: NewSessionPage.waiting(page), new_start: start}
-    {:noreply, notice(state, waiting_line(start)), render?: true}
+    state = %{state | new_page: NewSessionPage.waiting(page, step), new_start: start}
+    {:noreply, notice(state, waiting_line(start, step)), render?: true}
   end
 
   # The plane asked which team: the form comes back, on the casting steps or on the form
@@ -779,12 +779,15 @@ defmodule Troupe.UI.TUI.Server do
              new_page: NewSessionPage.failed(page, to_message(reason))
          }, render?: true}
 
-  def handle_info({:new_session_wait, ref}, %{new_task: ref, new_start: %{} = start} = state),
-    do:
-      {:noreply, %{state | new_start: %{start | done: 1, queued: true, waiting: true}},
-       render?: false}
+  def handle_info(
+        {:new_session_wait, ref, _step},
+        %{new_task: ref, new_start: %{} = start} = state
+      ),
+      do:
+        {:noreply, %{state | new_start: %{start | done: 1, queued: true, waiting: true}},
+         render?: false}
 
-  def handle_info({:new_session_wait, _ref}, state), do: {:noreply, state, render?: false}
+  def handle_info({:new_session_wait, _ref, _step}, state), do: {:noreply, state, render?: false}
   def handle_info({:new_session_done, _ref, _result}, state), do: {:noreply, state, render?: false}
 
   # This computer's daemon link came up or went down: `/new`'s "On this computer" follows
@@ -2736,8 +2739,8 @@ defmodule Troupe.UI.TUI.Server do
     server = self()
     ref = make_ref()
 
-    on_wait = fn _answer ->
-      send(server, {:new_session_wait, ref})
+    on_wait = fn answer ->
+      send(server, {:new_session_wait, ref, answer["step"]})
       if Process.alive?(server), do: :go_on, else: :stop
     end
 
@@ -2757,10 +2760,17 @@ defmodule Troupe.UI.TUI.Server do
     notice(%{state | new_task: ref, new_start: casting}, "casting: " <> first)
   end
 
-  defp waiting_line(%{profile: profile}) when is_binary(profile),
+  # Which half of the wait the plane says it is in: a place, then the pod it was given
+  # making the session, which on a cold pod is a quarter of a minute.
+  defp waiting_line(%{profile: profile}, "pod_starting") when is_binary(profile),
+    do: "the pod is starting the session in #{profile}"
+
+  defp waiting_line(_start, "pod_starting"), do: "the pod is starting the session"
+
+  defp waiting_line(%{profile: profile}, _step) when is_binary(profile),
     do: "waiting for a free place in #{profile}"
 
-  defp waiting_line(_start), do: "waiting for a free place"
+  defp waiting_line(_start, _step), do: "waiting for a free place"
 
   # The session made and on screen; on an agent chosen, the first line typed starts it.
   defp open_kind(state, kind, agent) do

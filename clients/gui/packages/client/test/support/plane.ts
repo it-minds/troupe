@@ -823,10 +823,36 @@ export class FakePlane {
     this.opts.room = { ...(this.opts.room ?? {}), [profile]: room };
   }
 
+  /** Waiting sessions the plane has given a pod, which that pod is still starting. */
+  private readonly onPod = new Set<string>();
+
+  /**
+   * Give a session that waits for a place a pod, which has not made it yet: the plane still
+   * answers `pending`, as `step: pod_starting`, until `placeWaiting`.
+   */
+  givePod(id: string): void {
+    if (this.rows.get(id)?.state === "pending") this.onPod.add(id);
+  }
+
+  /** What a session still waiting is answered, for the half of the wait it is in. */
+  private waitingFor(row: { id: string; epoch: number; profile: string }, epoch = row.epoch): Record<string, unknown> {
+    const starting = this.onPod.has(row.id);
+    return {
+      session_id: row.id,
+      epoch,
+      state: "pending",
+      mode: "waiting",
+      step: starting ? "pod_starting" : "waiting_for_a_pod",
+      reason: starting ? "the pod is starting the session" : `waiting for a free place on ${row.profile}`,
+      retry_after_ms: this.retryAfterMs,
+    };
+  }
+
   /** Give a session that waits for a place its place, as the scaler does when room comes. */
   placeWaiting(id: string): void {
     const row = this.rows.get(id);
     if (!row || row.state !== "pending") return;
+    this.onPod.delete(id);
     row.state = "active";
     // The prompt it held while it waited is its first turn now.
     const prompt = this.heldPrompts.get(id);
@@ -1820,7 +1846,7 @@ export class FakePlane {
         const full = room !== undefined && room.active >= room.capacity;
         if (mode === "activate" && (row.state === "pending" || (row.state === "dormant" && full))) {
           row.state = "pending";
-          return { result: { session_id: row.id, epoch: row.epoch, state: "pending", mode: "waiting", reason: `waiting for a free place on ${row.profile}`, retry_after_ms: this.retryAfterMs } };
+          return { result: this.waitingFor(row) };
         }
         return { result: this.attachment(row, subject, name, role, mode) };
       }
@@ -1829,9 +1855,7 @@ export class FakePlane {
         const row = this.rows.get(String(params["session_id"] ?? ""));
         if (!row) return { error: { code: -32005, message: "not_found" } };
         this.mints.push(row.id);
-        if (row.state === "pending") {
-          return { result: { session_id: row.id, epoch: 1, state: "pending", mode: "waiting", reason: `waiting for a free place on ${row.profile}`, retry_after_ms: this.retryAfterMs } };
-        }
+        if (row.state === "pending") return { result: this.waitingFor(row, 1) };
         const role = row.owner === subject ? "owner" : "collaborator";
         return { result: this.attachment(row, subject, name, role, "activate") };
       }

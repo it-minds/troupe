@@ -68,6 +68,11 @@ export interface Attachment {
   /** `pending` while a full profile waits for a place: no endpoint yet, and `retry_after_ms` says when to `token.mint` again. */
   state?: string;
   retry_after_ms?: number;
+  /**
+   * Which half of a `pending` wait it is in: `waiting_for_a_pod` until the plane has a pod for
+   * it, then `pod_starting` while that pod makes the session. Absent from an older plane.
+   */
+  step?: "waiting_for_a_pod" | "pod_starting" | string;
   [k: string]: unknown;
 }
 

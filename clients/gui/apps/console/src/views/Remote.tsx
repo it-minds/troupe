@@ -301,6 +301,8 @@ export function statusWords(status: AttachStatus, detail: string | null, state: 
       return "Connecting";
     case "waiting":
       return "Waiting for a free place";
+    case "starting":
+      return "The pod is starting the session";
     case "reconnecting":
       return `${lost}${detail ? `: ${detail}` : ""}. Trying again`;
     case "failed":
