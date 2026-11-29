@@ -60,6 +60,8 @@ Arrows point at what an app depends on; a change flows back along them. So:
 | `PROTOCOL.md`, `protocol/`, `VERSION`, `.tool-versions`, `.github/workflows/` | everything | but the native builds, unless `native.yml` changed, the cluster suite, unless `cluster.yml` or `VERSION` changed, the credential stores, unless `keyring.yml` changed, and the signing, unless `native.yml` or `signing.yml` did |
 | anything else (docs) | — | only `versions` |
 
+Each chosen app is a leg of the `test` job, and a leg starts only what its suites reach: inotify-tools and bubblewrap for core, gateway and worker; Postgres, MinIO and OpenBao (`scripts/dev-up`) for protocol, gateway, plane and worker; the plane migration for plane and worker. The plan (`legs` in `changes`) lists it, and the a2a, daemon and operator apps, which need none of it, share one leg that runs each in turn with its own `Result:` line under its own heading. A new suite that reaches a service its leg does not start must add its app to that list in `ci.yml`. The `_build` cache is keyed on `mix.lock` and a hash of `apps/**/*.ex`, `apps/**/mix.exs` and `config/**`, so a merge refreshes it, and a miss restores the nearest earlier one; the lint, protocol and TUI jobs key theirs the same way.
+
 `versions` runs whatever changed, because a moved file can break any of what it checks:
 every copy of the version agrees, every Markdown link resolves, no hand-written page passes
 400 lines (`scripts/doc-size.exs`, which

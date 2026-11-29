@@ -5977,6 +5977,9 @@ defmodule Troupe.Plane.Admin do
       # not run it as that agent says `agent_not_here`.
       agent: session.agent,
       failed_reason: session.failed_reason,
+      # Whether the plane holds the prompt it waited with (never the prompt): a session parked
+      # for its agent before it ran does, and starts with it once moved.
+      has_prompt: is_binary(session.pending_prompt),
       visibility: session.visibility,
       lifespan: session.lifespan,
       # When a throwaway one is erased if nothing keeps it; nil for any other.

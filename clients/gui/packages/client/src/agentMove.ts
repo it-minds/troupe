@@ -16,13 +16,15 @@ export const AGENT_NOT_HERE = "agent_not_here";
 export interface Parked {
   agent: string | null;
   profile: string | null;
+  /** The plane still holds the prompt it was created with: the session never ran (troupe #1295). */
+  hasPrompt: boolean;
 }
 
 /** Whether a row is a session parked for its agent, and if so which agent is gone. */
 export function parkedFor(row: FleetRow | undefined): Parked | null {
   if (!row || row.state !== "read_only" || row.failed?.reason !== AGENT_NOT_HERE) return null;
-  const raw = (row.raw ?? {}) as { agent?: unknown };
-  return { agent: typeof raw.agent === "string" ? raw.agent : null, profile: row.profile };
+  const raw = (row.raw ?? {}) as { agent?: unknown; has_prompt?: unknown };
+  return { agent: typeof raw.agent === "string" ? raw.agent : null, profile: row.profile, hasPrompt: raw.has_prompt === true };
 }
 
 /** The agents a refused wake of a parked session names to move to, or null where it is not that refusal. */
@@ -37,6 +39,7 @@ export function parkedRefusal(e: unknown): { agent: string | null; agents: strin
 export function parkedSentence(parked: Parked): string {
   const agent = parked.agent ?? "its agent";
   const profile = parked.profile ?? "its profile";
+  if (parked.hasPrompt) return `This session was to run as ${agent}, which ${profile} no longer offers, so it is read-only. It still has the prompt you gave it.`;
   return `This session ran as ${agent}, which ${profile} no longer offers, so it is read-only. Everything it did is still here.`;
 }
 

@@ -1144,7 +1144,7 @@ defmodule Troupe.Plane.Admin.API do
       name: "admin.sessions.list",
       function: :sessions_list,
       summary:
-        "Session metadata: who, which profile, what state, which agent it runs as (agent) and why it stopped (failed_reason: agent_not_here for one parked because its pod would not run it as its agent), what it cost, which pod an active session is on (pod, null for none), and for a running pod session whether its last turn read the memory in force for it (memory: current or behind), and whether it is sensitive (sensitive: {at, by, how} as a session's own row says it, or null). Never content — there is no method that returns content.",
+        "Session metadata: who, which profile, what state, which agent it runs as (agent) and why it stopped (failed_reason: agent_not_here for one parked because its pod would not run it as its agent), what it cost, which pod an active session is on (pod, null for none), and for a running pod session whether its last turn read the memory in force for it (memory: current or behind), whether the plane holds the prompt it waited with, which a session parked before it ran keeps for its first start (has_prompt, never the prompt), and whether it is sensitive (sensitive: {at, by, how} as a session's own row says it, or null). Never content — there is no method that returns content.",
       risk: :read,
       arguments: [
         %Argument{

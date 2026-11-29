@@ -170,6 +170,8 @@ export interface SessionRow {
    * `agent_failed` (Decision 750). Absent from a plane older than the column.
    */
   failed_reason?: string | null;
+  /** The plane holds the prompt the session waited with, which a move sends (troupe #1295). Absent from an older plane. */
+  has_prompt?: boolean;
   pending_approvals: number | null;
   /** Absent from a plane older than the column. */
   pending_questions?: number | null;

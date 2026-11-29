@@ -36,6 +36,8 @@ export interface AdminSessionRow {
   agent?: string | null;
   /** Why it stopped: `agent_not_here` for one parked because its pod would not run it as its agent. Absent from an older plane. */
   failed_reason?: string | null;
+  /** The plane holds the prompt the session waited with, which a move sends (troupe #1295). Absent from an older plane. */
+  has_prompt?: boolean;
   visibility: string | null;
   epoch?: number | null;
   last_seq?: number | null;
