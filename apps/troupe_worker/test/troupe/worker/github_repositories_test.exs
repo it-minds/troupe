@@ -261,12 +261,21 @@ defmodule Troupe.Worker.GitHubRepositoriesTest do
 
     assert length(GitHub.holding(context.session_id)) == 2
 
+    # The root is told of the clone by a message after the command has answered, and
+    # writes the event when it takes it: the event is waited for, not read at once.
     [said] =
-      context.session_id
-      |> Troupe.events()
-      |> Enum.filter(
-        &(&1.type == "session_repository_changed" and
-            &1.data["repository"] == "example-org/gadgets")
+      eventually(
+        fn ->
+          case Enum.filter(
+                 Troupe.events(context.session_id),
+                 &(&1.type == "session_repository_changed" and
+                     &1.data["repository"] == "example-org/gadgets")
+               ) do
+            [] -> nil
+            found -> found
+          end
+        end,
+        10_000
       )
 
     assert said.data["action"] == "attached"
