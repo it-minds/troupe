@@ -17,6 +17,7 @@ defmodule Troupe.Plane.GitopsTriggersTest do
   alias Troupe.Plane.GitHub.Issue
   alias Troupe.Plane.Gitops.Profiles
   alias Troupe.Plane.Gitops.Triggers, as: GitopsTriggers
+  alias Troupe.Plane.Triggers.Signature
 
   @moduletag timeout: 60_000
 
@@ -646,6 +647,57 @@ defmodule Troupe.Plane.GitopsTriggersTest do
       assert Triggers.revisions(after_) == [revision]
       assert Triggers.by_key(before.id, minted.key)
       assert trail() == []
+    end
+
+    # A sender's signature is the plane's as the key is: its secret is in transit, not in a
+    # resource, so a trigger a repository holds is given one by rotation.
+    test "a sender's signature is noted in the export, kept by a pass, and rotated under gitops",
+         context do
+      {:ok, made} =
+        Admin.trigger_put(context.root, %{
+          "team" => "engineering",
+          "name" => "nightly-digest",
+          "principal" => "svc:engineering/nightly",
+          "profile" => "dev",
+          "source" => %{"kind" => "webhook", "provider" => "svix"},
+          "prompt_template" => "Triage {{event.type}}.",
+          "signature" => %{"scheme" => "standard_webhooks"}
+        })
+
+      on_exit(fn -> Signature.destroy(made.trigger["id"]) end)
+      "whsec_" <> encoded = made.signature.secret
+
+      {:ok, export} = Admin.profiles_export(context.root)
+      assert [%{notes: notes, yaml: yaml}] = export.triggers
+      assert Enum.any?(notes, &(&1 =~ "standard_webhooks signature in webhook-signature"))
+      refute Map.has_key?(YamlElixir.read_from_string!(yaml)["spec"], "signature")
+      refute yaml =~ encoded
+
+      for %{yaml: yaml} <- export.triggers, do: flux(YamlElixir.read_from_string!(yaml))
+      Application.put_env(:troupe_plane, :provisioning_mode, :gitops)
+      assert %{"engineering.nightly-digest" => %{state: :unchanged}} = pass()
+
+      assert %{scheme: "standard_webhooks"} =
+               Triggers.signature(Triggers.get(context.team, "nightly-digest"))
+
+      # A put is the repository's now, and a rotation is still the plane's.
+      assert {:error, %{message: "managed_by_gitops"}} =
+               Admin.trigger_put(context.root, %{
+                 "team" => "engineering",
+                 "name" => "nightly-digest",
+                 "signature" => nil
+               })
+
+      assert {:ok, %{signature: %{secret: "whsec_" <> rotated}}} =
+               Admin.trigger_key_rotate(
+                 context.root,
+                 "engineering",
+                 "nightly-digest",
+                 "signature",
+                 nil
+               )
+
+      refute rotated == encoded
     end
   end
 

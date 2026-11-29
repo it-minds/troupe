@@ -119,6 +119,18 @@ path "transit/hmac/troupe-github-webhook/sha2-256" {
 }
 POLICY
 
+  bao policy write troupe-plane-trigger-signatures - <<'POLICY'
+path "transit/wrapping_key" {
+  capabilities = ["read"]
+}
+path "transit/keys/troupe-trigger-*" {
+  capabilities = ["create", "read", "update", "delete"]
+}
+path "transit/hmac/troupe-trigger-*" {
+  capabilities = ["create", "update"]
+}
+POLICY
+
   # The worker's: every team's session keys, as the shared role on a cluster has, and
   # no delete anywhere, so a worker cannot make a session unreadable.
   bao policy write troupe-shared-worker - <<'POLICY'
@@ -134,7 +146,8 @@ POLICY
   if [ ! -s "$TOKENS/plane" ]; then
     bao token create -orphan -field=token -display-name=troupe-plane \
       -policy=troupe-plane-session-tokens -policy=troupe-plane-signing -policy=troupe-plane \
-      -policy=troupe-plane-invites -policy=troupe-plane-github > "$TOKENS/plane"
+      -policy=troupe-plane-invites -policy=troupe-plane-github \
+      -policy=troupe-plane-trigger-signatures > "$TOKENS/plane"
     echo "openbao: the plane's token is written"
   fi
   if [ ! -s "$TOKENS/worker" ]; then

@@ -153,6 +153,38 @@ function mintKey(): string {
   return `twk_fake${Math.random().toString(36).slice(2, 14)}`;
 }
 
+const SIGNATURE_SCHEMES = ["hmac_sha256_hex", "standard_webhooks", "slack_v0"];
+const FIXED_HEADERS: Record<string, string> = { standard_webhooks: "webhook-signature", slack_v0: "X-Slack-Signature" };
+
+/** A secret as `Triggers.Signature.mint/1` makes one: 64 hex digits, or `whsec_` and base64. */
+function mintSignatureSecret(scheme: string): string {
+  const bytes = Array.from({ length: 32 }, () => Math.floor(Math.random() * 256));
+  if (scheme === "standard_webhooks") return `whsec_${btoa(String.fromCharCode(...bytes))}`;
+  return bytes.map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** What `Triggers.Signature.read/2` makes of a `signature` argument: the scheme, the header, a pasted secret or null; or why not. */
+function readSignature(spec: unknown, current: { scheme: string; header: string } | undefined): { scheme: string; header: string; secret: string | null } | { reason: string } {
+  if (typeof spec !== "object" || spec === null) return { reason: "signature is {scheme, header, secret}, the secret left out to have one minted" };
+  const s = spec as Record<string, unknown>;
+  const scheme = (s["scheme"] as string | undefined) ?? current?.scheme;
+  if (typeof scheme !== "string" || !SIGNATURE_SCHEMES.includes(scheme)) return { reason: `signature.scheme is one of ${SIGNATURE_SCHEMES.join(", ")}` };
+  let header = (s["header"] as string | undefined) ?? (current?.scheme === scheme ? current.header : undefined);
+  if (scheme === "hmac_sha256_hex") {
+    if (typeof header !== "string" || header === "") return { reason: "signature.header names the header the sender signs in, such as Linear-Signature" };
+    if (!/^[A-Za-z0-9-]{1,64}$/.test(header)) return { reason: "signature.header is a header's name, such as Linear-Signature" };
+    if (["authorization", "content-type", "content-length", "host", "idempotency-key"].includes(header.toLowerCase())) return { reason: `signature.header ${header} is not one a sender signs in` };
+  } else {
+    const fixed = FIXED_HEADERS[scheme]!;
+    if (header && header.toLowerCase() !== fixed.toLowerCase()) return { reason: `${scheme} signs in ${fixed}, not ${header}` };
+    header = fixed;
+  }
+  const secret = typeof s["secret"] === "string" && s["secret"] !== "" ? (s["secret"] as string) : null;
+  if (scheme === "slack_v0" && secret === null) return { reason: "Slack issues the signing secret: paste it, from the app's Basic Information page, as signature.secret" };
+  if (secret !== null && secret.replace(/^whsec_/, "").length < 16) return { reason: "signature.secret is at least 16 bytes; leave it out to have one minted" };
+  return { scheme, header, secret };
+}
+
 const SECTIONS = { agents: "agent", skills: "skill", mcp_servers: "mcp_server", acp_agents: "acp_agent" } as const;
 type Section = keyof typeof SECTIONS;
 
@@ -430,6 +462,9 @@ export interface FakeTrigger {
   key?: string;
   key_rotated_at?: string;
   key_rotated_by?: string;
+  /** The sender's signature it checks beside its key, and the secret, which the plane keeps in transit and the fake keeps to say an old one is dead. */
+  signature?: { scheme: string; header: string; rotated_at: string; rotated_by: string };
+  signature_secret?: string;
   /** On a direct plane, the Trigger resource it was copied from and that resource's generation then. */
   copied_from?: string;
   copied_generation?: number;
@@ -2524,6 +2559,20 @@ export class FakeAdmin {
         const existing = this.triggerRows.find((r) => r.team === t.name && r.name === name) ?? null;
         const refused = this.triggerRefusal(t, attrs, existing);
         if (refused) return refused;
+        // A signature is read before anything is written, against the source the put leaves.
+        let signature: { scheme: string; header: string; secret: string | null } | "drop" | null = null;
+        if ("signature" in attrs) {
+          if (attrs["signature"] === null) signature = "drop";
+          else {
+            const source = ((attrs["source"] as Record<string, unknown> | undefined) ?? existing?.source ?? {}) as Record<string, unknown>;
+            if (source["kind"] !== "webhook" || source["repository"]) {
+              return refuse(INVALID_PARAMS, "invalid_params", { field: "signature", trigger: name, reason: `${name} is not a webhook that names no repository, so it checks no sender's signature` });
+            }
+            const read = readSignature(attrs["signature"], existing?.signature);
+            if ("reason" in read) return refuse(INVALID_PARAMS, "invalid_params", { field: "signature", reason: read.reason });
+            signature = read;
+          }
+        }
         const before = existing ? this.comparable_trigger(existing) : {};
         const now = new Date().toISOString();
         const row: FakeTrigger = existing ?? {
@@ -2555,10 +2604,24 @@ export class FakeAdmin {
         const minted = !existing && row.source["kind"] === "webhook" && !row.source["repository"] ? mintKey() : null;
         if (!existing) row.has_key = minted !== null;
         if (minted) Object.assign(row, { key: minted, key_rotated_at: now, key_rotated_by: subject });
+        if (row.source["kind"] !== "webhook" || row.source["repository"]) delete row.signature;
+        let signed: Record<string, unknown> = {};
+        let signedAudit: Record<string, unknown> = {};
+        if (signature === "drop") {
+          if (row.signature) signedAudit = { __signature__: "removed" };
+          delete row.signature;
+          delete row.signature_secret;
+        } else if (signature) {
+          const mintedSecret = signature.secret === null ? mintSignatureSecret(signature.scheme) : null;
+          row.signature = { scheme: signature.scheme, header: signature.header, rotated_at: now, rotated_by: subject };
+          row.signature_secret = mintedSecret ?? signature.secret ?? "";
+          signed = { signature: { scheme: signature.scheme, header: signature.header, ...(mintedSecret ? { secret: mintedSecret } : {}) }, url: `/trigger/${row.id}` };
+          signedAudit = { __signature__: { scheme: signature.scheme, header: signature.header, minted: mintedSecret !== null } };
+        }
         const changes = diff(before, this.comparable_trigger(row));
         const revision = this.revise(row, subject);
-        this.record(subject, "trigger.put", `${t.name}/${name}`, { ...changes, __revision__: revision.revision, __revision_hash__: revision.hash, ...(minted ? { __key_minted__: true } : {}) });
-        return { result: { trigger: this.triggerJson(row), changes, revision: revisionJson(revision), ...(minted ? { key: minted, url: `/trigger/${row.id}` } : {}) } };
+        this.record(subject, "trigger.put", `${t.name}/${name}`, { ...changes, __revision__: revision.revision, __revision_hash__: revision.hash, ...(minted ? { __key_minted__: true } : {}), ...signedAudit });
+        return { result: { trigger: this.triggerJson(row), changes, revision: revisionJson(revision), ...(minted ? { key: minted, url: `/trigger/${row.id}` } : {}), ...signed } };
       }
 
       case "admin.trigger.delete":
@@ -2591,6 +2654,18 @@ export class FakeAdmin {
           if (row.source["kind"] !== "webhook" || row.source["repository"]) {
             const by = row.source["kind"] === "schedule" ? "is fired by its schedule" : row.source["repository"] ? `is fired by the GitHub App's signed deliveries for ${String(row.source["repository"])}` : "is run by hand, or by a principal that signs in";
             return refuse(INVALID_PARAMS, "invalid_params", { trigger: row.name, reason: `${row.name} ${by}, so it has no key: one would let whoever held it fire it with any event they liked` });
+          }
+          const which = params["which"] ?? "key";
+          if (which !== "key" && which !== "signature") return refuse(INVALID_PARAMS, "invalid_params", { which, reason: "which is key or signature" });
+          if (which === "signature") {
+            const read = readSignature(params["signature"] ?? {}, row.signature);
+            if ("reason" in read) return refuse(INVALID_PARAMS, "invalid_params", { field: "signature", reason: read.reason });
+            const mintedSecret = read.secret === null ? mintSignatureSecret(read.scheme) : null;
+            const hadSignature = row.signature !== undefined;
+            row.signature = { scheme: read.scheme, header: read.header, rotated_at: now, rotated_by: subject };
+            row.signature_secret = mintedSecret ?? read.secret ?? "";
+            this.record(subject, "trigger.key.rotate", `${row.team}/${row.name}`, { which: "signature", had_signature: hadSignature, __signature__: { scheme: read.scheme, header: read.header, minted: mintedSecret !== null } });
+            return { result: { team: row.team, name: row.name, which: "signature", url: `/trigger/${row.id}`, signature: { scheme: read.scheme, header: read.header, ...(mintedSecret ? { secret: mintedSecret } : {}) }, rotated_at: now } };
           }
           // Replaces whatever it had, at once: no window in which the old one still fires.
           const had = this.triggerJson(row)["has_key"] === true;
@@ -3568,6 +3643,8 @@ export class FakeAdmin {
       has_key: hasKey,
       key_rotated_at: hasKey ? (row.key_rotated_at ?? row.updated_at) : null,
       key_rotated_by: hasKey ? (row.key_rotated_by ?? row.created_by) : null,
+      has_signature: row.signature !== undefined,
+      signature: row.signature ?? null,
       last_fired_at: row.last_fired_at,
       created_by: row.created_by,
       updated_at: row.updated_at,

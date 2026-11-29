@@ -540,6 +540,34 @@ defmodule Troupe.Plane.Admin.API do
       type: :integer,
       description:
         "The cap on live runs, 1 to 100; a firing over it is recorded as skipped. 1 where absent."
+    },
+    %Argument{
+      name: "signature",
+      type: :object,
+      description:
+        "For a webhook that names no repository: a sender's signature it accepts beside its key, for a sender that signs its deliveries and sets no Authorization header. null stops it checking one; left out, it keeps what it has. The secret is held in OpenBao transit and never answered again.",
+      properties: [
+        %Argument{
+          name: "scheme",
+          type: :string,
+          values: ~w(hmac_sha256_hex standard_webhooks slack_v0),
+          required: true,
+          description:
+            "hmac_sha256_hex: the body's HMAC-SHA256 as hex in the header named, with or without sha256= (Linear, GitHub-style); standard_webhooks: webhook-id, webhook-timestamp and webhook-signature (Svix, GitLab); slack_v0: X-Slack-Signature over v0:<timestamp>:<body>, which also answers Slack's url_verification. The two with a timestamp refuse one more than five minutes off."
+        },
+        %Argument{
+          name: "header",
+          type: :string,
+          description:
+            "For hmac_sha256_hex: the header the sender signs in, such as Linear-Signature. The other two schemes have their own."
+        },
+        %Argument{
+          name: "secret",
+          type: :string,
+          description:
+            "The sender's secret, where the sender issues one (Linear and Slack do; a standard_webhooks secret is whsec_ and base64). Left out, the plane mints one and answers it once; slack_v0 needs it."
+        }
+      ]
     }
   ]
 
@@ -2006,7 +2034,7 @@ defmodule Troupe.Plane.Admin.API do
       name: "admin.trigger.put",
       function: :trigger_put,
       summary:
-        "Create or update a trigger. A new webhook trigger is made with its key: the answer carries key and url once, and nothing shows the key again (a trigger on a GitHub repository needs none). Refused on a gitops plane as managed_by_gitops, switching one on or off included: there a repository holds the triggers, and a change is a commit to it.",
+        "Create or update a trigger. A new webhook trigger is made with its key: the answer carries key and url once, and nothing shows the key again (a trigger on a GitHub repository needs none). A signature sent with it is set as well: the answer carries signature {scheme, header} and, where the plane minted it, secret, once; where OpenBao would not take the secret the trigger is saved and signature_refused says why. Refused on a gitops plane as managed_by_gitops, switching one on or off included: there a repository holds the triggers, and a change is a commit to it.",
       risk: :write,
       arguments: [
         %Argument{
@@ -2095,7 +2123,7 @@ defmodule Troupe.Plane.Admin.API do
       name: "admin.trigger.key.rotate",
       function: :trigger_key_rotate,
       summary:
-        "Mint the trigger's own webhook key, replacing whatever it had. Returned once and never readable again; the old key stops working immediately. Only a webhook that names no GitHub repository has one: any other trigger is refused. Works on a gitops plane too: the key is the plane's and never in a resource.",
+        "Mint the trigger's own webhook key, replacing whatever it had. Returned once and never readable again; the old key stops working immediately. Only a webhook that names no GitHub repository has one: any other trigger is refused. Works on a gitops plane too: the key is the plane's and never in a resource. which: signature sets the sender's signature it checks instead, as admin.trigger.put's signature does, the scheme and header kept where left out; a minted secret is answered once. It is how a trigger a repository holds gets one.",
       risk: :write,
       arguments: [
         %Argument{name: "team", type: :string, required: true, description: "The team's name."},
@@ -2104,6 +2132,18 @@ defmodule Troupe.Plane.Admin.API do
           type: :string,
           required: true,
           description: "The trigger's name."
+        },
+        %Argument{
+          name: "which",
+          type: :string,
+          values: ~w(key signature),
+          description: "key, where absent, or signature."
+        },
+        %Argument{
+          name: "signature",
+          type: :object,
+          description:
+            "With which: signature, {scheme, header, secret}: as admin.trigger.put's signature. Each left out is the trigger's own; with no secret, one is minted."
         }
       ]
     },

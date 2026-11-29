@@ -69,7 +69,7 @@ defmodule Troupe.Plane.Admin do
   alias Troupe.Plane.SCIM.Connector
   alias Troupe.Plane.Sessions.{AgentMove, Session}
   alias Troupe.Plane.Settings.Ladder
-  alias Troupe.Plane.Triggers.{Notify, Revision, Trigger}
+  alias Troupe.Plane.Triggers.{Notify, Revision, Signature, Trigger}
   alias Troupe.Protocol.{AgentDefinition, AgentRule}
   alias Troupe.Protocol.Bundle, as: Document
   alias Troupe.Protocol.Error
@@ -4565,7 +4565,8 @@ defmodule Troupe.Plane.Admin do
              GitopsTriggers.kind()
            ),
          :ok <- known_profile(attrs),
-         :ok <- reachable_repository(team, name, attrs) do
+         :ok <- reachable_repository(team, name, attrs),
+         {:ok, signature} <- signature_asked(team, name, attrs) do
       before = Triggers.get(team, name)
 
       case Triggers.put(team, attrs, actor.subject) do
@@ -4573,6 +4574,7 @@ defmodule Troupe.Plane.Admin do
           changes = Audit.diff(comparable(before), comparable(trigger))
           {:ok, revision} = Triggers.revise(trigger)
           {trigger, key} = minted_at_create(before, trigger, actor)
+          {trigger, signed} = put_signature(trigger, signature, actor)
 
           detail =
             changes
@@ -4581,6 +4583,7 @@ defmodule Troupe.Plane.Admin do
               "__revision_hash__" => revision.hash
             })
             |> Map.merge(key_minted(key))
+            |> Map.merge(signature_audit(signed))
 
           {:ok, _} = Audit.record(actor.subject, "trigger.put", "#{team.name}/#{name}", detail)
 
@@ -4590,7 +4593,8 @@ defmodule Troupe.Plane.Admin do
              changes: changes,
              revision: Revision.json(revision)
            }
-           |> Map.merge(key_answer(key, trigger))}
+           |> Map.merge(key_answer(key, trigger))
+           |> Map.merge(signature_answer(signed, trigger))}
 
         {:error, %Error{} = error} ->
           {:error, error}
@@ -4619,6 +4623,102 @@ defmodule Troupe.Plane.Admin do
 
   defp key_answer(nil, _trigger), do: %{}
   defp key_answer(key, trigger), do: %{key: key, url: "/trigger/#{trigger.id}"}
+
+  # A put's `signature`: left out, the trigger keeps what it has; null, it stops checking
+  # one; an object, it is read here, before anything is written, against the trigger as the
+  # put would leave it, so a bad scheme or a trigger that takes no signature writes nothing.
+  defp signature_asked(team, name, attrs) do
+    existing = Triggers.get(team, name)
+
+    case Map.fetch(attrs, "signature") do
+      :error ->
+        {:ok, :keep}
+
+      {:ok, nil} ->
+        {:ok, :drop}
+
+      {:ok, spec} ->
+        would_be = %Trigger{source: attrs["source"] || (existing && existing.source) || %{}}
+
+        with :ok <- signed(would_be, name),
+             {:ok, read} <- read_signature(spec, existing && Triggers.signature(existing)) do
+          {:ok, {:set, read}}
+        end
+    end
+  end
+
+  defp read_signature(spec, current) do
+    case Signature.read(spec, current) do
+      {:ok, read} -> {:ok, read}
+      {:error, reason} -> {:error, Error.new(:invalid_params, %{field: "signature", reason: reason})}
+    end
+  end
+
+  # A signature is the webhook's door as the key is, and on any other trigger it would be a
+  # second door nobody asked for.
+  defp signed(trigger, name) do
+    if Triggers.keyed?(trigger) do
+      :ok
+    else
+      {:error,
+       Error.new(:invalid_params, %{
+         field: "signature",
+         trigger: name,
+         reason:
+           "#{name} #{fired_by(trigger.source)}, so it checks no sender's signature: only a webhook that names no repository does"
+       })}
+    end
+  end
+
+  # Transit not taking the secret leaves the trigger saved, and its key (which this same
+  # answer may be the one place of) shown; the answer says the signature was not set and
+  # why, rather than failing a write that happened.
+  defp put_signature(trigger, :keep, _actor), do: {trigger, nil}
+
+  defp put_signature(trigger, :drop, _actor) do
+    if Triggers.signature(trigger),
+      do: {Triggers.drop_signature(trigger), :dropped},
+      else: {trigger, nil}
+  end
+
+  defp put_signature(trigger, {:set, read}, actor) do
+    case Triggers.rotate_signature(trigger, read, actor.subject) do
+      {:ok, trigger, minted} -> {trigger, {:set, read, minted}}
+      {:error, reason} -> {trigger, {:refused, transit_refusal(reason)}}
+    end
+  end
+
+  defp transit_refusal(reason),
+    do: "OpenBao did not take the signature's secret: #{GitHub.explain(reason)}"
+
+  # The audit row says which scheme and header, and whether the plane minted the secret,
+  # never the secret.
+  defp signature_audit(nil), do: %{}
+  defp signature_audit(:dropped), do: %{"__signature__" => "removed"}
+  defp signature_audit({:refused, reason}), do: %{"__signature_refused__" => reason}
+
+  defp signature_audit({:set, read, minted}),
+    do: %{
+      "__signature__" => %{
+        "scheme" => read.scheme,
+        "header" => read.header,
+        "minted" => is_binary(minted)
+      }
+    }
+
+  defp signature_answer({:set, read, minted}, trigger) do
+    %{
+      signature: %{scheme: read.scheme, header: read.header} |> put_secret(minted),
+      url: "/trigger/#{trigger.id}"
+    }
+  end
+
+  defp signature_answer({:refused, reason}, _trigger), do: %{signature_refused: reason}
+  defp signature_answer(_other, _trigger), do: %{}
+
+  # A minted secret is answered this once; a pasted one the caller already holds.
+  defp put_secret(signature, nil), do: signature
+  defp put_secret(signature, secret), do: Map.put(signature, :secret, secret)
 
   # A trigger on a GitHub repository is checked as a session naming it will be: the App is
   # here, installed for its owner, the team lists it, and the trigger's profile declares
@@ -4667,15 +4767,62 @@ defmodule Troupe.Plane.Admin do
   leak, and an overlap window would mean the leaked key went on firing for as long as
   the window lasted.
 
-  The same in GitOps mode (Decision 737). The key is not part of what a trigger is: it
-  is a credential the plane holds as a hash, never in a resource, and a rotation after a
-  leak cannot wait for a review and an applier's interval.
+  The same in GitOps mode, where a repository holds the trigger. The key is not part of
+  what a trigger is: it is a credential the plane holds as a hash, never in a resource,
+  and a rotation after a leak cannot wait for a review and an applier's interval.
+
+  `which: "signature"` does the same for the sender's signature the trigger checks beside
+  its key: `signature` names the scheme and header (kept from the trigger's own where left
+  out) and the sender's secret where the sender issues one; with no secret, one is minted
+  and answered this once. It is how a trigger a repository holds is given a signature at
+  all, since its secret is never in a resource either.
 
   Only a webhook that names no GitHub repository has a key (`Triggers.keyed?/1`). Asked
   of any other trigger, this is refused with what fires it instead, and mints nothing.
   """
-  @spec trigger_key_rotate(actor(), String.t(), String.t()) :: result()
-  def trigger_key_rotate(actor, team_name, name) do
+  @spec trigger_key_rotate(actor(), String.t(), String.t(), String.t() | nil, map() | nil) ::
+          result()
+  def trigger_key_rotate(actor, team_name, name, which \\ nil, signature \\ nil)
+
+  def trigger_key_rotate(actor, team_name, name, "signature", spec) do
+    with {:ok, team} <- fetch_team(actor, team_name),
+         {:ok, trigger} <- fetch_trigger(team, name),
+         :ok <- signed(trigger, name),
+         {:ok, read} <- read_signature(spec || %{}, Triggers.signature(trigger)) do
+      had = not is_nil(Triggers.signature(trigger))
+
+      case Triggers.rotate_signature(trigger, read, actor.subject) do
+        {:ok, rotated, minted} ->
+          {:ok, _} =
+            Audit.record(
+              actor.subject,
+              "trigger.key.rotate",
+              "#{team.name}/#{name}",
+              Map.merge(%{"which" => "signature", "had_signature" => had}, signature_audit({:set, read, minted}))
+            )
+
+          {:ok,
+           %{
+             team: team.name,
+             name: name,
+             which: "signature",
+             url: "/trigger/#{trigger.id}",
+             signature: %{scheme: read.scheme, header: read.header} |> put_secret(minted),
+             rotated_at: DateTime.to_iso8601(rotated.signature_rotated_at)
+           }}
+
+        {:error, reason} ->
+          {:error, Error.new(:unavailable, %{field: "signature", reason: transit_refusal(reason)})}
+      end
+    end
+  end
+
+  def trigger_key_rotate(_actor, _team_name, _name, which, _spec) when which not in [nil, "key"],
+    do:
+      {:error,
+       Error.new(:invalid_params, %{which: which, reason: "which is key or signature"})}
+
+  def trigger_key_rotate(actor, team_name, name, _which, _spec) do
     with {:ok, team} <- fetch_team(actor, team_name),
          {:ok, trigger} <- fetch_trigger(team, name),
          :ok <- keyed(trigger) do
