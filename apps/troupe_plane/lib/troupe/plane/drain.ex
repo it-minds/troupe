@@ -365,11 +365,14 @@ defmodule Troupe.Plane.Drain do
   the ledger's open reservations, so a slice left open is held for good. A second
   release, such as a pod's `session.unrestorable` report after this one, finds nothing
   to give back.
+
+  A prompt the session waited with goes with it, unless `keep_prompt: true` (a session
+  parked for its agent, which a move can still start).
   """
-  @spec park(Session.t()) :: String.t()
-  def park(%Session{} = session) do
+  @spec park(Session.t(), keyword()) :: String.t()
+  def park(%Session{} = session, opts \\ []) do
     Placement.release(session.profile, session.id)
-    Sessions.read_only(session.id)
+    Sessions.read_only(session.id, opts)
     Budget.release(session.team_id, session.id, answerable_for(session), session.profile)
     session.id
   end

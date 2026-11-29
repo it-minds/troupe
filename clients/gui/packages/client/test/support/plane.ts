@@ -29,6 +29,8 @@ interface Row {
   status: string | null;
   /** A turn the harness stopped, `tool_failures` or `agent_failed`, until the next input (Decision 750). */
   failed_reason: string | null;
+  /** The plane still holds the prompt it was created with (a session parked for its agent before it ran). */
+  has_prompt: boolean;
   epoch: number;
   pinned: boolean;
   /** Hidden from the session list by its owner, for everyone; `sessions.list` lists it only when asked for archived ones. */
@@ -881,6 +883,7 @@ export class FakePlane {
       state: "active",
       status: "idle",
       failed_reason: null,
+      has_prompt: false,
       epoch: 1,
       pinned: false,
       archived: false,
@@ -1429,12 +1432,13 @@ export class FakePlane {
    * A session parked because its pod would not run it as `agent` (troupe #1267): read-only,
    * saying why, as a wake its pod refused leaves it.
    */
-  park(id: string, agent: string): void {
+  park(id: string, agent: string, opts: { unrun?: boolean } = {}): void {
     const row = this.rows.get(id);
     if (!row) throw new Error(`no session ${id}`);
     row.agent = agent;
     row.state = "read_only";
     row.failed_reason = "agent_not_here";
+    row.has_prompt = opts.unrun === true;
   }
 
   fail(id: string, reason: "tool_failures" | "agent_failed"): void {
@@ -2669,6 +2673,7 @@ export class FakePlane {
       status: session?.status ?? row.status,
       done_reason: null,
       failed_reason: row.failed_reason,
+      has_prompt: row.has_prompt,
       pending_approvals: session?.pendingApprovalCount ?? 0,
       cost_micros: session?.costMicros ?? 0,
       origin: row.origin,

@@ -69,6 +69,30 @@ defmodule Troupe.Plane.SessionAgentMoveTest do
       assert_receive {:pushed, "session.activate", pushed}, 5_000
       assert pushed["agent"] == "triager"
       assert pushed["bundle_version"] == context.current
+      # It ran: its log has its first input, and nothing is sent again.
+      refute Map.has_key?(pushed, "prompt")
+    end
+
+    test "moves a session that never ran, and its first start sends the prompt it waited with",
+         context do
+      _pod = FakePod.enrol(context.port, "dev-token", "troupe-w-dev-0")
+      session = parked_unrun!(context, "write the failing test first")
+      assert Sessions.get(session.id).pending_prompt == "write the failing test first"
+
+      assert {:ok, moved} = set(session, "triager", context.ada)
+      assert moved["state"] == "dormant"
+      assert moved["has_prompt"] == true
+      assert Sessions.get(session.id).pending_prompt == "write the failing test first"
+
+      assert {:ok, _opened} = open(session, context.ada)
+      assert_receive {:pushed, "session.activate", pushed}, 5_000
+      assert pushed["agent"] == "triager"
+      assert pushed["prompt"] == "write the failing test first"
+
+      # Sent once: the log has it from here on.
+      row = Sessions.get(session.id)
+      assert row.pending_prompt == nil
+      assert row.state == "active"
     end
 
     test "is refused an agent the profile does not offer, told the ones it does", context do
@@ -98,6 +122,38 @@ defmodule Troupe.Plane.SessionAgentMoveTest do
       assert error.message == "forbidden"
       assert Sessions.get(session.id).state == "read_only"
     end
+  end
+
+  test "a session waiting for a pod that is refused its agent is parked holding its prompt",
+       context do
+    refused = %{
+      "code" => -32_602,
+      "message" => "invalid_params",
+      "data" => %{"reason" => "agent_not_here", "agent" => "pr-reviewer"}
+    }
+
+    _pod = FakePod.enrol(context.port, "dev-token", "troupe-w-dev-0", refuse: %{"session.activate" => refused})
+
+    session = session!(context, state: "pending", agent: "pr-reviewer", prompt: "review the diff")
+
+    assert {:error, %{message: "forbidden"}} = Harness.admit(Sessions.get(session.id))
+    assert_receive {:pushed, "session.activate", _}, 5_000
+
+    parked = Sessions.get(session.id)
+    assert parked.state == "read_only"
+    assert parked.failed_reason == "agent_not_here"
+    assert parked.worker_id == nil
+    assert parked.pending_prompt == "review the diff"
+
+    assert {:ok, rows} = Admin.sessions_list(@root)
+    assert Enum.find(rows, &(&1.id == session.id)).has_prompt == true
+  end
+
+  test "a session parked for its team's grant drops the prompt it waited with", context do
+    session = session!(context, state: "pending", agent: "pr-reviewer", prompt: "review the diff")
+    Troupe.Plane.Drain.park(Sessions.get(session.id))
+
+    assert Sessions.get(session.id).pending_prompt == nil
   end
 
   test "opening a parked session names the agent that is gone and the ones to move to",
@@ -247,6 +303,15 @@ defmodule Troupe.Plane.SessionAgentMoveTest do
     Sessions.get(session.id)
   end
 
+  # A session that waited for a pod with its prompt and was parked for its agent before one
+  # took it, as a refusing pod leaves it.
+  defp parked_unrun!(context, prompt) do
+    session = session!(context, state: "pending", agent: "pr-reviewer", prompt: prompt)
+    {:ok, _} = Troupe.Plane.Sessions.read_only(session.id, keep_prompt: true)
+    {:ok, _} = Sessions.put_status(session.id, %{"failed_reason" => "agent_not_here"})
+    Sessions.get(session.id)
+  end
+
   defp session!(context, opts) do
     {:ok, session} =
       Sessions.create(%{
@@ -258,6 +323,7 @@ defmodule Troupe.Plane.SessionAgentMoveTest do
         visibility: "team",
         state: Keyword.fetch!(opts, :state),
         agent: Keyword.get(opts, :agent),
+        pending_prompt: Keyword.get(opts, :prompt),
         bundle_version: 1,
         bundle_channel: "stable",
         epoch: 1

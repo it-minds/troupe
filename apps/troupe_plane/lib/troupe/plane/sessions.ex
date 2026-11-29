@@ -338,10 +338,29 @@ defmodule Troupe.Plane.Sessions do
 
   A prompt kept for a session that was waiting for room goes with it: it was held only to
   be sent when the session was placed, and a read-only session never is.
+
+  `keep_prompt: true` leaves it: for a session parked for its agent before it ever ran, which
+  its owner can move to another agent and which then sends the prompt it waited with.
   """
-  @spec read_only(String.t()) :: {:ok, Session.t()} | {:error, term()}
-  def read_only(session_id) do
-    put_fields(session_id, %{state: "read_only"}, clear: [:worker_id, :pending_prompt])
+  @spec read_only(String.t(), keyword()) :: {:ok, Session.t()} | {:error, term()}
+  def read_only(session_id, opts \\ []) do
+    cleared =
+      if Keyword.get(opts, :keep_prompt, false), do: [:worker_id], else: [:worker_id, :pending_prompt]
+
+    put_fields(session_id, %{state: "read_only"}, clear: cleared)
+  end
+
+  @doc """
+  The prompt a session held for its first start has been sent to a pod: it is held no
+  longer, and a later start replays the log, in which it is the first input.
+  """
+  @spec prompt_sent(String.t()) :: :ok
+  def prompt_sent(session_id) do
+    Repo.update_all(from(s in Session, where: s.id == ^session_id and not is_nil(s.pending_prompt)),
+      set: [pending_prompt: nil, updated_at: DateTime.utc_now()]
+    )
+
+    :ok
   end
 
   @doc """
