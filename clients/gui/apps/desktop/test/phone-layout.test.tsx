@@ -12,7 +12,7 @@ import { WebSocket as NodeWebSocket } from "ws";
 import { App } from "../src/App";
 import { NARROW_QUERY } from "../src/narrow";
 import { FakeDaemon } from "../../../packages/client/test/support/daemon.js";
-import { button, render, seesButton, startOnTheList, waitFor } from "./support";
+import { backstageButton, button, render, seesButton, startOnTheList, waitFor } from "./support";
 
 Element.prototype.scrollIntoView = function scrollIntoView() {};
 globalThis.WebSocket = NodeWebSocket as unknown as typeof WebSocket;
@@ -124,13 +124,13 @@ describe("the desktop app at phone width", () => {
     session.scratch.show(session.log, { name: "plan.md", title: "Plan", content: "# Plan\n" }, "c1");
     await waitFor(() => document.querySelector(".stream .scratch-card"), "the card");
 
-    (await seesButton("Show backstage")).click();
+    (await backstageButton()).click();
     await waitFor(() => document.querySelector(".stagearea > .backstage"), "the backstage");
-    (await seesButton("Show scratchpad")).click();
+    (await seesButton("Scratchpad", document.querySelector(".backstage .switches")!)).click();
     await waitFor(() => document.querySelector(".stagearea > .scratchpad"), "the scratchpad");
     expect(document.querySelector(".backstage")).toBeNull();
 
-    (await seesButton("Show backstage")).click();
+    (await backstageButton()).click();
     await waitFor(() => document.querySelector(".stagearea > .backstage"), "the backstage again");
     expect(document.querySelector(".scratchpad")).toBeNull();
 
@@ -147,10 +147,34 @@ describe("the desktop app at phone width", () => {
     await openSession("/home/ada/plans");
     session.scratch.show(session.log, { name: "plan.md", title: "Plan", content: "# Plan\n" }, "c1");
     await waitFor(() => document.querySelector(".stream .scratch-card"), "the card");
-    (await seesButton("Show backstage")).click();
+    (await backstageButton()).click();
     await waitFor(() => document.querySelector(".stagearea > .backstage"), "the backstage");
-    (await seesButton("Show scratchpad")).click();
+    (await seesButton("Scratchpad", document.querySelector(".backstage .switches")!)).click();
     await waitFor(() => document.querySelector(".stagearea > .scratchpad"), "the scratchpad");
     expect(document.querySelector(".stagearea > .backstage")).not.toBeNull();
+  });
+
+  it("keeps the backstage a sheet: shut at first, no grip, no stored width, one deck", async () => {
+    // Left open and dragged wide beside the conversation on a wide window.
+    localStorage.setItem("troupe.backstage.open", "1");
+    localStorage.setItem("troupe.backstage.width", "700");
+    windowOf(true);
+    daemon.seed("/home/ada/plans");
+    unmount = render(<App />).unmount;
+    await openSession("/home/ada/plans");
+    // At once: the session is drawn, and the backstage would be with it.
+    expect(document.querySelector(".backstage")).toBeNull();
+
+    (await backstageButton()).click();
+    const backstage = await waitFor(() => document.querySelector<HTMLElement>(".stagearea > .backstage"), "the sheet");
+    expect(document.querySelector(".backstage-grip")).toBeNull();
+    expect(backstage.classList.contains("dragged")).toBe(false);
+    expect(backstage.getAttribute("style")).toBeNull();
+    expect(backstage.dataset["decks"]).toBe("one");
+    // Shut on a phone, it is still open beside the conversation the next time there.
+    button("Close", backstage)!.click();
+    await waitFor(() => document.querySelector(".backstage") === null, "the sheet shut");
+    expect(localStorage.getItem("troupe.backstage.open")).toBe("1");
+    expect(localStorage.getItem("troupe.backstage.width")).toBe("700");
   });
 });

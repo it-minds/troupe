@@ -1,5 +1,5 @@
 // A session's owner gives it to the team, or takes it back, after it started (troupe #1169).
-// The session's ⋯ offers "Give it to the core team" on one only its owner opens and "Only me
+// The session's backstage offers "Give it to the core team" on one only its owner opens and "Only me
 // again" on one the team's, to its owner alone; the head's mark follows the log's
 // `session_visibility_changed` at once, and a refusal shows in the view's banner. /share
 // in the palette does the same. The app rendered, the fakes on real sockets.
@@ -9,7 +9,7 @@ import { WebSocket as NodeWebSocket } from "ws";
 import { App } from "../src/App";
 import { startHarness } from "../../../packages/client/test/support/harness.js";
 import type { Harness } from "../../../packages/client/test/support/harness.js";
-import { button, render, says, seesButton, startOnTheList, type, waitFor } from "./support";
+import { button, cardRow, render, says, seesButton, sessionCard, startOnTheList, type, waitFor } from "./support";
 
 Element.prototype.scrollIntoView = function scrollIntoView() {};
 globalThis.WebSocket = NodeWebSocket as unknown as typeof WebSocket;
@@ -31,13 +31,8 @@ async function open(text: string): Promise<HTMLElement> {
   return waitFor(() => document.querySelector<HTMLElement>(".session-head"), "the session");
 }
 
-async function menu(): Promise<HTMLElement> {
-  (await waitFor(() => document.querySelector<HTMLButtonElement>('button[aria-label="More session actions"]'), "the ⋯")).click();
-  return waitFor(() => {
-    const pop = document.querySelector<HTMLElement>(".session-menu .menu-pop");
-    return pop && !pop.hidden && pop;
-  }, "the ⋯ menu");
-}
+/** The backstage's session card, open on its details: where the session's own actions are. */
+const menu = sessionCard;
 
 async function run(command: string): Promise<void> {
   const composer = await waitFor(() => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]'), "the composer");
@@ -80,12 +75,14 @@ describe("a team session", () => {
     await waitFor(onTheList, "the session list");
   }
 
-  it("is given to the team from its ⋯ by its owner, the mark following, and taken back", async () => {
+  it("is given to the team from its backstage by its owner, the mark following, and taken back", async () => {
     const sketch = harness.plane.seed("ada@example.com", { title: "Sketch the retry budget", visibility: "private" });
     await signIn();
     await open("Sketch the retry budget");
     await waitFor(() => mark() === "only you", "the only-you mark");
 
+    const opens = await cardRow("Opens");
+    await waitFor(() => opens.querySelector("dd")?.textContent === "for only you and the people you invited", "whom it opens for");
     const give = await seesButton("Give it to the core team", await menu());
     expect(give.textContent).toContain("Everyone on the core team can open it, and steer it where the team allows");
     give.click();
@@ -131,9 +128,10 @@ describe("a team session", () => {
     await waitFor(() => mark() === "Team", "the team's mark");
 
     const pop = await menu();
+    const opens = await cardRow("Opens");
+    await waitFor(() => opens.querySelector("dd")?.textContent === "for everyone on its team", "whom it opens for");
     expect(button("Only me again", pop)).toBeNull();
     expect(button("Give it to the core team", pop)).toBeNull();
-    key(document, "Escape");
 
     await run("share me");
     await waitFor(() => document.querySelector(".palette .notice")?.textContent === "only its owner gives this session to the team or takes it back", "the palette's notice");

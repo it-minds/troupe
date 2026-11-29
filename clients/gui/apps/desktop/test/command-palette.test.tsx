@@ -10,7 +10,11 @@ import { WebSocket as NodeWebSocket } from "ws";
 import { App } from "../src/App";
 import { FakeDaemon } from "../../../packages/client/test/support/daemon.js";
 import { COMMANDS } from "../../../packages/client/test/support/commands.js";
-import { button, render, says, sees, startOnTheList, type, waitFor } from "./support";
+import { button, render, says, sees, showBackstage, startOnTheList, type, waitFor } from "./support";
+
+/** What the backstage's fold switch says of the level in force, the backstage open. */
+const foldTitle = (): string | undefined =>
+  [...document.querySelectorAll<HTMLButtonElement>(".backstage .switches button")].find((b) => b.textContent === "Every turn's working open")?.title;
 
 Element.prototype.scrollIntoView = function scrollIntoView() {};
 globalThis.WebSocket = NodeWebSocket as unknown as typeof WebSocket;
@@ -214,7 +218,8 @@ describe("the command palette", () => {
     for (const end of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) type(input, "detail tools".slice(0, end));
     key(input, "Enter");
     await waitFor(() => palette() === null, "the palette to close");
-    await waitFor(() => says("Now tools: each turn's tool steps are open, its thinking shut"), "the level the line named");
+    await showBackstage();
+    await waitFor(() => foldTitle() === "Now tools: each turn's tool steps are open, its thinking shut", "the level the line named");
   });
 
   // The palette reads the commands each time it opens, and a command typed straight away
@@ -233,7 +238,8 @@ describe("the command palette", () => {
     key(input, "Enter");
     expect(rowNames()).toEqual([]);
     await waitFor(() => palette() === null, "the palette to close once the list came");
-    await waitFor(() => says("Now tools: each turn's tool steps are open, its thinking shut"), "the level the line named");
+    await showBackstage();
+    await waitFor(() => foldTitle() === "Now tools: each turn's tool steps are open, its thinking shut", "the level the line named");
 
     // A second Enter on the same line, before the list, still runs it once.
     key(composer, "/");

@@ -5,7 +5,7 @@
 // `@troupe/test-support`'s, re-exported here.
 
 import { createElement } from "react";
-import { button, enabled, render, seesButton, type, waitFor } from "@troupe/test-support";
+import { button, enabled, render, type, waitFor } from "@troupe/test-support";
 import { App } from "../src/App";
 import type { FakeDaemon } from "../../../packages/client/test/support/daemon.js";
 
@@ -113,15 +113,39 @@ export function externalResources(): string[] {
     .filter((url) => /^(https?:)?\/\//i.test(url));
 }
 
+/** The head's ⋯, which opens and shuts the backstage, once the session is drawn. */
+export function backstageButton(): Promise<HTMLButtonElement> {
+  return waitFor(() => document.querySelector<HTMLButtonElement>('.session-head button[aria-label="Backstage"]'), "the head's ⋯");
+}
+
 /**
- * The session's backstage, shown as a person shows it (it starts hidden): Show backstage
- * under the head's ⋯, once the session is drawn.
+ * The session's backstage, shown as a person shows it (it starts hidden): the head's ⋯,
+ * once the session is drawn.
  */
 export async function showBackstage(): Promise<HTMLElement> {
   const shown = document.querySelector<HTMLElement>(".backstage");
   if (shown) return shown;
-  (await seesButton("Show backstage")).click();
+  (await backstageButton()).click();
   return waitFor(() => document.querySelector<HTMLElement>(".backstage"), "the backstage");
+}
+
+/**
+ * The backstage's session card with its details open, as a person opens it: the head's ⋯,
+ * then "Details" (at once where the two decks stand side by side and the card is open).
+ */
+export async function sessionCard(): Promise<HTMLElement> {
+  const backstage = await showBackstage();
+  const card = await waitFor(() => backstage.querySelector<HTMLElement>('section[aria-label="This session"]'), "the session card");
+  const more = card.querySelector<HTMLButtonElement>("button.card-more");
+  if (more?.getAttribute("aria-expanded") === "false") more.click();
+  await waitFor(() => card.querySelector("dl.pairs"), "the session's details");
+  return card;
+}
+
+/** The card's row for the fact `term` ("Name", "In the list"), once the card is open. */
+export async function cardRow(term: string): Promise<HTMLElement> {
+  const card = await sessionCard();
+  return waitFor(() => [...card.querySelectorAll<HTMLElement>(".pair")].find((p) => p.querySelector("dt")?.textContent === term), `the card's ${term}`);
 }
 
 /**

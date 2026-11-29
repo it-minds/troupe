@@ -2,7 +2,7 @@
 // everyone who sees it, and it is kept whole. The list's Archived filter lists the archived
 // ones, from the plane and the daemon both, each with Unarchive session in its ⋯ for its
 // owner; an archived one still opens; a row's ⋯ archives it from the list (#1116); and the
-// session's ⋯ and the palette's /archive and /unarchive do it from the session. The app
+// backstage's session card and the palette's /archive and /unarchive do it from the session. The app
 // rendered, the fakes on real sockets.
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -11,7 +11,7 @@ import { App } from "../src/App";
 import { FakeDaemon } from "../../../packages/client/test/support/daemon.js";
 import { startHarness } from "../../../packages/client/test/support/harness.js";
 import type { Harness } from "../../../packages/client/test/support/harness.js";
-import { button, render, says, sees, seesButton, startOnTheList, type, waitFor } from "./support";
+import { button, render, says, sees, seesButton, sessionCard, startOnTheList, type, waitFor } from "./support";
 
 Element.prototype.scrollIntoView = function scrollIntoView() {};
 globalThis.WebSocket = NodeWebSocket as unknown as typeof WebSocket;
@@ -41,14 +41,8 @@ async function open(text: string): Promise<HTMLElement> {
   return waitFor(() => document.querySelector<HTMLElement>(".session-head"), "the session");
 }
 
-/** The head's ⋯, open. */
-async function menu(): Promise<HTMLElement> {
-  (await waitFor(() => document.querySelector<HTMLButtonElement>('button[aria-label="More session actions"]'), "the ⋯")).click();
-  return waitFor(() => {
-    const pop = document.querySelector<HTMLElement>(".menu-pop");
-    return pop && !pop.hidden && pop;
-  }, "the ⋯ menu");
-}
+/** The backstage's session card, open on its details: where the session's own actions are. */
+const menu = sessionCard;
 
 /** The ⋯ beside the list's row for `text`, open. */
 async function rowMenu(text: string): Promise<HTMLElement> {
@@ -92,7 +86,7 @@ describe("archiving a session on this computer", () => {
     await daemon.stop();
   });
 
-  it("archives from the ⋯, back to a list without it, and lists it under Archived until it is unarchived", async () => {
+  it("archives from the backstage, back to a list without it, and lists it under Archived until it is unarchived", async () => {
     const notes = daemon.seed("/home/ada/notes");
     daemon.seed("/home/ada/plans");
 
@@ -100,7 +94,7 @@ describe("archiving a session on this computer", () => {
     await open("/home/ada/notes");
     const pop = await menu();
     expect(pop.textContent).toContain("Hide it from the session list, for everyone who sees it");
-    (await seesButton("Archive session", pop)).click();
+    (await seesButton("Archive", pop)).click();
 
     await waitFor(() => daemon.calls.some((c) => c.method === "session.archive" && c.params["session_id"] === notes.id), "the archive sent to the daemon");
     await waitFor(onTheList, "the session list");
@@ -119,7 +113,7 @@ describe("archiving a session on this computer", () => {
     await waitFor(() => titles().sort().join(",") === "/home/ada/notes,/home/ada/plans", "the session back in the list");
   });
 
-  it("archives from a row's ⋯, with the session menu's words, and the row leaves the list it was in", async () => {
+  it("archives from a row's ⋯, with the line the backstage says too, and the row leaves the list it was in", async () => {
     const notes = daemon.seed("/home/ada/notes");
     daemon.seed("/home/ada/plans");
 
@@ -136,26 +130,28 @@ describe("archiving a session on this computer", () => {
     await waitFor(() => titles().join(",") === "/home/ada/notes", "the archived session under Archived");
   });
 
-  it("opens an archived session from Archived, says so, and unarchives it from the ⋯", async () => {
+  it("opens an archived session from Archived, says so, and unarchives it from the backstage", async () => {
     const notes = daemon.seed("/home/ada/notes");
     unmount = render(<App />).unmount;
     await open("/home/ada/notes");
-    (await seesButton("Archive session", await menu())).click();
+    (await seesButton("Archive", await menu())).click();
     await waitFor(onTheList, "the session list");
 
     choose(await waitFor(archivedFilter, "the Archived filter"), "archived");
     await open("/home/ada/notes");
     await sees("This session is archived: it is kept whole, and not in the session list.");
-    // At once: the ⋯ was drawn with the session, and an archived one offers the other.
+    // The card says it is archived, and offers the other.
     const pop = await menu();
-    expect(button("Archive session", pop)).toBeNull();
-    (await seesButton("Unarchive session", pop)).click();
+    const unarchive = await seesButton("Unarchive", pop);
+    expect(button("Archive", pop)).toBeNull();
+    await waitFor(() => [...pop.querySelectorAll("dd")].some((d) => d.textContent === "yes: kept whole, not in the list"), "archived, said");
+    unarchive.click();
 
     await waitFor(() => daemon.calls.some((c) => c.method === "session.unarchive" && c.params["session_id"] === notes.id), "the unarchive sent to the daemon");
     await waitFor(() => !says("This session is archived"), "the archived line gone");
     // Still on the session, which is in the list again.
     expect(document.querySelector(".session-head")).not.toBeNull(); // at once: the waitFor above saw the session redrawn
-    await seesButton("Archive session", await menu());
+    await seesButton("Archive", await menu());
   });
 
   it("archives with /archive from the palette, and /unarchive on one that is not archived says so", async () => {
@@ -211,7 +207,7 @@ describe("archiving a team session", () => {
     await signIn();
 
     await open("Weekly licence audit");
-    (await seesButton("Archive session", await menu())).click();
+    (await seesButton("Archive", await menu())).click();
     await waitFor(onTheList, "the session list");
     await waitFor(() => titles().join(",") === "Nightly dependency sweep", "the list without the archived session");
     // Asleep, and out of the plane's default list for anybody who asks it.
@@ -236,7 +232,7 @@ describe("archiving a team session", () => {
     await open("Bob's migration");
     const pop = await menu();
     await sees("you are a collaborator");
-    expect(button("Archive session", pop)).toBeNull();
+    expect(button("Archive", pop)).toBeNull();
     key(document, "Escape");
 
     // The palette lists /archive for everyone; the plane refuses anybody but the owner.

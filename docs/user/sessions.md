@@ -38,7 +38,8 @@ for it on [a new session](terminal-screen.md#a-new-session).
 
 A session is **Normal** unless you say otherwise: it sleeps when nothing runs, wakes when
 you use it, and stays until you erase it. Two other lifespans are chosen in the same
-sentence as you start it, or later from the session's ⋯ (`/lifespan` in the terminal):
+sentence as you start it, or later in the desktop app's backstage, the pane the session
+head's ⋯ opens (`/lifespan` in the terminal):
 
 - **Throwaway**, for a short question: erased a day after it goes quiet, which is
   24 hours after it last worked by default (your administrator sets 1 to 168). Its row says
@@ -80,7 +81,7 @@ and in the terminal's status line. A call its profile refused is drawn as **refu
 failed, with the harness's sentence saying why.
 
 You may mark one of your own sessions on the platform sensitive yourself, before it reads
-anything or after: **Make it sensitive** in the session's ⋯ or on the console's *Your
+anything or after: **Make it sensitive** in the session's backstage or on the console's *Your
 sessions*, the *Sensitive* switch as you start it, `/sensitive` in the terminal (it asks
 first; `/sensitive y` marks it), `/new --sensitive` or `troupe run --profile NAME
 --sensitive`. Each asks once more, since it is one-way.
@@ -119,7 +120,7 @@ A project's `.troupe/config.yaml` sets none of it. *This computer* in the deskto
 - a call the daemon makes to one of your servers for it, which marks it where `marked_by`
   names the call and is refused where `deny` does.
 
-You may mark one by hand, one-way: **Make it sensitive** in its ⋯, or `/sensitive` in the
+You may mark one by hand, one-way: **Make it sensitive** in its backstage, or `/sensitive` in the
 terminal.
 
 ## Raising a session to the current configuration

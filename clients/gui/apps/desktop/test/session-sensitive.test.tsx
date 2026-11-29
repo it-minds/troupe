@@ -1,5 +1,5 @@
 // troupe #1239: a sensitive session. Its row and its head are marked `sensitive`, with since
-// when and by what in the title, and under the head a line says it; the ⋯ offers its owner
+// when and by what in the title, and under the head a line says it; the backstage offers its owner
 // Make it sensitive, asked once more since nothing clears it, and nobody else; the new-session
 // screen has a Sensitive switch; the transcript draws the mark's line and a refused call as
 // a refusal; giving it to the team or inviting somebody says the profile's refusal in place,
@@ -14,7 +14,7 @@ import { castingTiming } from "../src/views/StartSession";
 import { FakeDaemon } from "../../../packages/client/test/support/daemon.js";
 import { startHarness } from "../../../packages/client/test/support/harness.js";
 import type { Harness } from "../../../packages/client/test/support/harness.js";
-import { button, render, says, seesButton, startOnTheList, type, waitFor } from "./support";
+import { button, cardRow, render, says, seesButton, sessionCard, startOnTheList, type, waitFor } from "./support";
 
 Element.prototype.scrollIntoView = function scrollIntoView() {};
 globalThis.WebSocket = NodeWebSocket as unknown as typeof WebSocket;
@@ -67,13 +67,8 @@ async function openSession(title: string): Promise<HTMLElement> {
   return waitFor(() => document.querySelector<HTMLElement>(".session-head"), "the session");
 }
 
-async function menu(): Promise<HTMLElement> {
-  (await waitFor(() => document.querySelector<HTMLButtonElement>('button[aria-label="More session actions"]'), "the ⋯")).click();
-  return waitFor(() => {
-    const pop = document.querySelector<HTMLElement>(".session-menu .menu-pop");
-    return pop && !pop.hidden && pop;
-  }, "the ⋯ menu");
-}
+/** The backstage's session card, open on its details: where the session's own actions are. */
+const menu = sessionCard;
 
 describe("a sensitive session's marks", () => {
   it("is marked in the list beside its other marks, with since when and by what, and an unmarked one is not", async () => {
@@ -122,20 +117,23 @@ describe("a sensitive session's marks", () => {
     h.plane.seed(ME, { title: "Ann's record" });
     await openSession("Ann's record");
     const pop = await menu();
-    await waitFor(() => button("Keep at the top", pop), "the ⋯'s items");
+    await waitFor(() => button("Keep at the top", pop), "the card's actions");
     expect(button("Make it sensitive", pop)).toBeNull();
+    expect([...pop.querySelectorAll("dt")].map((t) => t.textContent)).not.toContain("Sensitive");
     expect(headTag()).toBeNull();
     expect(banner()).toBeNull();
   });
 });
 
 describe("making it sensitive", () => {
-  it("is its owner's from the ⋯, asked once more, then the plane told and the item gone", async () => {
+  it("is its owner's from the backstage, asked once more, then the plane told, the fact shown and the action gone", async () => {
     const h = await signedIn();
     const report = h.plane.seed(ME, { title: "Quarterly report" });
     await openSession("Quarterly report");
     let pop = await menu();
-    const item = await waitFor(() => button("Make it sensitive", pop), "the ⋯'s item");
+    const fact = await cardRow("Sensitive");
+    expect(fact.querySelector("dd")?.textContent).toBe("no");
+    const item = await waitFor(() => button("Make it sensitive", pop), "the card's action");
     expect(item.textContent).toContain("One-way: nothing clears it");
     item.click();
     const sheet = await waitFor(confirm, "the confirm sheet");
@@ -152,8 +150,10 @@ describe("making it sensitive", () => {
     await waitFor(() => headTag()?.textContent === "sensitive", "the head's tag");
     await waitFor(() => banner()?.textContent?.includes("marked by you"), "the line under the head");
     pop = await menu();
-    await waitFor(() => button("Keep at the top", pop), "the ⋯'s items");
+    const set = await cardRow("Sensitive");
+    await waitFor(() => /^Sensitive since .+: marked by you; nothing clears it$/.test(set.querySelector("dd")?.textContent ?? "") || null, "the fact once set");
     expect(button("Make it sensitive", pop)).toBeNull();
+    expect(set.querySelector("button")).toBeNull();
   });
 
   it("is offered to nobody but the owner", async () => {
@@ -161,7 +161,7 @@ describe("making it sensitive", () => {
     h.plane.seed("bob@example.com", { title: "Bob's question" });
     await openSession("Bob's question");
     const pop = await menu();
-    await waitFor(() => pop.querySelector(".menu-facts"), "the ⋯'s facts");
+    await waitFor(() => pop.querySelector(".pair"), "the card's facts");
     expect(button("Make it sensitive", pop)).toBeNull();
   });
 });
@@ -210,7 +210,7 @@ describe("sharing a sensitive session", () => {
     const row = h.plane.seed(ME, { title: "Ann's record", visibility: "private", sensitive: BY_CALL });
     await openSession("Ann's record");
     const pop = await menu();
-    (await waitFor(() => [...pop.querySelectorAll<HTMLButtonElement>("button.item")].find((b) => b.textContent?.startsWith("Give it to")), "Give it to the team")).click();
+    (await seesButton("Give it to", pop)).click();
     await waitFor(
       () => document.querySelector(".banner.error")?.textContent === "This session is sensitive and dev does not allow sharing it outside the people who already read it.",
       "the refusal in place",
@@ -223,7 +223,7 @@ describe("sharing a sensitive session", () => {
     const row = h.plane.seed(ME, { title: "Ann's record", visibility: "private", sensitive: BY_CALL });
     await openSession("Ann's record");
     const pop = await menu();
-    (await waitFor(() => [...pop.querySelectorAll<HTMLButtonElement>("button.item")].find((b) => b.textContent?.startsWith("Give it to")), "Give it to the team")).click();
+    (await seesButton("Give it to", pop)).click();
     await waitFor(() => [...document.querySelectorAll(".banner.sensitive")].some((b) => b.textContent?.includes("waiting on a team administrator") && b.textContent.includes("(it waits)")), "the waiting sentence");
     expect(row.visibility).toBe("private");
     expect(h.plane.shareRequests.map((r) => [r.kind, r.state])).toEqual([["visibility", "pending"]]);
