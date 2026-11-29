@@ -269,14 +269,13 @@ A webhook trigger is made with its key: the `admin.trigger.put` that creates it 
 `key` and `url` once, and the console shows them once with a button that copies the key.
 `admin.trigger.key.rotate` (the console's **Rotate**, typed by the trigger's name) mints a
 new one at once, shown once with the URL and kept as a salted hash; it is how a webhook made
-another way (a resource in `gitops` mode, or a trigger changed to a webhook) gets one. Only
-a webhook that names no repository has a key: a schedule is fired by the plane, a manual
-trigger by a person or a principal, and a trigger on a GitHub repository by the App's
-signed deliveries, so rotating one of those is refused, and a trigger whose source changes
-to one of those loses its key (changed back, it has none until a rotation; a listing's
-`has_key` says which have one). A sender that signs its deliveries and sets no
-`Authorization` header (Linear, Slack, a Standard Webhooks sender) fires the same URL with
-its signature instead: [trigger-signatures.md](trigger-signatures.md).
+another way (a `gitops` resource, or a trigger changed to a webhook) gets one. Only a webhook
+that names no repository has a key: a schedule is fired by the plane, a manual trigger by a
+person or a principal, a repository trigger by the App's signed deliveries, so rotating one
+of those is refused, and a source change to one of those drops the key (changed back, none
+until a rotation; a listing's `has_key` says which have one). A sender that signs its
+deliveries and sets no `Authorization` header (Linear, Slack, a Standard Webhooks sender)
+fires the same URL with its signature instead: [trigger-signatures.md](trigger-signatures.md).
 
 **Runs** store only what the plane decided — `created`, `skipped`, `failed` — and read the
 rest from the session: `running`, `waiting` (on an approval), `done`, `failed`. A turn the
@@ -301,32 +300,31 @@ may propose one when the turn published an artifact after the session read live 
 the owner's **Turn on** (`session.proposal.accept`, Decision 1111;
 [reruns](../user/reruns.md)) makes it, or they put a prompt of their own (below):
 
-- **The person's own principal**, `svc:<team>/own-<handle>`, made once per team and reused,
-  sponsored by them, with the session's profile among its profiles. Its spend lands on the
-  sponsor's person budget, then the profile's, the team's and the platform's (§4); it is
-  disabled when they leave the team's group, as any sponsored principal is. Its secret is
-  never shown: nothing signs in as it but the plane's triggers. It is listed with the team's
-  principals, and audited `principal.create` with `via: proposal`.
+- **The person's own principal**, `svc:<team>/own-<handle>`, made once per team, sponsored by
+  them, with the session's profile among its profiles. Its spend lands on the sponsor's person
+  budget, then the profile's, the team's and the platform's (§4); it is disabled when they
+  leave the team's group, as any sponsored principal is. Its secret is never shown: nothing
+  signs in as it but the plane's triggers; audited `principal.create` with `via: proposal`.
 - **The trigger**, the team's row under that principal: the session's profile and agent, its
   visibility, `review: required`, `notify` the owner, `concurrency` 1, the schedule and
   prompt the harness drafted as the owner left them, and `terms` with `approvals: deny`,
   `budget_micros` 1 000 000 unless the owner changed it, and `allow` (§3). Audited
-  `trigger.put` with `via: proposal`, the session and the principal. A team admin changes
+  `trigger.put` with `via: proposal`, the session and the principal; a team admin changes
   or deletes it like any other.
 - **An `edit` grant** for the principal on the artifact, where the owner holds it alone, so
   each run publishes its next version; a team's artifact is the principal's team's already.
 
 A team admin turns this off for their team with **Members may schedule a report** on the
 team's *Limits* tab (`members_may_schedule`, on by default, under the platform setting of
-the same name, which may only narrow it); off, nothing new is made, and the triggers
-already made keep running. A person holds at most five per team, reruns and puts together.
-On a gitops plane Turn on makes nothing: the owner is handed the `Trigger` resource, with
-no principal, to commit. A "never for this report" is kept per person and artifact.
+the same name, which may only narrow it); off, nothing new is made, and the triggers already
+made keep running. A person holds at most five per team, reruns and puts together. On a
+gitops plane Turn on makes nothing: the owner is handed the `Trigger` resource, with no
+principal, to commit. A "never for this report" is kept per person and artifact.
 
 **A prompt of their own** (Decision 1131; [reruns](../user/reruns.md#a-schedule-of-your-own)):
 `trigger.own.put` makes one as a yes does from typed fields, `allow` only what the profile
 neither asks before nor denies, and edits one the person put; refused as a yes is, audited
-`trigger.put` with `via: own` ([PROTOCOL.md](../../PROTOCOL.md)).
+`trigger.put` with `via: own`.
 
 **The person stops their own** (Decision 1123; [reruns](../user/reruns.md#stopping-what-you-turned-on)).
 A trigger under the caller's own sponsored principal in its team is theirs, through member
