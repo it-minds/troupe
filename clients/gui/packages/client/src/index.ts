@@ -188,6 +188,8 @@ export {
 } from "./ownTriggers.js";
 export type { OwnTrigger, OwnTriggerAction, OwnTriggerRun, OwnTriggers } from "./ownTriggers.js";
 export { behind, configurationLine, owedLine, raiseKept, raiseRefusal, updateLine, upgradedText, versionOf } from "./bundle.js";
+export { AGENT_NOT_HERE, moveAsk, movedSentence, moveRefusal, parkedFor, parkedRefusal, parkedSentence } from "./agentMove.js";
+export type { Parked } from "./agentMove.js";
 export type {
   Entry,
   DelegationGate,
@@ -210,6 +212,7 @@ export type {
   CurtainState,
   FoldOptions,
   EarlierState,
+  Compaction,
 } from "./transcript.js";
 export { CHECKPOINTS, CHECKPOINT_SHAPE, EARLIER_PAGE, TranscriptFeed, fromCheckpoint, isCheckpoint, withEarlier } from "./opening.js";
 export type { Subscribed } from "./opening.js";
@@ -268,6 +271,7 @@ export type {
   AdminPod,
   AdminProfile,
   AdminSessionRow,
+  AgentMoved,
   SessionGitHub,
   AdminTeam,
   TeamGitHub,

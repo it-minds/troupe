@@ -69,6 +69,8 @@ import {
   sensitiveLine,
   sensitiveMark,
   sensitiveRefusal,
+  parkedFor,
+  parkedSentence,
 } from "@troupe/client";
 import type {
   Artifact,
@@ -107,9 +109,10 @@ import type { ChosenRepository } from "./Repositories";
 import { CommandPalette } from "./CommandPalette";
 import type { PaletteScreen, Sides } from "./CommandPalette";
 import { Files } from "./Files";
+import { ParkedPanel } from "./Parked";
 import { PodConfig } from "./PodConfig";
 import { Publish } from "./Publish";
-import { Curtain, InlineMarkdown, Markdown, ProseFrame, ReasoningFrame, StripLine, ToolFrame, useNow } from "./Frames";
+import { Curtain, InlineMarkdown, Markdown, ProseFrame, ReasoningFrame, StripLine, SummaryFrame, ToolFrame, useNow } from "./Frames";
 import { GoalLine, LoopStatus } from "./Goal";
 import { LocalControls } from "./LocalControls";
 import { Instructions } from "./Instructions";
@@ -188,7 +191,10 @@ export function Session({
   // caught up with yet is where the start screen just made it, if it came from there, and
   // otherwise a team session only where there is a team to have one.
   const kind = row?.kind ?? created ?? (auth ? "team" : "local");
-  const view = useSessionView(auth, sessionId, { daemon, kind });
+  // Parked because its pod would not run it as its agent (troupe #1267): read, never woken,
+  // until its owner moves it to another agent; the row asleep then, it opens as any does.
+  const parked = parkedFor(row);
+  const view = useSessionView(auth, sessionId, { daemon, kind, ...(parked ? { mode: "read" as const } : {}) });
   // The conversation is the screen: the backstage (tasks, files, instructions, memory,
   // settings) is a press away under the head's ⋯, and starts hidden at every width.
   const [backstage, setBackstage] = useState(false);
@@ -758,6 +764,7 @@ export function Session({
         detail={view.detail}
         dormant={dormant}
         readOnly={readOnly}
+        parked={parked ? parkedSentence(parked) : null}
         error={view.error}
         profile={kind === "team" ? (row?.profile ?? null) : null}
       />
@@ -819,7 +826,14 @@ export function Session({
           {/* What the start found due on this computer: onboarding, then the brief. */}
           {start.state && <StartPanel state={start.state} onAnswer={start.answer} />}
 
-          {readOnly ? (
+          {parked ? (
+            <ParkedPanel
+              parked={parked}
+              owner={owner}
+              auth={auth}
+              onMove={marks && row ? (agent) => marks.move(row, agent) : undefined}
+            />
+          ) : readOnly ? (
             <ReadOnly />
           ) : stopped ? (
             <Stopped sentence={stopped} />
@@ -1459,6 +1473,7 @@ function Banners({
   detail,
   dormant,
   readOnly,
+  parked,
   error,
   profile,
 }: {
@@ -1466,6 +1481,8 @@ function Banners({
   detail: string | null;
   dormant: boolean;
   readOnly: boolean;
+  /** Why a session parked for its agent is read-only, said in place of the plain read-only line. */
+  parked: string | null;
   error: string | null;
   /** The plane profile a team session runs on, which a wait for a place names. */
   profile: string | null;
@@ -1486,7 +1503,7 @@ function Banners({
       )}
       {readOnly && (
         <div className="banner readonly">
-          <p>You can read this session but not add to it.</p>
+          <p>{parked ?? "You can read this session but not add to it."}</p>
         </div>
       )}
       {(status === "reconnecting" || status === "refreshing") && (
@@ -2170,6 +2187,7 @@ const StreamEntry = memo(function StreamEntry({
                 ? sensitiveLine(entry.mark, { here: local })
                 : entry.text}
           </p>
+          {entry.compaction?.summary && <SummaryFrame text={entry.compaction.summary} open={level === "everything"} />}
           {step && (
             <p className="note">
               {step}

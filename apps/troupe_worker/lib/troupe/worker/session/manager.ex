@@ -726,8 +726,10 @@ defmodule Troupe.Worker.Session.Manager do
   # came back interrupted, or with an approval or a question outstanding from before it
   # slept, is reported that way from its first heartbeat.
   defp seed_lifecycle(state) do
+    snapshot = Troupe.snapshot(state.session_id)
+
     lifecycle =
-      case Troupe.snapshot(state.session_id) do
+      case snapshot do
         %{state: agent_state, done_reason: reason} ->
           %{
             state.lifecycle
@@ -752,7 +754,7 @@ defmodule Troupe.Worker.Session.Manager do
             questions: questions,
             interrupted: interrupted_on_restore?(root),
             failed_reason: failed_on_restore(root),
-            agent: switched_on_restore(root),
+            agent: switched_on_restore(root, snapshot),
             sensitive: Sensitive.mark_of(state.session_id)
         }
     }
@@ -799,16 +801,21 @@ defmodule Troupe.Worker.Session.Manager do
   end
 
   # The agent the root was last switched to, which a session woken on another pod still
-  # runs as and its row still says.
-  defp switched_on_restore(events) do
+  # runs as and its row still says. Not where the root runs as another: the switch named an
+  # agent the tree no longer has, and the session was started as the one the plane sent,
+  # which the row already says. Said, it would put the gone agent back on the row.
+  defp switched_on_restore(events, snapshot) do
     events
     |> Enum.filter(&(&1.type == "profile_switched"))
     |> List.last()
     |> case do
-      %Event{data: %{"to" => to}} when is_binary(to) -> to
+      %Event{data: %{"to" => to}} when is_binary(to) -> held(to, snapshot)
       _ -> nil
     end
   end
+
+  defp held(to, %{profile: running}) when is_binary(running) and running != to, do: nil
+  defp held(to, _snapshot), do: to
 
   # The fold that turns the session's events into the five lifecycle facts. Only the
   # root agent's transitions count: a subagent thinking under an idle root is a root

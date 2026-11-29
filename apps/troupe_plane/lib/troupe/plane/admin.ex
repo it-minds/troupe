@@ -67,7 +67,7 @@ defmodule Troupe.Plane.Admin do
   alias Troupe.Plane.Identity.ServicePrincipal
   alias Troupe.Plane.{KMSCheck, Names, OIDC, Principals, Provision, Reach, Sessions, Settings, Triggers}
   alias Troupe.Plane.SCIM.Connector
-  alias Troupe.Plane.Sessions.Session
+  alias Troupe.Plane.Sessions.{AgentMove, Session}
   alias Troupe.Plane.Settings.Ladder
   alias Troupe.Plane.Triggers.{Notify, Revision, Trigger}
   alias Troupe.Protocol.{AgentDefinition, AgentRule}
@@ -2079,6 +2079,45 @@ defmodule Troupe.Plane.Admin do
     end
   end
 
+  @doc """
+  Move a session parked because its pod would not run it as its agent to `agent`, one its
+  profile offers now under its team's grant, and put it back to sleep, where the next open
+  wakes it as that agent; a session pinned to an older version is owed a raise to the one
+  that offers it. Audited `session.agent.set` with the administrator, from and to. A write on
+  a session, not on a resource a repository holds, so a gitops plane takes it as a direct
+  one does.
+  """
+  @spec sessions_agent_set(actor(), String.t(), String.t()) :: result()
+  def sessions_agent_set(actor, session_id, agent) do
+    with :ok <- require_admin(actor),
+         {:ok, session} <- fetch_session(actor, session_id),
+         {:ok, moved} <- AgentMove.move(session, agent, actor.subject, "admin") do
+      {:ok, moved |> session_summary() |> Names.decorate(owner: :owner_name)}
+    end
+  end
+
+  @doc """
+  Move every session on `profile` recorded as running as `from` to `to`, among the teams the
+  administrator sees: what carries a profile's sessions across a renamed agent. Asleep or
+  waiting, a session's row is renamed and its next start runs as `to`; parked for its agent,
+  it is put back to sleep as `admin.sessions.agent.set` puts one; running, it is left and
+  counted (`running`). One its team's grant does not let run `to` is named in `refused`.
+  Each moved session is its own `session.agent.set` audit row.
+  """
+  @spec sessions_agent_move(actor(), String.t(), String.t(), String.t()) :: result()
+  def sessions_agent_move(actor, profile, from, to) do
+    with :ok <- require_admin(actor),
+         :ok <- profile_named(profile) do
+      teams = if actor.role == :platform_admin, do: :all, else: team_ids(actor)
+      AgentMove.move_all(profile, from, to, actor.subject, teams)
+    end
+  end
+
+  defp profile_named(profile) when is_binary(profile) and profile != "", do: :ok
+
+  defp profile_named(_other),
+    do: {:error, Error.new(:invalid_params, %{field: "profile", reason: "profile is a profile's name"})}
+
   # `team` names one, by the rule every team lookup here keeps: another team's name is not
   # found for a team admin. The listing narrows by its id.
   defp team_filter(actor, opts) do
@@ -4036,9 +4075,26 @@ defmodule Troupe.Plane.Admin do
              fields_changed(before && before.parsed, parsed)
            ),
          removed: removed_entries(before_summary, after_summary),
-         losers: losers(channel, removed_entries(before_summary, after_summary))
+         losers: losers(channel, removed_entries(before_summary, after_summary)),
+         stranded: stranded(channel, parsed)
        }}
     end
+  end
+
+  # How many sessions on the channel's profiles, erased ones aside, are recorded as running
+  # as an agent this content does not offer there, each profile's rule applied: those its
+  # next start parks for their agent, unless they are moved first. A count, as `losers`
+  # names the teams, so a rename is seen before it is published.
+  defp stranded(channel, parsed) do
+    primaries = Bundles.primaries(parsed)
+
+    channel
+    |> Bundles.followers()
+    |> Enum.map(fn profile ->
+      agents = AgentRule.keep(primaries, agent_rule_of(Fleet.get_profile(profile)))
+      Sessions.count_off_agents(profile, agents)
+    end)
+    |> Enum.sum()
   end
 
   # What changed inside the entries both versions carry, one line per field, keyed as the
@@ -4152,7 +4208,7 @@ defmodule Troupe.Plane.Admin do
               "summary" => bundle.summary
             })
 
-          {:ok, bundle_summary(bundle)}
+          {:ok, Map.put(bundle_summary(bundle), :stranded, published_stranded(channel, content))}
 
         {:error, {:invalid_bundle, messages}} ->
           {:error, invalid_bundle(messages)}
@@ -4160,6 +4216,13 @@ defmodule Troupe.Plane.Admin do
         {:error, changeset} ->
           {:error, Error.new(:invalid_params, %{reason: inspect(changeset.errors)})}
       end
+    end
+  end
+
+  defp published_stranded(channel, content) do
+    case Bundles.check(content) do
+      {:ok, parsed} -> stranded(channel, parsed)
+      {:error, _invalid} -> 0
     end
   end
 
@@ -5763,6 +5826,10 @@ defmodule Troupe.Plane.Admin do
       owner: session.owner_subject,
       profile: session.profile,
       state: session.state,
+      # The agent it runs as, and why it stopped: a session parked because its pod would
+      # not run it as that agent says `agent_not_here`.
+      agent: session.agent,
+      failed_reason: session.failed_reason,
       visibility: session.visibility,
       lifespan: session.lifespan,
       # When a throwaway one is erased if nothing keeps it; nil for any other.

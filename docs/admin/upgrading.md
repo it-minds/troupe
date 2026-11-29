@@ -79,6 +79,17 @@ the organisation, and every read, works as before. Rolled back, the old plane re
 converted artifacts as private, their owners' and their links' alone, until it is upgraded
 again.
 
+**A migration that builds indexes.** `plane_query_indexes` (#1275) adds indexes and
+changes nothing else: on usage records by time, audit events by action, sessions by
+repository and pull request, and trigger runs by issue and by those still waiting for a
+session. Each is built concurrently, so the plane goes on reading and writing while the
+Job runs, and only where it is missing. A plane from before it ignores the indexes, so
+`helm rollback` keeps working, and its down drops them. A build that is interrupted (the
+Job killed, the database restarted) leaves an index Postgres marks invalid, which the
+Job's retry would take as there: find it with
+`SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid`, drop it with
+`DROP INDEX CONCURRENTLY <name>`, and upgrade again.
+
 ## 4. What to watch
 
 1. **The rollout.** `kubectl -n troupe-system rollout status deployment/troupe-plane` and

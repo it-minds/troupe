@@ -505,6 +505,10 @@ export interface FakeSession {
   profile: string;
   state: "active" | "dormant" | "read_only" | "erased" | "erasure_pending";
   visibility: "private" | "team";
+  /** The agent it runs as (troupe #1267); build where a test says nothing. */
+  agent?: string | null;
+  /** Why it stopped: agent_not_here for one parked because its pod would not run it as its agent. */
+  failed_reason?: string | null;
   last_seq: number;
   object_bytes: number;
   workspace_bytes: number;
@@ -979,6 +983,9 @@ export interface AuditEntry {
   detail: Record<string, unknown> | null;
   occurred_at: string;
 }
+
+/** What a move to an agent a profile does not offer is refused with (troupe #1267). */
+const notOffered = (profile: string, agent: string, offered: string[]): string => `${profile} does not offer ${agent}; it offers ${offered.join(", ")}`;
 
 const refuse = (code: number, message: string, data?: unknown): Refusal => ({ error: { code, message, ...(data === undefined ? {} : { data }) } });
 
@@ -1750,7 +1757,13 @@ export class FakeAdmin {
           .filter((e) => this.profiles.some((p) => p.name === e.profile && p.channel === channel))
           .map(({ team, profile, kind, name }) => ({ team, profile, kind, name }));
         const changes = { ...diff(was ?? {}, now), ...(base ? fieldsChanged(base.content, params["content"] as Record<string, unknown>) : {}) };
-        return { result: { channel, from: base?.version ?? null, hash: hashOf(params["content"]), changes, removed, losers } };
+        // The sessions on the channel's profiles that run as an agent this document does not
+        // offer, the built-ins aside (troupe #1267).
+        const offeredNow = new Set([...((now["agents"] as string[] | undefined) ?? []), "build", "plan"]);
+        const stranded = this.sessions.filter(
+          (s) => s.state !== "erased" && s.state !== "erasure_pending" && this.profiles.some((p) => p.name === s.profile && p.channel === channel) && !offeredNow.has(s.agent ?? "build"),
+        ).length;
+        return { result: { channel, from: base?.version ?? null, hash: hashOf(params["content"]), changes, removed, losers, stranded } };
       }
 
       case "admin.bundle.publish": {
@@ -2656,6 +2669,7 @@ export class FakeAdmin {
         const filter = this.filterOf(params);
         let rows = this.sessionsFor(subject);
         if (typeof filter["profile"] === "string") rows = rows.filter((s) => s.profile === filter["profile"]);
+        if (typeof filter["agent"] === "string") rows = rows.filter((s) => (s.agent ?? "build") === filter["agent"]);
         if (filter["state"] !== undefined) {
           const states = [filter["state"]].flat();
           rows = rows.filter((s) => states.includes(s.state));
@@ -2665,6 +2679,34 @@ export class FakeAdmin {
         rows = [...rows].sort((a, b) => b.last_active_at.localeCompare(a.last_active_at));
         const limit = typeof filter["limit"] === "number" ? filter["limit"] : 200;
         return { result: rows.slice(0, limit).map((s) => this.sessionJson(s)) };
+      }
+
+      // A session parked for its agent moved to one its profile offers (troupe #1267), and
+      // every session on a profile across a rename: asleep again, audited one row each.
+      case "admin.sessions.agent.set": {
+        if (!admin) return notAdmin;
+        const session = this.sessionsFor(subject).find((s) => s.id === params["session_id"]);
+        if (!session) return refuse(NOT_FOUND, "not_found", { session_id: params["session_id"] });
+        if (session.state !== "read_only" || session.failed_reason !== "agent_not_here") {
+          return refuse(CONFLICT, "conflict", { reason: "this session is not parked for its agent, so there is nothing to move it from", state: session.state });
+        }
+        const agent = String(params["agent"] ?? "");
+        const offered = this.offeredPrimaries(session.profile);
+        if (!offered.includes(agent)) return refuse(INVALID_PARAMS, "invalid_params", { field: "agent", agent, agents: offered, reason: notOffered(session.profile, agent, offered) });
+        this.moveAgent(subject, session, agent, "admin");
+        return { result: this.sessionJson(session) };
+      }
+
+      case "admin.sessions.agent.move": {
+        if (!admin) return notAdmin;
+        const [profile, from, to] = [String(params["profile"] ?? ""), String(params["from"] ?? ""), String(params["to"] ?? "")];
+        const offered = this.offeredPrimaries(profile);
+        if (!offered.includes(to)) return refuse(INVALID_PARAMS, "invalid_params", { field: "to", agent: to, agents: offered, reason: notOffered(profile, to, offered) });
+        if (from === to) return refuse(INVALID_PARAMS, "invalid_params", { field: "to", reason: `from and to are the same agent, ${from}` });
+        const named = this.sessionsFor(subject).filter((s) => s.profile === profile && (s.agent ?? "build") === from && s.state !== "erased" && s.state !== "erasure_pending");
+        const parkedOrAsleep = named.filter((s) => s.state === "dormant" || (s.state === "read_only" && s.failed_reason === "agent_not_here"));
+        for (const s of parkedOrAsleep) this.moveAgent(subject, s, to, "bulk");
+        return { result: { profile, from, to, moved: parkedOrAsleep.length, running: named.filter((s) => s.state === "active").length, refused: [] } };
       }
 
       case "admin.session.erase.preview":
@@ -3174,6 +3216,8 @@ export class FakeAdmin {
       ...(ownerName ? { owner_name: ownerName } : {}),
       profile: s.profile,
       state: s.state,
+      agent: s.agent ?? "build",
+      failed_reason: s.failed_reason ?? null,
       visibility: s.visibility,
       epoch: 1,
       last_seq: s.last_seq,
@@ -4136,6 +4180,22 @@ export class FakeAdmin {
     return [person, ...profileRung, ...teamRung, platform];
   }
 
+  /** The primaries a profile offers, its rule applied, as `admin.profile.agents` lists them. */
+  private offeredPrimaries(profile: string): string[] {
+    const p = this.profiles.find((x) => x.name === profile);
+    if (!p) return [];
+    const answer = this.profileAgents(p) as { agents: Array<{ name: string; mode: string; offered: boolean }> };
+    return answer.agents.filter((a) => a.mode === "primary" && a.offered).map((a) => a.name);
+  }
+
+  /** One session moved to another agent, asleep again if it was parked, with its audit row. */
+  private moveAgent(actor: string, session: FakeSession, to: string, via: string): void {
+    this.record(actor, "session.agent.set", session.id, { profile: session.profile, from: session.agent ?? "build", to, via });
+    session.agent = to;
+    if (session.state === "read_only") session.state = "dormant";
+    session.failed_reason = null;
+  }
+
   /** A row in the audit, as the plane writes one: what a fake plane sharing this admin records too. */
   record(actor: string, action: string, subject: string, detail: Record<string, unknown>): void {
     this.audit.push({ actor, action, subject_kind: action.split(".")[0] ?? null, subject_id: subject, detail, occurred_at: new Date().toISOString() });
@@ -4465,7 +4525,7 @@ export function exampleAdmin(): FakeAdmin {
         },
       }),
       session("s-7f3a9c25", "dan@example.com", "core", "dev", { state: "dormant", parent: "s-7f3a9c22", last_active_at: "2026-10-11T15:00:00Z" }),
-      session("s-7f3a9c26", "erin@example.com", "core", "dev", { state: "read_only", last_active_at: "2026-10-09T11:20:00Z", object_bytes: 9_800_000 }),
+      session("s-7f3a9c26", "erin@example.com", "core", "dev", { state: "read_only", agent: "pr-reviewer", failed_reason: "agent_not_here", last_active_at: "2026-10-09T11:20:00Z", object_bytes: 9_800_000 }),
       session("s-7f3a9c27", "alice@example.com", "core", "ux", { state: "dormant", visibility: "private", last_active_at: "2026-10-10T09:45:00Z" }),
       session("s-4b81d003", "bob@example.com", "design", "ux", { last_active_at: "2026-10-13T08:30:00Z", last_seq: 97 }),
       session("s-4b81d004", "fay@example.com", "design", "ux", { state: "dormant", last_active_at: "2026-10-12T14:00:00Z" }),

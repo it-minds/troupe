@@ -16,7 +16,7 @@ import type { AddressInfo } from "node:net";
 import { WebSocketServer, type WebSocket } from "ws";
 import { FakeAgents } from "./agents.js";
 import { COMMANDS, expandDefined } from "./commands.js";
-import { SessionLog, type LoggedEvent } from "./log.js";
+import { COMPACT_SUMMARY, SessionLog, type LoggedEvent } from "./log.js";
 import { FakeScratch } from "./scratch.js";
 
 export const BLOB_THRESHOLD = 16 * 1024;
@@ -547,7 +547,7 @@ export class FakeWorker {
         }
         session.log.append(
           "compacted",
-          { summary: "the earlier work, summarised", reason: "manual", conversation: [], command_id: params["command_id"] },
+          { summary: COMPACT_SUMMARY, reason: "manual", conversation: [], command_id: params["command_id"], model: "fake-small", folded_through: session.log.headSeq },
           { kind: "user", subject: client.token.sub },
         );
         return reply(ws, id, { accepted: true });

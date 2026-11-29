@@ -1411,12 +1411,27 @@ export class FakePlane {
    * A turn the harness stopped, as the pod's report leaves the row (Decision 750): the
    * reason and nothing else, and a root that kept crashing asleep after it.
    */
+  /** Each session its owner moved to another agent, in order (troupe #1267). */
+  readonly agentMoves: Array<{ session_id: string; agent: string; by: string }> = [];
+
   /** Refusals put in the way of a method's next call, each answered once (`refuseNext`). */
   private readonly refusals = new Map<string, { code: number; message: string; data?: unknown }>();
 
   /** Answer the next call of `method` with this error instead, once. */
   refuseNext(method: string, error: { code: number; message: string; data?: unknown }): void {
     this.refusals.set(method, error);
+  }
+
+  /**
+   * A session parked because its pod would not run it as `agent` (troupe #1267): read-only,
+   * saying why, as a wake its pod refused leaves it.
+   */
+  park(id: string, agent: string): void {
+    const row = this.rows.get(id);
+    if (!row) throw new Error(`no session ${id}`);
+    row.agent = agent;
+    row.state = "read_only";
+    row.failed_reason = "agent_not_here";
   }
 
   fail(id: string, reason: "tool_failures" | "agent_failed"): void {
@@ -1782,6 +1797,23 @@ export class FakePlane {
         if (!row || this.unseen.has(row.id)) return { error: { code: -32005, message: "not_found" } };
         const mode = params["mode"] === "activate" ? "activate" : "read";
         const role = row.owner === subject ? "owner" : "collaborator";
+        // Parked for its agent: a wake is refused before any pod is asked, naming the agent
+        // that is gone and the ones to move to.
+        if (mode === "activate" && row.state === "read_only" && row.failed_reason === "agent_not_here") {
+          return {
+            error: {
+              code: -32004,
+              message: "forbidden",
+              data: {
+                reason: `${row.agent ?? "its agent"} is not an agent on ${row.profile} any more, so this session is read-only; its owner can move it to one ${row.profile} offers`,
+                failed_reason: "agent_not_here",
+                agent: row.agent,
+                agents: this.agentsOf(row.profile, row.owner),
+                session_id: row.id,
+              },
+            },
+          };
+        }
         // A wake on a profile with no room waits for a place as a create does, until
         // `placeWaiting` gives it one; a session already waiting is answered the same.
         const room = this.opts.room?.[row.profile];
@@ -2429,6 +2461,27 @@ export class FakePlane {
           };
         }
         this.raise(row, subject, current);
+        return { result: this.sessionJson(row, subject) };
+      }
+
+      // A session parked for its agent moved by its owner to one its profile offers (troupe
+      // #1267): asleep again, and the next open wakes it as that agent.
+      case "session.agent.set": {
+        const row = this.rows.get(String(params["session_id"] ?? ""));
+        if (!row) return { error: { code: -32005, message: "not_found" } };
+        if (row.owner !== subject) return { error: { code: -32004, message: "forbidden", data: { required_role: "owner" } } };
+        if (row.state !== "read_only" || row.failed_reason !== "agent_not_here") {
+          return { error: { code: -32006, message: "conflict", data: { reason: "this session is not parked for its agent, so there is nothing to move it from", state: row.state } } };
+        }
+        const agent = String(params["agent"] ?? "");
+        const offered = this.agentsOf(row.profile, row.owner);
+        if (!offered.includes(agent)) {
+          return { error: { code: -32602, message: "invalid_params", data: { field: "agent", agent, agents: offered, reason: `${row.profile} does not offer ${agent}; it offers ${offered.join(", ")}` } } };
+        }
+        row.agent = agent;
+        row.state = "dormant";
+        row.failed_reason = null;
+        this.agentMoves.push({ session_id: row.id, agent, by: subject });
         return { result: this.sessionJson(row, subject) };
       }
 

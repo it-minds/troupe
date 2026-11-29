@@ -1215,6 +1215,13 @@ defmodule Troupe.Agent.Server do
   def compacting(:info, {:llm_usage, ref, %Usage{} = usage}, %State{llm_ref: ref} = state),
     do: {:keep_state, %{first_byte(state) | llm_usage: usage}}
 
+  def compacting(
+        :info,
+        {:llm_done, ref, %Response{stop_reason: :max_tokens} = response},
+        %State{llm_ref: ref} = state
+      ),
+      do: state |> stream_ended("answered", :max_tokens) |> clear_llm() |> summary_cut(response)
+
   def compacting(:info, {:llm_done, ref, %Response{} = response}, %State{llm_ref: ref} = state) do
     state = state |> stream_ended("answered", response.stop_reason) |> clear_llm() |> apply_compaction(response)
     resume_after_compaction(state)
@@ -4274,38 +4281,121 @@ defmodule Troupe.Agent.Server do
       # Nothing old enough to summarise: compacting would loop.
       if resume == :thinking, do: start_turn(state), else: to_idle_or_done(state)
     else
-      request =
-        %Request{
-          model: nil,
-          messages: written_out(drop) ++ [Message.user(summarizer_instruction())],
-          system: summarizer_system(),
-          max_tokens: @summarizer_max_tokens,
-          attribution: attribution(state),
-          extra: request_extra(state)
-        }
-        |> aim(state, state.config.small_model)
-
-      :ok = note_held(state, request)
-
       # The conversation stays whole until the summary arrives: one that fails leaves it as
-      # it was, which is what a replay of the log rebuilds (Decision 774).
+      # it was, which is what a replay of the log rebuilds.
       state =
         state
         |> clock_on()
-        |> send_request(request)
         |> Map.merge(%{
-          llm_summariser: true,
           compact_resume: resume,
           compact_reason: state.compact_reason || "threshold",
-          compact_prompt: Spend.prompt_bytes(request, ""),
           compact_head: Log.head_seq(state.session_id),
-          llm_text: ""
+          compact_asked_again: false
         })
+        |> ask_summariser(drop, @summarizer_max_tokens, summarizer_instruction())
 
-      info(state, "#{call_label(state)} asking #{request.model} at #{state.llm_host}")
       publish_state(state, :compacting)
       {:next_state, :compacting, state}
     end
+  end
+
+  defp ask_summariser(state, drop, cap, instruction) do
+    request =
+      %Request{
+        model: nil,
+        messages: written_out(drop) ++ [Message.user(instruction)],
+        system: summarizer_system(),
+        max_tokens: cap,
+        attribution: attribution(state),
+        extra: request_extra(state)
+      }
+      |> aim(state, state.config.small_model)
+
+    :ok = note_held(state, request)
+
+    state =
+      state
+      |> send_request(request)
+      |> Map.merge(%{
+        llm_summariser: true,
+        compact_prompt: Spend.prompt_bytes(request, ""),
+        compact_cap: request.max_tokens,
+        llm_text: ""
+      })
+
+    info(state, "#{call_label(state)} asking #{request.model} at #{state.llm_host}")
+    state
+  end
+
+  # A summary the output cap cut off ends mid-thought, and it would stand for everything
+  # before it, so it is never applied. It is asked again once, briefer and with room: a
+  # cap of a tenth of what the first call read, at least 4,000 tokens and at most 8,000
+  # (and never past the model's own cap or an organisation's ceiling, as any call), and an
+  # instruction that says the last one was cut off and asks for fewer words than the cap.
+  # The first call is written as a summary given up on, `compaction_failed` with
+  # `truncated` and `asked_again`, so it is counted, and has its own ledger row, as any
+  # call; a second one cut off fails the compaction as a refused summary does.
+  @retry_cap_min 4_000
+  @retry_cap_max 8_000
+
+  defp summary_cut(%State{compact_asked_again: false} = state, %Response{} = response) do
+    read = Usage.total_input(response.usage)
+    cap = read |> div(10) |> max(@retry_cap_min) |> min(@retry_cap_max)
+    cut_at = state.compact_cap
+
+    info(
+      state,
+      "#{call_label(state)} cut off at its cap of #{cut_at} tokens: asking again, briefer, " <>
+        "with a cap of #{cap}"
+    )
+
+    error =
+      "the summary was cut off at its cap of #{Words.count(cut_at, "token")}; it is asked again, " <>
+        "briefer and with a cap of #{Words.count(cap, "token")}"
+
+    log_summary_given_up(state, error, summary_call(state, response), %{"truncated" => true, "asked_again" => true})
+
+    {_keep, drop} = state |> shown_left_out(state.conversation) |> split_for_compaction()
+
+    state =
+      state
+      |> count_call(response.usage, cut_gateway(state, response))
+      |> Map.put(:compact_asked_again, true)
+      |> ask_summariser(drop, cap, briefer_instruction(cap))
+
+    {:keep_state, state}
+  end
+
+  defp summary_cut(state, %Response{} = response) do
+    cut_at = state.compact_cap
+
+    info(
+      state,
+      "#{call_label(state)} cut off again at its cap of #{cut_at} tokens: not compacted, " <>
+        "the conversation is as it was"
+    )
+
+    error = "the summary was cut off at its cap of #{Words.count(cut_at, "token")} twice"
+    state = count_call(state, response.usage, cut_gateway(state, response))
+    given_up(state, error, summary_call(state, response), %{"truncated" => true})
+  end
+
+  # The cut-off call in the words `stopped` uses for a call given up on.
+  defp summary_call(state, %Response{} = response) do
+    %{
+      "model" => response.model || state.llm_model,
+      "usage" => Usage.to_json(response.usage),
+      "gateway" => cut_gateway(state, response)
+    }
+    |> Map.reject(fn {_key, value} -> is_nil(value) end)
+  end
+
+  defp cut_gateway(state, response), do: gateway_json(response.gateway, state, response, "cheap")
+
+  defp briefer_instruction(cap) do
+    "Your last summary of this was cut off at its length limit. Summarise everything above " <>
+      "as described, more briefly, in well under #{Words.count(div(cap * 3, 5), "word")}. " <>
+      "Output only the summary."
   end
 
   # Keep the most recent turns and anything with an unresolved tool call, summarise
@@ -4512,7 +4602,8 @@ defmodule Troupe.Agent.Server do
   end
 
   # A failed summarisation is not fatal: keep the conversation as it stands and go on. The
-  # next turn may exceed the window, and the provider will say so.
+  # next turn may exceed the window, and the provider will say so. Failed is refused, timed
+  # out, crashed, or cut off by the output cap a second time.
   #
   # It is written all the same, as `compaction_failed`: why it compacted and what the
   # summariser was sent, as `compacted` says them, and the call as `stopped`, in the words
@@ -4524,21 +4615,11 @@ defmodule Troupe.Agent.Server do
   # with no note, which leaves the conversation as it is on a replay too.
   defp summary_failed(state, reason, stopped) do
     Logger.warning("troupe: compaction failed: #{inspect(reason)}")
-    described = Provider.describe_error(reason)
-    {actor, command_id} = state.compact_command || {nil, nil}
+    given_up(state, Provider.describe_error(reason), stopped, %{})
+  end
 
-    data =
-      command_data(command_id)
-      |> Map.merge(%{
-        "reason" => state.compact_reason || "threshold",
-        "error" => described,
-        "model" => state.llm_model,
-        "prompt_bytes" => state.compact_prompt
-      })
-      |> Map.reject(fn {_key, value} -> is_nil(value) end)
-      |> put_stopped(stopped)
-
-    log(state, :compaction_failed, data, actor)
+  defp given_up(state, described, stopped, extra) do
+    log_summary_given_up(state, described, stopped, extra)
 
     if state.compact_reason == "manual" do
       log(state, :llm_error, %{
@@ -4549,8 +4630,34 @@ defmodule Troupe.Agent.Server do
     resume_after_compaction(state)
   end
 
+  defp log_summary_given_up(state, described, stopped, extra) do
+    {actor, command_id} = state.compact_command || {nil, nil}
+
+    data =
+      command_data(command_id)
+      |> Map.merge(%{
+        "reason" => state.compact_reason || "threshold",
+        "error" => described,
+        "model" => state.llm_model,
+        "prompt_bytes" => state.compact_prompt
+      })
+      |> Map.merge(extra)
+      |> Map.reject(fn {_key, value} -> is_nil(value) end)
+      |> put_stopped(stopped)
+
+    log(state, :compaction_failed, data, actor)
+  end
+
   defp resume_after_compaction(state) do
-    state = %{state | compact_reason: nil, compact_prompt: nil, compact_command: nil, compact_head: nil}
+    state = %{
+      state
+      | compact_reason: nil,
+        compact_prompt: nil,
+        compact_command: nil,
+        compact_head: nil,
+        compact_cap: nil,
+        compact_asked_again: false
+    }
 
     case state.compact_resume do
       :thinking -> start_turn(%{state | compact_resume: :idle})
@@ -4584,6 +4691,8 @@ defmodule Troupe.Agent.Server do
       compact_prompt: nil,
       compact_command: nil,
       compact_head: nil,
+      compact_cap: nil,
+      compact_asked_again: false,
       compact_resume: :idle
     }
 

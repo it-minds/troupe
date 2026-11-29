@@ -671,6 +671,15 @@ export class PlaneClient {
     return this.rpc<SessionRow>(planeToken, "session.bundle.raise", { session_id: sessionId });
   }
 
+  /**
+   * Move a pod session parked because its pod would not run it as its agent to one its
+   * profile offers now (troupe #1267); the answer is its row, asleep again, which the next
+   * open wakes as that agent. Its owner's alone.
+   */
+  setSessionAgent(planeToken: string, sessionId: string, agent: string): Promise<SessionRow> {
+    return this.rpc<SessionRow>(planeToken, "session.agent.set", { session_id: sessionId, agent });
+  }
+
   /** The person's teams, each with what it lets its sessions do: its GitHub `repositories` among them. */
   listTeams(planeToken: string): Promise<{ teams: Team[] }> {
     return this.rpc<{ teams: Team[] }>(planeToken, "teams.list");
