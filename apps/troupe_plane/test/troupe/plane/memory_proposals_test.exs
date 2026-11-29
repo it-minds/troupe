@@ -319,7 +319,7 @@ defmodule Troupe.Plane.MemoryProposalsTest do
     {:ok, _} =
       Sessions.create(%{id: id, owner_subject: user.subject, owner_id: user.id, profile: profile, team_id: team && team.id})
 
-    {:ok, _} = Sessions.place(id, pod)
+    {:ok, _} = started_on(id, pod)
   end
 
   defp signed_body({:ok, answer}), do: {:ok, Map.delete(answer, "signed")}

@@ -22,7 +22,8 @@ defmodule Troupe.Plane.Fleet.Sweeper do
 
   Every rescue above starts from a pod, so a session `active` on no pod at all is reached
   by none of them, and the scaler counts it for good. A pass of its own marks such a
-  session dormant once it has been so for a minute (`Sessions.adrift/1`).
+  session dormant once it has been so for a minute (`Sessions.adrift/1`), as it marks one a
+  pod was given and that nobody wrote back as started (`Sessions.unstarted/1`).
 
   A last pass forgets a pod its substrate no longer runs, once it has been quiet past a
   drain's deadline and holds nothing (`Fleet.forget_gone/0`): a scale-down's pods were
@@ -89,6 +90,16 @@ defmodule Troupe.Plane.Fleet.Sweeper do
     for session <- Sessions.adrift(adrift_after_ms()), {:ok, _} <- [Drain.rest(session)] do
       Logger.warning(
         "troupe plane: #{session.id} of #{session.profile} was counted as running on no pod " <>
+          "since #{DateTime.to_iso8601(session.updated_at)}; it is dormant and wakes as usual"
+      )
+    end
+
+    # A session a pod was given and that whoever asked the pod never wrote back: the plane
+    # replica waiting for the pod's answer went away. It is not placed again, since the pod
+    # may have it, and it does not wait for good.
+    for session <- Sessions.unstarted(adrift_after_ms()), {:ok, _} <- [Drain.rest(session)] do
+      Logger.warning(
+        "troupe plane: #{session.id} of #{session.profile} was given a pod and not started " <>
           "since #{DateTime.to_iso8601(session.updated_at)}; it is dormant and wakes as usual"
       )
     end

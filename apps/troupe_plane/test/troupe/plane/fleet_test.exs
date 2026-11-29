@@ -186,7 +186,7 @@ defmodule Troupe.Plane.FleetTest do
           epoch: 1
         })
 
-      {:ok, _} = Sessions.place(session.id, context.removed)
+      {:ok, _} = started_on(session.id, context.removed)
       silence(context.removed, Fleet.drain_deadline_ms() + 1_000)
 
       assert Fleet.forget_gone() == []

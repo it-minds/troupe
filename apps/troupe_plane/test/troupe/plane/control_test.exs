@@ -183,7 +183,7 @@ defmodule Troupe.Plane.ControlTest do
 
       [pod] = Fleet.list_workers("dev")
       {:ok, _} = Sessions.create(%{id: "s-ada", owner_subject: "idp|ada", profile: "dev"})
-      {:ok, _} = Sessions.place("s-ada", pod)
+      {:ok, _} = started_on("s-ada", pod)
 
       assert {:ok, %{"assertion" => assertion, "expires_at" => expires_at}} =
                call(worker, "kms.assertion", %{"session_id" => "s-ada"})
@@ -202,7 +202,7 @@ defmodule Troupe.Plane.ControlTest do
       ada = person("idp|ada-old", [])
       {:ok, :rekeyed} = Identity.rekey(ada.subject, "idp|ada-new")
       {:ok, _} = Sessions.create(%{id: "s-ada3", owner_subject: "idp|ada-new", profile: "dev"})
-      {:ok, _} = Sessions.place("s-ada3", pod)
+      {:ok, _} = started_on("s-ada3", pod)
 
       # The pod was told `idp|ada-new` at activation; her slots are under the name she had
       # when she was first known, and the answer says so (Decision 755).
@@ -219,7 +219,7 @@ defmodule Troupe.Plane.ControlTest do
       [pod] = Fleet.list_workers("dev")
       ada = person("ada@example.test", ["engineering"])
       {:ok, _} = Sessions.create(%{id: "s-ada2", owner_subject: ada.subject, profile: "dev"})
-      {:ok, _} = Sessions.place("s-ada2", pod)
+      {:ok, _} = started_on("s-ada2", pod)
 
       assert {:ok, %{"assertion" => _}} = call(worker, "kms.assertion", %{"session_id" => "s-ada2"})
 
@@ -246,7 +246,7 @@ defmodule Troupe.Plane.ControlTest do
 
       [_, other] = Enum.sort_by(Fleet.list_workers("dev"), & &1.pod_name)
       {:ok, _} = Sessions.create(%{id: "s-theirs", owner_subject: "idp|bo", profile: "dev"})
-      {:ok, _} = Sessions.place("s-theirs", other)
+      {:ok, _} = started_on("s-theirs", other)
 
       # A pod holds what the index says it holds. Asking for somebody else's session is
       # how one pod would read another's person's credentials, and the plane is the only
@@ -276,7 +276,7 @@ defmodule Troupe.Plane.ControlTest do
       ada = person("ada@example.test", [])
       {:ok, _} = Memory.save_own(ada, "Call me Ada.", 0)
       {:ok, _} = Sessions.create(%{id: "s-mem", owner_subject: ada.subject, profile: "dev"})
-      {:ok, _} = Sessions.place("s-mem", pod)
+      {:ok, _} = started_on("s-mem", pod)
 
       assert {:ok, %{"entry" => "Prefers small pull requests.", "version" => 2}} =
                call(worker, "session.memory.put", %{
@@ -317,9 +317,9 @@ defmodule Troupe.Plane.ControlTest do
       ada = person("ada@example.test", [])
       bo = person("bo@example.test", [])
       {:ok, _} = Sessions.create(%{id: "s-ada-m", owner_subject: ada.subject, profile: "dev"})
-      {:ok, _} = Sessions.place("s-ada-m", here)
+      {:ok, _} = started_on("s-ada-m", here)
       {:ok, _} = Sessions.create(%{id: "s-bo-m", owner_subject: bo.subject, profile: "dev"})
-      {:ok, _} = Sessions.place("s-bo-m", other)
+      {:ok, _} = started_on("s-bo-m", other)
 
       for scope <- ["organisation", "team", "profile"] do
         assert {:error, error} =
@@ -368,9 +368,9 @@ defmodule Troupe.Plane.ControlTest do
       ada = person("ada@example.test", ["engineering"])
       bo = person("bo@example.test", ["engineering"])
       {:ok, _} = Sessions.create(%{id: "s-ada-a", owner_subject: ada.subject, profile: "dev", team_id: team.id})
-      {:ok, _} = Sessions.place("s-ada-a", here)
+      {:ok, _} = started_on("s-ada-a", here)
       {:ok, _} = Sessions.create(%{id: "s-bo-a", owner_subject: bo.subject, profile: "dev", team_id: team.id})
-      {:ok, _} = Sessions.place("s-bo-a", other)
+      {:ok, _} = started_on("s-bo-a", other)
 
       page = %{
         "title" => "Pod report",
@@ -411,7 +411,7 @@ defmodule Troupe.Plane.ControlTest do
       _ops = team_with_grant("ops", "dev", name: "ops")
       ada = person("ada@example.test", ["engineering"])
       {:ok, _} = Sessions.create(%{id: "s-ada-a", owner_subject: ada.subject, profile: "dev", team_id: team.id})
-      {:ok, _} = Sessions.place("s-ada-a", here)
+      {:ok, _} = started_on("s-ada-a", here)
 
       # A new one: the teams granted dev, which Ada may give it to though she is not in ops.
       assert {:ok, %{"teams" => ["engineering", "ops"]}} =
@@ -448,7 +448,7 @@ defmodule Troupe.Plane.ControlTest do
       ada = person("ada@example.test", ["engineering"])
       _bo = person("bo@example.test", ["engineering"])
       {:ok, _} = Sessions.create(%{id: "s-ada-f", owner_subject: ada.subject, profile: "dev", team_id: team.id})
-      {:ok, _} = Sessions.place("s-ada-f", here)
+      {:ok, _} = started_on("s-ada-f", here)
 
       {:ok, published} =
         Artifacts.publish(ada, %{
@@ -516,7 +516,7 @@ defmodule Troupe.Plane.ControlTest do
 
       [pod] = Fleet.list_workers("dev")
       {:ok, _} = Sessions.create(%{id: "s-live", owner_subject: "idp|alice", profile: "dev"})
-      {:ok, session} = Sessions.place("s-live", pod)
+      {:ok, session} = started_on("s-live", pod)
       assert session.state == "active"
       assert session.worker_id == pod.id
 
@@ -542,7 +542,7 @@ defmodule Troupe.Plane.ControlTest do
 
       [pod] = Fleet.list_workers("dev")
       {:ok, _} = Sessions.create(%{id: "s-stranded", owner_subject: "idp|alice", profile: "dev"})
-      {:ok, _} = Sessions.place("s-stranded", pod)
+      {:ok, _} = started_on("s-stranded", pod)
 
       # The first socket is *not* closed. A worker deleted with `kubectl delete pod` is
       # recreated by its StatefulSet in seconds, and a kill sends no FIN, so the plane
@@ -567,7 +567,7 @@ defmodule Troupe.Plane.ControlTest do
 
       [pod] = Fleet.list_workers("dev")
       {:ok, _} = Sessions.create(%{id: "s-kept", owner_subject: "idp|alice", profile: "dev"})
-      {:ok, _} = Sessions.place("s-kept", pod)
+      {:ok, _} = started_on("s-kept", pod)
 
       # A control link that dropped and came back is not a restart, and the pod is still
       # running everything it was. Reading a reconnect as an empty pod would dormant a
@@ -609,7 +609,7 @@ defmodule Troupe.Plane.ControlTest do
 
       [pod] = Fleet.list_workers("dev")
       {:ok, _} = Sessions.create(%{id: "s-gone", owner_subject: "idp|alice", profile: "dev"})
-      {:ok, _} = Sessions.place("s-gone", pod)
+      {:ok, _} = started_on("s-gone", pod)
 
       # The pod is healthy and heartbeating; its idle timer put the session to sleep and
       # the report of it never landed. Only the pod's own answer can say so. Answered more
@@ -628,7 +628,7 @@ defmodule Troupe.Plane.ControlTest do
 
       [pod] = Fleet.list_workers("dev")
       {:ok, _} = Sessions.create(%{id: "s-held", owner_subject: "idp|alice", profile: "dev"})
-      {:ok, _} = Sessions.place("s-held", pod)
+      {:ok, _} = started_on("s-held", pod)
 
       answer_index(worker, [%{"id" => "s-held"}])
       answer_index(worker, [%{"id" => "s-held"}])
@@ -643,7 +643,7 @@ defmodule Troupe.Plane.ControlTest do
 
       [pod] = Fleet.list_workers("dev")
       {:ok, _} = Sessions.create(%{id: "s-quiet", owner_subject: "idp|alice", profile: "dev"})
-      {:ok, _} = Sessions.place("s-quiet", pod)
+      {:ok, _} = started_on("s-quiet", pod)
 
       # Asked, and asked again, and never answered: silence says nothing about what the
       # pod holds, so nothing is rescued on it.
@@ -661,7 +661,7 @@ defmodule Troupe.Plane.ControlTest do
 
       [pod] = Fleet.list_workers("dev")
       {:ok, _} = Sessions.create(%{id: "s-new", owner_subject: "idp|alice", profile: "dev"})
-      {:ok, _} = Sessions.place("s-new", pod)
+      {:ok, _} = started_on("s-new", pod)
 
       # Its activation may still be on its way to the pod, so an answer that does not name
       # it yet is not news about it.

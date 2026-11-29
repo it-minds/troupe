@@ -66,4 +66,24 @@ describe("a session woken on a full profile", () => {
     await waitFor(() => banner() === null, "the wait over");
     expect(document.querySelector(".banner.error")).toBeNull();
   });
+
+  it("says the pod is starting it once it has a place, and opens only once the pod has it (#1289)", async () => {
+    const asleep = harness.plane.seed("ada@example.com", { title: "Rewrite the placement loop", profile: "dev" });
+    asleep.state = "dormant";
+    harness.plane.setRoom("dev", { capacity: 1, active: 1 });
+    await signIn();
+
+    (await waitFor(() => entry("Rewrite the placement loop")?.querySelector<HTMLButtonElement>("button.row"), "the row")).click();
+    await waitFor(() => banner()?.textContent?.includes("Waiting for a free place in dev."), "the wait for a place");
+
+    harness.plane.givePod(asleep.id);
+    const starting = await waitFor(() => (banner()?.textContent?.includes("The pod is starting") ? banner() : null), "the pod starting it");
+    expect(starting.textContent).toContain("The pod is starting this session in dev. It opens by itself when it is ready.");
+    expect(starting.textContent).not.toContain("free place");
+    expect(document.querySelector(".banner.dormant")).toBeNull();
+
+    harness.plane.placeWaiting(asleep.id);
+    await waitFor(() => banner() === null, "the wait over");
+    expect(document.querySelector(".banner.error")).toBeNull();
+  });
 });

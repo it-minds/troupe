@@ -1664,7 +1664,13 @@ function Banners({
           {detail && <span className="micro">{detail}</span>}
         </div>
       )}
-      {dormant && status !== "waiting" && (
+      {/* Given a pod, it is not opened there until the pod has made it. */}
+      {status === "starting" && (
+        <div className="banner queued" role="status">
+          <p>{profile ? `The pod is starting this session in ${profile}.` : "The pod is starting this session."} It opens by itself when it is ready.</p>
+        </div>
+      )}
+      {dormant && status !== "waiting" && status !== "starting" && (
         <div className="banner dormant">
           <p>This session is asleep. Reading it does not wake it, and sleeping costs nothing.</p>
         </div>

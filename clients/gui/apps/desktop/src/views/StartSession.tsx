@@ -312,6 +312,7 @@ export function StartSession({
       queued: full,
       done: 0,
       waiting: false,
+      starting: false,
       failed: null,
       id: null,
       kind: null,
@@ -919,6 +920,8 @@ interface Casting {
   done: number;
   /** The plane said it waits for a place, and is being asked again. */
   waiting: boolean;
+  /** It has its place, and the pod is starting it: the plane says so until the pod has it. */
+  starting: boolean;
   failed: string | null;
   id: string | null;
   kind: SessionKind | null;
@@ -986,18 +989,22 @@ async function castOnPlatform(
     return;
   }
   const id = answer.session_id;
-  set({ id, kind: "team", done: 1, queued: answer.state === "pending", waiting: answer.state === "pending" });
+  // Until the session's pod has made it, the plane answers `pending`: first while it waits
+  // for a place, then (`pod_starting`) while the pod it was given starts it.
+  const waited = (a: Attachment): Partial<Casting> => ({ waiting: a.state === "pending" && a.step !== "pod_starting", starting: a.step === "pod_starting" });
+  set({ id, kind: "team", done: 1, queued: answer.state === "pending", ...waited(answer) });
   while (answer.state === "pending") {
     await sleep(Math.max(castingTiming.retryFloorMs, answer.retry_after_ms ?? 2000));
     if (!alive()) return;
     try {
       answer = await auth.withToken((plane, token) => plane.mintToken(token, id));
     } catch (e) {
-      set({ failed: refusal(e), waiting: false });
+      set({ failed: refusal(e), waiting: false, starting: false });
       return;
     }
+    set(waited(answer));
   }
-  set({ done: 2, waiting: false });
+  set({ done: 2, waiting: false, starting: false });
 }
 
 /** A start on this computer: the daemon's create, which answers once the session is made. */
@@ -1086,7 +1093,10 @@ function CastingScreen({
 
   const steps: Array<[string, string]> = [
     [c.where === "local" ? `Opening ${c.folder} on this computer` : "Finding a machine on the platform", pickLine("casting", seed, 1)!],
-    [c.queued ? `Waiting for a free place in ${c.profile}` : `Setting up ${c.where === "local" ? c.agent : `${c.profile} as ${c.agent}`}`, c.queued ? firstLine("waiting_for_a_place", seed) : pickLine("casting", seed, 2)!],
+    [
+      c.starting ? `The pod is starting the session in ${c.profile}` : c.queued ? `Waiting for a free place in ${c.profile}` : `Setting up ${c.where === "local" ? c.agent : `${c.profile} as ${c.agent}`}`,
+      c.queued && !c.starting ? firstLine("waiting_for_a_place", seed) : pickLine("casting", seed, 2)!,
+    ],
     [c.hasText ? "Handing over your instruction" : "Ready for your first message", pickLine("casting", seed, 3)!],
   ];
 
