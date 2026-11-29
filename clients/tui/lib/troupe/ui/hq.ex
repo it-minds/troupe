@@ -393,11 +393,15 @@ defmodule Troupe.UI.HQ do
   defp state_word(%{state: :erasure_pending}), do: "erasing"
   defp state_word(%{state: state}), do: to_string(state)
 
-  # A private session says so before its title, as the session picker does.
+  # A private session says so before its title, as the session picker does, and one parked
+  # because its agent is gone says that, as the desktop app's list does.
   defp kept_title(session) do
-    case View.kept(session) do
-      "" -> Model.one_line(session.title || session.id)
-      kept -> "[" <> kept <> "] " <> Model.one_line(session.title || session.id)
+    title = Model.one_line(session.title || session.id)
+    parked = if Client.parked?(session), do: Client.parked_tag(), else: ""
+
+    case Enum.reject([View.kept(session), parked], &(&1 == "")) do
+      [] -> title
+      tags -> "[" <> Enum.join(tags, " · ") <> "] " <> title
     end
   end
 

@@ -66,6 +66,7 @@ defmodule Troupe.UI.TUI.AgentChooser do
           window: String.t() | nil,
           start: String.t() | nil,
           read_only: String.t() | nil,
+          parked: map() | nil,
           step: :agent | :where,
           where: 0 | 1,
           status: String.t() | nil
@@ -95,6 +96,7 @@ defmodule Troupe.UI.TUI.AgentChooser do
           window: Keyword.get(opts, :window),
           start: Keyword.get(opts, :start),
           read_only: listed["read_only"],
+          parked: listed["parked"],
           step: :agent,
           where: 0,
           status: nil
@@ -450,10 +452,20 @@ defmodule Troupe.UI.TUI.AgentChooser do
   end
 
   # Where nothing is written (a pod), the title says so, as the manager's page did.
-  defp title(%{read_only: reason, title: title}) when is_binary(reason),
-    do: String.trim_trailing(title) <> " · read-only here "
+  defp title(%{read_only: reason, title: title} = chooser) when is_binary(reason),
+    do: String.trim_trailing(title) <> " · read-only here" <> parked_title(chooser) <> " "
+
+  defp title(%{parked: %{}, title: title} = chooser),
+    do: String.trim_trailing(title) <> parked_title(chooser) <> " "
 
   defp title(chooser), do: chooser.title
+
+  # The session is parked because its agent is gone, which is no longer one of the rows
+  # (`Troupe.Client.Parked`).
+  defp parked_title(%{parked: %{} = parked}),
+    do: " · its agent #{parked["agent"] || "(not named)"} is gone: /agent moves the session"
+
+  defp parked_title(_chooser), do: ""
 
   # The keys, the one Enter takes first.
   defp footer(%{step: :where}), do: " w worktree · c checkout · Enter the one marked · Esc back "

@@ -1337,7 +1337,7 @@ defmodule Troupe.UI.TUI.Server do
   # equal, so a command added to the table without a clause here fails a test rather
   # than being dispatched as an agent.
   @builtins ~w(new cancel dismiss merge discard compact goal loop steer invite uninvite share lifespan sensitive proposal triggers trigger bundle repo sessions archive
-               unarchive rename keep back hq observer files
+               unarchive rename keep agent back hq observer files
                scratch upload save publish artifacts profiles profile copy memory context watch settings
                models mcp
                skills help
@@ -1679,6 +1679,11 @@ defmodule Troupe.UI.TUI.Server do
       {:error, _said} = refused -> notice_of(refused)
     end
   end
+
+  # A session parked because its agent is gone: alone it says which agent
+  # and the ones to move it to, with a name it moves it there and wakes it as that agent.
+  defp builtin("agent", args, state, _target),
+    do: notice_of(Client.parked_agent(state.session_id, String.trim(args)))
 
   defp builtin("new", args, _state, _target), do: {:new, args}
   defp builtin("back", _args, _state, _target), do: :back

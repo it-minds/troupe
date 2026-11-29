@@ -1087,6 +1087,10 @@ defmodule Troupe.Client.Daemon do
   @impl true
   def repositories(_sid, _verb), do: {:error, Troupe.Client.Repositories.not_here()}
 
+  # The daemon never parks a session for its agent: its agents are files on this computer.
+  @impl true
+  def parked_agent(_sid, _name), do: {:error, Troupe.Client.Parked.local()}
+
   @impl true
   def keep(sid, kept?) do
     params = %{session_id: sid, command_id: Troupe.Remote.RPC.command_id()}
