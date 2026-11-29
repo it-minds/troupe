@@ -378,7 +378,11 @@ defmodule Troupe.FakeRemote do
       # `max_repositories` the profile's cap.
       repositories: Keyword.get(fields, :repositories, []),
       pushing: Keyword.get(fields, :pushing),
-      max_repositories: Keyword.get(fields, :max_repositories, 3)
+      max_repositories: Keyword.get(fields, :max_repositories, 3),
+      # A read-only session parked because its pod would not run it as its agent: the agent it
+      # ran as (`agent`) and why it is parked (`failed_reason`, `"agent_not_here"`).
+      agent: Keyword.get(fields, :agent),
+      failed_reason: Keyword.get(fields, :failed_reason)
     }
   end
 
@@ -456,6 +460,7 @@ defmodule Troupe.FakeRemote do
       # The triggers `trigger.own.*` answers about (root #1235), `"mine"` marking the caller's
       # own; unset, a plane from before them, which has no such method.
       own_triggers: Keyword.get(opts, :own_triggers),
+      own_trigger_refusal: Keyword.get(opts, :own_trigger_refusal),
       # Whether the plane's administrator has artifacts on, as `artifact.list` says it.
       artifacts_enabled: Keyword.get(opts, :artifacts_enabled, true),
       artifact_texts: Keyword.get(opts, :artifact_texts, %{}),
@@ -1017,6 +1022,47 @@ defmodule Troupe.FakeRemote do
         session = Map.put(session, :archived, archived?)
         state = put_in(state.sessions[id], session)
         {{:ok, live_summary(session)}, state}
+
+      {:ok, _theirs} ->
+        {{:error, -32_004, "forbidden", %{"required_role" => "owner"}}, state}
+
+      :error ->
+        {{:error, -32_005, "no such session"}, state}
+    end
+  end
+
+  # The plane's move of a session parked because its pod would not run it as its agent: the
+  # owner's alone, `conflict` for one not parked so, `invalid_params` naming the agents the
+  # profile offers for one it does not; asleep again, as the agent, once moved.
+  defp dispatch(state, :plane, "session.agent.set", %{"session_id" => id} = params, _pid) do
+    me = state.principal["sub"]
+
+    case Map.fetch(state.sessions, id) do
+      {:ok, %{owner: ^me, state: "read_only", failed_reason: "agent_not_here"} = session} ->
+        offered = offered_agents(state, session.profile)
+
+        if params["agent"] in offered do
+          session = %{session | state: "dormant", failed_reason: nil, agent: params["agent"]}
+          state = put_in(state.sessions[id], session)
+          {{:ok, pod_row(session, me)}, state}
+        else
+          {{:error, -32_602, "invalid_params",
+            %{
+              "field" => "agent",
+              "agent" => params["agent"],
+              "agents" => offered,
+              "reason" =>
+                "#{params["agent"]} is not an agent #{session.profile} offers; it offers " <>
+                  Enum.join(offered, ", ")
+            }}, state}
+        end
+
+      {:ok, %{owner: ^me}} ->
+        {{:error, -32_006, "conflict",
+          %{
+            "reason" =>
+              "this session is not parked for its agent, so there is nothing to move it from"
+          }}, state}
 
       {:ok, _theirs} ->
         {{:error, -32_004, "forbidden", %{"required_role" => "owner"}}, state}
@@ -2072,6 +2118,51 @@ defmodule Troupe.FakeRemote do
              "most_per_team" => 5
            }}, state}
 
+  # A put (root #1281): a name another trigger has is refused as the plane refuses it, a
+  # refusal the test set (`own_trigger_refusal`) is answered as it is, and otherwise the
+  # caller's own is made, or edited where they put it.
+  defp dispatch(%{own_triggers: rows} = state, :plane, "trigger.own.put", params, _pid)
+       when is_list(rows) do
+    existing = Enum.find(rows, &(&1["team"] == params["team"] and &1["name"] == params["name"]))
+
+    cond do
+      is_binary(state.own_trigger_refusal) ->
+        {{:error, -32_602, "invalid_params", %{"reason" => state.own_trigger_refusal}}, state}
+
+      existing && not (existing["mine"] == true and existing["kind"] == "own") ->
+        reason =
+          "#{params["team"]} has a trigger called #{params["name"]} already, and it is not yours; choose another name"
+
+        {{:error, -32_006, "conflict", %{"reason" => reason}}, state}
+
+      true ->
+        row =
+          Map.merge(existing || %{"id" => "trg-" <> params["name"], "enabled" => true}, %{
+            "kind" => "own",
+            "team" => params["team"],
+            "name" => params["name"],
+            "principal" => "svc:#{params["team"]}/own-alice",
+            "profile" => params["profile"],
+            "agent" => params["agent"],
+            "cron" => params["cron"],
+            "prompt" => params["prompt"],
+            "allow" => params["allow"] || [],
+            "budget_micros" => params["budget_micros"],
+            "next_run_at" => "2026-11-30T07:00:00Z",
+            "last_run" => nil,
+            "mine" => true
+          })
+
+        rows =
+          if existing,
+            do: Enum.map(rows, &if(&1 == existing, do: row, else: &1)),
+            else: rows ++ [row]
+
+        {{:ok, %{"trigger" => Map.delete(row, "mine"), "created" => is_nil(existing)}},
+         %{state | own_triggers: rows}}
+    end
+  end
+
   defp dispatch(%{own_triggers: rows} = state, :plane, method, %{"trigger" => ref}, _pid)
        when is_list(rows) and
               method in ["trigger.own.disable", "trigger.own.enable", "trigger.own.delete"] do
@@ -2356,6 +2447,7 @@ defmodule Troupe.FakeRemote do
       "profile" => session.profile,
       "state" => session.state,
       "status" => session.status,
+      "failed_reason" => Map.get(session, :failed_reason),
       "tokens" => session.tokens,
       "cost" => session.cost,
       "updated_at" => session.updated_at,
@@ -2496,6 +2588,13 @@ defmodule Troupe.FakeRemote do
       }}, state}
   end
 
+  defp offered_agents(state, profile) do
+    case Enum.find(state.profiles, &(&1["name"] == profile)) do
+      %{"agents" => agents} -> Enum.map(agents, &if(is_map(&1), do: &1["name"], else: &1))
+      _none -> []
+    end
+  end
+
   defp granted(state), do: Enum.reject(state.profiles, &(&1["granted"] == false))
 
   # `profile.get`'s answer from a profile's fields, as the plane composes it: its agents
@@ -2616,6 +2715,7 @@ defmodule Troupe.FakeRemote do
       "status" => session.status,
       "title" => session.title,
       "agent" => Map.get(session, :agent),
+      "failed_reason" => Map.get(session, :failed_reason),
       "last_active_at" => session.updated_at,
       "cost_micros" => session.cost && round(session.cost * 1_000_000),
       "pending_approvals" => 0,

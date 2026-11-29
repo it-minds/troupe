@@ -12,8 +12,9 @@ defmodule Troupe.Plane.KMSCheckTest do
   use Troupe.Plane.DataCase, async: false
 
   alias Troupe.KMS.Policy
-  alias Troupe.Plane.{Admin, KMSCheck}
+  alias Troupe.Plane.{Admin, KMSCheck, Triggers}
   alias Troupe.Plane.GitHub.App
+  alias Troupe.Plane.Triggers.Trigger
 
   @moduletag timeout: 60_000
 
@@ -31,7 +32,7 @@ defmodule Troupe.Plane.KMSCheckTest do
     assert %{ok: true, error: nil, grants: grants} = KMSCheck.run(token: token)
 
     assert Enum.map(grants, & &1.id) ==
-             ~w(session-tokens plane-signing erasure invites github-app)
+             ~w(session-tokens plane-signing erasure invites github-app trigger-signatures)
 
     assert Enum.all?(grants, & &1.ok)
     assert Enum.all?(grants, &is_nil(&1.fix))
@@ -96,6 +97,44 @@ defmodule Troupe.Plane.KMSCheckTest do
     assert github.required
     refute github.detail =~ "(needed only for that)"
     assert github.detail =~ "one set up before stops signing"
+  end
+
+  test "once a trigger checks a sender's signature, the grant for its secret is required",
+       context do
+    required = for grant <- Policy.plane_grants(), grant.required, do: grant.id
+    {token, _names} = token_for(context.transit, required)
+
+    assert %{ok: true, grants: grants} = KMSCheck.run(token: token)
+    refute Enum.find(grants, &(&1.id == "trigger-signatures")).required
+
+    team = team_with_grant("engineering", "dev", name: "engineering")
+    {:ok, principal, _secret} = principal!(team, %{name: "hooks", profiles: ["dev"]})
+
+    {:ok, trigger} =
+      Triggers.put(
+        team,
+        %{
+          "name" => "tracker",
+          "principal" => principal.subject,
+          "profile" => "dev",
+          "source" => %{"kind" => "webhook", "provider" => "linear"}
+        },
+        "root@example.test"
+      )
+
+    trigger
+    |> Trigger.signature_changeset(%{
+      signature_scheme: "hmac_sha256_hex",
+      signature_header: "Linear-Signature",
+      signature_version: 1
+    })
+    |> Repo.update!()
+
+    assert %{ok: false, grants: grants} = KMSCheck.run(token: token)
+    signatures = Enum.find(grants, &(&1.id == "trigger-signatures"))
+    refute signatures.ok
+    assert signatures.required
+    assert signatures.detail =~ "is fired only by its key"
   end
 
   test "an OpenBao that does not answer is one sentence, and nothing is listed" do

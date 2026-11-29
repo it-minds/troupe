@@ -1684,6 +1684,30 @@ pre.manifest {
   margin: 0;
   color: var(--text-secondary);
 }
+/* A trigger of the person's own, new or edited (troupe #1281), above Your triggers' table. */
+.own-trigger-form {
+  max-width: var(--measure-reading);
+}
+.own-trigger-form > p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+.own-trigger-form .proposal-schedule,
+.own-trigger-allow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+.own-trigger-form textarea {
+  width: 100%;
+}
+.own-trigger-yaml {
+  margin: var(--space-2) 0;
+  font: var(--t-code);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .remote-session .proposal-schedule {
   display: flex;
   flex-wrap: wrap;

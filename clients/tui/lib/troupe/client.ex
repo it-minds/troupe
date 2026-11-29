@@ -45,6 +45,7 @@ defmodule Troupe.Client do
           optional(:archived) => boolean(),
           optional(:visibility) => String.t() | nil,
           optional(:your_role) => String.t() | nil,
+          optional(:failed_reason) => String.t() | nil,
           id: session_id(),
           title: String.t(),
           owner: String.t() | nil,
@@ -170,6 +171,10 @@ defmodule Troupe.Client do
               {:ok, String.t()} | {:error, String.t()}
   @callback own_triggers(session_id(), Troupe.Client.OwnTriggers.verb()) ::
               {:ok, String.t()} | {:error, String.t()}
+  @callback own_trigger_form(session_id(), :new | {:edit, String.t()}) ::
+              {:ok, Troupe.Client.OwnTriggers.form()} | {:error, String.t()}
+  @callback own_trigger_put(session_id(), Troupe.Client.OwnTriggers.form(), String.t()) ::
+              {:ok, String.t()} | {:error, String.t()}
   @callback lifespan(session_id(), Troupe.Client.Lifespan.verb()) ::
               {:ok, String.t()} | {:error, String.t()}
   @callback sensitive(session_id(), :status | :mark) :: {:ok, String.t()} | {:error, String.t()}
@@ -178,6 +183,7 @@ defmodule Troupe.Client do
   @callback archive(session_id(), boolean()) :: {:ok, String.t()} | {:error, String.t()}
   @callback rename(session_id(), String.t()) :: {:ok, String.t()} | {:error, String.t()}
   @callback keep(session_id(), boolean()) :: {:ok, String.t()} | {:error, String.t()}
+  @callback parked_agent(session_id(), String.t()) :: {:ok, String.t()} | {:error, String.t()}
   @callback fs_list(session_id(), String.t()) :: {:ok, [map()]} | {:error, term()}
   @callback fs_read(session_id(), String.t()) :: {:ok, String.t()} | {:error, term()}
   @callback scratch_read(session_id(), String.t() | nil, String.t()) ::
@@ -679,7 +685,21 @@ defmodule Troupe.Client do
           {:ok, String.t()} | {:error, String.t()}
   def own_triggers(sid, verb), do: impl(sid).own_triggers(sid, verb)
 
-  @doc "What `/trigger` names after the command: `off`, `on` or `remove`, and the trigger."
+  @doc """
+  A trigger of the person's own (root #1281), as a document for their editor: a new one
+  (`:new`) or one they put (`{:edit, name}`), with the profiles they may use and what the
+  profile lets a run do unasked.
+  """
+  @spec own_trigger_form(session_id(), :new | {:edit, String.t()}) ::
+          {:ok, Troupe.Client.OwnTriggers.form()} | {:error, String.t()}
+  def own_trigger_form(sid, which), do: impl(sid).own_trigger_form(sid, which)
+
+  @doc "The document the editor left, put at the plane as the person (`trigger.own.put`); the sentence to show."
+  @spec own_trigger_put(session_id(), Troupe.Client.OwnTriggers.form(), String.t()) ::
+          {:ok, String.t()} | {:error, String.t()}
+  def own_trigger_put(sid, form, text), do: impl(sid).own_trigger_put(sid, form, text)
+
+  @doc "What `/trigger` names after the command: `new`, or `edit`, `off`, `on` or `remove` and the trigger."
   @spec own_trigger_args(String.t()) ::
           {:ok, Troupe.Client.OwnTriggers.verb()} | {:error, String.t()}
   defdelegate own_trigger_args(text), to: Troupe.Client.OwnTriggers, as: :parse
@@ -747,6 +767,21 @@ defmodule Troupe.Client do
   """
   @spec keep(session_id(), boolean()) :: {:ok, String.t()} | {:error, String.t()}
   def keep(sid, kept?), do: impl(sid).keep(sid, kept?)
+
+  @doc """
+  `/agent`: a pod session parked because its pod would not run it as its agent
+  (`Troupe.Client.Parked`). With no name it says which agent is gone and the ones its profile
+  offers now; with one of them it moves the session there (`session.agent.set`, its owner's
+  to do) and wakes it as that agent. Answers the sentence to show, or the one saying why not.
+  """
+  @spec parked_agent(session_id(), String.t()) :: {:ok, String.t()} | {:error, String.t()}
+  def parked_agent(sid, name), do: impl(sid).parked_agent(sid, name)
+
+  @doc "Whether a session row is one parked because its agent is gone."
+  defdelegate parked?(row), to: Troupe.Client.Parked
+
+  @doc "What HQ says of a session parked because its agent is gone."
+  defdelegate parked_tag(), to: Troupe.Client.Parked, as: :tag
 
   @doc "What `/keep` names after the command: nothing to keep it, `off` to let it go."
   @spec keep_args(String.t()) :: {:ok, boolean()} | {:error, String.t()}

@@ -81,6 +81,9 @@ defmodule Troupe.Plane.Harness do
   # time a cold worker takes to schedule, bind its volume and fetch its bundle.
   @wait_hint_ms 5_000
 
+  # The same while the pod it was given is starting it: that ends when the pod answers.
+  @starting_hint_ms 1_000
+
   # A session row names its owner by subject, and by name beside it where there is one.
   @owner_name [{"owner", "owner_name"}]
 
@@ -208,9 +211,11 @@ defmodule Troupe.Plane.Harness do
     "people.search" => :observe,
     "session.review" => :control,
     "trigger.fire" => :control,
-    # The caller's own triggers, the ones a yes of theirs made under their own sponsored
-    # principal: listed, switched off and on, and removed, by them as by an administrator.
+    # The caller's own triggers, the ones under their own sponsored principal that a yes of
+    # theirs made or they put: listed, put, switched off and on, and removed, by them as by
+    # an administrator.
     "trigger.own.list" => :observe,
+    "trigger.own.put" => :control,
     "trigger.own.disable" => :control,
     "trigger.own.enable" => :control,
     "trigger.own.delete" => :control,
@@ -295,13 +300,18 @@ defmodule Troupe.Plane.Harness do
   its epoch was bumped by the wake, so it is past its first. It is restored, as a wake
   with room restores it, on the slice it reserved before it began to wait; a pod that does
   not take it leaves it waiting, as it leaves a create.
+
+  The row stays `pending`, naming the pod, until the pod has answered: `active` only once
+  the pod has the session, so nothing that reads the row hands out an endpoint for a
+  session the pod has not made yet.
   """
   @spec admit(Session.t()) :: {:ok, map()} | {:error, term()}
   def admit(%Session{} = session) when session.epoch > 1 do
     with {:ok, _team} <- still_granted(session),
          {:ok, %{worker: worker}} <- Placement.reserve(session.profile, session.id),
          {:ok, _restored} <-
-           restore_on_pod(worker, Sessions.get(session.id), on_failure: :requeue) do
+           restore_on_pod(worker, Sessions.get(session.id), on_failure: :requeue),
+         {:ok, _session} <- admitted(session, worker) do
       Logger.info("troupe plane: #{session.id} waited to wake and is now on #{worker.pod_name}")
       {:ok, %{session_id: session.id, worker: worker.id}}
     else
@@ -362,6 +372,15 @@ defmodule Troupe.Plane.Harness do
 
       result ->
         result
+    end
+  end
+
+  # `admitted/2` for a client waiting on the answer, which is told the session is gone.
+  defp on_its_pod(session, worker) do
+    case admitted(session, worker) do
+      {:ok, placed} -> {:ok, placed}
+      {:error, :erased} -> {:error, gone(session.id)}
+      {:error, :not_found} -> {:error, Error.new(:not_found, %{session_id: session.id})}
     end
   end
 
@@ -436,7 +455,8 @@ defmodule Troupe.Plane.Harness do
          # plane from before them makes every session normal, whatever it was asked.
          # `sensitive`: a row's `sensitive`, `session.sensitive.set`, `session.create`'s
          # `sensitive` and the share requests a sensitive session's profile holds.
-         # `own_triggers`: `trigger.own.list`, `.disable`, `.enable` and `.delete`.
+         # `own_triggers`: `trigger.own.list`, `.put`, `.disable`, `.enable` and `.delete`;
+         # a list row's `kind` says whether a put may edit it.
          "capabilities" => %{"lifespans" => true, "sensitive" => true, "own_triggers" => true}
        }}
     end
@@ -1522,6 +1542,8 @@ defmodule Troupe.Plane.Harness do
   # `team/name`), within the teams they are in; any other trigger is refused as not theirs.
   defp handle("trigger.own.list", _params, %{user: user}), do: {:ok, Triggers.Own.list(user)}
 
+  defp handle("trigger.own.put", params, %{user: user}), do: Triggers.Own.put(user, params)
+
   defp handle("trigger.own.disable", params, %{user: user}),
     do: Triggers.Own.switch(user, params["trigger"], false)
 
@@ -2458,8 +2480,12 @@ defmodule Troupe.Plane.Harness do
   # the agent away since the plane chose it: parked read-only with why on its row, as one
   # whose workspace is gone is. Trying it again every tick, or at every message, would meet
   # the same refusal and only climb its epoch.
+  #
+  # A session that never ran keeps the prompt it waited with: its owner can move it to
+  # another agent, and it starts on that one with the person's own words. Every other
+  # parking drops it, because nothing starts those again.
   defp park_refused(session) do
-    Drain.park(session)
+    Drain.park(session, keep_prompt: true)
     Sessions.put_status(session.id, %{"failed_reason" => "agent_not_here"})
   end
 
@@ -3157,9 +3183,11 @@ defmodule Troupe.Plane.Harness do
   # -- the create sequence ----------------------------------------------------
 
   # Room now: the pod has it and the client gets its endpoint, as always.
+  # `active` once the pod has answered, and the endpoint handed out from that row.
   defp started({:placed, worker}, session, team, user, agent, prompt) do
-    with {:ok, _pushed} <- start_on_pod(worker, session, team, agent, prompt) do
-      {:ok, endpoint_for(Sessions.get(session.id), worker, user, "owner")}
+    with {:ok, _pushed} <- start_on_pod(worker, session, team, agent, prompt),
+         {:ok, placed} <- on_its_pod(session, worker) do
+      {:ok, endpoint_for(placed, worker, user, "owner")}
     end
   end
 
@@ -3325,16 +3353,35 @@ defmodule Troupe.Plane.Harness do
   # scaler's interval and a cold worker is another thirty or so on top — which is the same
   # wait the client already describes honestly when it wakes a dormant session, with the
   # same indeterminate bar and no invented percentage.
+  #
+  # `step` says which half of the wait it is in: `waiting_for_a_pod` until the plane has a
+  # pod for it, then `pod_starting` while that pod makes the session, which on a cold pod
+  # with a bundle of MCP servers is a quarter of a minute. The second is asked after
+  # sooner, since it ends when the pod answers rather than when the scaler next looks.
+  defp waiting_for(%Session{worker_id: nil} = session) do
+    waiting_for(
+      session,
+      "waiting_for_a_pod",
+      "the profile is full and another worker is coming up",
+      @wait_hint_ms
+    )
+  end
+
   defp waiting_for(%Session{} = session) do
+    waiting_for(session, "pod_starting", "the pod is starting the session", @starting_hint_ms)
+  end
+
+  defp waiting_for(session, step, reason, retry_after_ms) do
     %{
       "session_id" => session.id,
       "epoch" => session.epoch,
       "state" => "pending",
       "mode" => "waiting",
+      "step" => step,
       # Which profile it waits on, for a client that opened the session by id alone.
       "profile" => session.profile,
-      "reason" => "the profile is full and another worker is coming up",
-      "retry_after_ms" => @wait_hint_ms
+      "reason" => reason,
+      "retry_after_ms" => retry_after_ms
     }
   end
 
@@ -3717,8 +3764,9 @@ defmodule Troupe.Plane.Harness do
       {:ok, %{worker: worker}} ->
         with {:ok, placed} <- place(session, worker),
              :ok <- reserve_budget_again(placed),
-             {:ok, _} <- restore_on_pod(worker, placed) do
-          {:ok, endpoint_for(placed, worker, user, role, mode: "activate")}
+             {:ok, _} <- restore_on_pod(worker, placed),
+             {:ok, restored} <- on_its_pod(placed, worker) do
+          {:ok, endpoint_for(restored, worker, user, role, mode: "activate")}
         end
 
       {:error, reason} when reason in [:at_capacity, :no_healthy_worker] ->
@@ -3807,30 +3855,37 @@ defmodule Troupe.Plane.Harness do
   end
 
   # Somebody else won the bump. The session is coming up; wait for the pod it landed on
-  # rather than starting a second activation of the same session.
+  # rather than starting a second activation of the same session. Once it waits, for room
+  # or for its pod to restore it, the answer is the waiting one, as for anybody who asks
+  # then, and the client asks again.
   defp join_running(session_id, user, role) do
     case await_placement(session_id, System.monotonic_time(:millisecond) + 15_000) do
       {:ok, session, worker} -> {:ok, endpoint_for(session, worker, user, role, mode: "activate")}
+      {:waiting, session} -> {:ok, waiting_for(session)}
       {:error, reason} -> {:error, Error.new(:unavailable, %{reason: inspect(reason)})}
     end
   end
 
+  # Placed is `active` on a pod: the pod has answered. A row naming a pod and still
+  # `pending` is one that pod is making, and its endpoint answers `not_found` until it has.
   defp await_placement(session_id, deadline) do
-    session = Sessions.get(session_id)
+    case Sessions.get(session_id) do
+      %Session{state: "pending"} = session ->
+        {:waiting, session}
 
-    cond do
-      session && session.worker_id ->
-        case Fleet.get_worker(session.worker_id) do
+      %Session{state: "active", worker_id: worker_id} = session when is_binary(worker_id) ->
+        case Fleet.get_worker(worker_id) do
           nil -> {:error, :pod_gone}
           worker -> {:ok, session, worker}
         end
 
-      System.monotonic_time(:millisecond) >= deadline ->
-        {:error, :activation_timed_out}
-
-      true ->
-        Process.sleep(25)
-        await_placement(session_id, deadline)
+      _not_yet ->
+        if System.monotonic_time(:millisecond) >= deadline do
+          {:error, :activation_timed_out}
+        else
+          Process.sleep(25)
+          await_placement(session_id, deadline)
+        end
     end
   end
 
@@ -3848,6 +3903,18 @@ defmodule Troupe.Plane.Harness do
   # `on_failure: :requeue` is a woken session that waited: a pod that does not take it
   # leaves it waiting for the next pass, its slot given back, as a create that waited is
   # left, since its owner has been told it is coming.
+  # A session that never ran and still holds the prompt it waited with (parked for its agent
+  # and moved, then woken) has an empty log: the pod starts it as a create would, with the
+  # prompt and where its workspace comes from. One that ran holds none, and the pod
+  # replays its log.
+  defp first_start_params(%Session{pending_prompt: prompt} = session) when is_binary(prompt) do
+    %{"prompt" => prompt, "source" => session.workspace_source}
+    |> Map.merge(fork_params(session))
+    |> Map.reject(fn {_key, value} -> is_nil(value) end)
+  end
+
+  defp first_start_params(%Session{}), do: %{}
+
   defp restore_on_pod(worker, session, opts \\ []) do
     params =
       %{
@@ -3874,10 +3941,12 @@ defmodule Troupe.Plane.Harness do
       |> Map.merge(session_terms(session))
       |> Map.merge(idle_params(team_of(session)))
       |> Map.merge(repository_params(session))
+      |> Map.merge(first_start_params(session))
 
     case Router.push(worker, "session.activate", params) do
       {:ok, result} ->
         activated(worker, session, params)
+        :ok = Sessions.prompt_sent(session.id)
         {:ok, result}
 
       # The pod could not put the tree back and says why: the directory the session was
@@ -5069,6 +5138,10 @@ defmodule Troupe.Plane.Harness do
       "status" => session.status,
       "done_reason" => session.done_reason,
       "failed_reason" => session.failed_reason,
+      # Whether the plane holds the prompt it was created with, for a first start that has
+      # not happened: a session parked for its agent before it ran still does. Never the
+      # prompt itself.
+      "has_prompt" => is_binary(session.pending_prompt),
       "pending_approvals" => session.pending_approvals,
       "pending_questions" => session.pending_questions,
       "cost_micros" => session.cost_micros,

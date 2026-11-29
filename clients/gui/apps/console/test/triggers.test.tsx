@@ -274,6 +274,76 @@ describe("a webhook's key and a trigger on a GitHub repository", () => {
     expect(says(key)).toBe(false);
   });
 
+  it("makes a webhook trigger that checks a sender's signature, its minted secret shown once", async () => {
+    let copied: string | null = null;
+    Object.defineProperty(globalThis.navigator, "clipboard", { value: { writeText: async (text: string) => void (copied = text) }, configurable: true });
+
+    await newTrigger("tracker");
+    type(field("Fired by")!, "webhook");
+    type(await waitFor(() => field("Sender's signature"), "the signature's schemes"), "hmac_sha256_hex");
+    const needs = () => document.querySelector("form .actions .hint")?.textContent ?? "";
+    await waitFor(() => needs() === "Needs the header the sender signs in.", "the header wanted");
+    type(field("Signed in the header")!, "Linear-Signature");
+    await waitFor(() => !button("Preview")!.disabled, "the form complete");
+    button("Preview")!.click();
+    await waitFor(() => says("The plane mints the secret and shows it once"), "the preview");
+    await sees("hmac_sha256_hex in Linear-Signature, with a secret the plane mints");
+    button("Create tracker")!.click();
+
+    const panel = await waitFor(() => document.querySelector<HTMLElement>("section.signature-once"), "the secret");
+    const secret = panel.querySelector("code.secret")!.textContent!;
+    expect(secret).toMatch(/^[0-9a-f]{64}$/);
+    expect(trigger("core", "tracker")!.signature_secret).toBe(secret);
+    await sees("Linear-Signature", panel);
+    await sees(`${fake.plane.baseUrl}/trigger/trg-core-tracker`, panel);
+    // The key is answered once beside it, as for any new webhook trigger.
+    expect(document.querySelector("section.key-once")).not.toBeNull();
+    const put = fake.admin.audit.find((a) => a.action === "trigger.put" && a.subject_id === "core/tracker")!;
+    expect(put.detail?.["__signature__"]).toEqual({ scheme: "hmac_sha256_hex", header: "Linear-Signature", minted: true });
+    expect(JSON.stringify(fake.admin.audit)).not.toContain(secret);
+
+    button("Copy the secret", panel)!.click();
+    await waitFor(() => says("Copied.", panel), "copied");
+    expect(copied).toBe(secret);
+    button("I have copied it", panel)!.click();
+    await waitFor(() => !document.querySelector("section.signature-once"), "the secret, gone");
+    expect(says(secret)).toBe(false);
+
+    // Its page says the scheme and the header beside its URL, and never the secret.
+    visit("#/triggers/core/tracker");
+    await waitFor(() => heading() === "tracker" && says("Sender's signature"), "tracker");
+    await sees("hmac_sha256_hex in Linear-Signature");
+    await sees(`${fake.plane.baseUrl}/trigger/trg-core-tracker`);
+    expect(says(secret)).toBe(false);
+  });
+
+  it("takes the secret Slack issues pasted, and never shows it back", async () => {
+    await newTrigger("chat");
+    type(field("Fired by")!, "webhook");
+    type(await waitFor(() => field("Sender's signature"), "the signature's schemes"), "slack_v0");
+    const needs = () => document.querySelector("form .actions .hint")?.textContent ?? "";
+    await waitFor(() => needs() === "Needs Slack's signing secret.", "Slack's secret wanted");
+    await sees("Slack issues it: paste the signing secret from the app's Basic Information page.");
+    expect(field("Signed in the header")).toBeNull();
+
+    const pasted = "8f742231b10e8888abcd99edabcd00d1";
+    type(field("The sender's secret")!, pasted);
+    await waitFor(() => !button("Preview")!.disabled, "the form complete");
+    button("Preview")!.click();
+    await waitFor(() => says("slack_v0 in X-Slack-Signature, with the secret pasted"), "the preview");
+    expect(says(pasted)).toBe(false);
+    button("Create chat")!.click();
+
+    await waitFor(() => says("Recorded in the audit as trigger.put on core/chat"), "the audit's note");
+    expect(document.querySelector("section.signature-once")).toBeNull();
+    expect(trigger("core", "chat")!.signature_secret).toBe(pasted);
+    expect(says(pasted)).toBe(false);
+
+    visit("#/triggers/core/chat");
+    await waitFor(() => heading() === "chat" && says("slack_v0 in X-Slack-Signature"), "chat");
+    expect(says(pasted)).toBe(false);
+  });
+
   it("makes a trigger on a GitHub repository, fired by a label or a command, with no key", async () => {
     await newTrigger("fix-issues");
     type(field("Fired by")!, "github");

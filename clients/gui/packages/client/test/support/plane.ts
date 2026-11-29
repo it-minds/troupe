@@ -29,6 +29,8 @@ interface Row {
   status: string | null;
   /** A turn the harness stopped, `tool_failures` or `agent_failed`, until the next input (Decision 750). */
   failed_reason: string | null;
+  /** The plane still holds the prompt it was created with (a session parked for its agent before it ran). */
+  has_prompt: boolean;
   epoch: number;
   pinned: boolean;
   /** Hidden from the session list by its owner, for everyone; `sessions.list` lists it only when asked for archived ones. */
@@ -823,10 +825,36 @@ export class FakePlane {
     this.opts.room = { ...(this.opts.room ?? {}), [profile]: room };
   }
 
+  /** Waiting sessions the plane has given a pod, which that pod is still starting. */
+  private readonly onPod = new Set<string>();
+
+  /**
+   * Give a session that waits for a place a pod, which has not made it yet: the plane still
+   * answers `pending`, as `step: pod_starting`, until `placeWaiting`.
+   */
+  givePod(id: string): void {
+    if (this.rows.get(id)?.state === "pending") this.onPod.add(id);
+  }
+
+  /** What a session still waiting is answered, for the half of the wait it is in. */
+  private waitingFor(row: { id: string; epoch: number; profile: string }, epoch = row.epoch): Record<string, unknown> {
+    const starting = this.onPod.has(row.id);
+    return {
+      session_id: row.id,
+      epoch,
+      state: "pending",
+      mode: "waiting",
+      step: starting ? "pod_starting" : "waiting_for_a_pod",
+      reason: starting ? "the pod is starting the session" : `waiting for a free place on ${row.profile}`,
+      retry_after_ms: this.retryAfterMs,
+    };
+  }
+
   /** Give a session that waits for a place its place, as the scaler does when room comes. */
   placeWaiting(id: string): void {
     const row = this.rows.get(id);
     if (!row || row.state !== "pending") return;
+    this.onPod.delete(id);
     row.state = "active";
     // The prompt it held while it waited is its first turn now.
     const prompt = this.heldPrompts.get(id);
@@ -881,6 +909,7 @@ export class FakePlane {
       state: "active",
       status: "idle",
       failed_reason: null,
+      has_prompt: false,
       epoch: 1,
       pinned: false,
       archived: false,
@@ -916,6 +945,9 @@ export class FakePlane {
 
   /** Whether a person's own triggers are a repository's here, with no administrative half to say so. */
   ownTriggersGitops = false;
+
+  /** The teams that do not let their members schedule a trigger of their own. */
+  readonly ownTriggersNoScheduling = new Set<string>();
 
   /** What the people did to their own triggers, with no administrative half to record it. */
   readonly ownTriggerAudit: Array<{ actor: string; action: string; subject: string; detail: Record<string, unknown> }> = [];
@@ -1426,12 +1458,13 @@ export class FakePlane {
    * A session parked because its pod would not run it as `agent` (troupe #1267): read-only,
    * saying why, as a wake its pod refused leaves it.
    */
-  park(id: string, agent: string): void {
+  park(id: string, agent: string, opts: { unrun?: boolean } = {}): void {
     const row = this.rows.get(id);
     if (!row) throw new Error(`no session ${id}`);
     row.agent = agent;
     row.state = "read_only";
     row.failed_reason = "agent_not_here";
+    row.has_prompt = opts.unrun === true;
   }
 
   fail(id: string, reason: "tool_failures" | "agent_failed"): void {
@@ -1820,7 +1853,7 @@ export class FakePlane {
         const full = room !== undefined && room.active >= room.capacity;
         if (mode === "activate" && (row.state === "pending" || (row.state === "dormant" && full))) {
           row.state = "pending";
-          return { result: { session_id: row.id, epoch: row.epoch, state: "pending", mode: "waiting", reason: `waiting for a free place on ${row.profile}`, retry_after_ms: this.retryAfterMs } };
+          return { result: this.waitingFor(row) };
         }
         return { result: this.attachment(row, subject, name, role, mode) };
       }
@@ -1829,9 +1862,7 @@ export class FakePlane {
         const row = this.rows.get(String(params["session_id"] ?? ""));
         if (!row) return { error: { code: -32005, message: "not_found" } };
         this.mints.push(row.id);
-        if (row.state === "pending") {
-          return { result: { session_id: row.id, epoch: 1, state: "pending", mode: "waiting", reason: `waiting for a free place on ${row.profile}`, retry_after_ms: this.retryAfterMs } };
-        }
+        if (row.state === "pending") return { result: this.waitingFor(row, 1) };
         const role = row.owner === subject ? "owner" : "collaborator";
         return { result: this.attachment(row, subject, name, role, "activate") };
       }
@@ -2413,9 +2444,10 @@ export class FakePlane {
         return { result: { ...result, edited } };
       }
 
-      // A person's own triggers (troupe #1235): listed, switched off and on, and removed by
-      // them, every other trigger refused as not theirs.
+      // A person's own triggers (troupe #1235, #1281): listed, put, switched off and on, and
+      // removed by them, every other trigger refused as not theirs.
       case "trigger.own.list":
+      case "trigger.own.put":
       case "trigger.own.disable":
       case "trigger.own.enable":
       case "trigger.own.delete": {
@@ -2433,6 +2465,13 @@ export class FakePlane {
                     { error: { code: -32015, message: "managed_by_gitops", data: { kind: "Trigger", name, reason: "this plane is in gitops mode: a Trigger is a resource a repository holds, and a change to one is a commit there" } } })
                   : null,
             record: (actor, action, name, detail) => (admin ? admin.record(actor, action, name, detail) : this.ownTriggerAudit.push({ actor, action, subject: name, detail })),
+            profiles,
+            agentsOf: (profile) => this.agentsOf(profile, subject),
+            asksOf: (profile) => {
+              const permissions = (this.opts.profileSpecs ?? exampleProfiles()).find((p) => p.name === profile)?.permissions ?? {};
+              return [...(permissions.ask ?? []).map((rule) => ({ action: "ask" as const, rule })), ...(permissions.deny ?? []).map((rule) => ({ action: "deny" as const, rule }))];
+            },
+            membersMaySchedule: (team) => !this.ownTriggersNoScheduling.has(team),
           },
           subject,
           method,
@@ -2658,6 +2697,7 @@ export class FakePlane {
       status: session?.status ?? row.status,
       done_reason: null,
       failed_reason: row.failed_reason,
+      has_prompt: row.has_prompt,
       pending_approvals: session?.pendingApprovalCount ?? 0,
       cost_micros: session?.costMicros ?? 0,
       origin: row.origin,

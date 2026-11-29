@@ -1,9 +1,20 @@
 defmodule Troupe.Plane.Triggers.Own do
   @moduledoc """
-  A person's own triggers (#1235): the ones that run as their own sponsored principal in a
-  team, `svc:<team>/own-<handle>`, which a yes to a proposal makes. They spend the person's
-  budget, so the person may see them, switch them off and on, and remove them, as a team
-  administrator may, without asking one.
+  A person's own triggers (#1235, #1281): the ones that run as their own sponsored principal
+  in a team, `svc:<team>/own-<handle>`, which a yes to a proposal makes and which the person
+  may put themselves, a prompt of theirs on a schedule. They spend the person's budget, so
+  the person may see them, switch them off and on, and remove them, as a team administrator
+  may, without asking one.
+
+  A put makes a trigger under the rules a proposal's yes makes one by: the person's own
+  principal in the team, made or reused; `review: required`, the person told, one run at a
+  time, the team's visibility, `approvals: deny` with `allow` holding only tools the profile
+  does not ask before or deny; a run's budget no larger than a yes may give, nor than the
+  person's own; the five a person may hold in a team, reruns and puts alike; refused where
+  the team does not let members schedule, and on a gitops plane, where the refusal carries
+  the `Trigger` resource to commit. A put of a name they hold edits it, revised and audited
+  as an administrator's put is. A rerun a yes made is not edited by a put: its prompt is the
+  session's draft.
 
   Own means the trigger's principal is the subject a yes makes for this person in that
   team and the principal's sponsor is this person. A trigger under any other principal of
@@ -14,19 +25,34 @@ defmodule Troupe.Plane.Triggers.Own do
   under those actions with the person as actor and `via: own`, so the trail reads as an
   administrator's does. On a gitops plane a switch is refused as an administrator's is, the
   refusal audited; a removal is too, except of a row the cluster has no resource for, which
-  nothing in the repository holds. A removal frees one of the five a person may turn on in
-  a team, which counts every trigger their yes made, on or off.
+  nothing in the repository holds. A removal frees one of the five a person may hold in a
+  team, which counts every trigger under their own principal there, on or off.
   """
 
   import Ecto.Query
 
-  alias Troupe.Plane.{Audit, Gitops, Identity, Principals, Proposals, Repo, Sessions, Triggers}
+  alias Troupe.Plane.{
+    Audit,
+    Gitops,
+    Identity,
+    Principals,
+    ProfileView,
+    Proposals,
+    Repo,
+    Sessions,
+    Triggers
+  }
+
   alias Troupe.Plane.Gitops.Triggers, as: GitopsTriggers
   alias Troupe.Plane.Identity.{ServicePrincipal, Team, User}
   alias Troupe.Plane.Proposals.Made
   alias Troupe.Plane.Settings.Ladder
   alias Troupe.Plane.Triggers.{Cron, Run, Trigger}
   alias Troupe.Protocol.Error
+
+  @max_prompt_bytes 65_536
+  @default_budget_micros 1_000_000
+  @name ~r/^[a-z0-9][a-z0-9-]{0,62}$/
 
   @doc """
   The person's own triggers across their teams, by team and name, each with its schedule,
@@ -95,6 +121,367 @@ defmodule Troupe.Plane.Triggers.Own do
 
       {:ok, %{"team" => team.name, "name" => trigger.name, "deleted" => true}}
     end
+  end
+
+  @doc """
+  Make, or edit, one of the person's own triggers in `team`: `name`, `profile`, `agent`,
+  `cron` (five fields, UTC), `prompt`, `budget_micros` and `allow`. An edit sends what
+  changes and keeps the rest.
+  """
+  @spec put(User.t(), map()) :: {:ok, map()} | {:error, Error.t()}
+  def put(%User{} = user, params) when is_map(params) do
+    with {:ok, team} <- team_param(user, params["team"]),
+         {:ok, name} <- name_param(params["name"]),
+         {:ok, existing} <- editable(team, user, name),
+         :ok <- members_schedule(team),
+         :ok <- room_for(team, user, existing),
+         {:ok, fields} <- fields(user, team, params, existing),
+         :ok <- not_held_put(user, team, name, fields) do
+      write(user, team, name, existing, fields)
+    end
+  end
+
+  defp team_param(user, team) when is_binary(team) do
+    case Enum.find(teams(user), &(&1.name == team)) do
+      nil ->
+        {:error,
+         Error.new(:not_found, %{team: team, reason: "you are in no team called #{team}"})}
+
+      found ->
+        {:ok, found}
+    end
+  end
+
+  defp team_param(_user, _team), do: invalid("team", "team is a team's name")
+
+  defp name_param(name) when is_binary(name) do
+    if Regex.match?(@name, name), do: {:ok, name}, else: name_problem()
+  end
+
+  defp name_param(_name), do: name_problem()
+
+  defp name_problem,
+    do: invalid("name", "a name is lowercase letters, digits and dashes, at most 63")
+
+  # A name the person holds is theirs to edit, unless a yes made it; a name somebody
+  # else's trigger has is not theirs to take.
+  defp editable(team, user, name) do
+    case Triggers.get(team, name) do
+      nil ->
+        {:ok, nil}
+
+      trigger ->
+        mine = own_principal(team, user)
+
+        cond do
+          is_nil(mine) or mine.id != trigger.principal_id ->
+            name_taken(
+              team,
+              name,
+              "#{team.name} has a trigger called #{name} already, and it is not yours; choose another name"
+            )
+
+          Repo.exists?(from(m in Made, where: m.trigger_id == ^trigger.id)) ->
+            name_taken(
+              team,
+              name,
+              "#{name} reruns a report a session of yours published, and is switched off or removed, " <>
+                "not edited; choose another name for a trigger of your own"
+            )
+
+          true ->
+            {:ok, trigger}
+        end
+    end
+  end
+
+  defp name_taken(team, name, reason),
+    do:
+      {:error,
+       Error.new(:conflict, %{field: "name", trigger: "#{team.name}/#{name}", reason: reason})}
+
+  defp members_schedule(team) do
+    if Ladder.resolve(team).members_may_schedule,
+      do: :ok,
+      else:
+        {:error,
+         Error.new(:forbidden, %{
+           reason:
+             "#{team.name} does not let members schedule; a team admin can make a trigger there"
+         })}
+  end
+
+  # An edit takes no new slot; a new one needs one of the five.
+  defp room_for(_team, _user, %Trigger{}), do: :ok
+
+  defp room_for(team, user, nil) do
+    most = Proposals.max_per_person()
+
+    case Proposals.held(team, user) do
+      n when n < most ->
+        :ok
+
+      n ->
+        {:error,
+         Error.new(:forbidden, %{
+           limit: most,
+           held: n,
+           reason:
+             "you hold #{n} triggers in #{team.name}, on or off, the most there may be; " <>
+               "remove one to make another"
+         })}
+    end
+  end
+
+  # Each field as sent, or as the trigger being edited has it, checked as a whole.
+  defp fields(user, team, params, existing) do
+    kept = kept(existing)
+
+    with {:ok, profile} <- profile_param(user, team, pick(params, kept, "profile")),
+         {:ok, agent} <- agent_param(team, profile, pick(params, kept, "agent")),
+         {:ok, cron} <- cron_param(pick(params, kept, "cron")),
+         {:ok, prompt} <- prompt_param(pick(params, kept, "prompt")),
+         {:ok, budget} <- budget_param(user, pick(params, kept, "budget_micros")),
+         {:ok, allow} <- allow_param(profile, pick(params, kept, "allow")) do
+      {:ok,
+       %{
+         "profile" => profile,
+         "agent" => agent,
+         "source" => %{"kind" => "schedule", "cron" => cron, "tz" => "UTC"},
+         "prompt_template" => prompt,
+         "terms" => %{"budget_micros" => budget, "approvals" => "deny", "allow" => allow},
+         "visibility" => "team",
+         "lifespan" => "normal",
+         "review" => "required",
+         "notify" => [user.subject],
+         "concurrency" => 1
+       }}
+    end
+  end
+
+  defp kept(nil), do: %{}
+
+  defp kept(%Trigger{} = trigger) do
+    terms = trigger.terms || %{}
+
+    %{
+      "profile" => trigger.profile,
+      "agent" => trigger.agent,
+      "cron" => cron(trigger.source),
+      "prompt" => trigger.prompt_template,
+      "budget_micros" => terms["budget_micros"],
+      "allow" => terms["allow"]
+    }
+  end
+
+  defp pick(params, kept, key),
+    do: if(Map.has_key?(params, key), do: params[key], else: kept[key])
+
+  defp profile_param(user, team, profile) when is_binary(profile) and profile != "" do
+    if Identity.may_use?(user, profile, team),
+      do: {:ok, profile},
+      else:
+        {:error,
+         Error.new(:not_found, %{
+           field: "profile",
+           profile: profile,
+           reason: "you start no sessions on #{profile} through #{team.name}"
+         })}
+  end
+
+  defp profile_param(_user, _team, _profile), do: invalid("profile", "a trigger needs a profile")
+
+  # The agent its runs start as: one the profile offers the team, or none, which is the
+  # profile's default when a run starts.
+  defp agent_param(_team, _profile, agent) when agent in [nil, ""], do: {:ok, nil}
+
+  defp agent_param(team, profile, agent) when is_binary(agent) do
+    %{agents: agents} = ProfileView.offering(profile, Identity.entitlements_for(team, profile))
+
+    if agent in agents,
+      do: {:ok, agent},
+      else:
+        {:error,
+         Error.new(:invalid_params, %{
+           field: "agent",
+           agent: agent,
+           agents: agents,
+           reason: "#{profile} offers no agent called #{agent}" <> offered(agents)
+         })}
+  end
+
+  defp agent_param(_team, _profile, _agent), do: invalid("agent", "agent is a name")
+
+  defp offered([]), do: ""
+  defp offered(agents), do: "; it offers #{Enum.join(agents, ", ")}"
+
+  defp cron_param(cron) when is_binary(cron) do
+    case Cron.parse(cron) do
+      {:ok, _} -> {:ok, String.trim(cron)}
+      {:error, reason} -> invalid("cron", "the schedule is not readable: #{reason}")
+    end
+  end
+
+  defp cron_param(_cron),
+    do:
+      invalid(
+        "cron",
+        "a schedule is five fields in UTC, such as 0 6 * * 1 for Mondays at 06:00"
+      )
+
+  defp prompt_param(prompt) when is_binary(prompt) do
+    if String.trim(prompt) != "" and byte_size(prompt) <= @max_prompt_bytes,
+      do: {:ok, prompt},
+      else: prompt_problem()
+  end
+
+  defp prompt_param(_prompt), do: prompt_problem()
+
+  defp prompt_problem,
+    do: invalid("prompt", "the prompt is text of 1 to #{@max_prompt_bytes} bytes")
+
+  # As a yes may give a run, and never more than the person may spend in all.
+  defp budget_param(user, nil), do: budget_param(user, @default_budget_micros)
+
+  defp budget_param(%User{budget_micros: own}, micros) when is_integer(micros) do
+    most = Proposals.max_budget_micros()
+
+    cond do
+      micros < 1 or micros > most ->
+        invalid("budget_micros", "a run's budget is 1 to #{most} micros")
+
+      is_integer(own) and micros > own ->
+        invalid("budget_micros", "a run's budget is at most your own, #{own} micros")
+
+      true ->
+        {:ok, micros}
+    end
+  end
+
+  defp budget_param(_user, _micros),
+    do: invalid("budget_micros", "a run's budget is a whole number of micros")
+
+  defp allow_param(_profile, nil), do: {:ok, []}
+
+  defp allow_param(profile, allow) do
+    with nil <- Triggers.allow_problem(allow),
+         nil <- Proposals.refused_rule(profile, allow) do
+      {:ok, Enum.uniq(allow)}
+    else
+      {rule, sentence} ->
+        {:error,
+         Error.new(:invalid_params, %{field: "allow", rule: rule, reason: "#{rule}: #{sentence}"})}
+
+      reason when is_binary(reason) ->
+        invalid("allow", reason)
+    end
+  end
+
+  defp invalid(field, reason),
+    do: {:error, Error.new(:invalid_params, %{field: field, reason: reason})}
+
+  # On a gitops plane nothing is made: the refusal carries the resource to commit, as a
+  # proposal's yes hands it over, and the attempt is audited.
+  defp not_held_put(user, team, name, fields) do
+    if Gitops.enabled?() do
+      full = "#{team.name}/#{name}"
+
+      {:ok, _} =
+        Audit.record(user.subject, "trigger.put", full, %{
+          "outcome" => "refused",
+          "reason" => "managed_by_gitops",
+          "via" => "own"
+        })
+
+      trigger = %Trigger{
+        team: team,
+        name: name,
+        principal_id: nil,
+        enabled: true,
+        profile: fields["profile"],
+        agent: fields["agent"],
+        source: fields["source"],
+        prompt_template: fields["prompt_template"],
+        terms: fields["terms"],
+        visibility: fields["visibility"],
+        lifespan: fields["lifespan"],
+        review: fields["review"],
+        notify: fields["notify"],
+        concurrency: fields["concurrency"]
+      }
+
+      notes = [
+        "Triggers on this plane are kept in a repository: commit this file there.",
+        "spec.principal is a principal of #{team.name}'s that a team admin names; this file names none."
+      ]
+
+      error = Gitops.held(GitopsTriggers.kind(), full)
+
+      handed =
+        Map.merge(error.data, %{
+          yaml: Gitops.yaml(GitopsTriggers.manifest(trigger), notes),
+          path: "triggers/#{team.name}/#{name}.yaml"
+        })
+
+      {:error, %{error | data: handed}}
+    else
+      :ok
+    end
+  end
+
+  defp write(user, team, name, existing, fields) do
+    attrs =
+      fields
+      |> Map.put("name", name)
+      |> Map.merge(if(existing, do: %{}, else: %{"enabled" => true}))
+
+    Repo.transaction(fn ->
+      with {:ok, principal} <- Proposals.own_principal(team, user, fields["profile"], "own"),
+           {:ok, trigger} <-
+             Triggers.put(team, Map.put(attrs, "principal", principal.subject), user.subject) do
+        audit_put(user, team, name, existing, trigger, principal)
+        {trigger, principal}
+      else
+        {:error, %Error{} = error} -> Repo.rollback(error)
+      end
+    end)
+    |> case do
+      {:ok, {trigger, principal}} ->
+        {:ok,
+         %{
+           "trigger" => json(trigger, team, principal, DateTime.utc_now()),
+           "created" => is_nil(existing)
+         }}
+
+      {:error, %Error{} = error} ->
+        {:error, error}
+    end
+  end
+
+  defp audit_put(user, team, name, existing, trigger, principal) do
+    {:ok, revision} = Triggers.revise(trigger)
+
+    detail =
+      if(existing, do: comparable(existing), else: %{})
+      |> Audit.diff(comparable(trigger))
+      |> Map.merge(%{
+        "via" => "own",
+        "principal" => principal.subject,
+        "__revision__" => revision.revision,
+        "__revision_hash__" => revision.hash
+      })
+
+    {:ok, _} = Audit.record(user.subject, "trigger.put", "#{team.name}/#{name}", detail)
+  end
+
+  defp comparable(%Trigger{} = trigger) do
+    %{
+      "profile" => trigger.profile,
+      "agent" => trigger.agent,
+      "source" => trigger.source,
+      "prompt_template" => trigger.prompt_template,
+      "terms" => trigger.terms
+    }
   end
 
   # -- whose ------------------------------------------------------------------------
@@ -198,6 +585,9 @@ defmodule Troupe.Plane.Triggers.Own do
     made = Repo.get_by(Made, trigger_id: trigger.id)
 
     %{
+      # `rerun` where a yes made it, `own` where the person put it; an own one carries what
+      # a put takes, so a screen can edit it.
+      "kind" => if(made, do: "rerun", else: "own"),
       "id" => trigger.id,
       "team" => team.name,
       "name" => trigger.name,
@@ -212,6 +602,15 @@ defmodule Troupe.Plane.Triggers.Own do
       # The session whose yes made it and the artifact it reruns, where a yes made it.
       "session_id" => made && made.session_id,
       "artifact_id" => made && made.artifact_id
+    }
+    |> Map.merge(if(made, do: %{}, else: put_fields(trigger)))
+  end
+
+  defp put_fields(%Trigger{} = trigger) do
+    %{
+      "agent" => trigger.agent,
+      "prompt" => trigger.prompt_template,
+      "allow" => get_in(trigger.terms || %{}, ["allow"]) || []
     }
   end
 

@@ -16,6 +16,12 @@
 // which is shown once, with a button that copies it; a trigger on a GitHub repository is
 // fired by the App's signed deliveries and has none.
 //
+// A webhook trigger may also check a sender's signature beside its key, for a sender that
+// signs its deliveries and sets no Authorization header: the form offers the three schemes
+// the plane checks, the header for the one that names its own, and a place to paste the
+// secret where the sender issues it. A secret the plane mints is shown once, as the key is;
+// the trigger's page says the scheme and the header beside its URL, and never the secret.
+//
 // Running one now, by hand, is a plain confirm that says what it starts and spends, and the
 // run it makes is linked on Runs. Rotating a webhook trigger's key is typed by its name,
 // after saying that the old key stops working the moment it is done; the new one is shown
@@ -33,9 +39,9 @@
 // the repository after a console edit, or gone from the repository and still running).
 
 import { useState } from "react";
-import type { JSX } from "react";
+import type { JSX, ReactNode } from "react";
 import { ownByLine } from "@troupe/client";
-import type { AdminTeam, Trigger, TriggerCopied, TriggerCopyState, TriggerFired, TriggerKey, TriggerPut, TriggerRepository, TriggerResource } from "@troupe/client";
+import type { AdminTeam, SignatureSet, Trigger, TriggerCopied, TriggerCopyState, TriggerFired, TriggerKey, TriggerPut, TriggerRepository, TriggerResource, TriggerSignature } from "@troupe/client";
 import { go, href } from "../route";
 import { recorded, show, useConsole, useLoad } from "../console";
 import { AuditNote, DetailList, Empty, Field, Fields, GitopsProblem, Loaded, Locked, Preview, Region, Status, linesOf, modeOf, useChange, when } from "./bits";
@@ -45,6 +51,19 @@ import type { DiffLine, Done } from "./bits";
 function useTeams(): ReturnType<typeof useLoad<AdminTeam[]>> {
   const { admin } = useConsole();
   return useLoad(() => admin.teams(), [admin]);
+}
+
+/** The schemes a sender's signature is checked by, and who signs that way. */
+const SCHEMES: Array<{ value: string; words: string }> = [
+  { value: "hmac_sha256_hex", words: "an HMAC-SHA256 of the body, as hex, in a header it names (Linear, GitHub-style senders)" },
+  { value: "standard_webhooks", words: "Standard Webhooks: webhook-id, webhook-timestamp and webhook-signature (Svix, GitLab)" },
+  { value: "slack_v0", words: "Slack's v0 signature in X-Slack-Signature, which also answers Slack's URL check" },
+];
+
+/** A signature in words: its scheme and the header it is read from; never the secret. */
+function signatureWords(s: { scheme: string; header?: string | undefined } | null | undefined): string {
+  if (!s) return "none";
+  return `${s.scheme} in ${s.header ?? "its own header"}`;
 }
 
 /** What fires it, in words. */
@@ -144,6 +163,7 @@ function TeamTriggers({ team }: { team: AdminTeam }): JSX.Element {
   const [creating, setCreating] = useState(false);
   const [copying, setCopying] = useState<TriggerResource | null>(null);
   const [minted, setMinted] = useState<{ name: string; key: string; url: string } | null>(null);
+  const [signed, setSigned] = useState<{ name: string; answer: TriggerPut } | null>(null);
   const { done, apply } = useChange(reload);
 
   return (
@@ -164,6 +184,7 @@ function TeamTriggers({ team }: { team: AdminTeam }): JSX.Element {
             )}
             {done && <AuditNote action={done.action} subject={done.subject} detail={done.detail} />}
             {minted && <KeyOnce name={minted.name} secret={minted.key} url={minted.url} onDone={() => setMinted(null)} />}
+            {signed && <SignatureAnswer name={signed.name} answer={signed.answer} onDone={() => setSigned(null)} />}
             {triggers.length === 0 ? (
               <Empty title={<><code>{team.name}</code> has no trigger</>}>{locked ? "A trigger is a manifest in the repository." : "Make one below."}</Empty>
             ) : (
@@ -258,6 +279,7 @@ function TeamTriggers({ team }: { team: AdminTeam }): JSX.Element {
                   const write = async (): Promise<TriggerPut> => {
                     const answer = await admin.putTrigger({ team: team.name, name, ...changes });
                     if (answer.key) setMinted({ name, key: answer.key, url: answer.url ?? "" });
+                    if (answer.signature?.secret || answer.signature_refused) setSigned({ name, answer });
                     return answer;
                   };
                   await apply("trigger.put", `${team.name}/${name}`, write, `${name} is a trigger of ${team.name}.`, (a) => (a as { changes?: Record<string, unknown> }).changes);
@@ -423,9 +445,23 @@ function InRepository({ repository, busy, onCopy }: { repository: TriggerReposit
  * says they have it; reading the trigger again shows only that it has a key.
  */
 function KeyOnce({ name, secret, url, onDone }: { name: string; secret: string; url: string; onDone: () => void }): JSX.Element {
+  const address = useAddress(url);
+  return (
+    <SecretOnce className="card key-once" title={`${name}'s webhook key`} secret={secret} copy="Copy the key" onDone={onDone}>
+      POST to <code>{address}</code> with <code>Authorization: Bearer</code> and this key. Copy it now: it is not shown again, and losing it costs a rotation.
+    </SecretOnce>
+  );
+}
+
+/** Where a sender POSTs, from the path the plane answers. */
+function useAddress(url: string): string {
   const { plane } = useConsole();
+  return `${plane.url.replace(/\/$/, "")}${url}`;
+}
+
+/** A secret the plane answers once, with a button that copies it, kept on screen until the person says they have it. */
+function SecretOnce({ className, title, secret, copy: label, onDone, children }: { className: string; title: string; secret: string; copy: string; onDone: () => void; children: ReactNode }): JSX.Element {
   const [copied, setCopied] = useState<"yes" | "no" | null>(null);
-  const address = `${plane.url.replace(/\/$/, "")}${url}`;
   const copy = async () => {
     try {
       await globalThis.navigator.clipboard.writeText(secret);
@@ -435,19 +471,17 @@ function KeyOnce({ name, secret, url, onDone }: { name: string; secret: string; 
     }
   };
   return (
-    <section className="card key-once" aria-label={`${name}'s webhook key`}>
+    <section className={className} aria-label={title}>
       <header>
-        <span>{name}'s webhook key</span>
+        <span>{title}</span>
       </header>
-      <p>
-        POST to <code>{address}</code> with <code>Authorization: Bearer</code> and this key. Copy it now: it is not shown again, and losing it costs a rotation.
-      </p>
+      <p>{children}</p>
       <p>
         <code className="mono secret">{secret}</code>
       </p>
       <div className="actions">
         <button type="button" className="primary" onClick={() => void copy()}>
-          Copy the key
+          {label}
         </button>
         <button type="button" onClick={onDone}>
           I have copied it
@@ -456,6 +490,29 @@ function KeyOnce({ name, secret, url, onDone }: { name: string; secret: string; 
       {copied === "yes" && <p className="note" role="status">Copied.</p>}
       {copied === "no" && <p className="note" role="status">This browser would not copy it; select it above and copy it by hand.</p>}
     </section>
+  );
+}
+
+/**
+ * What a put that set a signature answered: the secret the plane minted, this once, for the
+ * person to give the sender; or, where OpenBao would not take it, that the trigger was saved
+ * and checks no signature, and why.
+ */
+function SignatureAnswer({ name, answer, onDone }: { name: string; answer: TriggerPut; onDone: () => void }): JSX.Element | null {
+  const address = useAddress(answer.url ?? "");
+  if (answer.signature_refused) {
+    return (
+      <p className="note" role="status">
+        {name} is saved, and checks no sender's signature: {answer.signature_refused}.
+      </p>
+    );
+  }
+  const signature: SignatureSet | undefined = answer.signature;
+  if (!signature?.secret) return null;
+  return (
+    <SecretOnce className="card signature-once" title={`${name}'s signing secret`} secret={signature.secret} copy="Copy the secret" onDone={onDone}>
+      Give the sender this secret to sign with. It POSTs to <code>{address}</code> and signs each delivery in <code>{signature.header}</code> ({signature.scheme}). Copy it now: it is not shown again, and losing it costs a new one.
+    </SecretOnce>
   );
 }
 
@@ -509,6 +566,7 @@ export function TriggerPage({ team, name }: { team: string; name: string }): JSX
   const [fixing, setFixing] = useState<string | null>(null);
   const [fired, setFired] = useState<TriggerFired | null>(null);
   const [minted, setMinted] = useState<TriggerKey | null>(null);
+  const [signed, setSigned] = useState<TriggerPut | null>(null);
   const [gone, setGone] = useState<Done | null>(null);
   const { done, apply } = useChange(reload);
 
@@ -564,6 +622,7 @@ export function TriggerPage({ team, name }: { team: string; name: string }): JSX
               {done && <AuditNote action={done.action} subject={done.subject} detail={done.detail} />}
               {fired && <FiredNote name={name} fired={fired} />}
               {minted && <KeyOnce name={name} secret={minted.key} url={minted.url} onDone={() => setMinted(null)} />}
+              {signed && <SignatureAnswer name={name} answer={signed} onDone={() => setSigned(null)} />}
               <Fields
                 rows={[
                   ["State", <TriggerState trigger={t} />],
@@ -578,7 +637,9 @@ export function TriggerPage({ team, name }: { team: string; name: string }): JSX
                   ["Spends, per run", Object.keys(terms).length ? Object.entries(terms).map(([k, v]) => `${k}: ${show(v)}`).join(", ") : "the defaults"],
                   ["Collaborators on each run", notifyList.length ? notifyList.join(", ") : "none"],
                   ["Its outcome is posted to", <span className="mono">{show(t.notify_url)}</span>],
+                  ...(keyed ? ([["Its URL", <TriggerUrl id={t.id} />]] as Array<[string, JSX.Element]>) : []),
                   ["Webhook key", t.has_key ? `set${t.key_rotated_at ? `, minted ${when(t.key_rotated_at)}` : ""}` : "none"],
+                  ...(keyed ? ([["Sender's signature", signatureLine(t.signature)]] as Array<[string, string]>) : []),
                   ["Last fired", when(t.last_fired_at)],
                   ["Made by", show(t.created_by)],
                   ["Changed", when(t.updated_at)],
@@ -730,7 +791,12 @@ export function TriggerPage({ team, name }: { team: string; name: string }): JSX
                   names={[]}
                   onCancel={() => setEditing(false)}
                   onConfirm={async (changes) => {
-                    await apply("trigger.put", `${team}/${name}`, () => admin.putTrigger({ team, name, ...changes }), `${name} is changed.`, (a) => (a as { changes?: Record<string, unknown> }).changes);
+                    const write = async (): Promise<TriggerPut> => {
+                      const answer = await admin.putTrigger({ team, name, ...changes });
+                      if (answer.signature?.secret || answer.signature_refused) setSigned(answer);
+                      return answer;
+                    };
+                    await apply("trigger.put", `${team}/${name}`, write, `${name} is changed.`, (a) => (a as { changes?: Record<string, unknown> }).changes);
                     setEditing(false);
                   }}
                 />
@@ -795,6 +861,17 @@ export function TriggerPage({ team, name }: { team: string; name: string }): JSX
   );
 }
 
+/** A keyed trigger's URL, as a sender is given it. */
+function TriggerUrl({ id }: { id: string }): JSX.Element {
+  return <span className="mono">{useAddress(`/trigger/${id}`)}</span>;
+}
+
+/** A trigger's signature as its page says it: the scheme, the header, and when it was set. */
+function signatureLine(s: TriggerSignature | null | undefined): string {
+  if (!s) return "none: only its key fires it";
+  return `${signatureWords(s)}${s.rotated_at ? `, set ${when(s.rotated_at)}` : ""}`;
+}
+
 // -- making and changing one -------------------------------------------------------------
 
 interface TriggerFields {
@@ -819,6 +896,10 @@ interface TriggerFields {
   review: string;
   concurrency: string;
   notifyUrl: string;
+  /** A webhook's sender's signature: its scheme ("" for none), the header for the scheme that names one, and a secret pasted from the sender (never read back). */
+  scheme: string;
+  signatureHeader: string;
+  signatureSecret: string;
 }
 
 function fieldsOf(t: Trigger | null): TriggerFields {
@@ -842,6 +923,19 @@ function fieldsOf(t: Trigger | null): TriggerFields {
     review: t?.review === "none" || t?.review === false ? "none" : "required",
     concurrency: String(t?.concurrency ?? 1),
     notifyUrl: t?.notify_url ?? "",
+    scheme: t?.signature?.scheme ?? "",
+    signatureHeader: t?.signature?.scheme === "hmac_sha256_hex" ? t.signature.header : "",
+    signatureSecret: "",
+  };
+}
+
+/** The signature the form asks for, as `admin.trigger.put` takes it: null for none; a pasted secret only where one is pasted. */
+function signatureOf(f: TriggerFields): Record<string, unknown> | null {
+  if (!f.scheme) return null;
+  return {
+    scheme: f.scheme,
+    ...(f.scheme === "hmac_sha256_hex" ? { header: f.signatureHeader.trim() } : {}),
+    ...(f.signatureSecret.trim() ? { secret: f.signatureSecret.trim() } : {}),
   };
 }
 
@@ -868,6 +962,8 @@ function valuesOf(f: TriggerFields): Record<string, unknown> {
     review: f.review,
     concurrency: /^\d+$/.test(f.concurrency.trim()) ? Number(f.concurrency.trim()) : f.concurrency,
     notify_url: f.notifyUrl.trim() || null,
+    // A signature is a plain webhook's; on any other the plane drops one with the source.
+    ...(f.kind === "webhook" ? { signature: signatureOf(f) } : {}),
   };
 }
 
@@ -912,6 +1008,10 @@ function TriggerForm({
           : null
       : null;
   const queryProblem = f.kind === "github" && /(^|\s)-?(repo|org|user|is|type|state|archived):/i.test(f.query) ? "The plane adds the repository and is:issue is:open itself." : null;
+  const signing = f.kind === "webhook" && f.scheme !== "";
+  const headerProblem = signing && f.scheme === "hmac_sha256_hex" && f.signatureHeader.trim() !== "" && !/^[A-Za-z0-9-]{1,64}$/.test(f.signatureHeader.trim()) ? "A header's name, such as Linear-Signature." : null;
+  // Slack issues its signing secret, and a scheme newly chosen for Slack has none here yet.
+  const slackSecretWanted = signing && f.scheme === "slack_v0" && !f.signatureSecret.trim() && existing?.signature?.scheme !== "slack_v0";
   // What the form still needs before it can be previewed, in the order the fields are, as a person would ask for them.
   const wanted = [
     creating && !name ? "a name" : null,
@@ -920,6 +1020,8 @@ function TriggerForm({
     f.kind === "github" && !f.repository.trim() ? "a repository" : null,
     f.kind === "github" && !f.label.trim() && !f.command.trim() && !f.sweep.trim() ? "a label, a command or a sweep" : null,
     creating && f.kind === "schedule" && !f.cron.trim() ? "a schedule" : null,
+    signing && f.scheme === "hmac_sha256_hex" && !f.signatureHeader.trim() ? "the header the sender signs in" : null,
+    slackSecretWanted ? "Slack's signing secret" : null,
   ].filter((w): w is string => w !== null);
   const missing = wanted.length > 0;
   const set = (patch: Partial<TriggerFields>) => setF({ ...f, ...patch });
@@ -928,7 +1030,13 @@ function TriggerForm({
     return (
       <Preview
         title={`trigger/${team.name}/${name}`}
-        lines={lines.map((l) => (l.field === "source" ? { ...l, from: l.from ? firedBy(l.from as Record<string, unknown>) : null, to: firedBy(l.to as Record<string, unknown>) } : l))}
+        lines={lines.map((l) =>
+          l.field === "source"
+            ? { ...l, from: l.from ? firedBy(l.from as Record<string, unknown>) : null, to: firedBy(l.to as Record<string, unknown>) }
+            : l.field === "signature"
+              ? { ...l, from: creating ? null : signatureWords(existing?.signature), to: signatureTo(l.to as { scheme: string; header?: string; secret?: string } | null) }
+              : l,
+        )}
         effects={triggerWords(team.name, name, creating, changes)}
         verb={creating ? `Create ${name}` : "Apply"}
         onCancel={() => setPreviewing(false)}
@@ -1042,6 +1150,39 @@ function TriggerForm({
           {(p) => <input {...p} value={f.provider} onChange={(e) => set({ provider: e.target.value })} autoComplete="off" spellCheck={false} />}
         </Field>
       )}
+      {f.kind === "webhook" && (
+        <Field label="Sender's signature" hint="For a sender that signs its deliveries and sets no Authorization header. Its key fires it either way.">
+          {(p) => (
+            <select {...p} value={f.scheme} onChange={(e) => set({ scheme: e.target.value })}>
+              <option value="">none: only its key</option>
+              {SCHEMES.map((s) => (
+                <option key={s.value} value={s.value}>
+                  {s.words}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+      )}
+      {signing && f.scheme === "hmac_sha256_hex" && (
+        <Field label="Signed in the header" hint="The header the sender puts the hex HMAC in, such as Linear-Signature." error={headerProblem}>
+          {(p) => <input {...p} value={f.signatureHeader} onChange={(e) => set({ signatureHeader: e.target.value })} autoComplete="off" spellCheck={false} />}
+        </Field>
+      )}
+      {signing && (
+        <Field
+          label="The sender's secret"
+          hint={
+            f.scheme === "slack_v0"
+              ? "Slack issues it: paste the signing secret from the app's Basic Information page."
+              : f.scheme === "standard_webhooks"
+                ? "Where the sender issues one, paste it (whsec_ and base64). Empty, the plane mints one and shows it once."
+                : "Where the sender issues one, paste it (Linear does). Empty, the plane mints one and shows it once."
+          }
+        >
+          {(p) => <input {...p} type="password" value={f.signatureSecret} onChange={(e) => set({ signatureSecret: e.target.value })} autoComplete="off" spellCheck={false} />}
+        </Field>
+      )}
       <Field label="Its sessions are seen by" hint="Who may see the sessions it starts.">
         {(p) => (
           <select {...p} value={f.visibility} onChange={(e) => set({ visibility: e.target.value })}>
@@ -1069,7 +1210,7 @@ function TriggerForm({
       </Field>
       {!creating && <p className="note">Its terms and who is made a collaborator on each run are kept as they are; this form does not change them.</p>}
       <div className="actions">
-        <button type="submit" className="primary" disabled={Boolean(missing || nameProblem || cronProblem || repositoryProblem || sweepProblem || queryProblem) || lines.length === 0}>
+        <button type="submit" className="primary" disabled={Boolean(missing || nameProblem || cronProblem || repositoryProblem || sweepProblem || queryProblem || headerProblem) || lines.length === 0}>
           Preview
         </button>
         <button type="button" onClick={onCancel}>
@@ -1091,7 +1232,18 @@ function triggerWords(team: string, name: string, creating: boolean, changes: Re
     } else if (source["kind"] === "webhook") {
       out.push("It is made with its webhook key, which is shown once, here, when it is created: copy it then.");
     }
-  } else {
+  }
+  const signature = changes["signature"] as { scheme: string; header?: string; secret?: string } | null | undefined;
+  if (signature) {
+    out.push(
+      signature.secret
+        ? `A delivery signed with the secret you pasted, ${signatureWords(signature)}, fires it as its key does. The plane keeps the secret in OpenBao and never shows it.`
+        : `A delivery signed ${signatureWords(signature)} fires it as its key does. The plane mints the secret and shows it once, here: give it to the sender then.`,
+    );
+  } else if (signature === null && !creating) {
+    out.push("It stops checking a sender's signature: only its key fires it, and the secret is taken out of OpenBao.");
+  }
+  if (!creating) {
     if ("source" in changes) out.push(`From now it fires ${firedBy(changes["source"] as Record<string, unknown>)}.`);
     if ("profile" in changes || "principal" in changes) out.push("Runs already going carry on as they started; the next one uses the new setting.");
     out.push("The plane makes a new revision of its document; runs say which revision they ran.");
@@ -1099,6 +1251,15 @@ function triggerWords(team: string, name: string, creating: boolean, changes: Re
   return out;
 }
 
+
+/** A signature a change asks for, in a preview's words: never the pasted secret. */
+function signatureTo(s: { scheme: string; header?: string; secret?: string } | null): string {
+  if (!s) return "none";
+  return `${signatureWords({ scheme: s.scheme, header: s.header ?? SCHEME_HEADERS[s.scheme] })}, ${s.secret ? "with the secret pasted" : "with a secret the plane mints"}`;
+}
+
+/** The header each scheme that names its own signs in. */
+const SCHEME_HEADERS: Record<string, string> = { standard_webhooks: "webhook-signature", slack_v0: "X-Slack-Signature" };
 
 /** A list as a sentence says it: `a`, `a and b`, `a, b and c`. */
 function inWords(items: string[]): string {

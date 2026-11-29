@@ -22,7 +22,10 @@
 //
 // A session woken on a profile with no room waits for a place as a new one does: the
 // plane answers `pending` with `retry_after_ms` and no endpoint, and the attachment says
-// `waiting` and asks again with `token.mint` until the session is placed.
+// `waiting` and asks again with `token.mint` until the session is placed. Once the plane
+// has given it a pod, the answer is still `pending` until that pod has made the session
+// (`step: pod_starting`), and the attachment says `starting` meanwhile: a pod's endpoint is
+// asked for only once the pod can serve it.
 
 import type { AuthSession } from "./auth.js";
 import { TroupeConnection, TroupeRpcError } from "./connection.js";
@@ -84,7 +87,7 @@ export interface AttachOptions {
   fromCheckpoint?: boolean;
 }
 
-export type AttachStatus = "connecting" | "waiting" | "live" | "refreshing" | "reconnecting" | "closed" | "failed";
+export type AttachStatus = "connecting" | "waiting" | "starting" | "live" | "refreshing" | "reconnecting" | "closed" | "failed";
 
 /** The least time between two asks while a session waits for a place. */
 const WAIT_FLOOR_MS = 250;
@@ -213,12 +216,13 @@ export class SessionAttachment {
   }
 
   /**
-   * The plane's answer once the session has a pod. While it waits for a place (`pending`),
-   * `waiting` with the plane's reason, and `token.mint` again as `retry_after_ms` says.
+   * The plane's answer once the session's pod has it. While it waits for a place (`pending`),
+   * `waiting` with the plane's reason, or `starting` once its pod is making it, and
+   * `token.mint` again as `retry_after_ms` says.
    */
   private async placed(answer: Attachment): Promise<Attachment> {
     while (answer.state === "pending") {
-      this.set("waiting", typeof answer["reason"] === "string" ? answer["reason"] : undefined);
+      this.set(answer.step === "pod_starting" ? "starting" : "waiting", typeof answer["reason"] === "string" ? answer["reason"] : undefined);
       await new Promise((r) => setTimeout(r, Math.max(WAIT_FLOOR_MS, answer.retry_after_ms ?? 2_000)));
       if (this.stopped || this.opts.alive?.() === false) throw new Error(`stopped waiting for a place for ${this.sessionId}`);
       answer = await this.opts.mint();

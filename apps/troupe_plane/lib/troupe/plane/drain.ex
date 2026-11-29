@@ -338,11 +338,12 @@ defmodule Troupe.Plane.Drain do
   @doc """
   Mark dormant a session counted as running that names no pod (`Sessions.adrift/1`), as
   its pod's idle timer would have: the same write, the slot counted again and the budget
-  slice given back, so a client reads it as asleep and wakes it as usual.
+  slice given back, so a client reads it as asleep and wakes it as usual. The same for one
+  a pod was given and never started (`Sessions.unstarted/1`), on the pod its row names.
   """
   @spec rest(Session.t()) :: {:ok, String.t()} | {:error, term()}
   def rest(%Session{} = session) do
-    case Sessions.dormant_on(session.id, nil) do
+    case Sessions.dormant_on(session.id, session.worker_id) do
       {:ok, _session} ->
         Placement.release(session.profile, session.id)
         release_budget(session.id)
@@ -365,11 +366,14 @@ defmodule Troupe.Plane.Drain do
   the ledger's open reservations, so a slice left open is held for good. A second
   release, such as a pod's `session.unrestorable` report after this one, finds nothing
   to give back.
+
+  A prompt the session waited with goes with it, unless `keep_prompt: true` (a session
+  parked for its agent, which a move can still start).
   """
-  @spec park(Session.t()) :: String.t()
-  def park(%Session{} = session) do
+  @spec park(Session.t(), keyword()) :: String.t()
+  def park(%Session{} = session, opts \\ []) do
     Placement.release(session.profile, session.id)
-    Sessions.read_only(session.id)
+    Sessions.read_only(session.id, opts)
     Budget.release(session.team_id, session.id, answerable_for(session), session.profile)
     session.id
   end

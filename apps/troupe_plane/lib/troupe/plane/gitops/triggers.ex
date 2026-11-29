@@ -43,10 +43,11 @@ defmodule Troupe.Plane.Gitops.Triggers do
   ## What stays the plane's
 
   The trigger's key, which `admin.trigger.key.rotate` mints and the row holds only as a
-  salted hash; when it last fired; its revisions and its runs. None of them is in a
-  resource. The row is changed in place, so none of them moves when the repository changes
-  the trigger. A resource that goes takes its row with it, runs and key included, as
-  `admin.trigger.delete` did.
+  salted hash; the sender's signature it checks beside the key, which the same call with
+  `which: signature` sets, its secret in transit; when it last fired; its revisions and its
+  runs. None of them is in a resource. The row is changed in place, so none of them moves
+  when the repository changes the trigger. A resource that goes takes its row with it, runs,
+  key and signature included, as `admin.trigger.delete` did.
   """
 
   @behaviour Troupe.Plane.Gitops
@@ -447,7 +448,20 @@ defmodule Troupe.Plane.Gitops.Triggers do
   defp blank?(value), do: value in [nil, "", [], %{}]
 
   defp notes(trigger) do
-    key_note(trigger) ++ name_note(trigger)
+    key_note(trigger) ++ signature_note(trigger) ++ name_note(trigger)
+  end
+
+  defp signature_note(trigger) do
+    case Triggers.signature(trigger) do
+      nil ->
+        []
+
+      %{scheme: scheme, header: header} ->
+        [
+          "It also checks a sender's #{scheme} signature in #{header}, whose secret stays in the",
+          "plane's OpenBao and is not in this file; it too goes on working after the switch."
+        ]
+    end
   end
 
   defp key_note(%Trigger{key_hash: hash} = trigger) when is_binary(hash) do

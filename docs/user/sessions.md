@@ -27,7 +27,8 @@ Starting a session begins with the message (*New session*, `/new`). One sentence
 it says how it runs, "Runs on the platform with dev as build · everyone on core can open
 it", each word a picker; the profile is the last used with room, else the first with room,
 and a line says which. `@dev`, `#plan`, `/local` in the message set those and are removed
-before the agent reads it; a full profile says *Queue it* and starts when a place frees. If
+before the agent reads it; a full profile says *Queue it* and starts when a place frees,
+saying *The pod is starting the session* once it has one and opening once that pod has it. If
 two of your teams may use the profile you pick the team once (its budget pays); it is kept.
 On the platform, *Only me, until I invite people* (`/new --only-me`, `troupe run
 --only-me`) starts it as yours alone on the team's profile, marked *only you*, until you
@@ -38,7 +39,8 @@ for it on [a new session](terminal-screen.md#a-new-session).
 
 A session is **Normal** unless you say otherwise: it sleeps when nothing runs, wakes when
 you use it, and stays until you erase it. Two other lifespans are chosen in the same
-sentence as you start it, or later from the session's ⋯ (`/lifespan` in the terminal):
+sentence as you start it, or later in the desktop app's backstage, the pane the session
+head's ⋯ opens (`/lifespan` in the terminal):
 
 - **Throwaway**, for a short question: erased a day after it goes quiet, which is
   24 hours after it last worked by default (your administrator sets 1 to 168). Its row says
@@ -80,7 +82,7 @@ and in the terminal's status line. A call its profile refused is drawn as **refu
 failed, with the harness's sentence saying why.
 
 You may mark one of your own sessions on the platform sensitive yourself, before it reads
-anything or after: **Make it sensitive** in the session's ⋯ or on the console's *Your
+anything or after: **Make it sensitive** in the session's backstage or on the console's *Your
 sessions*, the *Sensitive* switch as you start it, `/sensitive` in the terminal (it asks
 first; `/sensitive y` marks it), `/new --sensitive` or `troupe run --profile NAME
 --sensitive`. Each asks once more, since it is one-way.
@@ -119,7 +121,7 @@ A project's `.troupe/config.yaml` sets none of it. *This computer* in the deskto
 - a call the daemon makes to one of your servers for it, which marks it where `marked_by`
   names the call and is refused where `deny` does.
 
-You may mark one by hand, one-way: **Make it sensitive** in its ⋯, or `/sensitive` in the
+You may mark one by hand, one-way: **Make it sensitive** in its backstage, or `/sensitive` in the
 terminal.
 
 ## Raising a session to the current configuration
@@ -134,6 +136,16 @@ waits and happens when it is done; a sleeping session takes it when it next wake
 refused, saying why, when the new version no longer has the agent the session runs as.
 There is no going back to an older version; an administrator republishes the old content
 instead, and you update to that.
+
+## A session whose agent is gone
+
+When a profile stops offering the agent a session on the platform ran as, the session is
+parked: you can read everything it did, and it is read-only. The session list says *parked:
+its agent is gone*. Its owner moves it to an agent the profile offers now, and it wakes as
+that agent. In the terminal `/agent` alone says which agent is gone and lists the ones to
+move it to, and `/agent build` moves it to `build` and wakes it; the desktop app has a
+button for each agent in the composer's place. Anybody else who tries is told that only its
+owner moves it.
 
 ## Private session
 

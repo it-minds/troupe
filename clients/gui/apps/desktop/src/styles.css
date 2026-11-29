@@ -1087,7 +1087,7 @@ main {
   flex: none;
   margin-right: var(--space-6);
 }
-/* The owner's ⋯ beside a row (rename, keep at the top, archive or unarchive), its menu drawn as the head's is;
+/* The owner's ⋯ beside a row (rename, keep at the top, archive or unarchive), its menu a sheet under it;
    a row being renamed is its name as a field, in the row's place. */
 .rows .row-menu {
   flex: none;
@@ -1387,11 +1387,7 @@ main {
   color: var(--text-primary);
   background: var(--bg-raised);
 }
-/* The ⋯ menu: a sheet under the head, its items as the composer's popovers draw them. */
-.session-menu {
-  position: relative;
-}
-.session-menu .menu-pop,
+/* A row's ⋯ menu: a sheet under its button, its items as the composer's popovers draw them. */
 .row-menu .menu-pop {
   position: absolute;
   top: calc(100% + 6px);
@@ -1405,40 +1401,17 @@ main {
   display: flex;
   flex-direction: column;
 }
-.session-menu .menu-pop[hidden],
 .row-menu .menu-pop[hidden] {
   display: none;
 }
-.session-menu .item,
 .row-menu .item {
   flex-direction: column;
   gap: 2px;
 }
-.session-menu .menu-remote {
-  padding: 8px 10px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-.session-menu .menu-facts {
-  margin: 4px 10px 6px;
-  padding-top: 8px;
-  border-top: var(--bw-hairline) solid var(--border-hairline);
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 4px 12px;
-  font: var(--t-ui-small);
-  color: var(--text-secondary);
-}
-.session-menu .menu-facts dt {
-  font: var(--t-micro);
-  letter-spacing: var(--tracking-micro);
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-.session-menu .menu-facts dd {
-  margin: 0;
-  overflow-wrap: anywhere;
+/* The head's ⋯ while the backstage is open. */
+.session .backstage-switch[aria-pressed="true"] {
+  color: var(--text-primary);
+  background: var(--bg-raised);
 }
 /* A menu's item, here and in the composer's popovers: a word in the name face over a line saying what it does. */
 .session .item,
@@ -2598,6 +2571,226 @@ details.advanced > summary {
   overflow-wrap: anywhere;
 }
 
+.backstage-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+/* Dragged wider by its left edge: the width the person chose, never past half the stage. */
+.backstage.dragged {
+  flex: 0 0 var(--backstage-dragged);
+  max-width: 50%;
+}
+/* The edge to drag: no width of its own, a hit area either side of the backstage's rule,
+   lit in the machine's cyan while it is held, hovered or focused. */
+.backstage-grip {
+  flex: 0 0 0;
+  position: relative;
+  z-index: 2;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+.backstage-grip::before {
+  content: "";
+  position: absolute;
+  inset: 0 -5px;
+}
+.backstage-grip:hover::after,
+.backstage-grip:focus-visible::after,
+.dragging-backstage .backstage-grip::after {
+  content: "";
+  position: absolute;
+  inset: 0 -1px;
+  background: var(--running-solid);
+}
+.dragging-backstage {
+  cursor: col-resize;
+  user-select: none;
+}
+
+/* Two decks: the session card, then the panes under it. Wide enough, they stand side by
+   side (`data-decks="two"`), each scrolling on its own. */
+.backstage .decks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.backstage .deck {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+}
+.backstage .card {
+  border: var(--bw-hairline) solid var(--border-strong);
+  background: var(--bg-panel);
+  display: flex;
+  flex-direction: column;
+}
+.backstage .card-head {
+  padding: var(--space-3) var(--space-4) 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+.backstage .card-name {
+  font: var(--t-subheading);
+  color: var(--text-primary);
+}
+.backstage .card-cost {
+  font: var(--t-micro);
+  color: var(--text-secondary);
+}
+.backstage .card-line {
+  margin: 2px 0 0;
+  padding: 0 var(--space-4);
+  font: var(--t-ui-small);
+  color: var(--text-secondary);
+}
+.backstage .switches {
+  padding: var(--space-1) var(--space-4);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+}
+.backstage .switch-word {
+  min-height: 32px;
+  padding: 4px 0;
+  border: none;
+  background: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: var(--t-ui-small);
+  color: var(--text-secondary);
+  text-align: left;
+}
+.backstage .switch-word:hover:not(:disabled),
+.backstage .switch-word[aria-pressed="true"] {
+  filter: none;
+  color: var(--text-primary);
+}
+.backstage .switch-word .tick {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border: var(--bw-hairline) solid var(--text-secondary);
+}
+.backstage .switch-word[aria-pressed="true"] .tick {
+  background: var(--running-solid);
+  border-color: var(--running-solid);
+}
+.backstage .card-more {
+  align-self: flex-start;
+  margin: 0 var(--space-4) var(--space-3);
+  font: var(--t-ui-small);
+  font-weight: 600;
+}
+.backstage .card-more::after {
+  content: " ▾";
+}
+.backstage .card-more[aria-expanded="true"]::after {
+  content: " ▴";
+}
+/* A fact, and under its value the actions that change it: one row. */
+.backstage .pairs {
+  margin: 0;
+  padding: 0 var(--space-4);
+  border-top: var(--bw-hairline) solid var(--border-hairline);
+}
+.backstage .pair {
+  display: grid;
+  grid-template-columns: 7.5em minmax(0, 1fr);
+  align-items: baseline;
+  gap: 2px var(--space-3);
+  padding: 7px 0;
+  border-bottom: var(--bw-hairline) solid var(--border-hairline);
+}
+.backstage .pair:last-child {
+  border-bottom: none;
+}
+.backstage .pairs dt {
+  font: var(--t-micro);
+  letter-spacing: var(--tracking-micro);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.backstage .pairs dd {
+  margin: 0;
+  font: var(--t-ui-small);
+  color: var(--text-body);
+  overflow-wrap: break-word;
+}
+.backstage .pairs dd.mono {
+  font: var(--t-micro);
+  overflow-wrap: anywhere;
+}
+.backstage .pairs dd.acts {
+  grid-column: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+.backstage .act {
+  min-height: 0;
+  padding: 2px 0;
+  border: none;
+  background: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+}
+.backstage .act:hover:not(:disabled) {
+  filter: none;
+}
+.backstage .act .t {
+  font: var(--t-ui-small);
+  font-weight: 600;
+  color: var(--link);
+}
+.backstage .act:hover .t {
+  text-decoration: underline;
+}
+.backstage .act .d {
+  font: var(--t-micro);
+  color: var(--text-muted);
+}
+.backstage .card-steering {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-top: var(--bw-hairline) solid var(--border-hairline);
+}
+/* Side by side: the backstage does not scroll as one; each deck scrolls on its own, so a
+   long pane does not carry the card away. The card's column is too narrow for a row, so
+   its term stands over its value. */
+.backstage[data-decks="two"] {
+  overflow: hidden;
+}
+.backstage[data-decks="two"] .decks {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) minmax(0, 1.4fr);
+  gap: var(--space-5);
+}
+.backstage[data-decks="two"] .deck {
+  min-height: 0;
+  overflow-y: auto;
+}
+.backstage[data-decks="two"] .pair {
+  grid-template-columns: minmax(0, 1fr);
+}
+.backstage[data-decks="two"] .pairs dd.acts {
+  grid-column: 1;
+}
 /* The running order: done is struck through, the one in progress is lit along its
    edge in the machine's cyan (the comp lends it the reserved colour; here that colour
    keeps to its one job), the rest wait with an empty ring. */
@@ -7667,6 +7860,54 @@ details.under-hood[open] > summary::before {
 .own-trigger-actions button:not(.link) {
   min-height: var(--touch-target);
 }
+.screen-head .own-triggers-new {
+  min-height: var(--touch-target);
+}
+/* A trigger of the person's own, new or edited (troupe #1281): the fields in a column above the list. */
+.own-trigger-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: var(--measure-reading);
+  padding-bottom: var(--space-4);
+  margin-bottom: var(--space-4);
+  border-bottom: var(--bw-hairline) solid var(--border-hairline);
+}
+.own-trigger-form h2 {
+  margin: 0;
+  font: var(--t-subheading);
+}
+.own-trigger-form p {
+  margin: 0;
+}
+.own-trigger-form .field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.own-trigger-form .field .micro {
+  color: var(--text-label);
+}
+.own-trigger-form .field select,
+.own-trigger-form .field input {
+  min-height: var(--touch-target);
+}
+.own-trigger-form textarea {
+  width: 100%;
+  font: var(--t-code-small);
+}
+.own-trigger-allow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.own-trigger-allow .inline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch-target);
+}
+.own-trigger-form .also.error,
 .proposal-record .also.error,
 .own-trigger .also.error {
   margin: 0;

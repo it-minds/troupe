@@ -37,10 +37,13 @@ defmodule Troupe.Plane.Sessions do
   end
 
   @doc """
-  Put a session on a pod, and count it as active.
+  Put a session on a pod: the pod's slot is the session's, and the row stays `pending`
+  until the pod has answered that it has the session (`admitted/1`).
 
   Written in the same call that grants the reservation, so a placement that existed
-  only in a process cannot be lost with the replica that made it.
+  only in a process cannot be lost with the replica that made it. Not `active`: a reader
+  that took the row for running would hand out the pod's endpoint for a session the pod
+  has not made yet, and on a cold pod that is a quarter of a minute.
   """
   @spec place(String.t(), Worker.t()) :: {:ok, Session.t()} | {:error, :not_found | :erased}
   def place(session_id, %Worker{} = worker) do
@@ -52,7 +55,7 @@ defmodule Troupe.Plane.Sessions do
     {count, sessions} =
       Repo.update_all(
         from(s in Session, where: s.id == ^session_id and s.state not in @erasing, select: s),
-        set: [worker_id: worker.id, state: "active", last_active_at: now, updated_at: now]
+        set: [worker_id: worker.id, state: "pending", last_active_at: now, updated_at: now]
       )
 
     case {count, sessions} do
@@ -149,6 +152,27 @@ defmodule Troupe.Plane.Sessions do
     )
   end
 
+  @doc """
+  Sessions a pod was given and that are still not started on it, nothing having written
+  them for `quiet_ms`.
+
+  A pod is given thirty seconds to answer the `session.activate` that starts a session,
+  and whoever asked writes the row either way: `active` when it answered, back to waiting
+  or asleep when it did not. One still so after that was left by a plane replica that went
+  away while it waited, and nothing else moves it: `pending_for/2` does not place it again.
+  """
+  @spec unstarted(non_neg_integer()) :: [Session.t()]
+  def unstarted(quiet_ms) do
+    cutoff = DateTime.add(DateTime.utc_now(), -quiet_ms, :millisecond)
+
+    Repo.all(
+      from(s in Session,
+        where: s.state == "pending" and not is_nil(s.worker_id) and s.updated_at < ^cutoff,
+        order_by: s.id
+      )
+    )
+  end
+
   @doc "How many of a profile's sessions `adrift/1` would answer."
   @spec adrift_count(String.t(), non_neg_integer()) :: non_neg_integer()
   def adrift_count(profile, quiet_ms) do
@@ -164,12 +188,17 @@ defmodule Troupe.Plane.Sessions do
     )
   end
 
-  @doc "How many active sessions each pod of a profile is holding, from the database."
+  @doc """
+  How many slots each pod of a profile has given, from the database: its active sessions
+  and the ones it is starting (`pending` with the pod named).
+  """
   @spec active_counts_by_worker(String.t()) :: %{Ecto.UUID.t() => non_neg_integer()}
   def active_counts_by_worker(profile) do
     Repo.all(
       from(s in Session,
-        where: s.profile == ^profile and s.state == "active" and not is_nil(s.worker_id),
+        where:
+          s.profile == ^profile and s.state in ["active", "pending"] and
+            not is_nil(s.worker_id),
         group_by: s.worker_id,
         select: {s.worker_id, count(s.id)}
       )
@@ -182,7 +211,7 @@ defmodule Troupe.Plane.Sessions do
 
   Both, because the scaler has to bring up room for the ones waiting as well as keep it
   for the ones running — a count of the active alone would settle at exactly the capacity
-  that is already full.
+  that is already full. One a pod is starting is `pending` and counted once, there.
   """
   @spec demand_for(String.t()) :: %{active: non_neg_integer(), pending: non_neg_integer()}
   def demand_for(profile) do
@@ -209,12 +238,15 @@ defmodule Troupe.Plane.Sessions do
   Oldest by when it began to wait, which is `last_active_at`: set when a session is
   created and again when it is woken. By creation alone, a session made last month and
   woken now would be placed before one created a minute ago that has waited since.
+
+  Not one a pod is starting (`pending` with the pod named): it has its place, and placing
+  it again would start it on two pods.
   """
   @spec pending_for(String.t(), non_neg_integer()) :: [Session.t()]
   def pending_for(profile, limit \\ 50) do
     Repo.all(
       from(s in Session,
-        where: s.profile == ^profile and s.state == "pending",
+        where: s.profile == ^profile and s.state == "pending" and is_nil(s.worker_id),
         order_by: [asc_nulls_first: s.last_active_at, asc: s.inserted_at],
         limit: ^limit
       )
@@ -235,8 +267,10 @@ defmodule Troupe.Plane.Sessions do
     do: unless_erased(session_id, state: "pending", pending_prompt: prompt)
 
   @doc """
-  The session is placed: it is no longer waiting and its prompt has been sent.
+  The session's pod has it: `active` from now, no longer waiting, and its prompt sent.
 
+  Written once the pod has answered the `session.activate` that started or restored it,
+  never before, so a row that says `active` on a pod is one that pod can serve.
   `:erased` when it was erased while its pod was starting it, which leaves it erased.
   """
   @spec admitted(String.t()) :: {:ok, Session.t()} | {:error, :not_found | :erased}
@@ -316,7 +350,8 @@ defmodule Troupe.Plane.Sessions do
 
   @doc """
   `dormant/2` for a session the plane puts to sleep itself, only while it is still
-  `active` where the plane found it: on the pod `worker_id` names, or on none for `nil`.
+  `active` where the plane found it: on the pod `worker_id` names, or on none for `nil`;
+  or still being started on the pod `worker_id` names (`pending` with that pod).
 
   A rescue reads which sessions to mark and then marks them, and a session placed, woken
   or moved in between is no longer the one it read: marking it would put to sleep a
@@ -328,6 +363,9 @@ defmodule Troupe.Plane.Sessions do
     unless_parked(session_id, fn ->
       case Repo.one(from(s in Session, where: s.id == ^session_id, select: {s.state, s.worker_id})) do
         {"active", ^worker_id} -> put_fields(session_id, asleep(), clear: [:worker_id])
+        {"pending", ^worker_id} when is_binary(worker_id) ->
+          put_fields(session_id, asleep(), clear: [:worker_id])
+
         _moved -> {:error, :moved}
       end
     end)
@@ -338,10 +376,29 @@ defmodule Troupe.Plane.Sessions do
 
   A prompt kept for a session that was waiting for room goes with it: it was held only to
   be sent when the session was placed, and a read-only session never is.
+
+  `keep_prompt: true` leaves it: for a session parked for its agent before it ever ran, which
+  its owner can move to another agent and which then sends the prompt it waited with.
   """
-  @spec read_only(String.t()) :: {:ok, Session.t()} | {:error, term()}
-  def read_only(session_id) do
-    put_fields(session_id, %{state: "read_only"}, clear: [:worker_id, :pending_prompt])
+  @spec read_only(String.t(), keyword()) :: {:ok, Session.t()} | {:error, term()}
+  def read_only(session_id, opts \\ []) do
+    cleared =
+      if Keyword.get(opts, :keep_prompt, false), do: [:worker_id], else: [:worker_id, :pending_prompt]
+
+    put_fields(session_id, %{state: "read_only"}, clear: cleared)
+  end
+
+  @doc """
+  The prompt a session held for its first start has been sent to a pod: it is held no
+  longer, and a later start replays the log, in which it is the first input.
+  """
+  @spec prompt_sent(String.t()) :: :ok
+  def prompt_sent(session_id) do
+    Repo.update_all(from(s in Session, where: s.id == ^session_id and not is_nil(s.pending_prompt)),
+      set: [pending_prompt: nil, updated_at: DateTime.utc_now()]
+    )
+
+    :ok
   end
 
   @doc """

@@ -314,7 +314,7 @@ defmodule Troupe.Plane.SessionBundleRaiseTest do
 
   defp running(owner, team, pod, version) do
     session = session(owner, team, "active", version)
-    {:ok, placed} = Sessions.place(session.id, Fleet.get_worker(pod.worker_id))
+    {:ok, placed} = started_on(session.id, Fleet.get_worker(pod.worker_id))
     placed
   end
 end

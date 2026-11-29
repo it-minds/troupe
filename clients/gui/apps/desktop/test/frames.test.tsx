@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WebSocket as NodeWebSocket } from "ws";
 import { LINES, pickLine } from "@troupe/client";
 import { FakeDaemon } from "../../../packages/client/test/support/daemon.js";
-import { externalResources, sessionOpener, startOnTheList, type, waitFor } from "./support";
+import { externalResources, sessionOpener, showBackstage, startOnTheList, type, waitFor } from "./support";
 
 /** A session the fake daemon keeps. */
 type Session = ReturnType<FakeDaemon["seed"]>;
@@ -112,14 +112,13 @@ function palette(command: string): Promise<void> {
   })();
 }
 
-/** The ⋯ menu's fold of every turn's working. */
+/** The backstage's switch for every turn's working, under the session card's line. */
 const foldItem = (): HTMLButtonElement =>
-  [...document.querySelectorAll<HTMLButtonElement>(".session-menu .menu-pop .item")].find((b) => /every turn's working$/.test(b.querySelector(".t")?.textContent ?? ""))!;
+  [...document.querySelectorAll<HTMLButtonElement>(".backstage .switches button")].find((b) => b.textContent === "Every turn's working open")!;
 
-/** Open the ⋯ menu and use the fold, the way a person does. */
+/** Open the backstage and use the fold, the way a person does. */
 async function useFold(): Promise<void> {
-  document.querySelector<HTMLButtonElement>('.session-menu button[aria-label="More session actions"]')!.click();
-  await waitFor(() => !document.querySelector<HTMLElement>(".session-menu .menu-pop")?.hidden, "the ⋯ menu");
+  await showBackstage();
   foldItem().click();
 }
 
@@ -307,7 +306,7 @@ describe("the levels", () => {
 
   // One control folds and unfolds the whole transcript (troupe #1117): it is /detail's
   // choice for this session, quiet or everything, so the two never disagree.
-  it("folds and unfolds every turn's working from the ⋯ menu, the live turn too, and agrees with /detail", async () => {
+  it("folds and unfolds every turn's working from the backstage's switch, the live turn too, and agrees with /detail", async () => {
     const session = daemon.seed(WORKSPACE);
     await open(session.workspace);
     turn(session);
@@ -320,10 +319,10 @@ describe("the levels", () => {
     await waitFor(() => stream().textContent?.includes("and the lexer"), "the live turn");
     const thoughts = (): HTMLDetailsElement[] => [...stream().querySelectorAll<HTMLDetailsElement>(".reasoning-frame")];
 
-    // Quiet by default: the control offers to unfold, and nothing is open.
-    expect(foldItem().querySelector(".t")?.textContent).toBe("Unfold every turn's working");
+    // Quiet by default: the switch is off, and nothing is open.
+    await showBackstage();
     expect(foldItem().getAttribute("aria-pressed")).toBe("false");
-    expect(foldItem().querySelector(".d")?.textContent).toBe("Now quiet: each turn's thinking and tool steps are in its strip");
+    expect(foldItem().title).toBe("Now quiet: each turn's thinking and tool steps are in its strip");
     expect(thoughts()).toHaveLength(0);
 
     // Unfold: every drawn turn open, the live turn's thinking with them.
@@ -332,22 +331,20 @@ describe("the levels", () => {
     expect(toolFrames()).toHaveLength(8);
     expect(thoughts().every((t) => t.open)).toBe(true);
     expect(thoughts().some((t) => t.textContent?.includes("The lexer next."))).toBe(true);
-    expect(foldItem().querySelector(".t")?.textContent).toBe("Fold every turn's working");
     expect(foldItem().getAttribute("aria-pressed")).toBe("true");
-    expect(foldItem().querySelector(".d")?.textContent).toBe("Now everything: each turn's thinking and tool steps are open");
+    expect(foldItem().title).toBe("Now everything: each turn's thinking and tool steps are open");
 
     // Fold: every turn shut again, the live thinking too; the failed calls stay open.
     await useFold();
     await waitFor(() => strips().every((s) => s.getAttribute("aria-expanded") === "false"), "every turn shut");
     expect(thoughts()).toHaveLength(0);
     expect(toolFrames()).toHaveLength(2);
-    expect(foldItem().querySelector(".t")?.textContent).toBe("Unfold every turn's working");
+    expect(foldItem().getAttribute("aria-pressed")).toBe("false");
 
     // /detail moves the control, and the control moves what /detail says.
     await palette("detail tools");
-    await waitFor(() => foldItem().querySelector(".t")?.textContent === "Fold every turn's working", "the control at tools");
-    expect(foldItem().getAttribute("aria-pressed")).toBe("true");
-    expect(foldItem().querySelector(".d")?.textContent).toBe("Now tools: each turn's tool steps are open, its thinking shut");
+    await waitFor(() => foldItem().getAttribute("aria-pressed") === "true", "the control at tools");
+    expect(foldItem().title).toBe("Now tools: each turn's tool steps are open, its thinking shut");
     await useFold();
     await waitFor(() => strips().every((s) => s.getAttribute("aria-expanded") === "false"), "folded from tools");
     document.querySelector<HTMLButtonElement>('.composer button[aria-label="Commands"]')!.click();

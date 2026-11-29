@@ -11,7 +11,7 @@ import type { ProfileView } from "./profile.js";
 import type { ProposalResult } from "./proposals.js";
 import type { RemoteListRow } from "./remote.js";
 import type { ShareRequest, ShareWaiting } from "./sensitive.js";
-import type { OwnTrigger, OwnTriggers } from "./ownTriggers.js";
+import type { OwnTrigger, OwnTriggerPut, OwnTriggers } from "./ownTriggers.js";
 import type { JsonRpcError, JsonRpcResponse } from "./types.js";
 
 export interface Discovery {
@@ -68,6 +68,11 @@ export interface Attachment {
   /** `pending` while a full profile waits for a place: no endpoint yet, and `retry_after_ms` says when to `token.mint` again. */
   state?: string;
   retry_after_ms?: number;
+  /**
+   * Which half of a `pending` wait it is in: `waiting_for_a_pod` until the plane has a pod for
+   * it, then `pod_starting` while that pod makes the session. Absent from an older plane.
+   */
+  step?: "waiting_for_a_pod" | "pod_starting" | string;
   [k: string]: unknown;
 }
 
@@ -165,6 +170,8 @@ export interface SessionRow {
    * `agent_failed` (Decision 750). Absent from a plane older than the column.
    */
   failed_reason?: string | null;
+  /** The plane holds the prompt the session waited with, which a move sends (troupe #1295). Absent from an older plane. */
+  has_prompt?: boolean;
   pending_approvals: number | null;
   /** Absent from a plane older than the column. */
   pending_questions?: number | null;
@@ -650,6 +657,15 @@ export class PlaneClient {
    */
   listOwnTriggers(planeToken: string): Promise<OwnTriggers> {
     return this.rpc<OwnTriggers>(planeToken, "trigger.own.list");
+  }
+
+  /**
+   * Make one of the person's own triggers, a prompt of theirs on a schedule, or edit one they
+   * put (troupe #1281); the answer is it as it now is. A plane before it answers
+   * `method_not_found`; a gitops plane `managed_by_gitops` with the resource to commit.
+   */
+  putOwnTrigger(planeToken: string, put: OwnTriggerPut): Promise<{ trigger: OwnTrigger; created: boolean }> {
+    return this.rpc<{ trigger: OwnTrigger; created: boolean }>(planeToken, "trigger.own.put", { ...put });
   }
 
   /** Switch one of the person's own triggers off (`false`) or on again (`true`); the answer is it as it now is. Anybody else's is refused `forbidden`. */

@@ -84,6 +84,7 @@ jobs:
       pull-requests: read
     outputs:
       apps: ${{ steps.plan.outputs.apps }}
+      legs: ${{ steps.plan.outputs.legs }}
       server: ${{ steps.plan.outputs.server }}
       chart: ${{ steps.plan.outputs.chart }}
       protocol: ${{ steps.plan.outputs.protocol }}
@@ -257,6 +258,24 @@ jobs:
             done
           fi
           json=$(printf '%s\n' $apps | jq -R . | jq -cs 'map(select(. != "")) | sort')
+          # The jobs the suites run in. Each app's suite needs some of: the native tools (inotify
+          # for the watcher, bubblewrap for the sandbox), the compose services (MinIO and
+          # OpenBao, and Postgres, which comes up with them), the plane's migrated test database.
+          # Read from what the app's tests reach: `Troupe.Sandbox` and the watch backends
+          # (core, worker, and the gateway's files), `ObjectStoreCase` and the development OpenBao
+          # (protocol, gateway, plane, worker), the plane's Repo (plane, and the worker, which
+          # starts it). A suite that needs a service its job did not start skips or fails loudly.
+          # The apps that need none of them share one job, run one after another.
+          legs=$(echo "$json" | jq -c '
+            def g: if . == "troupe_a2a" or . == "troupe_daemon" or . == "troupe_operator" then "light" else . end;
+            def uses($set): any(.[]; . as $a | $set | index($a) != null);
+            group_by(g) | map({
+              name: join(", "),
+              apps: join(" "),
+              native: uses(["troupe_core", "troupe_gateway", "troupe_worker"]),
+              services: uses(["troupe_gateway", "troupe_plane", "troupe_protocol", "troupe_worker"]),
+              database: uses(["troupe_plane", "troupe_worker"])
+            })')
           has() { echo "$json" | jq -e --arg a "$1" 'index($a) != null' >/dev/null; }
           flag() { if "$@"; then echo true; else echo false; fi; }
 
@@ -294,6 +313,7 @@ jobs:
 
           {
             echo "apps=$json"
+            echo "legs=$legs"
             echo "server=$server"
             echo "chart=$chart"
             echo "protocol=$protocol"
@@ -344,8 +364,10 @@ jobs:
           path: |
             deps
             _build
-          key: ${{ runner.os }}-mix-${{ hashFiles('mix.lock') }}
-          restore-keys: ${{ runner.os }}-mix-
+          key: ${{ runner.os }}-mix-lint-${{ hashFiles('mix.lock') }}-${{ hashFiles('apps/**/*.ex', 'apps/**/mix.exs', 'config/**') }}
+          restore-keys: |
+            ${{ runner.os }}-mix-lint-${{ hashFiles('mix.lock') }}-
+            ${{ runner.os }}-mix-
 
       - run: mix deps.get
 
@@ -402,11 +424,12 @@ jobs:
             exit 1
           fi
 
-  # One leg per app the change can have broken, in parallel. Each leg compiles the
-  # umbrella (from the cache) and runs that app's suite, which is what `mix test` at the
-  # root does one app after another.
+  # One leg per app the change can have broken, in parallel, and the apps that need nothing
+  # beyond the compiler share one. Each leg compiles the umbrella (from the cache), starts
+  # only what its suites reach (see `legs` in the plan) and runs each app's suite as
+  # `mix test` at the root does, one app after another.
   test:
-    name: test ${{ matrix.app }}
+    name: test ${{ matrix.leg.name }}
     needs: [changes]
     if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-26.04
@@ -416,7 +439,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: ${{ fromJSON(needs.changes.outputs.apps) }}
+        leg: ${{ fromJSON(needs.changes.outputs.legs) }}
     steps:
       - uses: actions/checkout@v7
 
@@ -435,6 +458,7 @@ jobs:
       # bubblewrap: `Troupe.SandboxTest` is the only thing that proves one session
       # cannot see another's workspace, and it needs a real sandbox to prove it in.
       - name: Install inotify-tools and bubblewrap
+        if: matrix.leg.native
         run: |
           sudo apt-get update && sudo apt-get install -y inotify-tools bubblewrap
 
@@ -450,29 +474,48 @@ jobs:
       # needs versioning enabled and OpenBao needs a transit engine and a signing key
       # before anything can mint a token, and `services:` has nowhere to put that.
       - name: Postgres, MinIO and OpenBao
+        if: matrix.leg.services
         run: scripts/dev-up
 
+      # Keyed on the lock and on the code, so a merge refreshes it: a key on the lock
+      # alone is saved once and never again, and the cached `_build` then ages with every
+      # merge until each job recompiles most of the umbrella. A miss restores the nearest
+      # earlier one (the same lock first), and the job saves its own at the end.
       - uses: actions/cache@v6
         with:
           path: |
             deps
             _build
-          key: ${{ runner.os }}-mix-${{ hashFiles('mix.lock') }}
-          restore-keys: ${{ runner.os }}-mix-
+          key: ${{ runner.os }}-mix-test-${{ hashFiles('mix.lock') }}-${{ hashFiles('apps/**/*.ex', 'apps/**/mix.exs', 'config/**') }}
+          restore-keys: |
+            ${{ runner.os }}-mix-test-${{ hashFiles('mix.lock') }}-
+            ${{ runner.os }}-mix-
 
       - run: mix deps.get
 
       # The same two commands `test_helper.exs` tells a developer to run when it finds
       # no database; the sandbox then owns every transaction the suite opens.
       - name: Migrate the plane's test database
+        if: matrix.leg.database
         run: MIX_ENV=test mix ecto.create --quiet && MIX_ENV=test mix ecto.migrate --quiet
 
       # From the umbrella's root with the app's own test directory, not from inside the
       # app: some suites read across the umbrella — `troupe_protocol`'s checks every
       # app's version and borrows the operator's fixtures — and only the root loads it all.
+      # A leg of several apps runs each in turn, whatever the one before did, and fails
+      # when any did; each app's own `Result:` line is under its heading in the log.
       - name: Test
         id: test
-        run: mix test "apps/${{ matrix.app }}/test"
+        env:
+          APPS: ${{ matrix.leg.apps }}
+        run: |
+          status=0
+          for app in $APPS; do
+            echo "::group::$app"
+            mix test "apps/$app/test" || { status=1; echo "Result: $app failed"; }
+            echo "::endgroup::"
+          done
+          exit "$status"
 
       # A full run's soak: the suite is concurrent, and a race that shows up one time in
       # five is a bug this project cares about. The nightly and a release owe it; a pull
@@ -483,8 +526,13 @@ jobs:
         if: inputs.soak > 0 && (success() || steps.test.outcome == 'failure')
         env:
           SOAK: ${{ inputs.soak }}
-          APP: ${{ matrix.app }}
-        run: scripts/flake-hunt "$SOAK" mix test "apps/$APP/test"
+          APPS: ${{ matrix.leg.apps }}
+        run: |
+          status=0
+          for app in $APPS; do
+            scripts/flake-hunt "$SOAK" mix test "apps/$app/test" || status=1
+          done
+          exit "$status"
 
   chart:
     name: helm lint, render, kubeconform
@@ -745,8 +793,10 @@ jobs:
           path: |
             deps
             _build
-          key: ${{ runner.os }}-mix-${{ hashFiles('mix.lock') }}
-          restore-keys: ${{ runner.os }}-mix-
+          key: ${{ runner.os }}-mix-protocol-${{ hashFiles('mix.lock') }}-${{ hashFiles('apps/**/*.ex', 'apps/**/mix.exs', 'config/**') }}
+          restore-keys: |
+            ${{ runner.os }}-mix-protocol-${{ hashFiles('mix.lock') }}-
+            ${{ runner.os }}-mix-
 
       - run: mix deps.get
 
@@ -802,8 +852,10 @@ jobs:
           path: |
             clients/tui/deps
             clients/tui/_build
-          key: ${{ runner.os }}-tui-${{ hashFiles('clients/tui/mix.lock', 'mix.lock') }}
-          restore-keys: ${{ runner.os }}-tui-
+          key: ${{ runner.os }}-tui-${{ hashFiles('clients/tui/mix.lock', 'mix.lock') }}-${{ hashFiles('apps/**/*.ex', 'clients/tui/lib/**', 'config/**') }}
+          restore-keys: |
+            ${{ runner.os }}-tui-${{ hashFiles('clients/tui/mix.lock', 'mix.lock') }}-
+            ${{ runner.os }}-tui-
 
       # The TUI locks the 25 packages it shares with the umbrella in its own `mix.lock`;
       # a harness built against one version on a laptop and another in a pod is the drift

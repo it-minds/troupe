@@ -1,5 +1,5 @@
 // The session view as a chat (troupe #919, docs/design/session-chat.dc.html): the backstage
-// under the head's ⋯, a reply's row (Copy, Retry, Publish and what the turn cost), the
+// as the head's ⋯, a reply's row (Copy, Retry, Publish and what the turn cost), the
 // composer's + (files, an artifact's files, a folder) and its context ring, and the voids
 // troupe #920 made real: Always allow, the context window, artifacts on the platform.
 
@@ -88,12 +88,21 @@ describe("the head", () => {
     expect(head.querySelector(".crumbs .profile")?.textContent).toBe("build");
     expect(document.querySelector(".backstage")).toBeNull();
 
-    head.querySelector<HTMLButtonElement>('button[aria-label="More session actions"]')!.click();
-    (await seesButton("Show backstage", head)).click();
+    // The ⋯ is the backstage's own button: no menu, pressed while it is open.
+    const dots = head.querySelector<HTMLButtonElement>('button[aria-label="Backstage"]')!;
+    expect(dots.getAttribute("aria-pressed")).toBe("false");
+    dots.click();
     const backstage = await waitFor(() => document.querySelector<HTMLElement>(".backstage"), "the backstage");
-    await seesButton("Hide backstage", head);
+    expect(dots.getAttribute("aria-pressed")).toBe("true");
+    expect(dots.getAttribute("aria-controls")).toBe(backstage.id);
+    expect(head.querySelector(".menu-pop")).toBeNull();
     button("Close", backstage)!.click();
     await waitFor(() => document.querySelector(".backstage") === null, "the backstage hidden again");
+    expect(dots.getAttribute("aria-pressed")).toBe("false");
+    dots.click();
+    await waitFor(() => document.querySelector(".backstage"), "the backstage from ⋯ again");
+    dots.click();
+    await waitFor(() => document.querySelector(".backstage") === null, "the backstage shut by ⋯");
   });
 });
 

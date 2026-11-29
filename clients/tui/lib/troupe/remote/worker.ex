@@ -152,6 +152,15 @@ defmodule Troupe.Remote.Worker do
   @spec switch_profile(String.t(), String.t()) :: :ok | {:error, term()}
   def switch_profile(session_id, name), do: call(session_id, {:profile, name})
 
+  @doc """
+  Wakes a session the plane has put back to sleep after it was moved to another agent
+  (`session.agent.set`), as the agent it was moved to: `session.open` with `activate`, which
+  the read-only state this worker holds would otherwise refuse before asking. `{:waiting, line}`
+  where the profile has no free place yet, as any wake waits.
+  """
+  @spec wake(String.t()) :: :ok | {:waiting, String.t()} | {:error, term()}
+  def wake(session_id), do: call(session_id, :wake)
+
   @doc "The session's goal as the server reads it from the log; wakes nothing."
   @spec goal(String.t()) :: {:ok, term()} | {:error, term()}
   def goal(session_id), do: call(session_id, {:rpc, "session.goal.get", %{}})
@@ -618,6 +627,19 @@ defmodule Troupe.Remote.Worker do
 
   def handle_call({:profile, name}, from, state),
     do: activating(state, from, "profile.switch", %{profile: name, command_id: RPC.command_id()})
+
+  def handle_call(:wake, _from, state) do
+    case reopen(state, :activate) do
+      {:ok, state} ->
+        {:reply, :ok, state}
+
+      {:error, waiting, state} when is_binary(waiting) ->
+        {:reply, {:waiting, String.replace_suffix(waiting, "; send this again then", "")}, state}
+
+      {:error, reason, state} ->
+        {:reply, {:error, reason}, state}
+    end
+  end
 
   def handle_call({:goal, nil}, from, state),
     do: activating(state, from, "session.goal.clear", %{command_id: RPC.command_id()})
@@ -1674,9 +1696,7 @@ defmodule Troupe.Remote.Worker do
         ms = max(result["retry_after_ms"] || 2_000, 250)
         Process.send_after(self(), :placed?, ms)
 
-        {:error,
-         "#{waiting_line(result)}: the session wakes by itself when one frees; send this again then",
-         state}
+        {:error, "#{waiting_line(result)}; send this again then", state}
 
       {:ok, %{} = result} ->
         if is_binary(result["token"]),
@@ -1700,10 +1720,15 @@ defmodule Troupe.Remote.Worker do
     end
   end
 
-  defp waiting_line(%{"profile" => profile}) when is_binary(profile),
-    do: "waiting for a free place in #{profile}"
+  # Given a pod, the plane still answers `pending` until that pod has made the session.
+  defp waiting_line(%{"step" => "pod_starting"}),
+    do: "the pod is starting the session: it is awake once the pod has it"
 
-  defp waiting_line(_answer), do: "waiting for a free place"
+  defp waiting_line(%{"profile" => profile}) when is_binary(profile),
+    do: "waiting for a free place in #{profile}: the session wakes by itself when one frees"
+
+  defp waiting_line(_answer),
+    do: "waiting for a free place: the session wakes by itself when one frees"
 
   # Asked again while the session waits for a place. Placed, it is connected and a note
   # says it is awake; still waiting, `reopen/2` has scheduled the next ask; a plane that

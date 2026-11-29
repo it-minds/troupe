@@ -394,7 +394,7 @@ defmodule Troupe.Plane.SharesTest do
         disk_total_bytes: 1_000_000
       })
 
-    {:ok, session} = Sessions.place(session.id, worker)
+    {:ok, session} = started_on(session.id, worker)
 
     %{team: team, ada: ada, bea: bea, session: session, worker: worker}
   end

@@ -73,6 +73,16 @@ describe("a session parked for its agent", () => {
     expect(button("Move to build")).toBeNull();
   });
 
+  it("says a session that never ran still has the prompt it was given", async () => {
+    const parked = harness.plane.seed("ada@example.com", { title: "Review before it ran" });
+    harness.plane.park(parked.id, "pr-reviewer", { unrun: true });
+    await signIn();
+    await open("Review before it ran");
+
+    await waitFor(() => says("This session was to run as pr-reviewer, which dev no longer offers, so it is read-only. It still has the prompt you gave it."), "the banner");
+    expect(says("Everything it did is still here.")).toBe(false);
+  });
+
   it("tells somebody else its owner can move it, with nothing to press", async () => {
     const parked = harness.plane.seed("bob@example.com", { title: "Bob's review" });
     harness.plane.park(parked.id, "pr-reviewer");

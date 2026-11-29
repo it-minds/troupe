@@ -6,7 +6,8 @@ defmodule Troupe.Plane.Proposals do
   **Whether.** A pod asks before it proposes (`check/2`, over its control link): a team
   session a person started, in a team whose `members_may_schedule` resolves on, whose owner
   is an active person who has not said never for the proposal's key, holds fewer than
-  five triggers turned on this way in the team, and has no trigger that already reruns the
+  five triggers under their own principal in the team (reruns and the ones they put
+  themselves alike, on or off), and has no trigger that already reruns the
   artifact. The answer adds what only the plane knows to the draft (whom to tell, the
   visibility the session has now), says `gitops` where triggers are a repository's, and
   `unavailable` with a sentence where the profile asks before or denies a tool the run would
@@ -43,9 +44,16 @@ defmodule Troupe.Plane.Proposals do
   @default_budget_micros 1_000_000
   @max_budget_micros 50_000_000
 
-  @doc "How many triggers a person may turn on from proposals in one team."
+  @doc """
+  How many triggers a person may hold in one team under their own principal: the reruns a
+  yes made and the ones they put themselves, on or off alike.
+  """
   @spec max_per_person() :: pos_integer()
   def max_per_person, do: @max_per_person
+
+  @doc "The most one run of a person's own trigger may spend, in micros."
+  @spec max_budget_micros() :: pos_integer()
+  def max_budget_micros, do: @max_budget_micros
 
   # -- whether ------------------------------------------------------------------
 
@@ -136,24 +144,53 @@ defmodule Troupe.Plane.Proposals do
     end
   end
 
-  defp held(%Team{id: team_id}, %User{id: user_id}),
-    do:
-      Repo.aggregate(
-        from(m in Made, where: m.team_id == ^team_id and m.user_id == ^user_id),
-        :count
-      )
+  @doc """
+  How many triggers `owner` holds in `team` under their own sponsored principal: every one,
+  on or off, whether a yes made it or they put it themselves.
+  """
+  @spec held(Team.t(), User.t()) :: non_neg_integer()
+  def held(%Team{id: team_id} = team, %User{subject: subject}) do
+    case Principals.get(own_subject(team.name, subject)) do
+      %ServicePrincipal{id: id, sponsor_subject: ^subject} ->
+        Repo.aggregate(
+          from(t in Trigger, where: t.team_id == ^team_id and t.principal_id == ^id),
+          :count
+        )
+
+      _none ->
+        0
+    end
+  end
 
   # The first tool the run would need that the profile, or one it extends, asks about or
   # denies, in a sentence; `nil` where it asks about none. A rule of the profile's beats
   # the trigger's own, so a run would stop there with nobody to ask.
   defp forbidden(profile_name, allow) do
+    case refused_rule(profile_name, allow) do
+      {_wanted, sentence} -> sentence
+      nil -> nil
+    end
+  end
+
+  @doc """
+  The first of `allow` that the profile `profile_name`, or one it extends, asks before or
+  denies, with a sentence saying so: `{rule, sentence}`, or `nil` where it asks about none.
+  A run under `approvals: deny` would stop at that rule with nobody to answer.
+  """
+  @spec refused_rule(String.t() | nil, [String.t()]) :: {String.t(), String.t()} | nil
+  def refused_rule(profile_name, allow) do
     rules =
-      case Fleet.get_profile(profile_name) do
+      case profile_name && Fleet.get_profile(profile_name) do
         nil -> []
         profile -> Extends.rules(profile)
       end
 
-    Enum.find_value(allow, &forbids(rules, &1))
+    Enum.find_value(allow, fn wanted ->
+      case forbids(rules, wanted) do
+        nil -> nil
+        sentence -> {wanted, sentence}
+      end
+    end)
   end
 
   defp forbids(rules, wanted) do
@@ -377,7 +414,7 @@ defmodule Troupe.Plane.Proposals do
     artifact = draft["artifact"] || %{}
 
     Repo.transaction(fn ->
-      with {:ok, principal} <- own_principal(team, owner, session.profile),
+      with {:ok, principal} <- own_principal(team, owner, session.profile, "proposal"),
            {:ok, trigger} <- put_trigger(team, owner, principal, draft, session),
            :ok <- grant(artifact["id"], owner, principal) do
         Repo.insert_all(Made, [
@@ -443,15 +480,20 @@ defmodule Troupe.Plane.Proposals do
     {:ok, Map.put(result, "edited", edited)}
   end
 
-  # The owner's own principal in the team: `svc:<team>/own-<handle>`, sponsored by them,
-  # made once and reused, with the session's profile among its own. Its secret is never
-  # shown: nothing signs in as it but the plane's triggers.
-  defp own_principal(team, owner, profile) do
+  @doc """
+  The owner's own principal in the team, `svc:<team>/own-<handle>`, sponsored by them, made
+  once and reused, with `profile` among its own; `via` is what the audit row of its making
+  says asked for it (`proposal` or `own`). Its secret is never shown: nothing signs in as it
+  but the plane's triggers.
+  """
+  @spec own_principal(Team.t(), User.t(), String.t(), String.t()) ::
+          {:ok, ServicePrincipal.t()} | {:error, Error.t()}
+  def own_principal(team, owner, profile, via) do
     subject = own_subject(team.name, owner.subject)
 
     case Principals.get(subject) do
       nil ->
-        make_own(team, owner, profile)
+        make_own(team, owner, profile, via)
 
       %ServicePrincipal{sponsor_subject: sponsor} = principal when sponsor == owner.subject ->
         reuse_own(principal, team, profile)
@@ -464,11 +506,11 @@ defmodule Troupe.Plane.Proposals do
     end
   end
 
-  defp make_own(team, owner, profile) do
+  defp make_own(team, owner, profile, via) do
     attrs = %{
       "name" => own_name(owner.subject),
       "description" =>
-        "#{owner.display_name || owner.subject}'s own, for the triggers they turned on from their sessions",
+        "#{owner.display_name || owner.subject}'s own, for the triggers they turned on themselves",
       "profiles" => [profile],
       "sponsor" => owner.subject
     }
@@ -480,7 +522,7 @@ defmodule Troupe.Plane.Proposals do
             "team" => team.name,
             "profiles" => principal.profiles,
             "sponsor" => principal.sponsor_subject,
-            "via" => "proposal"
+            "via" => via
           })
 
         {:ok, principal}

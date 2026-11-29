@@ -272,13 +272,15 @@ export function App(): JSX.Element {
   const ownPlane = useMemo(() => (planeAuth ? new PlaneOwn((method, params) => planeAuth.rpc(method, params), planeAuth.planeUrl) : null), [planeAuth]);
   const own: OwnPlane | null = localOnly ? null : (ownPlane ?? daemon.client);
   // The daemon became ready after the screen on show was entered. Not said on the
-  // new-session screen, whose "On this computer" turns on by itself; and Memory and
+  // new-session screen, whose "On this computer" turns on by itself; nor on the session
+  // list, whose rows are the fleet's, held here and read live, so a remount would ask
+  // nothing again and only close a row's open ⋯ under the person's hand; and Memory and
   // Artifacts read the plane when signed in, so a daemon getting ready changes nothing they
   // show. Elsewhere the screen is remounted by itself when the person has typed nothing on
   // it, since then a remount loses nothing; with a draft, and on a session, whose remount
   // reads its transcript again from the top and loses the place in it, the banner offers
   // the refresh instead.
-  const readySinceSaid = readySince && where.screen !== "new" && !(ownPlane && !localOnly && (where.screen === "memory" || where.screen === "artifacts"));
+  const readySinceSaid = readySince && where.screen !== "new" && where.screen !== "sessions" && !(ownPlane && !localOnly && (where.screen === "memory" || where.screen === "artifacts"));
   const remountsItself = readySinceSaid && where.screen !== "session";
   useEffect(() => {
     if (remountsItself && !hasDraft(typed.current.fields)) refreshScreen();

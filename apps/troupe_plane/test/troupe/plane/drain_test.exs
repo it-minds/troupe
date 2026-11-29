@@ -168,7 +168,7 @@ defmodule Troupe.Plane.DrainTest do
         epoch: 1
       })
 
-    {:ok, session} = Sessions.place(session.id, worker)
+    {:ok, session} = started_on(session.id, worker)
     session
   end
 end

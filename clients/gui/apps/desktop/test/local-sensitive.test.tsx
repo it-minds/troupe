@@ -1,14 +1,14 @@
 // troupe #1239, on this computer: This computer's settings show a sensitive session's rules
 // in effect, the organisation's enforced file's and the person's own config.yaml's, each with
 // where it came from and none of it edited here; and a session here is marked sensitive by
-// hand from the ⋯ through its daemon, where the daemon says it marks sessions, and not where
+// hand from the backstage through its daemon, where the daemon says it marks sessions, and not where
 // it does not. The app rendered, the fake daemon on a real socket.
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WebSocket as NodeWebSocket } from "ws";
 import { App } from "../src/App";
 import { FakeDaemon } from "../../../packages/client/test/support/daemon.js";
-import { button, nav, render, startOnTheList, waitFor } from "./support";
+import { button, cardRow, nav, render, sessionCard, startOnTheList, waitFor } from "./support";
 
 Element.prototype.scrollIntoView = function scrollIntoView() {};
 globalThis.WebSocket = NodeWebSocket as unknown as typeof WebSocket;
@@ -44,13 +44,8 @@ const entry = (title: string): HTMLLIElement | undefined =>
 const headTag = (): HTMLElement | null => document.querySelector<HTMLElement>(".session-head .crumbs .tag.sensitive");
 const confirm = (): HTMLElement | null => document.querySelector<HTMLElement>('[role="alertdialog"][aria-label="Make it sensitive"]');
 
-async function menu(): Promise<HTMLElement> {
-  (await waitFor(() => document.querySelector<HTMLButtonElement>('button[aria-label="More session actions"]'), "the ⋯")).click();
-  return waitFor(() => {
-    const pop = document.querySelector<HTMLElement>(".session-menu .menu-pop");
-    return pop && !pop.hidden && pop;
-  }, "the ⋯ menu");
-}
+/** The backstage's session card, open on its details: where the session's own actions are. */
+const menu = sessionCard;
 
 async function openSession(title: string): Promise<void> {
   unmount = render(<App />).unmount;
@@ -97,12 +92,12 @@ describe("This computer's sensitive sessions", () => {
 });
 
 describe("making a session on this computer sensitive", () => {
-  it("is offered from the ⋯ where the daemon marks sessions, asked once more, then marked and the item gone", async () => {
+  it("is offered from the backstage where the daemon marks sessions, asked once more, then marked and the action gone", async () => {
     const d = await started(true);
     const ward = d.seed("/w/ward", { title: "Ward 7" });
     await openSession("Ward 7");
     let pop = await menu();
-    (await waitFor(() => button("Make it sensitive", pop), "the ⋯'s item")).click();
+    (await waitFor(() => button("Make it sensitive", pop), "the card's action")).click();
     const sheet = await waitFor(confirm, "the confirm sheet");
     // Whose rules hold it here: this computer's, never a profile it does not have.
     expect(sheet.textContent).toContain("the rules this computer runs under refuse");
@@ -116,9 +111,13 @@ describe("making a session on this computer sensitive", () => {
     const line = await waitFor(() => document.querySelector<HTMLElement>(".note.sensitive"), "the transcript's line");
     expect(line.textContent).toContain("the rules this computer runs under refuse");
     expect(line.textContent).not.toContain("profile");
+    // The card says it is, since when and by what, and offers nothing: nothing clears it.
     pop = await menu();
-    await waitFor(() => button("Keep at the top", pop), "the ⋯'s items");
+    const fact = await cardRow("Sensitive");
+    await waitFor(() => fact.querySelector("dd")?.textContent?.startsWith("Sensitive since") || null, "the fact once set");
+    expect(fact.textContent).toContain("marked by");
     expect(button("Make it sensitive", pop)).toBeNull();
+    expect(pop.querySelector(".card-line")?.textContent).toContain("sensitive");
   });
 
   it("is not offered where the daemon does not mark sessions", async () => {
@@ -126,7 +125,9 @@ describe("making a session on this computer sensitive", () => {
     d.seed("/w/ward", { title: "Ward 7" });
     await openSession("Ward 7");
     const pop = await menu();
-    await waitFor(() => button("Keep at the top", pop), "the ⋯'s items");
+    await waitFor(() => button("Keep at the top", pop), "the card's actions");
     expect(button("Make it sensitive", pop)).toBeNull();
+    // Neither offered nor set, it is no fact of the card's.
+    expect([...pop.querySelectorAll("dt")].map((t) => t.textContent)).not.toContain("Sensitive");
   });
 });

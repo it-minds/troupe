@@ -737,6 +737,183 @@ defmodule Troupe.Plane.ScalingTest do
   # back to `active` when its pod answered, with no pod, for good. It was counted against
   # the profile's ceiling, so a ceiling of one refused the next session, and the scaler kept
   # a worker for it.
+  describe "a session its pod is still starting" do
+    test "waits on that pod, and a client asking as often as it likes is not handed the pod before the pod has it",
+         context do
+      full_pod(context)
+
+      assert {:ok, %{"session_id" => id, "state" => "pending"}} =
+               create(context, prompt: "the thing")
+
+      _slow =
+        FakePod.enrol(Listener.port(), "dev-token", "troupe-w-dev-1",
+          capacity: 1,
+          hold: ["session.activate"]
+        )
+
+      admission = Task.async(fn -> Harness.admit(Sessions.get(id)) end)
+      assert_receive {:held, "session.activate", %{"session_id" => ^id}, answer}, 5_000
+
+      # The plane has chosen the pod and the pod has not made the session: the row names the
+      # pod and still says it waits, with its prompt.
+      assert %{state: "pending", worker_id: worker_id, pending_prompt: "the thing"} =
+               Sessions.get(id)
+
+      assert Fleet.get_worker(worker_id).pod_name == "troupe-w-dev-1"
+
+      # A client that polls and joins the moment it may, as the web app does.
+      answered = :atomics.new(1, [])
+      test = self()
+      poller = Task.async(fn -> poll_for_pod(context.caller, id, answered, test) end)
+
+      for _ <- 1..5 do
+        assert_receive {:polled, %{"state" => "pending", "step" => "pod_starting"} = polled},
+                       5_000
+
+        assert polled["reason"] == "the pod is starting the session"
+        refute Map.has_key?(polled, "endpoint")
+      end
+
+      # Opened to wake it, or read, it is the same wait.
+      assert {:ok, %{"state" => "pending", "step" => "pod_starting"} = opened} = wake(context, id)
+      refute Map.has_key?(opened, "endpoint")
+
+      assert {:ok, %{"state" => "pending"}} =
+               Harness.call("session.get", %{"session_id" => id}, context.caller)
+
+      # Counted once: one running, one waiting, and its slot taken. Not offered to the
+      # scaler to place again, which would start it on a second pod.
+      assert %{active: 1, pending: 1} = plan(context)
+      assert Sessions.pending_for("dev") == []
+      assert %{used: 2} = Placement.inspect_state("dev")
+
+      :atomics.put(answered, 1, 1)
+      answer.()
+      assert {:ok, _admitted} = Task.await(admission)
+
+      assert {:handed, true, %{"state" => "active", "token" => token}} =
+               Task.await(poller, 10_000)
+
+      assert is_binary(token)
+      assert %{state: "active", worker_id: ^worker_id, pending_prompt: nil} = Sessions.get(id)
+      assert %{active: 2, pending: 0} = plan(context)
+    end
+
+    test "is a wake that waited, restored the same way: waiting until its pod has it", context do
+      full_pod(context)
+      asleep(context, "s-asleep")
+
+      assert {:ok, %{"state" => "pending", "step" => "waiting_for_a_pod"}} =
+               wake(context, "s-asleep")
+
+      _slow =
+        FakePod.enrol(Listener.port(), "dev-token", "troupe-w-dev-1",
+          capacity: 1,
+          hold: ["session.activate"]
+        )
+
+      admission = Task.async(fn -> Harness.admit(Sessions.get("s-asleep")) end)
+
+      assert_receive {:held, "session.activate", %{"session_id" => "s-asleep", "epoch" => 2},
+                      answer},
+                     5_000
+
+      assert %{state: "pending", epoch: 2, worker_id: worker_id} = Sessions.get("s-asleep")
+      assert is_binary(worker_id)
+
+      assert {:ok, %{"state" => "pending", "step" => "pod_starting"} = again} =
+               wake(context, "s-asleep")
+
+      refute Map.has_key?(again, "token")
+
+      assert {:ok, %{"state" => "pending", "step" => "pod_starting"}} =
+               Harness.call("token.mint", %{"session_id" => "s-asleep"}, context.caller)
+
+      answer.()
+      assert {:ok, _admitted} = Task.await(admission)
+
+      assert %{state: "active", epoch: 2, worker_id: ^worker_id} = Sessions.get("s-asleep")
+
+      assert {:ok, %{"state" => "active", "token" => token}} =
+               Harness.call("token.mint", %{"session_id" => "s-asleep"}, context.caller)
+
+      assert is_binary(token)
+    end
+
+    test "is a wake with room: a second open while the pod restores it is told to wait",
+         context do
+      {:ok, _} = Fleet.put_profile(%{name: "dev", size_class: "standard"})
+
+      _slow =
+        FakePod.enrol(Listener.port(), "dev-token", "troupe-w-dev-0",
+          capacity: 4,
+          hold: ["session.activate"]
+        )
+
+      asleep(context, "s-asleep")
+      first = Task.async(fn -> wake(context, "s-asleep") end)
+      assert_receive {:held, "session.activate", %{"session_id" => "s-asleep"}, answer}, 5_000
+
+      assert %{state: "pending", epoch: 2, worker_id: worker_id} = Sessions.get("s-asleep")
+      assert is_binary(worker_id)
+
+      assert {:ok, %{"state" => "pending", "step" => "pod_starting"} = second} =
+               wake(context, "s-asleep")
+
+      refute Map.has_key?(second, "endpoint")
+
+      answer.()
+
+      assert {:ok, %{"state" => "active", "epoch" => 2, "worker_id" => ^worker_id}} =
+               Task.await(first)
+
+      assert %{state: "active", worker_id: ^worker_id} = Sessions.get("s-asleep")
+    end
+
+    test "that does not take it gives its slot back, and the session waits for the next pass",
+         context do
+      full_pod(context)
+
+      assert {:ok, %{"session_id" => id, "state" => "pending"}} =
+               create(context, prompt: "the thing")
+
+      _refusing =
+        FakePod.enrol(Listener.port(), "dev-token", "troupe-w-dev-1",
+          capacity: 1,
+          refuse: %{"session.activate" => %{"code" => -32_603, "message" => "internal_error"}}
+        )
+
+      assert {:error, _not_taken} = Harness.admit(Sessions.get(id))
+
+      assert %{state: "pending", worker_id: nil, pending_prompt: "the thing"} = Sessions.get(id)
+      assert %{used: 1} = Placement.inspect_state("dev")
+      assert [%{id: ^id}] = Sessions.pending_for("dev")
+      assert %{active: 1, pending: 1} = plan(context)
+    end
+
+    test "is put to sleep by the sweep once nobody has written it back for a minute", context do
+      {:ok, _} = Fleet.put_profile(%{name: "dev", size_class: "standard"})
+      pod = FakePod.enrol(Listener.port(), "dev-token", "troupe-w-dev-0", capacity: 4)
+      worker = Fleet.get_worker(pod.worker_id)
+
+      # Placed by a replica that went away before the pod answered it.
+      stale = waiting(context)
+      {:ok, _} = Placement.reserve("dev", stale.id)
+      written_ago(stale.id, Sweeper.adrift_after_ms() + 1_000)
+
+      # And one being started now, which is the start's to finish.
+      fresh = waiting(context)
+      {:ok, _} = Placement.reserve("dev", fresh.id)
+
+      :ok = Sweeper.run()
+
+      assert %{state: "dormant", worker_id: nil} = Sessions.get(stale.id)
+      assert %{state: "pending", worker_id: worker_id} = Sessions.get(fresh.id)
+      assert worker_id == worker.id
+      assert %{used: 1} = Placement.inspect_state("dev")
+    end
+  end
+
   describe "a session erased while it is being placed" do
     test "stays erased, uncounted, when the erasure comes first", context do
       {:ok, _} = Fleet.put_profile(%{name: "dev", size_class: "standard", max_sessions: 1})
@@ -832,10 +1009,24 @@ defmodule Troupe.Plane.ScalingTest do
     session
   end
 
-  # A session running on a pod, as placement leaves it.
+  # A session running on a pod, as placement and the pod's answer leave it.
   defp on_pod(context, worker_id) do
-    {:ok, session} = Sessions.place(waiting(context).id, Fleet.get_worker(worker_id))
+    {:ok, session} = started_on(waiting(context).id, Fleet.get_worker(worker_id))
     session
+  end
+
+  # `token.mint` every 25 ms until the plane hands out the pod, each answer told to the
+  # test, and whether the pod had answered by then.
+  defp poll_for_pod(caller, id, answered, test) do
+    {:ok, answer} = Harness.call("token.mint", %{"session_id" => id}, caller)
+    send(test, {:polled, answer})
+
+    if is_binary(answer["token"]) do
+      {:handed, :atomics.get(answered, 1) == 1, answer}
+    else
+      Process.sleep(25)
+      poll_for_pod(caller, id, answered, test)
+    end
   end
 
   # A drain the scaler starts runs in the background until the plane's index has the pod

@@ -1,7 +1,7 @@
 // troupe #1209: a session has a lifespan. The new-session screen offers Throwaway, Normal
 // and Persistent beside "Only me, until I invite people" where the plane says it knows
 // them, and nothing where it does not; the create sends the word. A throwaway session's row
-// and head say when it goes, and its head offers Erase now and Keep it; the session's ⋯ and
+// and head say when it goes, and its head offers Erase now and Keep it; the session's backstage and
 // the row's ⋯ change it, to its owner alone, and the log's line follows. The app rendered,
 // the fakes on real sockets.
 
@@ -13,7 +13,7 @@ import { castingTiming } from "../src/views/StartSession";
 import { FakeDaemon } from "../../../packages/client/test/support/daemon.js";
 import { startHarness } from "../../../packages/client/test/support/harness.js";
 import type { Harness } from "../../../packages/client/test/support/harness.js";
-import { button, hereIn, render, says, seesButton, startOnTheList, type, waitFor } from "./support";
+import { button, cardRow, hereIn, render, says, seesButton, sessionCard, startOnTheList, type, waitFor } from "./support";
 
 Element.prototype.scrollIntoView = function scrollIntoView() {};
 globalThis.WebSocket = NodeWebSocket as unknown as typeof WebSocket;
@@ -85,13 +85,8 @@ async function openSession(title: string): Promise<HTMLElement> {
   return waitFor(() => document.querySelector<HTMLElement>(".session-head"), "the session");
 }
 
-async function menu(): Promise<HTMLElement> {
-  (await waitFor(() => document.querySelector<HTMLButtonElement>('button[aria-label="More session actions"]'), "the ⋯")).click();
-  return waitFor(() => {
-    const pop = document.querySelector<HTMLElement>(".session-menu .menu-pop");
-    return pop && !pop.hidden && pop;
-  }, "the ⋯ menu");
-}
+/** The backstage's session card, open on its details: where the session's own actions are. */
+const menu = sessionCard;
 
 describe("the new-session screen", () => {
   it("offers how long it lasts beside only me, normal by default, and sends the word chosen", async () => {
@@ -181,17 +176,21 @@ describe("a throwaway session", () => {
 });
 
 describe("changing how long it lasts", () => {
-  it("is the owner's from the session's ⋯, the head following", async () => {
+  it("is the owner's from the session's backstage, the head following", async () => {
     const h = await signedIn();
     const report = h.plane.seed("alice@example.com", { title: "Quarterly report" });
     await openSession("Quarterly report");
     const pop = await menu();
-    await waitFor(() => button("Make it persistent", pop), "the ⋯'s items");
+    await waitFor(() => button("Make it persistent", pop), "the card's actions");
     expect(button("Make it normal", pop)).toBeNull();
     await waitFor(() => button("Make it throwaway", pop)?.textContent?.includes("Erased a day after it goes quiet"), "what throwaway means");
+    const lasts = await cardRow("Lasts");
+    expect(lasts.querySelector("dd")?.textContent).toBe("normal");
     button("Make it persistent", pop)!.click();
     await waitFor(() => report.lifespan === "persistent", "the plane told");
     await waitFor(() => headMark() === "persistent", "the head's mark");
+    await waitFor(() => lasts.querySelector("dd")?.textContent === "persistent", "the card's fact following");
+    await seesButton("Make it normal", lasts);
     await waitFor(() => says("This session is persistent now: it is kept until its owner erases it"), "the log's line");
   });
 
@@ -221,6 +220,8 @@ describe("changing how long it lasts", () => {
     expect(button("Erase now", strip()!)).toBeNull();
     expect(button("Keep it", strip()!)).toBeNull();
     const pop = await menu();
+    const lasts = await cardRow("Lasts");
+    await waitFor(() => lasts.querySelector("dd")?.textContent === "throwaway", "how long it lasts, said");
     expect(button("Make it normal", pop)).toBeNull();
     expect(button("Make it persistent", pop)).toBeNull();
   });
@@ -230,7 +231,7 @@ describe("changing how long it lasts", () => {
     h.plane.seed("alice@example.com", { title: "Quarterly report" });
     await openSession("Quarterly report");
     const pop = await menu();
-    await waitFor(() => button("Keep at the top", pop), "the ⋯'s items");
+    await waitFor(() => button("Keep at the top", pop), "the card's actions");
     expect(button("Make it persistent", pop)).toBeNull();
     expect(button("Make it throwaway", pop)).toBeNull();
   });
