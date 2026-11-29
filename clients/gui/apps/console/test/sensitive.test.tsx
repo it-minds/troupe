@@ -47,7 +47,8 @@ describe("Your sessions", () => {
 
     await sees("Sensitive", yours);
     const mark = await waitFor(() => [...(rowOf("Ann's record")?.querySelectorAll<HTMLElement>("span[title]") ?? [])].find((s) => s.textContent === "sensitive"), "the mark");
-    expect(mark.title).toMatch(/^Sensitive since \d\d:\d\d: mcp\.records\.lookup read from it; nothing clears it$/);
+    // The mark is of a fixed day: its clock, and its date on any other day.
+    expect(mark.title).toMatch(/^Sensitive since (\d{1,2} [A-Z][a-z]{2} )?\d\d:\d\d: mcp\.records\.lookup read from it; nothing clears it$/);
 
     (await seesButton("Make it sensitive", rowOf("Plain")!)).click();
     await sees("Nothing clears it", () => rowOf("Plain")!);
