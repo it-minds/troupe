@@ -701,7 +701,7 @@ defmodule Troupe.Commands do
             "budget, so they are yours to switch off and remove: /trigger does it.",
         example: "/triggers"
       ),
-      entry("trigger", "workspace", "Put a prompt of yours on a schedule, or change a trigger of yours",
+      entry("trigger", "workspace", "Make or change a trigger of yours",
         usage: "/trigger new | edit|off|on|remove NAME",
         args: [arg("verb", true, "text"), arg("name", false, "text")],
         availability: "tui",
