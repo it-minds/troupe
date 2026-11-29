@@ -6,7 +6,8 @@
 // where they have, it says the daemon is ready now and offers a refresh, which remounts
 // that one screen, and the banner goes at the refresh and at the next screen. A screen
 // entered after the daemon was ready says nothing, and Memory and Artifacts, which read
-// the plane when signed in, never do. Against a fake plane whose
+// the plane when signed in, never do, nor the session list, whose rows are the fleet's,
+// read live. Against a fake plane whose
 // artifacts the fake daemon keeps (`keptBy`).
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -67,8 +68,9 @@ afterEach(async () => {
 
 /** Signed in to the plane, on the list; the daemon is linked once the hand-over lands. */
 // Its own open, not support's: signed in to a plane and the app drawn, no session opened.
-async function open(): Promise<void> {
+async function open(seed?: (h: Harness) => void): Promise<void> {
   harness = await startHarness({ plane: { keeper: keptBy(daemon) } });
+  seed?.(harness);
   await harness.signIn({ store: webTokenStore() });
   localStorage.setItem("troupe.pref.planeUrl", harness.plane.baseUrl);
   localStorage.setItem("troupe.pref.appearance.chosen.alice@example.com", "yes");
@@ -80,9 +82,40 @@ function search(): Promise<HTMLInputElement> {
   return waitFor(() => document.querySelector<HTMLInputElement>('input[aria-label="Search sessions"]'), "the list's search box");
 }
 
+/** Tools and skills' project folder, once the screen is drawn. */
+function folder(): Promise<HTMLInputElement> {
+  return waitFor(() => document.querySelector<HTMLInputElement>('input[aria-label="Project folder"]'), "Tools and skills' project folder");
+}
+
 describe("a screen entered before this computer's daemon was ready", () => {
-  // Straight after sign-in the list is entered before the hand-over lands; nothing is
-  // typed on it, so nothing is lost by drawing it again, and nothing asks for a Refresh.
+  // Straight after sign-in the list is entered before the hand-over lands. Its rows are
+  // the fleet's, read live above every screen, so the link changes nothing it asked at its
+  // start: it is not drawn again, and an open ⋯ or a typed search stays as it was.
+  it("leaves the session list as it is once the daemon links, a row's ⋯ open", async () => {
+    daemon.delayMs["identity.link"] = 3000;
+    await open((h) => h.plane.seed("alice@example.com", { title: "Quarterly report" }));
+    const more = await waitFor(() => document.querySelector<HTMLButtonElement>('button[aria-label="More actions for Quarterly report"]'), "the row's ⋯");
+    more.click();
+    await waitFor(() => more.getAttribute("aria-expanded") === "true", "the row's menu open");
+    await waitFor(() => daemon.linked !== null && daemon.linked !== undefined, "the daemon linked", 10_000);
+    await sleep(300);
+    expect(more.isConnected).toBe(true);
+    expect(more.getAttribute("aria-expanded")).toBe("true");
+    expect(says(READY)).toBe(false);
+  });
+
+  it("says nothing on the session list once the daemon links, a search typed on it", async () => {
+    daemon.delayMs["identity.link"] = 3000;
+    await open();
+    type(await search(), "placement");
+    await waitFor(() => daemon.linked !== null && daemon.linked !== undefined, "the daemon linked", 10_000);
+    await sleep(300);
+    expect(says(READY)).toBe(false);
+    expect((await search()).value).toBe("placement");
+  });
+
+  // Tools and skills asks the daemon at its start; nothing is typed on it, so nothing is
+  // lost by drawing it again, and nothing asks for a Refresh.
   it("remounts by itself once the daemon links, where nothing was typed, and says nothing", async () => {
     // The daemon is reached long before it is linked.
     daemon.delayMs["identity.link"] = 3000;
@@ -100,10 +133,11 @@ describe("a screen entered before this computer's daemon was ready", () => {
   it("with a draft on the screen, says so once the daemon links, and Refresh asks again", async () => {
     daemon.delayMs["identity.link"] = 3000;
     await open();
-    type(await search(), "placement");
+    (await waitFor(() => nav("Tools and skills"), "the rail")).click();
+    type(await folder(), "~/dev/placement");
     await sees(READY);
     // The draft is still there: the screen was not drawn again under it.
-    expect((await search()).value).toBe("placement");
+    expect((await folder()).value).toBe("~/dev/placement");
     (await seesButton("Refresh")).click();
     await waitFor(() => !says(READY), "the banner gone at the refresh");
   });
@@ -125,8 +159,9 @@ describe("a screen entered before this computer's daemon was ready", () => {
     daemon.artifacts = [weekly];
     daemon.delayMs["identity.link"] = 1500;
     await open();
-    // The list is entered as the app opens, before the hand-over lands, and typed on.
-    type(await search(), "weekly");
+    // Tools and skills is entered before the hand-over lands, and typed on.
+    (await waitFor(() => nav("Tools and skills"), "the rail")).click();
+    type(await folder(), "~/dev/weekly");
     await sees(READY);
 
     (await waitFor(() => nav("Artifacts"), "the rail")).click();
