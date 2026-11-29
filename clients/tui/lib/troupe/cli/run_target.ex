@@ -133,10 +133,12 @@ defmodule Troupe.CLI.RunTarget do
   defp waiting(io, profile, answer) do
     ms = answer["retry_after_ms"] || 2_000
 
-    IO.puts(
-      io,
-      "troupe: waiting for a free place in #{profile}; asking again in #{Words.duration(ms)}"
-    )
+    waits =
+      if answer["step"] == "pod_starting",
+        do: "the pod is starting the session in #{profile}",
+        else: "waiting for a free place in #{profile}"
+
+    IO.puts(io, "troupe: #{waits}; asking again in #{Words.duration(ms)}")
 
     :go_on
   end

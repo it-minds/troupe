@@ -267,7 +267,7 @@ defmodule Troupe.Plane.ArtifactPeopleTest do
       [pod] = Fleet.list_workers("dev")
 
       {:ok, _} = Sessions.create(%{id: "s-report", owner_subject: context.ada.subject, owner_id: context.ada.id, profile: "dev"})
-      {:ok, _} = Sessions.place("s-report", pod)
+      {:ok, _} = started_on("s-report", pod)
 
       id = context.page["id"]
 

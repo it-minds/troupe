@@ -103,6 +103,19 @@ defmodule Troupe.Plane.DataCase do
   end
 
   @doc """
+  A session running on a pod, as the plane leaves it once the pod has answered: placed
+  there (`pending` on that pod) and then admitted (`active`).
+  """
+  @spec started_on(String.t(), Troupe.Plane.Fleet.Worker.t()) ::
+          {:ok, Troupe.Plane.Sessions.Session.t()} | {:error, term()}
+  def started_on(session_id, worker) do
+    alias Troupe.Plane.Sessions
+
+    with {:ok, _placed} <- Sessions.place(session_id, worker),
+         do: Sessions.admitted(session_id)
+  end
+
+  @doc """
   The last tenth of a second of the minute before this one: less than a minute ago once
   the clock is short of :58, and it waits for the next minute where it is not. A run moved
   there is one that a firing a moment from now meets across the minute's turn.

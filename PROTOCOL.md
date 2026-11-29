@@ -2855,7 +2855,7 @@ answers `{"stopping": false, "reason": "embedded"}`.
 
 | `state` | actor tree | what a client can do |
 | --- | --- | --- |
-| `pending` | not started | read it; wait. The session exists and has no worker yet |
+| `pending` | not started | read it; wait. The session exists and no pod has it yet: it waits for one, or the pod it was given is starting it |
 | `active` | running | everything |
 | `dormant` | stopped | read it; an activating command brings the tree back |
 | `read_only` | stopped | read it; activating commands return `forbidden`. A session is parked here when its team lost the grant — running, dormant or still `pending` — or its profile is gone, and when a pod could not put its tree back because the directory it was recorded in is gone (Decision 661) or would not run it as its agent (`failed_reason: "agent_not_here"`, `profiles.list`); that one alone comes back, `dormant`, when its owner or an administrator moves it to an agent its profile offers (`session.agent.set`). A running one is put to sleep on its pod, as an archive does (§7) |
@@ -2875,6 +2875,16 @@ epoch the wake took and answers as a waiting create is answered (`"mode": "waiti
 endpoint); `token.mint`, or another open, answers so again until the plane has restored it
 on a pod with room, never with an endpoint for a session no pod holds. At the ceiling, or on a
 profile the plane has no record of, the session stays `dormant` and the open is refused.
+
+A session is `active` on a pod only once that pod has answered the `session.activate` that
+started or restored it. Between the plane choosing the pod and the pod's answer, which on a
+cold pod with a bundle of MCP servers is a quarter of a minute, the row is `pending` naming
+the pod: `token.mint` and `session.open` answer it as waiting with `"step": "pod_starting"`
+and `"reason": "the pod is starting the session"` and a shorter `retry_after_ms`, where a
+wait for a place says `"step": "waiting_for_a_pod"`. A client is never handed the endpoint
+of a pod that would answer `not_found` for the session. A pod that does not take it gives
+the slot back and leaves a session that waited waiting; one nobody wrote back as started
+for a minute, because the plane replica asking went away, the sweep puts to sleep.
 
 A session goes `dormant` on its own idle timeout, or on `session.archive`: the daemon's for
 a local session, the plane's for a pod session (§7). Waiting on a person counts as idle. A
