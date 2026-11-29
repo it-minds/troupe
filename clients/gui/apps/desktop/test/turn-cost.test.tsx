@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WebSocket as NodeWebSocket } from "ws";
 import { App } from "../src/App";
 import { FakeDaemon } from "../../../packages/client/test/support/daemon.js";
-import { render, showBackstage, startOnTheList, waitFor } from "./support";
+import { render, sessionCard, startOnTheList, waitFor } from "./support";
 
 Element.prototype.scrollIntoView = function scrollIntoView() {};
 globalThis.WebSocket = NodeWebSocket as unknown as typeof WebSocket;
@@ -70,7 +70,7 @@ describe("what a turn cost", () => {
     expect(before?.previousElementSibling?.textContent).toBe("conversation compacted: summarised by cheap");
 
     // The two answers and the summary, not the answers alone.
-    await showBackstage();
+    await sessionCard();
     const facts = [...document.querySelectorAll(".backstage dt")].find((dt) => dt.textContent === "Cost so far");
     const cost = facts?.nextElementSibling?.querySelector(".when");
     expect(cost?.getAttribute("title")).toBe("30000 micros");

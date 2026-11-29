@@ -1,6 +1,6 @@
 // Renaming a session, keeping it at the top of the list and changing its task list
 // (troupe #1032). The owner renames a session and keeps it at the top from its row's ⋯ in
-// the list, from the session's ⋯ and from the palette (/rename, /keep); the head and the
+// the list, from the backstage's session card and from the palette (/rename, /keep); the head and the
 // list show the new name at once, since neither the daemon nor the plane pushes it; a kept
 // session is listed first with its mark. The Tasks pane completes, cancels and adds a task
 // with `todo.edit`. The app rendered, the fakes on real sockets.
@@ -11,7 +11,7 @@ import { App } from "../src/App";
 import { FakeDaemon } from "../../../packages/client/test/support/daemon.js";
 import { startHarness } from "../../../packages/client/test/support/harness.js";
 import type { Harness } from "../../../packages/client/test/support/harness.js";
-import { button, render, says, sees, seesButton, startOnTheList, type, waitFor } from "./support";
+import { button, cardRow, render, says, sees, seesButton, sessionCard, showBackstage, startOnTheList, type, waitFor } from "./support";
 
 Element.prototype.scrollIntoView = function scrollIntoView() {};
 globalThis.WebSocket = NodeWebSocket as unknown as typeof WebSocket;
@@ -45,14 +45,8 @@ async function rowMenu(text: string): Promise<HTMLElement> {
   }, `the menu beside ${text}`);
 }
 
-/** The head's ⋯, open. */
-async function menu(): Promise<HTMLElement> {
-  (await waitFor(() => document.querySelector<HTMLButtonElement>('button[aria-label="More session actions"]'), "the ⋯")).click();
-  return waitFor(() => {
-    const pop = document.querySelector<HTMLElement>(".session-menu .menu-pop");
-    return pop && !pop.hidden && pop;
-  }, "the ⋯ menu");
-}
+/** The backstage's session card, open on its details: where the session's own actions are. */
+const menu = sessionCard;
 
 async function run(command: string): Promise<void> {
   const composer = await waitFor(() => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]'), "the composer");
@@ -141,13 +135,13 @@ describe("a session on this computer", () => {
     await waitFor(() => headTitle() === "Ledger move", "the head under the name typed");
 
     // An empty name takes it off: a session on this computer is called by where it works.
-    (await seesButton("Rename session", await menu())).click();
+    (await seesButton("Rename", await menu())).click();
     await rename("");
     await waitFor(() => headTitle() === "/home/ada/notes", "the head under its workspace");
     expect(daemon.calls.filter((c) => c.method === "session.title.set").map((c) => c.params["title"])).toEqual(["Ledger notes", "Ledger move", ""]);
   });
 
-  it("is kept at the top with /keep and the session's ⋯, and let go with /keep off", async () => {
+  it("is kept at the top with /keep and the backstage's card, and let go with /keep off", async () => {
     const notes = daemon.seed("/home/ada/notes");
     unmount = render(<App />).unmount;
     await open("/home/ada/notes");
@@ -158,10 +152,13 @@ describe("a session on this computer", () => {
     key(document.querySelector<HTMLInputElement>(".palette input")!, "Escape");
     await waitFor(() => palette() === null, "the palette to close");
 
-    (await seesButton("Let go from the top", await menu())).click();
+    // The card says where it is listed, and offers the other.
+    const kept = await cardRow("In the list");
+    await waitFor(() => kept.querySelector("dd")?.textContent === "kept at the top", "kept at the top, said");
+    (await seesButton("Let go", kept)).click();
     await waitFor(() => daemon.calls.some((c) => c.method === "session.unpin"), "the unpin sent");
-    await seesButton("Keep at the top", await menu());
-    key(document, "Escape");
+    await seesButton("Keep at the top", kept);
+    await waitFor(() => kept.querySelector("dd")?.textContent === "by when it was last active", "let go, said");
 
     await run("keep off");
     await waitFor(() => document.querySelector(".palette .notice")?.textContent === "this session is not kept at the top", "the palette's notice");
@@ -176,7 +173,7 @@ describe("a session on this computer", () => {
     ]);
     unmount = render(<App />).unmount;
     await open("/home/ada/notes");
-    (await seesButton("Show backstage", await menu())).click();
+    await showBackstage();
     await sees("copy the ledger table");
 
     (await waitFor(() => document.querySelector<HTMLButtonElement>('button[aria-label="Complete: copy the ledger table"]'), "Complete")).click();
@@ -252,9 +249,9 @@ describe("a team session", () => {
 
     await open("Bob's migration");
     const pop = await menu();
-    expect(button("Rename session", pop)).toBeNull();
+    await waitFor(() => pop.querySelector(".pair"), "the card's facts");
+    expect(button("Rename", pop)).toBeNull();
     expect(button("Keep at the top", pop)).toBeNull();
-    key(document, "Escape");
 
     await run("rename Mine");
     await waitFor(() => document.querySelector(".palette .notice")?.textContent === "only its owner can rename this session", "the palette's notice");

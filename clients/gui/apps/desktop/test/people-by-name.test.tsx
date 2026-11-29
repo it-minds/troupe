@@ -9,7 +9,7 @@ import { App } from "../src/App";
 import { FakeDaemon } from "../../../packages/client/test/support/daemon.js";
 import { startHarness } from "../../../packages/client/test/support/harness.js";
 import type { Harness } from "../../../packages/client/test/support/harness.js";
-import { render, sessionOpener, showBackstage, startOnTheList, waitFor } from "./support";
+import { render, sessionOpener, sessionCard, startOnTheList, waitFor } from "./support";
 
 Element.prototype.scrollIntoView = function scrollIntoView() {};
 globalThis.WebSocket = NodeWebSocket as unknown as typeof WebSocket;
@@ -83,14 +83,14 @@ describe("a person's line in the transcript", () => {
 /** The question's record in the stream, once answered. */
 const answered = (): string[] => [...document.querySelectorAll<HTMLElement>(".stream .note")].map((n) => n.textContent ?? "").filter((t) => t.startsWith("Asked:"));
 
-/** The backstage's Owner fact, the backstage opened. */
+/** The session card's Owner fact, the card opened. */
 function ownerFact(): string | undefined {
-  const dt = [...document.querySelectorAll(".backstage dl.facts dt")].find((d) => d.textContent === "Owner");
+  const dt = [...document.querySelectorAll(".backstage dl.pairs dt")].find((d) => d.textContent === "Owner");
   return dt?.nextElementSibling?.textContent ?? undefined;
 }
 
 async function owner(): Promise<string> {
-  await showBackstage();
+  await sessionCard();
   return waitFor(() => ownerFact(), "the Owner fact");
 }
 

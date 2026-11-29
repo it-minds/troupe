@@ -55,8 +55,8 @@ otherwise they follow it. Taken back, only you and the people you invited can op
 Invitations stay as they are either way, and somebody both invited and on the team holds
 whichever of the two lets them do more.
 
-- **In the desktop app**, open the session and choose **Give it to the eng team** under its
-  ⋯, or **Only me again** on one the team has. The list and the head say *only you* in place
+- **In the desktop app**, open the session's backstage (its head's ⋯) and choose **Give it to
+  the eng team** in its card, or **Only me again** on one the team has. The list and the head say *only you* in place
   of *Team* while it is yours alone, and *Team* again once it is the team's.
 - **In the terminal**, `/share team` gives it to the team, `/share me` takes it back, and
   `/share` alone says whose it is; the status line says *only you* while it is yours alone.
@@ -114,7 +114,7 @@ Taking it back keeps them from everything that follows, not from what they alrea
 ## Archiving a session
 
 A session you own and are done with can be archived rather than erased: `/archive` in
-either client, or **Archive session** under the session's ⋯ in the desktop app. It goes to
+either client, or **Archive** in the session's backstage in the desktop app. It goes to
 sleep and leaves the session list, yours and everybody's it was shared with, your team's
 for a team session. Nothing in it is deleted. The desktop app's **Archived** filter and the
 terminal's `/sessions archived` (where `u` unarchives the one on the cursor) and HQ's `a`
@@ -125,10 +125,10 @@ other people see.
 
 The owner also names a session and keeps it at the top, for everybody it is listed for.
 `/rename <name>` in either client, or **Rename** under a row's ⋯ in the desktop app's list or
-the session's ⋯, renames it; there the title becomes a field, Enter keeps what is typed, an
-empty one takes the name off, and Esc leaves it. `/keep`, or **Keep at the top** in the same
-two menus, lists it first with the mark **Kept**; `/keep off` or **Let go from the top** puts
-it back. Keeping it at the top is the list's order and nothing more: how long a session
+in the session's backstage, renames it; there the title becomes a field, Enter keeps what is
+typed, an empty one takes the name off, and Esc leaves it. `/keep`, or **Keep at the top** in
+the same two places, lists it first with the mark **Kept**; `/keep off`, **Let go from the
+top** in the row's ⋯ or **Let go** in the backstage puts it back. Keeping it at the top is the list's order and nothing more: how long a session
 lasts is its lifespan ([How long a session lasts](sessions.md#how-long-a-session-lasts)).
 Anybody who may steer a session changes its task list: the desktop app's Tasks pane, in
 the backstage, completes or cancels a task still open and adds one, as `/todo` does in the

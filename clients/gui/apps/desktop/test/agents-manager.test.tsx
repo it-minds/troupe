@@ -14,7 +14,7 @@ import { DaemonClient } from "@troupe/client";
 import { App } from "../src/App";
 import { FakeDaemon } from "../../../packages/client/test/support/daemon.js";
 import { startHarness } from "../../../packages/client/test/support/harness.js";
-import { button, nav, render, says, type, waitFor } from "./support";
+import { button, cardRow, nav, render, says, seesButton, type, waitFor } from "./support";
 
 Element.prototype.scrollIntoView = function scrollIntoView() {};
 globalThis.WebSocket = NodeWebSocket as unknown as typeof WebSocket;
@@ -308,8 +308,10 @@ describe("each window's agent", () => {
     expect(head.querySelector(".crumbs .profile")!.textContent).toBe("plan");
     expect(document.querySelector(".note.switched")).not.toBeNull();
 
-    // About the agent, under the head's ⋯, opens the manager on this session's workspace, at its agent.
-    button("About the agent", head)!.click();
+    // About the agent, beside the agent in the backstage's card, opens the manager on this session's workspace, at its agent.
+    const agent = await cardRow("Agent");
+    await waitFor(() => agent.querySelector("dd")?.textContent === "plan", "the card's agent");
+    (await seesButton("About the agent", agent)).click();
     await waitFor(() => document.querySelector('[aria-label="The agent plan"]'), "the manager at plan");
     expect(labelled<HTMLInputElement>("Workspace").value).toBe(REPO);
   });

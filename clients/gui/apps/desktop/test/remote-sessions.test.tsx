@@ -11,7 +11,7 @@ import { App } from "../src/App";
 import { FakeDaemon } from "../../../packages/client/test/support/daemon.js";
 import { startHarness } from "../../../packages/client/test/support/harness.js";
 import type { Harness } from "../../../packages/client/test/support/harness.js";
-import { button, render, sees, startOnTheList, type, waitFor } from "./support";
+import { button, render, sees, seesButton, sessionCard, startOnTheList, type, waitFor } from "./support";
 
 Element.prototype.scrollIntoView = function scrollIntoView() {};
 globalThis.WebSocket = NodeWebSocket as unknown as typeof WebSocket;
@@ -154,7 +154,7 @@ describe("this computer's own session", () => {
     await signedIn();
     unmount = render(<App />).unmount;
     (await waitFor(() => row("/home/alice/shop"), "the local session's row")).click();
-    (await waitFor(() => button("Steer from elsewhere"), "the offer in the head")).click();
+    (await seesButton("Steer from elsewhere", await sessionCard())).click();
     type(await waitFor(() => document.querySelector<HTMLInputElement>(".remote-share input"), "the share field"), "bea@example.com");
     button("Offer it")!.click();
     await sees("Offered · Online");
@@ -175,7 +175,7 @@ describe("this computer's own session", () => {
 
     unmount = render(<App />).unmount;
     (await waitFor(() => row("/home/alice/shop"), "the local session's row")).click();
-    (await waitFor(() => button("Steer from elsewhere"), "the offer in the head")).click();
+    (await seesButton("Steer from elsewhere", await sessionCard())).click();
 
     const share = await waitFor(() => document.querySelector<HTMLInputElement>(".remote-share input"), "the share field");
     type(share, "bea@example.com, cy@example.com");
@@ -202,7 +202,7 @@ describe("this computer's own session", () => {
     await signedIn();
     unmount = render(<App />).unmount;
     (await waitFor(() => row("/home/alice/diary"), "the private session's row")).click();
-    (await waitFor(() => button("Steer from elsewhere"), "the offer in the head")).click();
+    (await seesButton("Steer from elsewhere", await sessionCard())).click();
 
     // Asked first, and nothing offered until it is answered; no share to fill in.
     const asked = await waitFor(() => document.querySelector<HTMLElement>(".remote-consent"), "the question");
@@ -233,7 +233,7 @@ describe("this computer's own session", () => {
     await signedIn();
     unmount = render(<App />).unmount;
     (await waitFor(() => row("/home/alice/shop"), "the local session's row")).click();
-    (await waitFor(() => button("Steer from elsewhere"), "the offer in the head")).click();
+    (await seesButton("Steer from elsewhere", await sessionCard())).click();
     (await waitFor(() => button("Offer it"), "the offer's form")).click();
 
     // Nothing starts the daemon at login here: the pill says so, and the sentence the

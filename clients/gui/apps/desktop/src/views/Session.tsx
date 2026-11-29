@@ -1,6 +1,7 @@
 // One session, read like a chat (docs/design/session-chat.dc.html): a one-line head, the
 // transcript in one centred column, the cards that wait on the person at its foot, and the
-// composer in one box under it. The backstage and the scratchpad are under the head's ⋯.
+// composer in one box under it. The head's ⋯ opens and shuts the backstage, which holds
+// the session's facts and actions, the scratchpad's switch, and the working panes.
 //
 // The three primary things are the only ones guaranteed on screen at 380px, because
 // they are the only three a person ever *has* to do: read what happened, decide, and
@@ -12,8 +13,8 @@
 // the stream, because the stream's order is the server's and a reconnect must not
 // reshuffle what somebody has already read.
 
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { JSX, ReactNode } from "react";
+import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties, JSX, ReactNode } from "react";
 import {
   ALLOW_ALWAYS,
   PlaneOwn,
@@ -195,9 +196,14 @@ export function Session({
   // until its owner moves it to another agent; the row asleep then, it opens as any does.
   const parked = parkedFor(row);
   const view = useSessionView(auth, sessionId, { daemon, kind, ...(parked ? { mode: "read" as const } : {}) });
-  // The conversation is the screen: the backstage (tasks, files, instructions, memory,
-  // settings) is a press away under the head's ⋯, and starts hidden at every width.
-  const [backstage, setBackstage] = useState(false);
+  // On a phone the backstage and the scratchpad are sheets over the whole screen, one at a
+  // time: opening one shuts the other. Beside the conversation both may be open.
+  const narrow = useNarrow();
+  // The backstage (the session's facts and actions, tasks, files, instructions, memory,
+  // settings) is the head's ⋯: open or shut as the person last left it beside the
+  // conversation, in any session; on a phone it starts shut.
+  const [backstage, setBackstage] = useBackstageOpen(narrow);
+  const backstageId = useId();
   const [pane, setPane] = useState<Pane>("tasks");
   // What `/memory refresh` or `/memory forget` asked of the memory pane, until it takes it.
   const [memoryAsk, setMemoryAsk] = useState<MemoryAsk | null>(null);
@@ -208,9 +214,8 @@ export function Session({
   // The scratchpad document open beside the conversation, by name; null while it is closed.
   const [scratch, setScratch] = useState<string | null>(null);
   useEffect(() => setScratch(null), [sessionId]);
-  // On a phone the backstage and the scratchpad are sheets over the whole screen, one at a
-  // time: opening one shuts the other. Beside the conversation both may be open.
-  const narrow = useNarrow();
+  // How wide the person dragged it, beside the conversation: from 380px to half the stage.
+  const backstageWidth = useBackstageWidth();
   const showBackstage = (on: boolean): void => {
     setBackstage(on);
     if (on && narrow) setScratch(null);
@@ -221,7 +226,7 @@ export function Session({
       setScratch(name);
       if (name !== null && narrow) setBackstage(false);
     },
-    [narrow],
+    [narrow, setBackstage],
   );
   // On this computer, through its daemon; a team session and a laptop's relayed one are
   // reached through the plane, and the person is who the plane says.
@@ -267,7 +272,7 @@ export function Session({
   // a session that stopped mid-loop records the interruption only when it wakes.
   const loop = settleLoop(view.state.loop, useLoopAnswer(view.view));
   const [away, seenAway] = useAway(sessionId, row);
-  // Archiving it, from the ⋯ or the palette: what a refusal said, until the next try.
+  // Archiving it, from the backstage or the palette: what a refusal said, until the next try.
   const [archiveError, setArchiveError] = useState<string | null>(null);
   useEffect(() => setArchiveError(null), [sessionId]);
   const archive = onArchive
@@ -283,7 +288,7 @@ export function Session({
         }
       }
     : undefined;
-  // Its name and its place at the top of the list, from the ⋯ or the palette, as archiving
+  // Its name and its place at the top of the list, from the backstage or the palette, as archiving
   // is: the owner's, where the session has a list. The name is a field in the head while
   // it is being changed.
   const [renaming, setRenaming] = useState(false);
@@ -321,7 +326,7 @@ export function Session({
     : undefined;
   // Whose a pod session is (troupe #1169): the plane's row, then the log's word once its
   // owner changes it, and the answer to a change made here until the log says it too. The
-  // owner gives it to the team or takes it back from the ⋯ or `/share`.
+  // owner gives it to the team or takes it back from the backstage or `/share`.
   const rowSaid = row?.raw as { team?: string | null } | undefined;
   const [answered, setAnswered] = useState<{ visibility: string; seen: string | undefined } | null>(null);
   const [shareError, setShareError] = useState<string | null>(null);
@@ -360,7 +365,7 @@ export function Session({
       : undefined;
   // Sensitive (troupe #1239): the log's mark, else the row's, else the answer to a mark made
   // here. Nothing clears it, so whichever says it first holds. Its owner marks a pod session
-  // from the ⋯, asked once more, where the plane knows sensitive sessions; a session on this
+  // from the backstage, asked once more, where the plane knows sensitive sessions; a session on this
   // computer, where its daemon does.
   const knowsSensitive = useSensitive(auth);
   const marksHere = (daemon?.supportsSensitive ?? false) && (marking?.row.kind === "local" || marking?.row.kind === "private");
@@ -388,7 +393,7 @@ export function Session({
         }
       : undefined;
   // How long it lasts (troupe #1209): the answer to a change made here until the log says
-  // it too, then the log's word, else the row's. Its owner changes it from the ⋯, where the
+  // it too, then the log's word, else the row's. Its owner changes it from the backstage, where the
   // server knows lifespans; a throwaway one's head offers Erase now and Keep it.
   const lifespans = useLifespans(auth, daemon);
   const [lived, setLived] = useState<{ lifespan: Lifespan; seen: string | undefined } | null>(null);
@@ -639,6 +644,34 @@ export function Session({
     />
   ) : null;
 
+  // The backstage's session card: the session's facts, and the actions on it this person has.
+  const controls: SessionControls = {
+    sessionId,
+    row,
+    title: row?.title ?? sessionId,
+    agent: current,
+    lifespan,
+    detail: detail.level,
+    onFold: detail.fold,
+    scratchpad:
+      view.state.scratch.length > 0
+        ? { open: scratch !== null, onToggle: () => showScratch(scratch === null ? latest(view.state.scratch) : null) }
+        : null,
+    onAbout: here && onAgents && current ? () => onAgents(current) : undefined,
+    onArchive: archive && mayArchive(row) ? (on) => void archive(on) : undefined,
+    onRename: rename ? () => setRenaming(true) : undefined,
+    onKeep: keep ? (on) => void keep(on) : undefined,
+    sharing: share && (visibility === "team" || visibility === "private") ? { visibility, team, onShare: (to) => void share(to) } : undefined,
+    living: relive ? { lifespan, onRelive: (to) => void relive(to) } : undefined,
+    onSensitive: makeSensitive ? () => setAskSensitive(true) : undefined,
+    sensitive: sensitiveTag,
+    whose,
+    remote:
+      row && daemon && auth && (row.kind === "local" || row.kind === "private") ? (
+        <RemoteOfferControl daemon={daemon} row={row} presence={view.state.presence} />
+      ) : null,
+  };
+
   return (
     <section className="session">
       {palette === "screen" && commands}
@@ -659,32 +692,17 @@ export function Session({
         invites={row ? <InviteControl auth={auth} daemon={daemon} row={row} onWaiting={setShareWaiting} /> : null}
         remoteLine={row?.kind === "remote" ? <RemoteLine row={row} /> : null}
         menu={
-          <SessionMenu
-            sessionId={sessionId}
-            row={row}
-            detail={detail.level}
-            onFold={detail.fold}
-            backstage={backstage}
-            onToggleBackstage={() => showBackstage(!backstage)}
-            scratchpad={
-              view.state.scratch.length > 0
-                ? { open: scratch !== null, onToggle: () => showScratch(scratch === null ? latest(view.state.scratch) : null) }
-                : null
-            }
-            onAbout={here && onAgents && current ? () => onAgents(current) : undefined}
-            onArchive={archive && mayArchive(row) ? (on) => void archive(on) : undefined}
-            onRename={rename ? () => setRenaming(true) : undefined}
-            onKeep={keep ? (on) => void keep(on) : undefined}
-            sharing={share && (visibility === "team" || visibility === "private") ? { visibility, team, onShare: (to) => void share(to) } : undefined}
-            living={relive ? { lifespan, onRelive: (to) => void relive(to) } : undefined}
-            onSensitive={makeSensitive ? () => setAskSensitive(true) : undefined}
-            whose={whose}
-            remote={
-              row && daemon && auth && (row.kind === "local" || row.kind === "private") ? (
-                <RemoteOfferControl daemon={daemon} row={row} presence={view.state.presence} />
-              ) : null
-            }
-          />
+          <button
+            type="button"
+            className="ib backstage-switch"
+            aria-label="Backstage"
+            aria-pressed={backstage}
+            aria-controls={backstageId}
+            title={backstage ? "Shut the backstage" : "The backstage: this session's facts and actions, its tasks, files and settings"}
+            onClick={() => showBackstage(!backstage)}
+          >
+            ⋯
+          </button>
         }
       />
 
@@ -699,7 +717,7 @@ export function Session({
 
       {row?.archived && (
         <div className="banner dormant" role="status">
-          <p>This session is archived: it is kept whole, and not in the session list.{mayArchive(row) ? " Unarchive it from ⋯ to put it back." : ""}</p>
+          <p>This session is archived: it is kept whole, and not in the session list.{mayArchive(row) ? " Unarchive it from the backstage to put it back." : ""}</p>
         </div>
       )}
       {archiveError && (
@@ -873,8 +891,13 @@ export function Session({
 
         {scratch !== null && <Scratchpad view={view.view} docs={view.state.scratch} open={scratch} onOpen={showScratch}onClose={() => setScratch(null)} />}
 
+        {backstage && !narrow && <BackstageGrip width={backstageWidth} controls={backstageId} />}
         {backstage && (
           <Backstage
+            id={backstageId}
+            controls={controls}
+            width={narrow ? null : backstageWidth.width}
+            narrow={narrow}
             view={view}
             daemon={daemon}
             row={row}
@@ -1017,7 +1040,7 @@ function choices(daemon: DaemonClient | null): Map<string, Detail> {
  * has it for the session's workspace, which the daemon answers from every layer, read when
  * the daemon is reached and again when a `transcript` key changes, and quiet with no daemon
  * to ask; and `/detail`'s choice for this session over it.
- * `command` is the palette's `/detail`, `fold` the ⋯ menu's fold of every turn's working.
+ * `command` is the palette's `/detail`, `fold` the backstage's switch for every turn's working.
  */
 function useDetail(
   daemon: DaemonClient | null,
@@ -1063,7 +1086,7 @@ function useDetail(
     [choice, setting, daemon, sessionId],
   );
 
-  // The ⋯ menu's fold is the same choice: folded is quiet, unfolded is everything, which is
+  // The backstage's fold is the same choice: folded is quiet, unfolded is everything, which is
   // what a click on one turn's strip opens it to; the setting's own level may be quiet, and
   // unfolding to it would open nothing.
   const fold = useCallback(
@@ -1103,7 +1126,7 @@ function workspaceOf(row: FleetRow | undefined): string | null {
 /**
  * The head, one line: back, the mask and the title, the session's setup as tags (where it
  * runs, its plane profile, the agent this window runs), then who is here, the status,
- * Invite, and ⋯ for the rest. On a phone the tags give way and the title keeps what is left.
+ * Invite, and ⋯ for the backstage. On a phone the tags give way and the title keeps what is left.
  */
 function Header({
   row,
@@ -1126,7 +1149,7 @@ function Header({
   /** The agent this window runs. */
   agent: string | null;
   onBack: () => void;
-  /** The title as a field while it is being renamed, from the ⋯ or /rename; null otherwise. */
+  /** The title as a field while it is being renamed, from the backstage or /rename; null otherwise. */
   renaming?: { onRename: (title: string) => Promise<void>; onDone: () => void } | null;
   /** `persistent`, the head's mark of a session kept until erased; null otherwise, a throwaway one's line under the head saying it whole. */
   lasts?: string | null;
@@ -1136,7 +1159,7 @@ function Header({
   invites?: JSX.Element | null;
   /** Whose laptop a relayed session is on. */
   remoteLine?: JSX.Element | null;
-  /** The ⋯ menu: the backstage, the scratchpad, steering from elsewhere, the session's facts. */
+  /** The ⋯: the button that opens and shuts the backstage. */
   menu: JSX.Element;
 }): JSX.Element {
   const working = rootState(state);
@@ -1276,45 +1299,24 @@ function whoseLine(visibility: string | undefined, team: string | null, owner: b
   return "the plane has not said whose this session is";
 }
 
-/** What every turn shows at the level in force, under the fold in the ⋯ menu. */
+/** What every turn shows at the level in force, the fold's line in the backstage. */
 const WORKING_NOW: Record<Detail, string> = {
   quiet: "Now quiet: each turn's thinking and tool steps are in its strip",
   tools: "Now tools: each turn's tool steps are open, its thinking shut",
   everything: "Now everything: each turn's thinking and tool steps are open",
 };
 
-/**
- * The head's ⋯: every turn's working folded and unfolded, at the level `/detail` sets; the
- * backstage and the scratchpad, shown and hidden; steering this session
- * from another device; the agent in the agents manager; and the session's facts (its id,
- * your part in it, who invited you). It stays mounted while shut, so a dialog opened from
- * it outlives it.
- */
-function SessionMenu({
-  sessionId,
-  row,
-  detail,
-  onFold,
-  backstage,
-  onToggleBackstage,
-  scratchpad,
-  onAbout,
-  onArchive,
-  onRename,
-  onKeep,
-  sharing,
-  living,
-  onSensitive,
-  whose,
-  remote,
-}: {
+/** What the backstage's session card says of the session and lets the person do to it. */
+interface SessionControls {
   sessionId: string;
   row: FleetRow | undefined;
+  title: string;
+  /** The agent this window runs. */
+  agent: string | null;
+  lifespan: Lifespan;
   /** How much of each turn is open; and folding every turn's working (`true`) or unfolding it. */
   detail: Detail;
   onFold: (folded: boolean) => void;
-  backstage: boolean;
-  onToggleBackstage: () => void;
   /** Whether the scratchpad is open, and the switch; null while it has no document. */
   scratchpad: { open: boolean; onToggle: () => void } | null;
   /** Open the agent in the agents manager: a session on this computer's. */
@@ -1331,124 +1333,290 @@ function SessionMenu({
   living?: { lifespan: Lifespan; onRelive: (to: Lifespan) => void } | undefined;
   /** Ask to mark it sensitive, one-way: its owner's alone, and gone once it is. */
   onSensitive?: (() => void) | undefined;
+  /** Its sensitive mark as the head's tag says it; null for a session that is not. */
+  sensitive: { word: string; title: string } | null;
   /** Whose a pod session is, as the head marks it. */
-  whose?: string | null;
+  whose?: string | null | undefined;
   /** Steering from another device: this computer's offer. */
   remote?: JSX.Element | null;
-}): JSX.Element {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const outside = (e: MouseEvent): void => {
-      if (!box.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const escape = (e: KeyboardEvent): void => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", outside);
-    document.addEventListener("keydown", escape);
-    return () => {
-      document.removeEventListener("mousedown", outside);
-      document.removeEventListener("keydown", escape);
-    };
-  }, [open]);
-  const role = row?.yourRole;
-  const then = (act: () => void) => () => {
-    act();
-    setOpen(false);
-  };
+}
 
+/** One thing the card does to the session: its word, and the line saying what it does. */
+interface ControlAction {
+  key: string;
+  word: string;
+  line: string;
+  run: () => void;
+}
+
+/** A fact about the session and the actions that change it, one row of the card. */
+interface ControlRow {
+  key: string;
+  term: string;
+  value: ReactNode;
+  mono?: boolean;
+  actions: ControlAction[];
+}
+
+/** The person's part in a session, as the card's fact says it. */
+function partWords(role: FleetRow["yourRole"]): string {
+  return role === "owner" ? "you are the owner" : role === "collaborator" || role === "control" ? "you are a collaborator" : "you are a reader";
+}
+
+/** Whom a pod session opens for, as the card's fact says it. */
+function opensWords(whose: string | null | undefined): string | null {
+  if (whose === "the team's") return "for everyone on its team";
+  if (whose === "only you") return "for only you and the people you invited";
+  if (whose) return "for its owner and the people they invited";
+  return null;
+}
+
+/**
+ * The card's one line under "This session": what the head's tags do not say already (its
+ * lifespan and where it runs are there): whose it is, your part, kept at the top, archived,
+ * sensitive. Null when none of those applies.
+ */
+function sessionLine(c: SessionControls): string | null {
+  const role = c.row?.yourRole;
+  const words = [
+    c.whose,
+    role === "owner" ? "yours" : role === "viewer" || role === "observe" ? "you read it" : role ? "you help steer it" : null,
+    c.row?.pinned ? "kept at the top" : null,
+    c.row?.archived ? "archived" : null,
+    c.sensitive ? c.sensitive.word : null,
+  ].filter((w): w is string => Boolean(w));
+  return words.length > 0 ? words.join(" · ") : null;
+}
+
+/** The facts the card gathers from the backstage's own props. */
+interface MoreFacts {
+  owner: ReactNode;
+  cost: ReactNode;
+  started: ReactNode;
+  configuration: ReactNode | null;
+}
+
+/** The session's facts with the actions that change each, in the card's order. */
+function sessionRows(c: SessionControls, more: MoreFacts): ControlRow[] {
+  const role = c.row?.yourRole;
+  const rows: ControlRow[] = [];
+  rows.push({
+    key: "name",
+    term: "Name",
+    value: c.title,
+    actions: c.onRename ? [{ key: "rename", word: "Rename", line: "The name the session list shows, for everyone who sees it", run: c.onRename }] : [],
+  });
+  rows.push({ key: "owner", term: "Owner", value: more.owner, actions: [] });
+  if (role) rows.push({ key: "you", term: "You", value: partWords(role), actions: [] });
+  const opens = opensWords(c.whose);
+  const s = c.sharing;
+  if (opens || s) {
+    const toTeam = s?.visibility !== "team";
+    rows.push({
+      key: "opens",
+      term: "Opens",
+      value: opens ?? "—",
+      actions: s
+        ? [
+            {
+              key: "share",
+              word: toTeam ? `Give it to ${teamWords(s.team)}` : "Only me again",
+              line: toTeam ? giveLine(s.team) : TAKE_BACK_LINE,
+              run: () => s.onShare(toTeam ? "team" : "private"),
+            },
+          ]
+        : [],
+    });
+  }
+  const living = c.living;
+  rows.push({
+    key: "lasts",
+    term: "Lasts",
+    value: c.lifespan,
+    actions: living
+      ? LIFESPAN_CHOICES.filter((x) => x.value !== living.lifespan).map((x) => ({
+          key: `live-${x.value}`,
+          word: lifespanItem(x.value),
+          line: x.sentence,
+          run: () => living.onRelive(x.value),
+        }))
+      : [],
+  });
+  const pinned = Boolean(c.row?.pinned);
+  const keep = c.onKeep;
+  if (keep || pinned)
+    rows.push({
+      key: "kept",
+      term: "In the list",
+      value: pinned ? "kept at the top" : "by when it was last active",
+      actions: keep
+        ? [
+            pinned
+              ? { key: "keep", word: "Let go", line: "Back among the rest, by when it was last active", run: () => keep(false) }
+              : { key: "keep", word: "Keep at the top", line: "Listed first, for everyone who sees it", run: () => keep(true) },
+          ]
+        : [],
+    });
+  // Once it is sensitive the card says since when and by what, and offers nothing: nothing
+  // clears it.
+  if (c.sensitive || c.onSensitive)
+    rows.push({
+      key: "sensitive",
+      term: "Sensitive",
+      value: c.sensitive ? c.sensitive.title : "no",
+      actions: c.onSensitive && !c.sensitive ? [{ key: "sensitive", word: SENSITIVE_ITEM.title, line: SENSITIVE_ITEM.line, run: c.onSensitive }] : [],
+    });
+  const archived = Boolean(c.row?.archived);
+  const arch = c.onArchive;
+  if (arch || archived)
+    rows.push({
+      key: "archived",
+      term: "Archived",
+      value: archived ? "yes: kept whole, not in the list" : "no",
+      actions: arch ? [{ key: "archive", word: archived ? "Unarchive" : "Archive", line: archiveItem(archived).line, run: () => arch(!archived) }] : [],
+    });
+  rows.push({
+    key: "agent",
+    term: "Agent",
+    value: c.agent ?? "—",
+    mono: true,
+    actions: c.onAbout ? [{ key: "about", word: "About the agent", line: "Open it in the agents manager", run: c.onAbout }] : [],
+  });
+  rows.push({ key: "cost", term: "Cost so far", value: more.cost, actions: [] });
+  rows.push({ key: "started", term: "Started", value: more.started, actions: [] });
+  if (more.configuration) rows.push({ key: "configuration", term: "Configuration", value: more.configuration, actions: [] });
+  if (c.row?.invitation) rows.push({ key: "invited", term: "Invited", value: inviteLine(c.row.invitation), actions: [] });
+  rows.push({ key: "id", term: "Session", value: c.sessionId, mono: true, actions: [] });
+  return rows;
+}
+
+const BACKSTAGE_OPEN_KEY = "troupe.backstage.open";
+const BACKSTAGE_WIDTH_KEY = "troupe.backstage.width";
+/** The backstage's own width, `--backstage-width`, and the least it is dragged to. */
+const BACKSTAGE_MIN = 380;
+/** How far an arrow key moves its edge. */
+const BACKSTAGE_STEP = 40;
+/** From this width the session card and the panes stand side by side. */
+const TWO_DECKS = 560;
+
+/** Read a key of this browser's storage, or null where it keeps nothing. */
+function stored(key: string): string | null {
+  try {
+    return globalThis.localStorage?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Keep a key in this browser's storage (null removes it); a browser that keeps nothing keeps it for this visit. */
+function store(key: string, value: string | null): void {
+  try {
+    if (value === null) globalThis.localStorage?.removeItem(key);
+    else globalThis.localStorage?.setItem(key, value);
+  } catch {
+    // Nothing to keep it in.
+  }
+}
+
+/**
+ * Whether the backstage is open beside the conversation, as the person last left it in
+ * any session. On a phone it is a sheet over the conversation and starts shut.
+ */
+function useBackstageOpen(narrow: boolean): [boolean, (on: boolean) => void] {
+  const [open, setOpen] = useState(() => !narrow && stored(BACKSTAGE_OPEN_KEY) === "1");
+  const set = useCallback(
+    (on: boolean): void => {
+      setOpen(on);
+      if (!narrow) store(BACKSTAGE_OPEN_KEY, on ? "1" : null);
+    },
+    [narrow],
+  );
+  return [open, set];
+}
+
+/** The width the person dragged the backstage to, kept in this browser; null for its own. */
+interface BackstageWidth {
+  width: number | null;
+  set: (w: number | null) => void;
+}
+
+function useBackstageWidth(): BackstageWidth {
+  const [width, setWidth] = useState<number | null>(() => {
+    const n = Number(stored(BACKSTAGE_WIDTH_KEY));
+    return Number.isFinite(n) && n > BACKSTAGE_MIN ? n : null;
+  });
+  const set = useCallback((w: number | null): void => {
+    const kept = w === null || w <= BACKSTAGE_MIN ? null : Math.round(w);
+    setWidth(kept);
+    store(BACKSTAGE_WIDTH_KEY, kept === null ? null : String(kept));
+  }, []);
+  return { width, set };
+}
+
+/**
+ * The backstage's left edge, dragged: from its own 380px to half the stage, the
+ * conversation keeping the other half. The arrow keys move it 40px; a double click puts
+ * it back to its own width.
+ */
+function BackstageGrip({ width, controls }: { width: BackstageWidth; controls: string }): JSX.Element {
+  const ref = useRef<HTMLDivElement>(null);
+  const [stage, setStage] = useState(0);
+  // The stage's width, for the stop the separator says it has.
+  useEffect(() => {
+    const area = ref.current?.parentElement;
+    if (!area) return;
+    const measure = (): void => setStage(area.getBoundingClientRect().width);
+    measure();
+    window.addEventListener("resize", measure);
+    const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    watch?.observe(area);
+    return () => {
+      window.removeEventListener("resize", measure);
+      watch?.disconnect();
+    };
+  }, []);
+  const half = (): number => (ref.current?.parentElement?.getBoundingClientRect().width ?? 0) / 2;
+  const clamp = (w: number): number => Math.max(BACKSTAGE_MIN, Math.min(w, half()));
+  // Half the stage, once it is measured; the stylesheet holds the width there meanwhile.
+  const max = stage > 0 ? Math.max(BACKSTAGE_MIN, stage / 2) : null;
+  const now = Math.min(width.width ?? BACKSTAGE_MIN, max ?? Infinity);
+  const down = (e: { clientX: number; preventDefault: () => void }): void => {
+    const area = ref.current?.parentElement;
+    if (!area) return;
+    e.preventDefault();
+    const right = area.getBoundingClientRect().right;
+    const move = (m: PointerEvent): void => width.set(clamp(right - m.clientX));
+    const up = (): void => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      document.body.classList.remove("dragging-backstage");
+    };
+    document.body.classList.add("dragging-backstage");
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
   return (
-    <div className="session-menu" ref={box}>
-      <button type="button" className="ib" aria-label="More session actions" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        ⋯
-      </button>
-      <div className="menu-pop" hidden={!open} aria-label="This session">
-        <button type="button" className="item" aria-pressed={detail !== "quiet"} onClick={then(() => onFold(detail !== "quiet"))}>
-          <span className="t">{detail === "quiet" ? "Unfold every turn's working" : "Fold every turn's working"}</span>
-          <span className="d">{WORKING_NOW[detail]}</span>
-        </button>
-        <button type="button" className="item" aria-pressed={backstage} onClick={then(onToggleBackstage)}>
-          <span className="t">{backstage ? "Hide backstage" : "Show backstage"}</span>
-          <span className="d">Tasks, files, instructions{row && onThisComputer(row.kind) ? ", memory" : ""} and what this session costs</span>
-        </button>
-        {scratchpad && (
-          <button type="button" className="item" aria-pressed={scratchpad.open} onClick={then(scratchpad.onToggle)}>
-            <span className="t">{scratchpad.open ? "Hide scratchpad" : "Show scratchpad"}</span>
-            <span className="d">What the agents put there with show</span>
-          </button>
-        )}
-        {onAbout && (
-          <button type="button" className="item" onClick={then(onAbout)}>
-            <span className="t">About the agent</span>
-            <span className="d">Open it in the agents manager</span>
-          </button>
-        )}
-        {onRename && (
-          <button type="button" className="item" onClick={then(onRename)}>
-            <span className="t">Rename session</span>
-            <span className="d">The name the session list shows, for everyone who sees it</span>
-          </button>
-        )}
-        {onKeep && (
-          <button type="button" className="item" onClick={then(() => onKeep(!row?.pinned))}>
-            <span className="t">{row?.pinned ? "Let go from the top" : "Keep at the top"}</span>
-            <span className="d">{row?.pinned ? "Back among the rest, by when it was last active" : "Listed first, for everyone who sees it"}</span>
-          </button>
-        )}
-        {sharing && (
-          <button type="button" className="item" onClick={then(() => sharing.onShare(sharing.visibility === "team" ? "private" : "team"))}>
-            <span className="t">{sharing.visibility === "team" ? "Only me again" : `Give it to ${teamWords(sharing.team)}`}</span>
-            <span className="d">{sharing.visibility === "team" ? TAKE_BACK_LINE : giveLine(sharing.team)}</span>
-          </button>
-        )}
-        {living &&
-          LIFESPAN_CHOICES.filter((c) => c.value !== living.lifespan).map((c) => (
-            <button key={c.value} type="button" className="item" onClick={then(() => living.onRelive(c.value))}>
-              <span className="t">{lifespanItem(c.value)}</span>
-              <span className="d">{c.sentence}</span>
-            </button>
-          ))}
-        {onSensitive && (
-          <button type="button" className="item" onClick={then(onSensitive)}>
-            <span className="t">{SENSITIVE_ITEM.title}</span>
-            <span className="d">{SENSITIVE_ITEM.line}</span>
-          </button>
-        )}
-        {onArchive && (
-          <button type="button" className="item" onClick={then(() => onArchive(!row?.archived))}>
-            <span className="t">{archiveItem(Boolean(row?.archived)).title}</span>
-            <span className="d">{archiveItem(Boolean(row?.archived)).line}</span>
-          </button>
-        )}
-        {remote && <div className="menu-remote">{remote}</div>}
-        <dl className="menu-facts">
-          <dt>Session</dt>
-          <dd className="mono">{sessionId}</dd>
-          {role && (
-            <>
-              <dt>You</dt>
-              <dd>
-                you are {role === "owner" ? "the owner" : role === "collaborator" || role === "control" ? "a collaborator" : "a reader"}
-              </dd>
-            </>
-          )}
-          {whose && (
-            <>
-              <dt>Opens</dt>
-              <dd>{whose === "the team's" ? "for everyone on its team" : whose === "only you" ? "for only you and the people you invited" : "for its owner and the people they invited"}</dd>
-            </>
-          )}
-          {row?.invitation && (
-            <>
-              <dt>Invited</dt>
-              <dd className="invited-by">{inviteLine(row.invitation)}</dd>
-            </>
-          )}
-        </dl>
-      </div>
-    </div>
+    <div
+      ref={ref}
+      className="backstage-grip"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Backstage width"
+      aria-controls={controls}
+      aria-valuemin={BACKSTAGE_MIN}
+      aria-valuemax={max === null ? undefined : Math.round(max)}
+      aria-valuenow={Math.round(now)}
+      tabIndex={0}
+      title="Drag to widen the backstage, up to half the stage; double-click for its own width"
+      onPointerDown={down}
+      onDoubleClick={() => width.set(null)}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowLeft") width.set(clamp(now + BACKSTAGE_STEP));
+        else if (e.key === "ArrowRight") width.set(clamp(now - BACKSTAGE_STEP));
+        else return;
+        e.preventDefault();
+      }}
+    />
   );
 }
 
@@ -2354,22 +2522,15 @@ interface Configuration {
   onUpdate?: (() => Promise<void>) | undefined;
 }
 
-function Backstage({
-  view,
-  daemon,
-  row,
-  configuration,
-  repositories,
-  onEditTodo,
-  self,
-  selfName,
-  pane,
-  onPane,
-  onClose,
-  memory,
-  onOpenMemory,
-  onProfile,
-}: {
+interface BackstageProps {
+  /** The aside's id, which the head's button and the grip name as what they control. */
+  id: string;
+  /** What the session card says and does: the session's facts and actions. */
+  controls: SessionControls;
+  /** The width the person dragged it to beside the conversation; null for its own, and on a phone. */
+  width: number | null;
+  /** A phone's sheet: one deck, whatever its width. */
+  narrow: boolean;
   view: SessionHandle;
   daemon: DaemonClient | null;
   row: FleetRow | undefined;
@@ -2385,7 +2546,7 @@ function Backstage({
   /** Which pane is up: the session's, so `/files` and `/memory` from the palette can open it. */
   pane: Pane;
   onPane: (pane: Pane) => void;
-  /** Hide it again, as the head's ⋯ does. */
+  /** Hide it again, as the head's button does. */
   onClose: () => void;
   /**
    * What the memory pane needs: a session on this computer's daemon, workspace, id and the
@@ -2403,177 +2564,265 @@ function Backstage({
   onOpenMemory?: (() => void) | undefined;
   /** The page of what the session's plane profile gives a session. */
   onProfile?: ((name: string) => void) | undefined;
-}): JSX.Element {
+}
+
+/** Who owns it, as the card says it. */
+function ownerWords(row: FleetRow | undefined, self: string | undefined, selfName: string | undefined): string {
+  // A session on this computer with no owner on record is this computer's user's, which is
+  // the person looking at it: by the name they are signed in under where there is one, as
+  // the platform's rows name a person, and "you" signed out.
+  return row && onThisComputer(row.kind) && (!row.owner || row.owner === self)
+    ? (selfName ?? "you")
+    : row?.owner === self
+      ? "you"
+      : row?.owner
+        ? nameOrSubject(row.owner, row.ownerName)
+        : "—";
+}
+
+/**
+ * The bundle is what the platform loaded the session's agents from: a session on this
+ * computer has none, so it has no row rather than a dash. Behind its channel, its owner
+ * updates it: now at rest, else when the agent is done.
+ */
+function configurationValue(view: SessionHandle, row: FleetRow | undefined, configuration: Configuration | undefined): ReactNode | null {
+  if (configuration)
+    return (
+      <>
+        {configurationLine(configuration.version, configuration.current)}
+        {configuration.owed !== null ? (
+          <span className="muted"> · {owedLine(configuration.owed)}</span>
+        ) : configuration.onUpdate && configuration.current !== null && behind(configuration.version, configuration.current) ? (
+          <>
+            {" "}
+            <button type="button" className="link" title={updateLine(configuration.current, configuration.busy)} onClick={() => void configuration.onUpdate?.()}>
+              {configuration.busy ? "Update when the agent is done" : "Update"}
+            </button>
+          </>
+        ) : null}
+      </>
+    );
+  if (view.state.bundleVersion && !(row && onThisComputer(row.kind))) return <>v{view.state.bundleVersion}</>;
+  return null;
+}
+
+/**
+ * Whether the aside is drawn wide enough for the two decks side by side. Its answer changes
+ * only when the width crosses the line, so a resize redraws nothing else.
+ */
+function useTwoDecks(ref: { current: HTMLElement | null }, asked: number): boolean {
+  const [drawn, setDrawn] = useState<boolean | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(() => setDrawn(el.getBoundingClientRect().width >= TWO_DECKS));
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [ref]);
+  // Where nothing measures (a test's page), the width asked for is the width drawn.
+  return drawn ?? asked >= TWO_DECKS;
+}
+
+/**
+ * The backstage, in two decks. The session card on top: "This session", its cost, one line
+ * of what the head does not say, the fold and the scratchpad as two switches, and
+ * "Details and N actions", which opens the card in place into its facts, each with the
+ * actions that change it, and steering at its foot. Under it the panes as tabs, the company,
+ * this computer's controls and the repositories. Dragged wide enough, the two decks stand
+ * side by side, each scrolling on its own, and the card stays open.
+ */
+function Backstage(p: BackstageProps): JSX.Element {
+  const { id, controls: c, view, daemon, row, pane, onPane, repositories } = p;
+  const box = useRef<HTMLElement>(null);
+  const [opened, setOpened] = useState(false);
+  const wide = useTwoDecks(box, p.width ?? BACKSTAGE_MIN);
+  const twoDecks = !p.narrow && wide;
+  const open = opened || twoDecks;
+
   const agents = Object.entries(view.state.agentState).filter(([path]) => path !== "");
   // A team session's memory is its pod's, and `memory.get` is this computer's daemon's; a
   // local session's settings are this computer's, which its settings screens show.
   const team = row?.kind === "team";
   // The plane profile a team session runs on, whose page says what it gives a session.
   const onPlane = team ? (row?.profile ?? null) : null;
-  const shown: Pane = (pane === "memory" && !memory) || (pane === "settings" && !team) ? "tasks" : pane;
+  const shown: Pane = (pane === "memory" && !p.memory) || (pane === "settings" && !team) ? "tasks" : pane;
+
+  const rows = sessionRows(c, {
+    owner: ownerWords(row, p.self, p.selfName),
+    cost: <Cost micros={view.state.costMicros ?? row?.costMicros} />,
+    started: <When iso={row?.lastActiveAt ?? null} />,
+    configuration: configurationValue(view, row, p.configuration),
+  });
+  const actions = rows.reduce((n, r) => n + r.actions.length, 0);
+  const line = sessionLine(c);
+  const folded = c.detail === "quiet";
+  const factsId = `${id}-facts`;
 
   return (
-    <aside className="backstage" aria-label="Backstage">
-      <section>
-        <div className="backstage-head">
-          <span className="screen">Backstage</span>
-          <button type="button" className="link" onClick={onClose}>
-            Close
-          </button>
-        </div>
-        <div className="tabs">
-          <button className="tab" aria-selected={shown === "tasks"} onClick={() => onPane("tasks")}>
-            Tasks
-          </button>
-          <button className="tab" aria-selected={shown === "files"} onClick={() => onPane("files")}>
-            Files
-          </button>
-          <button className="tab" aria-selected={shown === "instructions"} onClick={() => onPane("instructions")}>
-            Instructions
-          </button>
-          {memory && (
-            <button className="tab" aria-selected={shown === "memory"} onClick={() => onPane("memory")}>
-              Memory
-            </button>
-          )}
-          {team && (
-            <button className="tab" aria-selected={shown === "settings"} onClick={() => onPane("settings")}>
-              Settings
-            </button>
-          )}
-        </div>
-      </section>
+    <aside
+      ref={box}
+      id={id}
+      className={`backstage${p.width !== null ? " dragged" : ""}`}
+      data-decks={twoDecks ? "two" : "one"}
+      aria-label="Backstage"
+      style={p.width === null ? undefined : ({ "--backstage-dragged": `${p.width}px` } as CSSProperties)}
+    >
+      <div className="backstage-head">
+        <span className="screen">Backstage</span>
+        <button type="button" className="link" onClick={p.onClose}>
+          Close
+        </button>
+      </div>
 
-      {shown === "settings" ? (
-        <section>
-          <h3>Settings</h3>
-          {onPlane && (
-            <p className="note">
-              On <span className="mono">{onPlane}</span>
-              {onProfile && (
-                <button className="link profile-link" onClick={() => onProfile(onPlane)}>
-                  What this profile can reach
+      <div className="decks">
+        <section className="deck deck-session" aria-label="This session">
+          <div className="card">
+            <div className="card-head">
+              <span className="card-name">This session</span>
+              <span className="card-cost">
+                <Cost micros={view.state.costMicros ?? row?.costMicros} />
+              </span>
+            </div>
+            {line && <p className="card-line">{line}</p>}
+            <div className="switches">
+              <button type="button" className="switch-word" aria-pressed={!folded} title={WORKING_NOW[c.detail]} onClick={() => c.onFold(!folded)}>
+                <span className="tick" aria-hidden="true" />
+                Every turn's working open
+              </button>
+              {c.scratchpad && (
+                <button type="button" className="switch-word" aria-pressed={c.scratchpad.open} title="What the agents put there with show" onClick={c.scratchpad.onToggle}>
+                  <span className="tick" aria-hidden="true" />
+                  Scratchpad
                 </button>
               )}
-            </p>
-          )}
-          <PodConfig view={view.view} />
-        </section>
-      ) : shown === "instructions" ? (
-        <section>
-          <h3>Instructions</h3>
-          <Instructions view={view.view} daemon={team ? null : daemon} onOpenMemory={onOpenMemory} />
-        </section>
-      ) : shown === "memory" && memory ? (
-        <section>
-          <h3>Memory</h3>
-          <MemoryPane
-            daemon={memory.daemon}
-            workspace={memory.workspace}
-            sessionId={memory.sessionId}
-            librarians={memory.librarians}
-            ask={memory.ask}
-            onAsked={memory.onAsked}
-          />
-        </section>
-      ) : shown === "tasks" ? (
-        <section>
-          <h3>Running order</h3>
-          <Tasks todo={view.state.todo} onEdit={onEditTodo} />
-        </section>
-      ) : (
-        <section>
-          <h3>Files</h3>
-          <Files view={view.view} />
-        </section>
-      )}
-
-      {agents.length > 0 && (
-        <section>
-          <h3>The company</h3>
-          <ul className="cast">
-            {agents.map(([path, state]) => (
-              <li key={path}>
-                <span className="mono">{path}</span>
-                <span className="state">{state}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {daemon && row && onThisComputer(row.kind) && <LocalControls daemon={daemon} row={row} session={view.view} />}
-
-      <section>
-        <h3>This session</h3>
-        <dl className="facts">
-          <dt>Cost so far</dt>
-          <dd>
-            <Cost micros={view.state.costMicros ?? row?.costMicros} />
-          </dd>
-          <dt>Started</dt>
-          <dd>
-            <When iso={row?.lastActiveAt ?? null} />
-          </dd>
-          <dt>Owner</dt>
-          {/* A session on this computer with no owner on record is this computer's user's,
-              which is the person looking at it: by the name they are signed in under where
-              there is one, as the platform's rows name a person, and "you" signed out. */}
-          <dd>
-            {row && onThisComputer(row.kind) && (!row.owner || row.owner === self)
-              ? (selfName ?? "you")
-              : row?.owner === self
-                ? "you"
-                : row?.owner
-                  ? nameOrSubject(row.owner, row.ownerName)
-                  : "—"}
-          </dd>
-          {/* The bundle is what the platform loaded the session's agents from: a session on
-              this computer has none, so it has no row rather than a dash. Behind its
-              channel, its owner updates it: now at rest, else when the agent is done. */}
-          {configuration ? (
-            <>
-              <dt>Configuration</dt>
-              <dd>
-                {configurationLine(configuration.version, configuration.current)}
-                {configuration.owed !== null ? (
-                  <span className="muted"> · {owedLine(configuration.owed)}</span>
-                ) : configuration.onUpdate && configuration.current !== null && behind(configuration.version, configuration.current) ? (
-                  <>
-                    {" "}
-                    <button
-                      type="button"
-                      className="link"
-                      title={updateLine(configuration.current, configuration.busy)}
-                      onClick={() => void configuration.onUpdate?.()}
-                    >
-                      {configuration.busy ? "Update when the agent is done" : "Update"}
-                    </button>
-                  </>
-                ) : null}
-              </dd>
-            </>
-          ) : (
-            view.state.bundleVersion &&
-            !(row && onThisComputer(row.kind)) && (
+            </div>
+            {!twoDecks && (
+              <button type="button" className="link card-more" aria-expanded={opened} aria-controls={factsId} onClick={() => setOpened((o) => !o)}>
+                {opened ? "Fewer details" : actions > 0 ? `Details and ${actions} ${actions === 1 ? "action" : "actions"}` : "Details"}
+              </button>
+            )}
+            {open && (
               <>
-                <dt>Configuration</dt>
-                <dd>v{view.state.bundleVersion}</dd>
+                <dl className="pairs" id={factsId}>
+                  {rows.map((r) => (
+                    <div key={r.key} className="pair">
+                      <dt>{r.term}</dt>
+                      <dd className={r.mono ? "mono" : undefined}>{r.value}</dd>
+                      {r.actions.length > 0 && (
+                        <dd className="acts">
+                          {r.actions.map((a) => (
+                            <button key={a.key} type="button" className="act" onClick={a.run}>
+                              <span className="t">{a.word}</span>
+                              <span className="d">{a.line}</span>
+                            </button>
+                          ))}
+                        </dd>
+                      )}
+                    </div>
+                  ))}
+                </dl>
+                {c.remote && <div className="card-steering">{c.remote}</div>}
               </>
-            )
-          )}
-        </dl>
-      </section>
+            )}
+          </div>
+        </section>
 
-      {repositories && (
-        <SessionRepositories
-          repositories={repositories.held}
-          listed={repositories.listed}
-          owner={repositories.owner}
-          onAttach={repositories.onAttach}
-          onTakeOff={repositories.onTakeOff}
-        />
-      )}
+        <div className="deck deck-panes">
+          <section>
+            <div className="tabs">
+              <button className="tab" aria-selected={shown === "tasks"} onClick={() => onPane("tasks")}>
+                Tasks
+              </button>
+              <button className="tab" aria-selected={shown === "files"} onClick={() => onPane("files")}>
+                Files
+              </button>
+              <button className="tab" aria-selected={shown === "instructions"} onClick={() => onPane("instructions")}>
+                Instructions
+              </button>
+              {p.memory && (
+                <button className="tab" aria-selected={shown === "memory"} onClick={() => onPane("memory")}>
+                  Memory
+                </button>
+              )}
+              {team && (
+                <button className="tab" aria-selected={shown === "settings"} onClick={() => onPane("settings")}>
+                  Settings
+                </button>
+              )}
+            </div>
+          </section>
+
+          {shown === "settings" ? (
+            <section>
+              <h3>Settings</h3>
+              {onPlane && (
+                <p className="note">
+                  On <span className="mono">{onPlane}</span>
+                  {p.onProfile && (
+                    <button className="link profile-link" onClick={() => p.onProfile?.(onPlane)}>
+                      What this profile can reach
+                    </button>
+                  )}
+                </p>
+              )}
+              <PodConfig view={view.view} />
+            </section>
+          ) : shown === "instructions" ? (
+            <section>
+              <h3>Instructions</h3>
+              <Instructions view={view.view} daemon={team ? null : daemon} onOpenMemory={p.onOpenMemory} />
+            </section>
+          ) : shown === "memory" && p.memory ? (
+            <section>
+              <h3>Memory</h3>
+              <MemoryPane
+                daemon={p.memory.daemon}
+                workspace={p.memory.workspace}
+                sessionId={p.memory.sessionId}
+                librarians={p.memory.librarians}
+                ask={p.memory.ask}
+                onAsked={p.memory.onAsked}
+              />
+            </section>
+          ) : shown === "tasks" ? (
+            <section>
+              <h3>Running order</h3>
+              <Tasks todo={view.state.todo} onEdit={p.onEditTodo} />
+            </section>
+          ) : (
+            <section>
+              <h3>Files</h3>
+              <Files view={view.view} />
+            </section>
+          )}
+
+          {agents.length > 0 && (
+            <section>
+              <h3>The company</h3>
+              <ul className="cast">
+                {agents.map(([path, state]) => (
+                  <li key={path}>
+                    <span className="mono">{path}</span>
+                    <span className="state">{state}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {daemon && row && onThisComputer(row.kind) && <LocalControls daemon={daemon} row={row} session={view.view} />}
+
+          {repositories && (
+            <SessionRepositories
+              repositories={repositories.held}
+              listed={repositories.listed}
+              owner={repositories.owner}
+              onAttach={repositories.onAttach}
+              onTakeOff={repositories.onTakeOff}
+            />
+          )}
+        </div>
+      </div>
     </aside>
   );
 }

@@ -14,7 +14,7 @@ import { PodConfig } from "../src/views/PodConfig";
 import { FakeDaemon } from "../../../packages/client/test/support/daemon.js";
 import { startHarness } from "../../../packages/client/test/support/harness.js";
 import type { Harness } from "../../../packages/client/test/support/harness.js";
-import { button, render, sees, showBackstage, startOnTheList, waitFor } from "./support";
+import { button, render, sees, sessionCard, showBackstage, startOnTheList, waitFor } from "./support";
 
 Element.prototype.scrollIntoView = function scrollIntoView() {};
 globalThis.WebSocket = NodeWebSocket as unknown as typeof WebSocket;
@@ -117,7 +117,7 @@ describe("a session on this computer", () => {
   });
 });
 
-/** The backstage's fact named `term`, or null when it has no such row. */
+/** The session card's fact named `term`, or null when it has no such row. */
 function fact(term: string): string | null {
   const dt = [...document.querySelectorAll(".backstage dt")].find((d) => d.textContent === term);
   return dt ? (dt.nextElementSibling?.textContent ?? "") : null;
@@ -133,7 +133,7 @@ describe("the backstage's configuration row", () => {
     unmount = render(<App />).unmount;
     const row = await waitFor(() => [...document.querySelectorAll<HTMLButtonElement>("button.row")].find((b) => b.textContent?.includes("Bundled")), "the team session's row");
     row.click();
-    await showBackstage();
+    await sessionCard();
     await waitFor(() => fact("Configuration"), "the configuration row");
     expect(fact("Configuration")).toBe("v3");
   });
@@ -147,7 +147,7 @@ describe("the backstage's configuration row", () => {
       "the session's row",
     );
     row.click();
-    await showBackstage();
+    await sessionCard();
     await waitFor(() => fact("Owner"), "the session's facts");
     expect(fact("Configuration")).toBeNull();
     expect(document.querySelector(".backstage")?.textContent).not.toMatch(/\bbundle\b/i);

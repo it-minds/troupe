@@ -10,7 +10,7 @@ import { WebSocket as NodeWebSocket } from "ws";
 import { App } from "../src/App";
 import { startHarness } from "../../../packages/client/test/support/harness.js";
 import type { Harness } from "../../../packages/client/test/support/harness.js";
-import { button, render, says, showBackstage, startOnTheList, waitFor } from "./support";
+import { button, render, says, sessionCard, startOnTheList, waitFor } from "./support";
 
 Element.prototype.scrollIntoView = function scrollIntoView() {};
 globalThis.WebSocket = NodeWebSocket as unknown as typeof WebSocket;
@@ -21,7 +21,7 @@ const entry = (text: string): HTMLLIElement | undefined =>
   [...document.querySelectorAll<HTMLLIElement>("ul.rows > li")].find((li) => li.querySelector(".title")?.textContent === text);
 const onTheList = (): boolean => Boolean(document.querySelector(".toolbar input.search"));
 
-/** The backstage's Configuration fact, its text and its Update button. */
+/** The session card's Configuration fact, its text and its Update button. */
 function configuration(): { text: string; update: HTMLButtonElement | null } | null {
   const dt = [...document.querySelectorAll(".backstage dt")].find((d) => d.textContent === "Configuration");
   const dd = dt?.nextElementSibling;
@@ -60,7 +60,7 @@ describe("a pod session behind its channel", () => {
   async function open(text: string): Promise<void> {
     (await waitFor(() => entry(text)?.querySelector<HTMLButtonElement>("button.row"), `the row for ${text}`)).click();
     await waitFor(() => document.querySelector<HTMLElement>(".session-head"), "the session");
-    await showBackstage();
+    await sessionCard();
   }
 
   it("says both versions to its owner, and Update raises it, the version following the log", async () => {
