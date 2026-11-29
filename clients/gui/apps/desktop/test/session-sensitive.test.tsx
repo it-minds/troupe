@@ -78,7 +78,7 @@ describe("a sensitive session's marks", () => {
     unmount = render(<App />).unmount;
     const mark = await waitFor(() => entry("Ann's record")?.querySelector<HTMLElement>(".meta .sensitive"), "the row's mark");
     expect(mark.textContent).toBe("sensitive");
-    // The mark is of a fixed day: its clock, and its date on any other day.
+    // The mark is of a fixed day: its clock alone on that day, its date before it on any other.
     expect(mark.title).toMatch(/^Sensitive since (\d{1,2} [A-Z][a-z]{2} )?\d\d:\d\d: mcp\.records\.lookup read from it; nothing clears it$/);
     await waitFor(() => entry("Usual"), "the other row");
     expect(entry("Usual")!.querySelector(".sensitive")).toBeNull();
