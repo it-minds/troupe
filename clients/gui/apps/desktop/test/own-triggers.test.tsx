@@ -9,7 +9,7 @@ import { WebSocket as NodeWebSocket } from "ws";
 import { App } from "../src/App";
 import { startHarness } from "../../../packages/client/test/support/harness.js";
 import type { Harness } from "../../../packages/client/test/support/harness.js";
-import { button, nav, render, says, seesButton, startOnTheList, waitFor } from "./support";
+import { button, enabled, nav, render, says, seesButton, startOnTheList, type, waitFor } from "./support";
 
 Element.prototype.scrollIntoView = function scrollIntoView() {};
 globalThis.WebSocket = NodeWebSocket as unknown as typeof WebSocket;
@@ -18,6 +18,8 @@ let unmount: (() => void) | null = null;
 let harness: Harness;
 
 const rowOf = (name: string): HTMLElement | undefined => [...document.querySelectorAll<HTMLElement>("li.own-trigger")].find((li) => li.querySelector("h2")?.textContent?.startsWith(name));
+const theForm = (): HTMLFormElement | null => document.querySelector<HTMLFormElement>("form.own-trigger-form");
+const fieldOf = <T extends Element>(form: HTMLElement, label: string, what = "input, select, textarea"): T => [...form.querySelectorAll("label")].find((l) => l.textContent?.startsWith(label))!.querySelector<T>(what)!;
 
 async function signIn(opts: Parameters<typeof startHarness>[0] = {}): Promise<void> {
   harness = await startHarness(opts);
@@ -75,6 +77,54 @@ describe("Your triggers", () => {
     button("Remove", await waitFor(() => rowOf("rerun-weekly-numbers")?.querySelector<HTMLElement>('[role="group"]'), "asked again"))!.click();
     await waitFor(() => says("No triggers of yours"), "the empty list");
     expect(harness.plane.triggerRows.map((t) => t.name)).toEqual(["bobs-rerun"]);
+  });
+
+  it("puts a prompt of the person's own on a schedule, and edits it", async () => {
+    await signIn();
+    (await waitFor(() => nav("Your triggers"), "the rail's item")).click();
+    (await seesButton("New")).click();
+    const form = await waitFor(() => (theForm()?.querySelector("select") ? theForm() : null), "the form with the profiles");
+    // The profile's own allow rules, to tick; never one it asks before.
+    const tick = await waitFor(() => [...form.querySelectorAll("label")].find((l) => l.textContent === "webfetch"), "the profile's allow rule");
+    expect(form.textContent).not.toContain("git push");
+    type(fieldOf<HTMLInputElement>(form, "Name"), "morning-prs");
+    type(fieldOf<HTMLTextAreaElement>(form, "What each run is asked"), "Summarise the night's pull requests.");
+    type(form.querySelector<HTMLSelectElement>('select[aria-label="At"]')!, "8");
+    type(form.querySelector<HTMLInputElement>('input[aria-label="Budget of one run, in dollars"]')!, "2.5");
+    tick.querySelector("input")!.click();
+    (await waitFor(() => enabled(button("Make it", form)), "Make it, once the fields are whole")).click();
+
+    const row = await waitFor(() => rowOf("morning-prs"), "her new trigger");
+    expect(row.textContent).toMatch(/On, every weekday at 08:00 UTC; next/);
+    expect(row.textContent).toContain("up to $2.50 a run");
+    const made = harness.plane.triggerRows.find((t) => t.name === "morning-prs")!;
+    expect(made.terms).toEqual({ budget_micros: 2_500_000, approvals: "deny", allow: ["webfetch"] });
+    expect(made.prompt_template).toBe("Summarise the night's pull requests.");
+    expect(made.review).toBe("required");
+
+    button("Edit", row)!.click();
+    const edit = await waitFor(() => theForm(), "the form on her trigger");
+    expect(fieldOf<HTMLInputElement>(edit, "Name").disabled).toBe(true);
+    type(fieldOf<HTMLTextAreaElement>(edit, "What each run is asked"), "Only the merged ones.");
+    button("Save", edit)!.click();
+    await waitFor(() => !theForm(), "the form closed");
+    expect(harness.plane.triggerRows.find((t) => t.name === "morning-prs")?.prompt_template).toBe("Only the merged ones.");
+  });
+
+  it("offers no Edit on a rerun a yes made, and says a put's refusal under the form", async () => {
+    await signIn();
+    harness.plane.seedOwnTrigger("ada@example.com", { name: "rerun-weekly-numbers", team: "core" });
+    harness.plane.seedOwnTrigger("bob@example.com", { name: "bobs-rerun", team: "core" });
+    (await waitFor(() => nav("Your triggers"), "the rail's item")).click();
+    const row = await waitFor(() => rowOf("rerun-weekly-numbers"), "her rerun");
+    expect(button("Edit", row)).toBeNull();
+
+    (await seesButton("New")).click();
+    const form = await waitFor(() => (theForm()?.querySelector("select") ? theForm() : null), "the form");
+    type(fieldOf<HTMLInputElement>(form, "Name"), "bobs-rerun");
+    type(fieldOf<HTMLTextAreaElement>(form, "What each run is asked"), "Go.");
+    (await waitFor(() => enabled(button("Make it", form)), "Make it")).click();
+    await waitFor(() => says("It was not made: core has a trigger called bobs-rerun already, and it is not yours; choose another name."), "the plane's refusal");
   });
 
   it("says what a refusal said, under the row", async () => {

@@ -1,0 +1,40 @@
+{
+  "$id": "https://troupe.dev/schema/v1/commands/trigger.own.put.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "agent": {
+      "type": "string"
+    },
+    "allow": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "budget_micros": {
+      "type": "integer"
+    },
+    "cron": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "profile": {
+      "type": "string"
+    },
+    "prompt": {
+      "type": "string"
+    },
+    "team": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "name",
+    "team"
+  ],
+  "title": "trigger.own.put",
+  "type": "object"
+}

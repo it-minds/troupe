@@ -605,6 +605,34 @@ defmodule Troupe.UI.TUI.Server do
 
   def handle_info({:run_memory_editor, _request}, state), do: {:noreply, state, render?: false}
 
+  # A trigger of the person's own in their editor (root #1281): the file is new and
+  # unguessable, gone once read back, and what it says is put at the plane.
+  def handle_info({:run_trigger_editor, form}, state) do
+    nonce = 9 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false)
+    path = Path.join(System.tmp_dir!(), "troupe-trigger-#{nonce}.txt")
+
+    {terminal?, outcome} =
+      case write_temp(path, form.text) do
+        :ok ->
+          edited = edit_temp(path, state.mouse)
+          File.rm(path)
+          edited
+
+        {:error, _reason} = failed ->
+          {false, failed}
+      end
+
+    said =
+      case outcome do
+        {:ok, text} -> Client.own_trigger_put(state.session_id, form, text)
+        {:error, reason} -> {:error, "the trigger was not put: #{reason}"}
+      end
+
+    {_ok_or_error, sentence} = said
+    state = notice(%{state | repaint: terminal?, dirty: true}, sentence)
+    {:noreply, schedule_tick(state), render?: false}
+  end
+
   def handle_info(:force_render, state),
     do: {:noreply, %{state | now: System.system_time(:millisecond), dirty: false}, render?: true}
 
@@ -1766,15 +1794,30 @@ defmodule Troupe.UI.TUI.Server do
     end
   end
 
-  # The person's own triggers, the ones a yes of theirs turned on (root #1235): listed, and
-  # one switched off, on again or removed, at the plane as them.
+  # The person's own triggers, the ones a yes of theirs turned on and the prompts they put
+  # (root #1235, #1281): listed, one switched off, on again or removed, at the plane as them;
+  # a new one or one they put opened in their editor as a document, and put when it closes.
   defp builtin("triggers", _args, state, _target),
     do: notice_of(Client.own_triggers(state.session_id, :list))
 
   defp builtin("trigger", args, state, _target) do
     case Client.own_trigger_args(args) do
-      {:ok, verb} -> notice_of(Client.own_triggers(state.session_id, verb))
-      {:error, sentence} -> {:error, sentence}
+      {:ok, which} when which == :new or elem(which, 0) == :edit ->
+        case Client.own_trigger_form(state.session_id, which) do
+          # The frame that says the editor is open is drawn before it opens.
+          {:ok, form} ->
+            send(self(), {:run_trigger_editor, form})
+            {:notice, "editing the trigger: save and close the editor to put it"}
+
+          {:error, sentence} ->
+            {:error, sentence}
+        end
+
+      {:ok, verb} ->
+        notice_of(Client.own_triggers(state.session_id, verb))
+
+      {:error, sentence} ->
+        {:error, sentence}
     end
   end
 

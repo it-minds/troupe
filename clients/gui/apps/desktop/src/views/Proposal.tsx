@@ -10,8 +10,6 @@
 import { useState } from "react";
 import type { JSX } from "react";
 import {
-  SCHEDULE_CHOICES,
-  WEEKDAYS,
   answeredLine,
   cronOf,
   cronProblem,
@@ -24,12 +22,13 @@ import {
   scheduleOf,
   triggerOfProposal,
 } from "@troupe/client";
-import type { Entry, ProposalDecision, ScheduleChoice, ScheduleEvery } from "@troupe/client";
+import type { Entry, ProposalDecision, ScheduleChoice } from "@troupe/client";
 import { copyText } from "../clipboard";
 import { shell } from "../shell";
 import { Mask } from "./brand";
 import { OwnTriggerControls, useOwnTriggers } from "./OwnTriggers";
 import type { OwnTriggerSource } from "./OwnTriggers";
+import { ScheduleChooser } from "./Schedule";
 
 type ProposalEntry = Extract<Entry, { kind: "proposal" }>;
 
@@ -40,8 +39,6 @@ export interface ProposalActions {
   /** The owner's own triggers, where the plane lets them switch off and remove what a yes made. */
   own?: OwnTriggerSource;
 }
-
-const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
 async function openExternal(url: string): Promise<void> {
   const open = shell()?.openExternal;
@@ -83,8 +80,6 @@ function OpenProposal({ entry, actions }: { entry: ProposalEntry; actions: Propo
     }
   };
 
-  const every = (to: ScheduleEvery): void => setSchedule({ ...schedule, every: to, cron: to === "custom" ? cron : schedule.cron });
-
   return (
     <section className="proposal" aria-label={entry.title}>
       <header>
@@ -95,38 +90,7 @@ function OpenProposal({ entry, actions }: { entry: ProposalEntry; actions: Propo
         {entry.why && <p className="consequence">{entry.why}</p>}
         {entry.mode === "unavailable" && entry.reason && <p className="consequence">It cannot run here unattended: {entry.reason}.</p>}
         {entry.mode === "gitops" && <p className="consequence">Triggers on this plane are kept in a repository: Turn on gives you the file to commit there, and makes nothing yet.</p>}
-        {runnable && (
-          <fieldset className="proposal-schedule">
-            <legend>When</legend>
-            <select aria-label="How often" value={schedule.every} onChange={(e) => every(e.target.value as ScheduleEvery)}>
-              {SCHEDULE_CHOICES.map((c) => (
-                <option key={c.every} value={c.every}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-            {schedule.every === "weekly" && (
-              <select aria-label="On" value={schedule.day} onChange={(e) => setSchedule({ ...schedule, day: Number(e.target.value) })}>
-                {WEEKDAYS.map((d, i) => (
-                  <option key={d} value={i}>
-                    on {d}
-                  </option>
-                ))}
-              </select>
-            )}
-            {schedule.every === "custom" ? (
-              <input aria-label="Schedule, five fields of cron, UTC" value={schedule.cron} onChange={(e) => setSchedule({ ...schedule, cron: e.target.value })} spellCheck={false} />
-            ) : (
-              <select aria-label="At" value={schedule.hour} onChange={(e) => setSchedule({ ...schedule, hour: Number(e.target.value) })}>
-                {HOURS.map((h) => (
-                  <option key={h} value={h}>
-                    at {String(h).padStart(2, "0")}:00 UTC
-                  </option>
-                ))}
-              </select>
-            )}
-          </fieldset>
-        )}
+        {runnable && <ScheduleChooser schedule={schedule} onChange={setSchedule} />}
         {runnable && (
           <details className="proposal-prompt">
             <summary>What each run is asked</summary>

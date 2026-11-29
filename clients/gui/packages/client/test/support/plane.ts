@@ -943,6 +943,9 @@ export class FakePlane {
   /** Whether a person's own triggers are a repository's here, with no administrative half to say so. */
   ownTriggersGitops = false;
 
+  /** The teams that do not let their members schedule a trigger of their own. */
+  readonly ownTriggersNoScheduling = new Set<string>();
+
   /** What the people did to their own triggers, with no administrative half to record it. */
   readonly ownTriggerAudit: Array<{ actor: string; action: string; subject: string; detail: Record<string, unknown> }> = [];
 
@@ -2437,9 +2440,10 @@ export class FakePlane {
         return { result: { ...result, edited } };
       }
 
-      // A person's own triggers (troupe #1235): listed, switched off and on, and removed by
-      // them, every other trigger refused as not theirs.
+      // A person's own triggers (troupe #1235, #1281): listed, put, switched off and on, and
+      // removed by them, every other trigger refused as not theirs.
       case "trigger.own.list":
+      case "trigger.own.put":
       case "trigger.own.disable":
       case "trigger.own.enable":
       case "trigger.own.delete": {
@@ -2457,6 +2461,13 @@ export class FakePlane {
                     { error: { code: -32015, message: "managed_by_gitops", data: { kind: "Trigger", name, reason: "this plane is in gitops mode: a Trigger is a resource a repository holds, and a change to one is a commit there" } } })
                   : null,
             record: (actor, action, name, detail) => (admin ? admin.record(actor, action, name, detail) : this.ownTriggerAudit.push({ actor, action, subject: name, detail })),
+            profiles,
+            agentsOf: (profile) => this.agentsOf(profile, subject),
+            asksOf: (profile) => {
+              const permissions = (this.opts.profileSpecs ?? exampleProfiles()).find((p) => p.name === profile)?.permissions ?? {};
+              return [...(permissions.ask ?? []).map((rule) => ({ action: "ask" as const, rule })), ...(permissions.deny ?? []).map((rule) => ({ action: "deny" as const, rule }))];
+            },
+            membersMaySchedule: (team) => !this.ownTriggersNoScheduling.has(team),
           },
           subject,
           method,

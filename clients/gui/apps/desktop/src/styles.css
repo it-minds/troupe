@@ -7860,6 +7860,54 @@ details.under-hood[open] > summary::before {
 .own-trigger-actions button:not(.link) {
   min-height: var(--touch-target);
 }
+.screen-head .own-triggers-new {
+  min-height: var(--touch-target);
+}
+/* A trigger of the person's own, new or edited (troupe #1281): the fields in a column above the list. */
+.own-trigger-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: var(--measure-reading);
+  padding-bottom: var(--space-4);
+  margin-bottom: var(--space-4);
+  border-bottom: var(--bw-hairline) solid var(--border-hairline);
+}
+.own-trigger-form h2 {
+  margin: 0;
+  font: var(--t-subheading);
+}
+.own-trigger-form p {
+  margin: 0;
+}
+.own-trigger-form .field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.own-trigger-form .field .micro {
+  color: var(--text-label);
+}
+.own-trigger-form .field select,
+.own-trigger-form .field input {
+  min-height: var(--touch-target);
+}
+.own-trigger-form textarea {
+  width: 100%;
+  font: var(--t-code-small);
+}
+.own-trigger-allow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.own-trigger-allow .inline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch-target);
+}
+.own-trigger-form .also.error,
 .proposal-record .also.error,
 .own-trigger .also.error {
   margin: 0;
