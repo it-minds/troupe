@@ -456,6 +456,7 @@ defmodule Troupe.FakeRemote do
       # The triggers `trigger.own.*` answers about (root #1235), `"mine"` marking the caller's
       # own; unset, a plane from before them, which has no such method.
       own_triggers: Keyword.get(opts, :own_triggers),
+      own_trigger_refusal: Keyword.get(opts, :own_trigger_refusal),
       # Whether the plane's administrator has artifacts on, as `artifact.list` says it.
       artifacts_enabled: Keyword.get(opts, :artifacts_enabled, true),
       artifact_texts: Keyword.get(opts, :artifact_texts, %{}),
@@ -2071,6 +2072,51 @@ defmodule Troupe.FakeRemote do
              "triggers" => for(%{"mine" => true} = t <- rows, do: Map.delete(t, "mine")),
              "most_per_team" => 5
            }}, state}
+
+  # A put (root #1281): a name another trigger has is refused as the plane refuses it, a
+  # refusal the test set (`own_trigger_refusal`) is answered as it is, and otherwise the
+  # caller's own is made, or edited where they put it.
+  defp dispatch(%{own_triggers: rows} = state, :plane, "trigger.own.put", params, _pid)
+       when is_list(rows) do
+    existing = Enum.find(rows, &(&1["team"] == params["team"] and &1["name"] == params["name"]))
+
+    cond do
+      is_binary(state.own_trigger_refusal) ->
+        {{:error, -32_602, "invalid_params", %{"reason" => state.own_trigger_refusal}}, state}
+
+      existing && not (existing["mine"] == true and existing["kind"] == "own") ->
+        reason =
+          "#{params["team"]} has a trigger called #{params["name"]} already, and it is not yours; choose another name"
+
+        {{:error, -32_006, "conflict", %{"reason" => reason}}, state}
+
+      true ->
+        row =
+          Map.merge(existing || %{"id" => "trg-" <> params["name"], "enabled" => true}, %{
+            "kind" => "own",
+            "team" => params["team"],
+            "name" => params["name"],
+            "principal" => "svc:#{params["team"]}/own-alice",
+            "profile" => params["profile"],
+            "agent" => params["agent"],
+            "cron" => params["cron"],
+            "prompt" => params["prompt"],
+            "allow" => params["allow"] || [],
+            "budget_micros" => params["budget_micros"],
+            "next_run_at" => "2026-11-30T07:00:00Z",
+            "last_run" => nil,
+            "mine" => true
+          })
+
+        rows =
+          if existing,
+            do: Enum.map(rows, &if(&1 == existing, do: row, else: &1)),
+            else: rows ++ [row]
+
+        {{:ok, %{"trigger" => Map.delete(row, "mine"), "created" => is_nil(existing)}},
+         %{state | own_triggers: rows}}
+    end
+  end
 
   defp dispatch(%{own_triggers: rows} = state, :plane, method, %{"trigger" => ref}, _pid)
        when is_list(rows) and

@@ -1077,6 +1077,12 @@ defmodule Troupe.Client.Daemon do
   # A person's own triggers are the plane's, asked from a session there (root #1235).
   @impl true
   def own_triggers(_sid, _verb), do: {:error, Troupe.Client.OwnTriggers.not_here()}
+
+  @impl true
+  def own_trigger_form(_sid, _which), do: {:error, Troupe.Client.OwnTriggers.not_here()}
+
+  @impl true
+  def own_trigger_put(_sid, _form, _text), do: {:error, Troupe.Client.OwnTriggers.not_here()}
   # A session on this computer works in its own folder, not in a plane's clone (root #1207).
   @impl true
   def repositories(_sid, _verb), do: {:error, Troupe.Client.Repositories.not_here()}

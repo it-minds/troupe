@@ -5,7 +5,7 @@
 // An administrator's Triggers page marks a person's own as theirs.
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { PEOPLE, button, freshBrowser, opener, recordCalls, sees, startFake, waitFor } from "./support";
+import { PEOPLE, button, enabled, freshBrowser, opener, recordCalls, sees, startFake, type, waitFor } from "./support";
 import type { FakeDeployment } from "./support";
 
 let fake: FakeDeployment;
@@ -26,6 +26,11 @@ afterEach(async () => {
 const { open, close } = opener(() => fake);
 const section = (): HTMLElement | null => document.querySelector<HTMLElement>('[aria-label="Your triggers"]');
 const rowOf = (name: string): HTMLTableRowElement | null => [...(section()?.querySelectorAll<HTMLTableRowElement>("tbody tr") ?? [])].find((r) => r.cells[0]?.textContent === name) ?? null;
+const theForm = (): HTMLFormElement | null => section()?.querySelector<HTMLFormElement>("form.own-trigger-form") ?? null;
+const fieldOf = <T extends Element>(form: HTMLElement, label: string): T => {
+  const at = [...form.querySelectorAll("label")].find((l) => l.textContent === label)!;
+  return form.querySelector<T>(`#${CSS.escape(at.htmlFor)}`)!;
+};
 
 describe("Your triggers", () => {
   it("lists a member's own, switches one off and removes it, through no administrative call", async () => {
@@ -65,6 +70,42 @@ describe("Your triggers", () => {
     expect(methods.filter((m) => m.startsWith("admin.") && m !== "admin.teams.list")).toEqual([]);
   });
 
+  it("puts a prompt of a member's own on a schedule, edits it, and says a refusal in the plane's words", async () => {
+    fake.plane.seedOwnTrigger(PEOPLE.carol.subject, { name: "rerun-icons-report", team: "core" });
+    const recorded = recordCalls();
+    restore = recorded.restore;
+    await open("#/sessions/mine", PEOPLE.carol);
+    await waitFor(() => rowOf("rerun-icons-report"), "her rerun");
+    expect(button("Edit", rowOf("rerun-icons-report")!)).toBeNull();
+
+    button("New", section()!)!.click();
+    const form = await waitFor(() => (theForm()?.querySelector("select") ? theForm() : null), "the form with the profiles");
+    type(fieldOf<HTMLInputElement>(form, "Name"), "rerun-icons-report");
+    type(fieldOf<HTMLTextAreaElement>(form, "What each run is asked"), "List the icons that changed this week.");
+    (await waitFor(() => enabled(button("Make it", form)), "Make it")).click();
+    await sees("It was not made: rerun-icons-report reruns a report a session of yours published", theForm);
+
+    type(fieldOf<HTMLInputElement>(form, "Name"), "weekly-icons");
+    type(fieldOf<HTMLInputElement>(form, "Budget of one run, in dollars"), "3");
+    (await waitFor(() => enabled(button("Make it", form)), "Make it again")).click();
+    const row = await waitFor(() => rowOf("weekly-icons"), "her new trigger");
+    expect(row.textContent).toContain("up to $3.00 a run, as you");
+    const made = fake.admin.triggerRows.find((t) => t.name === "weekly-icons")!;
+    expect(made.prompt_template).toBe("List the icons that changed this week.");
+    expect(made.terms?.["approvals"]).toBe("deny");
+
+    button("Edit", row)!.click();
+    const edit = await waitFor(() => theForm(), "the form on it");
+    type(fieldOf<HTMLTextAreaElement>(edit, "What each run is asked"), "Only the new icons.");
+    button("Save", edit)!.click();
+    await waitFor(() => !theForm(), "the form closed");
+    expect(fake.admin.triggerRows.find((t) => t.name === "weekly-icons")?.prompt_template).toBe("Only the new icons.");
+
+    const methods = recorded.calls.filter((c) => c.url.startsWith(fake.plane.baseUrl)).map((c) => c.method).filter((m): m is string => m !== null);
+    expect(methods).toEqual(expect.arrayContaining(["trigger.own.put", "profiles.list", "profile.get"]));
+    expect(methods.filter((m) => m.startsWith("admin.") && m !== "admin.teams.list")).toEqual([]);
+  });
+
   it("on a gitops plane, says what the refusal said beside the row", async () => {
     fake.admin.mode = "gitops";
     fake.plane.seedOwnTrigger(PEOPLE.carol.subject, { name: "rerun-icons-report", team: "core" });
@@ -82,7 +123,7 @@ describe("an administrator's Triggers page", () => {
       () => [...document.querySelectorAll<HTMLTableRowElement>("table.triggers tbody tr")].find((r) => r.cells[0]?.textContent === "rerun-icons-report") ?? null,
       "the own trigger on core's list",
     );
-    expect(row.textContent).toContain("carol@example.com's own: turned on from a session of theirs, and theirs to switch off or remove");
+    expect(row.textContent).toContain("carol@example.com's own: it runs as them, on their budget, and is theirs to switch off or remove");
     const nightly = [...document.querySelectorAll<HTMLTableRowElement>("table.triggers tbody tr")].find((r) => r.cells[0]?.textContent === "nightly-deps");
     expect(nightly?.textContent).not.toContain("'s own");
   });

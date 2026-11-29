@@ -1,14 +1,23 @@
-// A person's own triggers (troupe #1235): the words both apps say them in, the methods the
-// client asks by name, whether a plane has them, and the fake plane answering as the real
-// one does: the owner's own switched off, on and removed, anybody else's refused.
+// A person's own triggers (troupe #1235, #1281): the words both apps say them in, the
+// methods the client asks by name, whether a plane has them, the form a person puts one of
+// their own with, and the fake plane answering as the real one does: the owner's own put,
+// switched off, on and removed, anybody else's refused.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import {
   PlaneClient,
   TroupeRpcError,
+  autoRules,
+  blankOwnTrigger,
+  editableOwnTrigger,
   knowsOwnTriggers,
   lastRunWords,
+  ownTriggerFields,
+  ownTriggerProblem,
+  ownTriggerPut,
+  ownTriggerPutRefusal,
+  ownTriggerYaml,
   ownTriggerRefusal,
   ownTriggerState,
   planeKnowsOwnTriggers,
@@ -86,12 +95,60 @@ describe("a person's own triggers, in words", () => {
     await plane.switchOwnTrigger("t", "trg-1", false);
     await plane.switchOwnTrigger("t", "trg-1", true);
     await plane.removeOwnTrigger("t", "trg-1");
+    await plane.putOwnTrigger("t", { team: "core", name: "morning", cron: "0 7 * * 1-5" });
     assert.deepEqual(asked, [
       ["trigger.own.list", {}],
       ["trigger.own.disable", { trigger: "trg-1" }],
       ["trigger.own.enable", { trigger: "trg-1" }],
       ["trigger.own.delete", { trigger: "trg-1" }],
+      ["trigger.own.put", { team: "core", name: "morning", cron: "0 7 * * 1-5" }],
     ]);
+  });
+});
+
+describe("a trigger of the person's own, the form", () => {
+  const mine: OwnTrigger = { ...own, kind: "own", name: "morning", cron: "0 7 * * 1-5", agent: null, prompt: "Summarise the night's pull requests.", allow: ["webfetch"], budget_micros: 2_000_000, session_id: null, artifact_id: null };
+
+  it("puts a new one whole, and an edit as the name and what changed", () => {
+    const fields = { ...blankOwnTrigger("dev", "core"), name: "morning", prompt: "Summarise the night's pull requests.", budget: "2", allow: ["webfetch"] };
+    assert.deepEqual(ownTriggerPut(fields), { team: "core", name: "morning", profile: "dev", agent: null, cron: "0 7 * * 1-5", prompt: "Summarise the night's pull requests.", budget_micros: 2_000_000, allow: ["webfetch"] });
+    const edit = { ...ownTriggerFields(mine), prompt: "Only the merged ones." };
+    assert.deepEqual(ownTriggerPut(edit, mine), { team: "core", name: "morning", prompt: "Only the merged ones." });
+    assert.deepEqual(ownTriggerPut(ownTriggerFields(mine), mine), { team: "core", name: "morning" });
+  });
+
+  it("says what is wrong before anything is sent", () => {
+    const fields = { ...blankOwnTrigger("dev", "core"), name: "morning", prompt: "Go." };
+    assert.equal(ownTriggerProblem(fields), null);
+    assert.match(ownTriggerProblem({ ...fields, name: "Morning PRs" }) ?? "", /^A name is lowercase letters/);
+    assert.match(ownTriggerProblem({ ...fields, prompt: " " }) ?? "", /^Say what each run is asked/);
+    assert.match(ownTriggerProblem({ ...fields, budget: "0" }) ?? "", /^A run's budget/);
+    assert.match(ownTriggerProblem({ ...fields, schedule: { every: "custom", hour: 6, day: 1, cron: "0 7 *" } }) ?? "", /^A schedule is five fields/);
+  });
+
+  it("offers the profile's own allow rules to tick, and edits only what a person put", () => {
+    assert.deepEqual(
+      autoRules([
+        { tool: "webfetch", pattern: null, access: "allow", from: "profile" },
+        { tool: "bash", pattern: "git push *", access: "ask", from: "profile" },
+        { tool: "bash", pattern: "ls *", access: "allow", from: "profile" },
+      ]),
+      ["webfetch", "bash(ls *)"],
+    );
+    assert.equal(editableOwnTrigger(mine), true);
+    assert.equal(editableOwnTrigger(own), false);
+    assert.equal(editableOwnTrigger({ kind: "rerun" }), false);
+  });
+
+  it("says a refusal in the plane's words, and what an older or a gitops plane means", () => {
+    const refused = new TroupeRpcError("trigger.own.put", { code: -32602, message: "invalid_params", data: { field: "allow", reason: "bash(git push x): the profile dev asks before bash(git push *)" } });
+    assert.equal(ownTriggerPutRefusal(refused, false), "It was not made: bash(git push x): the profile dev asks before bash(git push *).");
+    const older = new TroupeRpcError("trigger.own.put", { code: -32601, message: "method_not_found", data: { method: "trigger.own.put" } });
+    assert.match(ownTriggerPutRefusal(older, true), /^It was not saved: this plane does not take a trigger of your own yet/);
+    const gitops = new TroupeRpcError("trigger.own.put", { code: -32015, message: "managed_by_gitops", data: { yaml: "kind: Trigger\n", path: "triggers/core/morning.yaml" } });
+    assert.match(ownTriggerPutRefusal(gitops, false), /commit the file below there, as triggers\/core\/morning\.yaml\.$/);
+    assert.equal(ownTriggerYaml(gitops), "kind: Trigger\n");
+    assert.equal(ownTriggerYaml(refused), null);
   });
 });
 
@@ -141,6 +198,26 @@ describe("the fake plane's own triggers", () => {
         ["trigger.delete", "core/weekly", "own"],
       ],
     );
+  });
+
+  it("puts one of the person's own under a yes's rules, and refuses what a run could not do", () => {
+    const put = (params: Record<string, unknown>): { result?: { trigger: OwnTrigger; created: boolean }; error?: { message: string; data: Record<string, unknown> } } =>
+      plane.rpcAs("cy@example.com", "trigger.own.put", { team: "core", name: "morning", profile: "dev", cron: "0 7 * * 1-5", prompt: "Summarise.", ...params }) as never;
+    const made = put({ allow: ["webfetch"] });
+    assert.equal(made.result?.created, true);
+    assert.equal(made.result?.trigger.kind, "own");
+    assert.equal(made.result?.trigger.principal, "svc:core/own-cy-example-com");
+    assert.deepEqual(made.result?.trigger.allow, ["webfetch"]);
+    assert.equal(put({ prompt: "Only the merged ones." }).result?.created, false);
+    const asked = put({ allow: ["bash(git push origin)"] });
+    assert.equal(asked.error?.message, "invalid_params");
+    assert.equal(asked.error?.data["rule"], "bash(git push origin)");
+    assert.equal(put({ agent: "nobody" }).error?.data["field"], "agent");
+    for (const n of [2, 3, 4, 5]) put({ name: `t${n}` });
+    assert.equal(put({ name: "sixth" }).error?.data["limit"], 5);
+    plane.ownTriggersNoScheduling.add("core");
+    assert.match(String(put({ name: "morning" }).error?.data["reason"]), /^core does not let members schedule/);
+    plane.ownTriggersNoScheduling.delete("core");
   });
 
   it("is a method the older plane does not have", () => {

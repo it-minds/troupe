@@ -4,8 +4,9 @@ When you publish a report built from live data in a session on the platform, Tro
 in the chat, whether to rerun it on a schedule. Say yes and the report is made again at the
 times you chose, each run publishing the next version of the same
 [artifact](artifacts.md), as you and on your budget. This page says when Troupe asks, what a
-yes makes, and how to answer from each client. The protocol calls it a proposal
-(`proposal_made`, [PROTOCOL.md](../../PROTOCOL.md)); the screens ask the question.
+yes makes, and how to answer from each client; and how to put a prompt of your own on a
+schedule under the same rules ([below](#a-schedule-of-your-own)). The protocol calls the
+question a proposal (`proposal_made`, [PROTOCOL.md](../../PROTOCOL.md)); the screens ask it.
 
 ## When Troupe asks
 
@@ -61,6 +62,28 @@ platform keeps its triggers in a repository, Turn on makes nothing: it gives you
 `Trigger` file to commit there, which a team admin completes with a principal
 ([triggers-from-a-repository.md](../admin/triggers-from-a-repository.md)).
 
+## A schedule of your own
+
+Any prompt may run on a schedule as you, a nightly summary of a repository or a weekly look
+at a dependency list, without a report first. It runs under the rules a rerun runs by: as
+your own principal, on your budget, with nobody there to answer a question, so it does only
+what you let it do unasked, and each run asks you to review it.
+
+- **Desktop app and web app**: **New** on **Your triggers**; **Edit** on one you put.
+- **Console**: **New** on Your triggers, under Your sessions on Sessions › Mine; **Edit** too.
+- **Terminal**: `/trigger new` opens the fields in your editor, what each run is asked under
+  the line of dashes; save and close to make it. `/trigger edit NAME` opens one you put.
+
+You say its name, the profile it runs on and which agent (or the profile's own), when (the
+same choices as a rerun: every day, every weekday, every week on a day, every month, at an
+hour UTC, or a cron of your own), what each run is asked, what one run may spend, and what
+it may do unasked, ticked from what the profile allows already. A tool the profile asks
+before or denies cannot be ticked: the plane refuses it by name, since nobody would be there
+to answer. The five you may hold in a team count these with your reruns; where your team
+does not let members schedule, it is refused, and where the platform keeps its triggers in a
+repository you are given the `Trigger` file to commit instead. A rerun keeps the prompt its
+session drafted: switch it off or remove it, and put a new one of your own.
+
 ## Stopping what you turned on
 
 It runs as you and spends your budget, so it is yours to stop without asking anybody:
@@ -76,7 +99,7 @@ It runs as you and spends your budget, so it is yours to stop without asking any
   `/trigger remove NAME` change one (`TEAM/NAME` where two teams have one). `/proposal`
   with nothing open says how what you turned on in that session stands.
 
-Only a trigger your own yes made is yours to change; anybody else's, a team admin's among
-them, is refused with whose it is. A removed one no longer counts against the five you may
-hold in a team, switched off or on alike. Where the platform keeps its triggers in a
-repository a switch is refused, as an administrator's is; the change is a commit there.
+Only a trigger your own yes made, or one you put, is yours to change; anybody else's, a team
+admin's among them, is refused with whose it is. A removed one no longer counts against the
+five you may hold in a team, switched off or on alike. Where the platform keeps its triggers
+in a repository a switch is refused, as an administrator's is; the change is a commit there.
