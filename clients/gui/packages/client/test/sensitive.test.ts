@@ -148,7 +148,9 @@ describe("a sensitive session's log", { skip: noRecordings }, () => {
     const [line, ...more] = lines(state);
     assert.equal(more.length, 0);
     assert.equal(line?.text, sensitiveLine(state.sensitive!));
-    assert.match(line!.text, /^This session became sensitive at \d\d:\d\d: mcp\.records\.lookup read from it\. Nothing clears it;/);
+    // The clock words carry the day once the mark is not today's, so the sentence is checked
+    // against a fixed now and zone, as the other sentences are, not against the test's clock.
+    assert.match(sensitiveLine(state.sensitive!, UTC), /^This session became sensitive at 01:01: mcp\.records\.lookup read from it\. Nothing clears it;/);
     const lookup = tools(state).find((t) => t.name === "mcp.records.lookup")!;
     assert.equal(lookup.refused, undefined);
     const publish = tools(state).find((t) => t.name === "publish_artifact")!;
