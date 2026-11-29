@@ -548,6 +548,18 @@ defmodule Troupe.Commands do
             "it lasts is /lifespan's. /keep off lets it go from the top.",
         example: "/keep"
       ),
+      entry("agent", "session", "Move a session whose agent is gone to one its profile offers",
+        usage: "/agent [name]",
+        args: [arg("name", false, "text")],
+        availability: "tui",
+        availabilities: %{"tui" => "plane"},
+        detail:
+          "For a session on the platform that its profile stopped offering the agent of, so " <>
+            "it is read-only. Alone it says which agent is gone and lists the ones to move " <>
+            "it to; with one of them it moves the session there, its owner's to do, and " <>
+            "wakes it as that agent.",
+        example: "/agent build"
+      ),
       entry("sessions", "navigate", "Your sessions, newest first",
         aliases: ["resume"],
         usage: "/sessions [archived | n | id]",

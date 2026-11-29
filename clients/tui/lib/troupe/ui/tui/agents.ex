@@ -62,6 +62,7 @@ defmodule Troupe.UI.TUI.Agents do
           required(:errors) => %{optional(String.t()) => [map()]},
           optional(:bases) => %{optional(String.t()) => base()},
           optional(:saved) => String.t() | nil,
+          optional(:parked) => map() | nil,
           required(:ask) => map() | nil,
           required(:status) => String.t() | nil
         }
@@ -96,6 +97,7 @@ defmodule Troupe.UI.TUI.Agents do
       rows: [],
       skipped: [],
       read_only: nil,
+      parked: nil,
       cursor: 0,
       details: %{},
       view: nil,
@@ -125,6 +127,7 @@ defmodule Troupe.UI.TUI.Agents do
             | rows: List.wrap(listed["agents"]),
               skipped: List.wrap(listed["skipped"]),
               read_only: listed["read_only"],
+              parked: listed["parked"],
               details: %{}
           }
 
@@ -936,8 +939,20 @@ defmodule Troupe.UI.TUI.Agents do
     [{list, list_rect}, {detail, detail_rect}]
   end
 
-  defp list_title(%{read_only: nil, rows: rows}), do: " agents — #{length(rows)} "
-  defp list_title(%{rows: rows}), do: " agents — #{length(rows)} · read-only here "
+  defp list_title(page) do
+    " agents — #{length(page.rows)}" <>
+      if(page.read_only, do: " · read-only here", else: "") <> parked_title(page) <> " "
+  end
+
+  # The session this page is opened on is parked because its agent is gone: said where the
+  # list is, since the agent is no longer one of its rows (`Troupe.Client.Parked`).
+  defp parked_title(%{parked: %{} = parked}),
+    do: " · its agent #{parked["agent"] || "(not named)"} is gone: /agent moves the session"
+
+  defp parked_title(_page), do: ""
+
+  defp gone?(%{parked: %{"agent" => agent}}, name) when is_binary(agent), do: agent == name
+  defp gone?(_page, _name), do: false
 
   defp detail_title(%{ask: %{kind: :save, name: name}}), do: " save #{name} "
   defp detail_title(%{ask: %{kind: :delete, name: name}}), do: " delete #{name} "
@@ -960,7 +975,8 @@ defmodule Troupe.UI.TUI.Agents do
       if(row["mode"] == "subagent", do: ["subagent"], else: []) ++
         facts(row) ++
         if(windows == [], do: [], else: ["runs in " <> Enum.join(windows, ", ")]) ++
-        if(Map.has_key?(page.kept, name), do: ["edit kept, not saved"], else: [])
+        if(Map.has_key?(page.kept, name), do: ["edit kept, not saved"], else: []) ++
+        if(gone?(page, name), do: ["its agent is gone: /agent moves the session"], else: [])
 
     Line.new([
       Span.new(String.pad_trailing(name, name_w + 2), style: Map.put(style, :modifiers, [:bold])),

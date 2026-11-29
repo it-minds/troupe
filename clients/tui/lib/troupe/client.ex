@@ -45,6 +45,7 @@ defmodule Troupe.Client do
           optional(:archived) => boolean(),
           optional(:visibility) => String.t() | nil,
           optional(:your_role) => String.t() | nil,
+          optional(:failed_reason) => String.t() | nil,
           id: session_id(),
           title: String.t(),
           owner: String.t() | nil,
@@ -182,6 +183,7 @@ defmodule Troupe.Client do
   @callback archive(session_id(), boolean()) :: {:ok, String.t()} | {:error, String.t()}
   @callback rename(session_id(), String.t()) :: {:ok, String.t()} | {:error, String.t()}
   @callback keep(session_id(), boolean()) :: {:ok, String.t()} | {:error, String.t()}
+  @callback parked_agent(session_id(), String.t()) :: {:ok, String.t()} | {:error, String.t()}
   @callback fs_list(session_id(), String.t()) :: {:ok, [map()]} | {:error, term()}
   @callback fs_read(session_id(), String.t()) :: {:ok, String.t()} | {:error, term()}
   @callback scratch_read(session_id(), String.t() | nil, String.t()) ::
@@ -765,6 +767,21 @@ defmodule Troupe.Client do
   """
   @spec keep(session_id(), boolean()) :: {:ok, String.t()} | {:error, String.t()}
   def keep(sid, kept?), do: impl(sid).keep(sid, kept?)
+
+  @doc """
+  `/agent`: a pod session parked because its pod would not run it as its agent
+  (`Troupe.Client.Parked`). With no name it says which agent is gone and the ones its profile
+  offers now; with one of them it moves the session there (`session.agent.set`, its owner's
+  to do) and wakes it as that agent. Answers the sentence to show, or the one saying why not.
+  """
+  @spec parked_agent(session_id(), String.t()) :: {:ok, String.t()} | {:error, String.t()}
+  def parked_agent(sid, name), do: impl(sid).parked_agent(sid, name)
+
+  @doc "Whether a session row is one parked because its agent is gone."
+  defdelegate parked?(row), to: Troupe.Client.Parked
+
+  @doc "What HQ says of a session parked because its agent is gone."
+  defdelegate parked_tag(), to: Troupe.Client.Parked, as: :tag
 
   @doc "What `/keep` names after the command: nothing to keep it, `off` to let it go."
   @spec keep_args(String.t()) :: {:ok, boolean()} | {:error, String.t()}

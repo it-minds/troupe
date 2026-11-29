@@ -14,7 +14,7 @@ defmodule Troupe.Client.Remote do
 
   @behaviour Troupe.Client
 
-  alias Troupe.Client.{Events, OwnTriggers, Repositories, Sensitive}
+  alias Troupe.Client.{Events, OwnTriggers, Parked, Repositories, Sensitive}
   alias Troupe.Config
   alias Troupe.Protocol.ClientUpdate
   alias Troupe.Remote.{Capability, Credentials, Discovery, Journal, Plane, RPC, Tokens, Worker}
@@ -250,9 +250,14 @@ defmodule Troupe.Client.Remote do
   # agents, its bundle's, with the profile they came from (root #594).
   def agents(sid, "agents.list", params) do
     case Worker.rpc(sid, "agents.list", Map.put(params, :session_id, sid)) do
-      {:ok, %{} = listed} -> {:ok, Map.put(listed, "read_only", @pod_agents)}
-      {:ok, other} -> {:error, "unexpected agents.list answer: #{inspect(other)}"}
-      {:error, reason} -> {:error, message(reason)}
+      {:ok, %{} = listed} ->
+        {:ok, listed |> Map.put("read_only", @pod_agents) |> Map.put("parked", parked_marker(sid))}
+
+      {:ok, other} ->
+        {:error, "unexpected agents.list answer: #{inspect(other)}"}
+
+      {:error, reason} ->
+        {:error, message(reason)}
     end
   end
 
@@ -268,6 +273,17 @@ defmodule Troupe.Client.Remote do
     do: {:error, @pod_agents}
 
   def agents(_sid, method, _params), do: {:error, "unknown method #{method}"}
+
+  # The agent that is gone, where the session is parked for it, for the page to say.
+  defp parked_marker(sid) do
+    with %{plane_url: plane} when is_binary(plane) <- attachment(sid),
+         {:ok, row} <- plane_row(plane, sid),
+         {:ok, parked} <- Parked.of(row) do
+      %{"agent" => parked.agent, "profile" => parked.profile}
+    else
+      _not_parked -> nil
+    end
+  end
 
   @impl true
   def memory(_sid, _command), do: {:error, "the project brief lives on the worker"}
@@ -759,6 +775,70 @@ defmodule Troupe.Client.Remote do
     at_plane(sid, Troupe.Client.Marks.keep_method(kept?), %{session_id: sid}, :keep, fn _row ->
       Troupe.Client.Marks.kept(kept?)
     end)
+  end
+
+  # A session parked because its pod would not run it as its agent: the
+  # plane's row says so, and `profiles.list` says which agents its profile offers its team
+  # now. Moved by its owner, the session is asleep at the plane, and the worker wakes it as
+  # the agent it was moved to.
+  @impl true
+  def parked_agent(sid, name) do
+    case attachment(sid) do
+      %{plane_url: plane} when is_binary(plane) ->
+        with {:ok, row} <- plane_row(plane, sid),
+             {:ok, parked} <- parked_by(row) do
+          if name == "", do: offered_agents(plane, parked), else: move_parked(plane, sid, name)
+        end
+
+      _ ->
+        {:error, message(:not_attached)}
+    end
+  end
+
+  defp plane_row(plane, sid) do
+    case call(plane, "session.get", %{session_id: sid}) do
+      {:ok, %{} = row} -> {:ok, row}
+      {:ok, other} -> {:error, "unexpected session.get answer: #{inspect(other)}"}
+      {:error, reason} -> {:error, archive_refusal(plane_refusal(reason))}
+    end
+  end
+
+  defp parked_by(row) do
+    case Parked.of(row) do
+      {:ok, parked} -> {:ok, parked}
+      :not_parked -> {:error, Parked.not_parked()}
+    end
+  end
+
+  defp offered_agents(plane, %{profile: profile, team: team} = parked) do
+    case call(plane, "profiles.list", params(%{team: team})) do
+      {:ok, list} ->
+        row = Enum.find(unwrap(list, "profiles"), &(is_map(&1) and &1["name"] == profile))
+        agents = Enum.map(List.wrap(row && row["agents"]), &agent_name/1)
+        {:ok, Parked.listing(parked, agents)}
+
+      {:error, reason} ->
+        {:error, archive_refusal(plane_refusal(reason))}
+    end
+  end
+
+  defp move_parked(plane, sid, name) do
+    case call(plane, "session.agent.set", %{session_id: sid, agent: name}) do
+      {:ok, _row} ->
+        case Worker.wake(sid) do
+          :ok ->
+            {:ok, Parked.moved(name)}
+
+          {:waiting, line} ->
+            {:ok, Parked.moved_waiting(name, line)}
+
+          {:error, reason} ->
+            {:error, "moved to #{name}, not woken: " <> archive_refusal(plane_refusal(reason))}
+        end
+
+      {:error, reason} ->
+        {:error, if(is_map(reason), do: Parked.refusal(reason), else: message(reason))}
+    end
   end
 
   defp at_plane(sid, method, params, what, said) do
@@ -1581,6 +1661,9 @@ defmodule Troupe.Client.Remote do
       profile: session["profile"],
       state: Worker.session_state(session["state"]) || :dormant,
       status: session["status"],
+      # Why a session is read-only, where the plane says: a session parked because its pod
+      # would not run it as its agent says so in HQ (`Troupe.Client.Parked`).
+      failed_reason: session["failed_reason"],
       tokens: session["tokens"],
       cost: session["cost"] || from_micros(session["cost_micros"]),
       updated_at: updated_at(session["updated_at"] || session["last_active_at"]),
