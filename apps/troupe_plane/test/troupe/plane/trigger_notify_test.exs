@@ -18,6 +18,7 @@ defmodule Troupe.Plane.TriggerNotifyTest do
   use Troupe.Plane.DataCase, async: false
 
   alias Troupe.Plane.{Sessions, Triggers}
+  alias Troupe.Plane.Remote.Watch
   alias Troupe.Plane.Triggers.Notify
 
   defmodule Listener do
@@ -435,7 +436,7 @@ defmodule Troupe.Plane.TriggerNotifyTest do
       state = %{user: context.bo}
 
       assert {:push, {:text, frame}, ^state} =
-               Troupe.Plane.Remote.Watch.handle_info(
+               Watch.handle_info(
                  {:trigger_run_ended, "bo@example.test", told},
                  state
                )
@@ -443,7 +444,7 @@ defmodule Troupe.Plane.TriggerNotifyTest do
       assert %{"method" => "trigger.run_ended", "params" => ^told} = Jason.decode!(frame)
 
       assert {:ok, ^state} =
-               Troupe.Plane.Remote.Watch.handle_info(
+               Watch.handle_info(
                  {:trigger_run_ended, "ada@example.test", told},
                  state
                )
