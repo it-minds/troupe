@@ -118,6 +118,19 @@ export interface TroupeShell {
    * listening. A browser build has no scheme of its own, and none.
    */
   onLinks?: (listener: (links: string[]) => void) => () => void;
+  /** Running with the window closed, and starting at login (#1317); a browser has neither. */
+  background?: ShellBackground;
+}
+
+export interface ShellBackground {
+  /** Whether closing the window hides it in the tray rather than quitting. */
+  keep(on: boolean): Promise<void>;
+  /** Hear that the window was closed and the app kept running. Returns the function that stops listening. */
+  onKept(listener: () => void): () => void;
+  /** Whether the app starts at login, as the system has it. */
+  startsAtLogin(): Promise<boolean>;
+  /** Start at login, hidden in the tray, or stop; answers what the system has now. */
+  setStartsAtLogin(on: boolean): Promise<boolean>;
 }
 
 /** What a plane says may be installed, for the shell to hold an update to (Decision 868). */

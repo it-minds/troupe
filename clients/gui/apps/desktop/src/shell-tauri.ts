@@ -32,11 +32,13 @@
 //   notifications the page's own `Notification` is refused in WebView2, so the OS's are
 //                 reached through the notification plugin, and on Windows through the
 //                 shell's own toast, whose click is heard
+//   background    a page cannot outlive its window: closing it hides it in the tray, and
+//                 the app may start at login
 //   updater       the app's own update: a release the shell checks against the release
 //                 keys it was built with, then installs, restarting the app
 
 import type { DaemonEndpoint, TokenStore } from "@troupe/client";
-import type { NotifyPermission, ShellNotifications, ShellUpdater, TroupeShell, UpdateCheck } from "./shell";
+import type { NotifyPermission, ShellBackground, ShellNotifications, ShellUpdater, TroupeShell, UpdateCheck } from "./shell";
 
 /** True inside a Tauri webview. v2 injects this before any of our code runs. */
 export function inTauri(): boolean {
@@ -197,6 +199,35 @@ function notifications(): ShellNotifications {
 }
 
 /**
+ * Running with the window closed (`src-tauri/src/background.rs`): the setting handed to the
+ * shell, its word that the window was closed and the app kept running, and the system's
+ * start at login, three commands of ours and one event.
+ */
+function background(): ShellBackground {
+  const invoke = async <T>(cmd: string, args?: Record<string, unknown>): Promise<T> => (await import("@tauri-apps/api/core")).invoke<T>(cmd, args);
+  return {
+    keep: (on) => invoke<void>("background_keep", { keep: on }),
+    onKept(listener) {
+      let stop: (() => void) | null = null;
+      let stopped = false;
+      void import("@tauri-apps/api/event")
+        .then(({ listen }) => listen("troupe://kept-running", () => listener()))
+        .then((unlisten) => {
+          if (stopped) unlisten();
+          else stop = unlisten;
+        })
+        .catch(() => undefined);
+      return () => {
+        stopped = true;
+        stop?.();
+      };
+    },
+    startsAtLogin: () => invoke<boolean>("autostart_get"),
+    setStartsAtLogin: (on) => invoke<boolean>("autostart_set", { on }),
+  };
+}
+
+/**
  * The app's own update, three commands of the shell's (`src-tauri/src/update.rs`): the
  * release and its keys are the shell's to find and check, so none of them takes a URL, a
  * path or a key from the page.
@@ -291,6 +322,7 @@ export async function installShell(): Promise<void> {
     openArtifactWindow,
     saveFile,
     notifications: notifications(),
+    background: background(),
     updater: updater(),
     onLinks,
   };
