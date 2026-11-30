@@ -150,6 +150,12 @@ spec:
                   description: >-
                     Told when a run ends. Absolute http or https, not loopback, and a host
                     the TroupePolicy's egress allows.
+                notifyOnEnd:
+                  type: boolean
+                  default: false
+                  description: >-
+                    Whether the people in notify are told on their own clients when a run
+                    ends.
                 concurrency:
                   type: integer
                   minimum: 1

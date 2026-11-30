@@ -228,6 +228,36 @@ defmodule Troupe.Plane.OwnTriggersTest do
                call("trigger.own.put", put_params(%{"team" => "ops"}), bea)
     end
 
+    # #1312: the person says whether they are told on their own clients when a run ends;
+    # an edit that does not say keeps what they said.
+    test "tells the person a run ended only where they ask", %{bea: bea, team: team} do
+      assert {:ok, %{"trigger" => row}} = call("trigger.own.put", put_params(), bea)
+      assert row["notify_on_end"] == false
+      refute Triggers.get(team, "morning-prs").notify_on_end
+
+      assert {:ok, %{"trigger" => row}} =
+               call(
+                 "trigger.own.put",
+                 %{"team" => "eng", "name" => "morning-prs", "notify_on_end" => true},
+                 bea
+               )
+
+      assert row["notify_on_end"] == true
+
+      assert {:ok, %{"trigger" => row}} =
+               call(
+                 "trigger.own.put",
+                 %{"team" => "eng", "name" => "morning-prs", "prompt" => "Only the merged ones."},
+                 bea
+               )
+
+      assert row["notify_on_end"] == true
+      assert Triggers.get(team, "morning-prs").notify_on_end
+
+      assert {:error, %{data: %{field: "notify_on_end"}}} =
+               call("trigger.own.put", put_params(%{"notify_on_end" => "yes"}), bea)
+    end
+
     test "a run's budget is at most the person's own", %{bea: bea} do
       {:ok, bea} = Identity.set_budget(bea, 500_000)
 

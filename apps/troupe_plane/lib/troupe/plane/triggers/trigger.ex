@@ -11,7 +11,8 @@ defmodule Troupe.Plane.Triggers.Trigger do
   than a second session. `review` says whether a person is expected to close the loop,
   and `notify` who is granted collaborator on each run so that they can. `notify_url` is
   the other half of that: somebody else's system, told when a run ends. What may go in it
-  is narrow on purpose — see `Troupe.Plane.Triggers.Notify`.
+  is narrow on purpose — see `Troupe.Plane.Triggers.Notify`. `notify_on_end` tells the
+  people in `notify` too, on their own clients.
 
   A webhook trigger whose source names a **GitHub repository** is the App's: GitHub's
   signed deliveries fire it (`Troupe.Plane.GitHub.Webhook`), on an issue's label or a
@@ -68,6 +69,8 @@ defmodule Troupe.Plane.Triggers.Trigger do
     field(:review, :string, default: "required")
     field(:notify, {:array, :string}, default: [])
     field(:notify_url, :string)
+    # Whether the people in `notify` are told on their own clients when a run ends (#1312).
+    field(:notify_on_end, :boolean, default: false)
     field(:concurrency, :integer, default: 1)
     field(:last_fired_at, :utc_datetime_usec)
     field(:created_by, :string)
@@ -120,6 +123,7 @@ defmodule Troupe.Plane.Triggers.Trigger do
     :review,
     :notify,
     :notify_url,
+    :notify_on_end,
     :concurrency,
     :last_fired_at,
     :created_by

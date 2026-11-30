@@ -6103,6 +6103,7 @@ defmodule Troupe.Plane.Admin do
       :review,
       :notify,
       :notify_url,
+      :notify_on_end,
       :concurrency
     ])
   end

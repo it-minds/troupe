@@ -37,7 +37,7 @@ import {
 import { storedLocalOnly } from "./mode";
 import { ownTriggerSource } from "./views/OwnTriggers";
 import type { OwnTriggerSource } from "./views/OwnTriggers";
-import { noticeEvent } from "./notify";
+import { noticeEvent, noticeRunEnded } from "./notify";
 import { adoptFragment, daemonHint, forgetDaemon, rememberDaemon, shell } from "./shell";
 import type {
   ApprovalDecision,
@@ -96,8 +96,9 @@ export function useFleet(
         ? [
             new PlaneSource(auth.plane, () => auth.token()),
             // Laptop sessions offered for steering from another device: the person's own
-            // from their other computers, and those shared with them.
-            new RemoteSource(auth.plane, () => auth.token(), { name: "troupe-gui", version: __TROUPE_VERSION__ }),
+            // from their other computers, and those shared with them. Its watch also says when
+            // a run of a trigger that names the person ends, which is a notification.
+            new RemoteSource(auth.plane, () => auth.token(), { name: "troupe-gui", version: __TROUPE_VERSION__ }, noticeRunEnded),
           ]
         : null,
     [auth],

@@ -283,6 +283,10 @@ function OwnTriggerForm({ source, editing, onDone, onCancel }: { source: OwnTrig
           ))
         )}
       </fieldset>
+      <label className="inline">
+        <input type="checkbox" checked={fields.tell} onChange={(e) => set({ tell: e.target.checked })} />
+        Tell me when a run ends: a notification that opens its session
+      </label>
       {problem && <p className="also error">{problem}</p>}
       {refused && (
         <p className="also error" role="alert">

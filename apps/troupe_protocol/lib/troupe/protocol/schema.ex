@@ -1028,7 +1028,8 @@ defmodule Troupe.Protocol.Schema do
         "cron" => optional(:string),
         "prompt" => optional(:string),
         "budget_micros" => optional(:integer),
-        "allow" => optional({:array, :string})
+        "allow" => optional({:array, :string}),
+        "notify_on_end" => optional(:boolean)
       },
       "trigger.own.disable" => %{"trigger" => required(:string)},
       "trigger.own.enable" => %{"trigger" => required(:string)},

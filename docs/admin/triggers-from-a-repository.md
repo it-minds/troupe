@@ -48,6 +48,7 @@ spec:
 | `profile`, `agent`, `enabled`, `source`, `visibility`, `review`, `notify`, `concurrency` | the same names, with the defaults in [the table of fields](bundles-and-triggers.md#2-triggers) |
 | `prompt_template` | `spec.promptTemplate` |
 | `notify_url` | `spec.notifyUrl` |
+| `notify_on_end` | `spec.notifyOnEnd`, left out of an export where it is `false` |
 | `terms` ([terms](bundles-and-triggers.md#3-unattended-session-terms)) | `spec.terms`, spelt `budgetMicros`, `maxTurns`, `wallClockSeconds`, `approvals` |
 
 A field the manifest leaves out is its default, not what the trigger said before.

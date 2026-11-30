@@ -637,6 +637,7 @@ export function TriggerPage({ team, name }: { team: string; name: string }): JSX
                   ["Spends, per run", Object.keys(terms).length ? Object.entries(terms).map(([k, v]) => `${k}: ${show(v)}`).join(", ") : "the defaults"],
                   ["Collaborators on each run", notifyList.length ? notifyList.join(", ") : "none"],
                   ["Its outcome is posted to", <span className="mono">{show(t.notify_url)}</span>],
+                  ["Collaborators are told when a run ends", t.notify_on_end ? "yes" : "no"],
                   ...(keyed ? ([["Its URL", <TriggerUrl id={t.id} />]] as Array<[string, JSX.Element]>) : []),
                   ["Webhook key", t.has_key ? `set${t.key_rotated_at ? `, minted ${when(t.key_rotated_at)}` : ""}` : "none"],
                   ...(keyed ? ([["Sender's signature", signatureLine(t.signature)]] as Array<[string, string]>) : []),
@@ -896,6 +897,8 @@ interface TriggerFields {
   review: string;
   concurrency: string;
   notifyUrl: string;
+  /** Whether the collaborators on each run are told on their own clients when it ends. */
+  tell: boolean;
   /** A webhook's sender's signature: its scheme ("" for none), the header for the scheme that names one, and a secret pasted from the sender (never read back). */
   scheme: string;
   signatureHeader: string;
@@ -923,6 +926,7 @@ function fieldsOf(t: Trigger | null): TriggerFields {
     review: t?.review === "none" || t?.review === false ? "none" : "required",
     concurrency: String(t?.concurrency ?? 1),
     notifyUrl: t?.notify_url ?? "",
+    tell: t?.notify_on_end ?? false,
     scheme: t?.signature?.scheme ?? "",
     signatureHeader: t?.signature?.scheme === "hmac_sha256_hex" ? t.signature.header : "",
     signatureSecret: "",
@@ -962,6 +966,7 @@ function valuesOf(f: TriggerFields): Record<string, unknown> {
     review: f.review,
     concurrency: /^\d+$/.test(f.concurrency.trim()) ? Number(f.concurrency.trim()) : f.concurrency,
     notify_url: f.notifyUrl.trim() || null,
+    notify_on_end: f.tell,
     // A signature is a plain webhook's; on any other the plane drops one with the source.
     ...(f.kind === "webhook" ? { signature: signatureOf(f) } : {}),
   };
@@ -1205,6 +1210,9 @@ function TriggerForm({
       <Field label="Its outcome is posted to" hint="An absolute http or https address told when a run ends, on a host the egress policy allows. Optional.">
         {(p) => <input {...p} value={f.notifyUrl} onChange={(e) => set({ notifyUrl: e.target.value })} autoComplete="off" spellCheck={false} />}
       </Field>
+      <label className="inline">
+        <input type="checkbox" checked={f.tell} onChange={(e) => set({ tell: e.target.checked })} /> Tell the collaborators on each run when it ends: a notification in their desktop app that opens its session
+      </label>
       <Field label="What each session is asked to do" hint="With {{event.*}}, {{trigger.*}} and {{run.*}} placeholders. A missing path renders empty.">
         {(p) => <textarea {...p} value={f.prompt} onChange={(e) => set({ prompt: e.target.value })} rows={4} />}
       </Field>
