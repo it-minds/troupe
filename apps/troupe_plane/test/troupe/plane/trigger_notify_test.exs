@@ -17,8 +17,8 @@ defmodule Troupe.Plane.TriggerNotifyTest do
 
   use Troupe.Plane.DataCase, async: false
 
-  alias Troupe.Plane.{Sessions, Triggers}
   alias Troupe.Plane.Remote.Watch
+  alias Troupe.Plane.{Sessions, Triggers}
   alias Troupe.Plane.Triggers.Notify
 
   defmodule Listener do
