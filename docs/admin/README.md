@@ -18,6 +18,7 @@ and backups on top.
 | [gitops.md](gitops.md) | Profiles held in a repository: what the plane reads, the manifests, and switching a running plane |
 | [bundles-and-triggers.md](bundles-and-triggers.md) | Config bundles and MCP servers, triggers and the scheduler, unattended terms, budgets |
 | [trigger-signatures.md](trigger-signatures.md) | A webhook trigger fired by a sender's HMAC signature (Linear, Slack, Standard Webhooks) beside its key, and where the secret is |
+| [web-push.md](web-push.md) | A person's browser, a phone's included, told that a trigger's run ended with the app closed: the setting, the push services the plane must reach, the key, and what is sent |
 | [integrations.md](integrations.md) | What the identity provider, OpenBao, PostgreSQL, object storage, the LLM gateway, Kubernetes, MCP, SCIM and the GUI require |
 | [openbao.md](openbao.md) | What OpenBao must grant the plane, generated from the code that checks it at start and on the Overview, and the lines an OpenBao administrator runs |
 | [github.md](github.md) | The plane's GitHub App: registering and installing it, giving the plane its key, the read-only token a session clones its repository with, and how far a run may go |

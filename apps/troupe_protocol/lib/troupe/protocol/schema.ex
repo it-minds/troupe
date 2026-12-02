@@ -1034,6 +1034,13 @@ defmodule Troupe.Protocol.Schema do
       "trigger.own.disable" => %{"trigger" => required(:string)},
       "trigger.own.enable" => %{"trigger" => required(:string)},
       "trigger.own.delete" => %{"trigger" => required(:string)},
+      # The person's browsers that take Web Push (#1315): whether the plane sends it and the
+      # key a browser subscribes with, a browser's `PushSubscription` kept (`endpoint` and
+      # `keys: {p256dh, auth}`), and one forgotten by its endpoint: the plane's, which the
+      # web app asks directly.
+      "me.push" => %{},
+      "me.push.subscribe" => %{"endpoint" => required(:string), "keys" => required(:object)},
+      "me.push.unsubscribe" => %{"endpoint" => required(:string)},
       # A pod session raised to its channel's current bundle version by its owner: the
       # plane's, which the clients ask directly.
       "session.bundle.raise" => %{"session_id" => required(:string)},

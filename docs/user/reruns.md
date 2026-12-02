@@ -84,6 +84,17 @@ does not let members schedule, it is refused, and where the platform keeps its t
 repository you are given the `Trigger` file to commit instead. A rerun keeps the prompt its
 session drafted: switch it off or remove it, and put a new one of your own.
 
+## Told when a run ends
+
+Tick **Tell me when a run ends** on a trigger of your own and each run that ends is a
+notification in the desktop app and the web app while one is open, which opens the run's
+session. Where your platform has Web Push on, **Your triggers** in the web app also offers
+**Tell this browser**: the browser asks your permission once, and from then on it is told
+with the app closed, a phone with the app on its home screen among them. **Only while it is
+open** stops it. The notification says which run ended and how, never what its session said
+([web-push.md](../admin/web-push.md)). On an iPhone or iPad it works only in the app added
+to the home screen, not in a Safari tab.
+
 ## Stopping what you turned on
 
 It runs as you and spends your budget, so it is yours to stop without asking anybody:

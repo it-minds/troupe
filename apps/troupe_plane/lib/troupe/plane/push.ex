@@ -1,0 +1,284 @@
+defmodule Troupe.Plane.Push do
+  @moduledoc """
+  Web Push (#1315): a person's browser told that a trigger's run ended while the app is
+  closed, as their watch tells it while the app is open (`Troupe.Plane.Triggers.Notify`).
+
+  **Off unless an administrator turns it on** (`web_push`). Each message goes to the push
+  service the browser named when it subscribed: Google's for Chrome, Mozilla's for
+  Firefox, Apple's for Safari. Those are hosts outside the deployment, which some
+  deployments may not let a plane talk to, so a plane says nothing to any of them until
+  somebody decided it may; and every send is held to what a trigger's `notify_url` is
+  (`Notify.request/2`): on the egress allowlist, off loopback and the metadata addresses,
+  checked again at send and posted to the address the check passed.
+
+  **Lifecycle, never content.** A message carries what `trigger.run_ended` does on the
+  watch: which run, trigger and team, the session to open, how it ended, the reasons the
+  worker gave and the draft pull request's link. It is encrypted for the browser (RFC
+  8291, `Push.Message`), and still passes through a third party's servers, which is why
+  nothing a session said goes in it.
+
+  **Signed by the plane's own key** (RFC 8292, `Push.Key`), in OpenBao transit and never
+  exportable; a browser subscribes with its public half, which `me.push` gives.
+
+  **Off the run's path.** `tell/2` returns at once; the sends happen in a task of their
+  own, and a push service that is slow, down or refusing changes nothing about the run.
+  A subscription whose push service answers 404 or 410 is gone at the browser's end and is
+  removed here; any other refusal is logged and the row kept.
+  """
+
+  import Ecto.Query
+
+  alias Troupe.Plane.Identity.User
+  alias Troupe.Plane.Push.{Key, Message, Subscription}
+  alias Troupe.Plane.{Repo, Settings}
+  alias Troupe.Plane.Triggers.Notify
+  alias Troupe.Protocol.Error
+
+  require Logger
+
+  @tasks Troupe.Plane.Push.Tasks
+
+  # What a run's notification carries, and nothing else: `trigger.run_ended`'s fields.
+  @told ~w(run_id session_id team trigger state done_reason failed_reason pull_request ended_at)
+
+  # A reason is the worker's sentence; a long one is cut, since a message has 4 KiB.
+  @reason_bytes 500
+
+  # How many browsers one person keeps subscribed; the oldest goes past it.
+  @most 10
+
+  # How long a push service keeps a message for a browser that is offline: a day, after
+  # which a run's ending is old news the list says better.
+  @ttl_seconds 86_400
+
+  @doc "Whether this plane sends Web Push: the administrator's `web_push`, off by default."
+  @spec enabled?() :: boolean()
+  def enabled?, do: Settings.get("web_push") == true
+
+  @doc """
+  What `me.push` answers: whether push is on, and the key a browser subscribes with,
+  `null` while it is off.
+  """
+  @spec about(keyword()) :: {:ok, map()} | {:error, Error.t()}
+  def about(opts \\ []) do
+    if enabled?() do
+      case Key.public_key(opts) do
+        {:ok, key} ->
+          {:ok, %{"enabled" => true, "public_key" => key}}
+
+        {:error, reason} ->
+          Logger.warning("troupe plane: the Web Push key cannot be read: #{inspect(reason)}")
+          {:error, Error.new(:unavailable, %{reason: "the plane's push key cannot be read"})}
+      end
+    else
+      {:ok, %{"enabled" => false, "public_key" => nil}}
+    end
+  end
+
+  @doc """
+  Keep a browser's subscription for `user`: `endpoint` and `keys: {p256dh, auth}`, as the
+  browser's `PushSubscription.toJSON()` gives them. The endpoint is a browser's, so one
+  another person subscribed with is theirs no longer.
+  """
+  @spec subscribe(User.t(), map()) :: {:ok, map()} | {:error, Error.t()}
+  def subscribe(%User{} = user, params) do
+    with :ok <- switched_on(),
+         {:ok, endpoint} <- endpoint(params["endpoint"]),
+         {:ok, p256dh, auth} <- keys(params["keys"]) do
+      now = DateTime.utc_now()
+
+      Repo.insert!(
+        %Subscription{user_id: user.id, endpoint: endpoint, p256dh: p256dh, auth: auth},
+        on_conflict: [set: [user_id: user.id, p256dh: p256dh, auth: auth, updated_at: now]],
+        conflict_target: :endpoint
+      )
+
+      prune(user)
+      {:ok, %{"subscribed" => true}}
+    end
+  end
+
+  @doc "Forget one of `user`'s browsers, by its endpoint. Another person's is left alone."
+  @spec unsubscribe(User.t(), map()) :: {:ok, map()} | {:error, Error.t()}
+  def unsubscribe(%User{} = user, %{"endpoint" => endpoint}) when is_binary(endpoint) do
+    {removed, _} =
+      Repo.delete_all(
+        from(s in Subscription, where: s.user_id == ^user.id and s.endpoint == ^endpoint)
+      )
+
+    {:ok, %{"removed" => removed > 0}}
+  end
+
+  def unsubscribe(%User{}, _params),
+    do: {:error, Error.new(:invalid_params, %{field: "endpoint", reason: "is a string"})}
+
+  @doc """
+  Tell the browsers of the people `subjects` names that a run ended, where push is on.
+  Returns at once; the messages are sent by a task of their own.
+  """
+  @spec tell([String.t()], map()) :: :ok
+  def tell(subjects, ended) do
+    subjects = Enum.uniq(subjects)
+
+    if subjects != [] and enabled?() do
+      payload = Jason.encode!(payload(ended))
+      {:ok, _pid} = start(fn -> send_all(subjects, payload) end)
+    end
+
+    :ok
+  end
+
+  @doc """
+  Send `payload` to the browsers of `subjects`, one after another, and remove each one
+  whose push service says it is gone. What `tell/2`'s task runs; public for a test.
+  """
+  @spec send_all([String.t()], binary(), keyword()) :: :ok
+  def send_all(subjects, payload, opts \\ []) do
+    subscriptions =
+      Repo.all(
+        from(s in Subscription,
+          join: u in User,
+          on: u.id == s.user_id,
+          where: u.subject in ^subjects
+        )
+      )
+
+    Enum.each(subscriptions, &send_one(&1, payload, opts))
+  end
+
+  # -- what is sent -------------------------------------------------------------------
+
+  defp payload(ended) do
+    ended
+    |> Map.take(@told)
+    |> Map.new(fn
+      {key, reason} when key in ~w(done_reason failed_reason) and is_binary(reason) ->
+        {key, cut(reason)}
+
+      pair ->
+        pair
+    end)
+  end
+
+  defp cut(text) when byte_size(text) <= @reason_bytes, do: text
+  defp cut(text), do: String.slice(text, 0, @reason_bytes - 3) <> "..."
+
+  defp send_one(%Subscription{} = subscription, payload, opts) do
+    host = URI.parse(subscription.endpoint).host
+
+    with {:ok, keys} <- browser_keys(subscription),
+         {:ok, body} <- Message.encrypt(payload, keys),
+         {:ok, authorization} <- Key.authorization(subscription.endpoint, opts),
+         {:ok, response} <- Notify.request(subscription.endpoint, request(body, authorization)) do
+      case response.status do
+        status when status in 200..299 ->
+          :ok
+
+        status when status in [404, 410] ->
+          # Gone at the browser's end: it unsubscribed, or its person cleared the site.
+          Repo.delete(subscription, allow_stale: true)
+          :ok
+
+        status ->
+          Logger.warning("troupe plane: the push service at #{host} answered #{status}")
+      end
+    else
+      {:error, reason} ->
+        Logger.warning("troupe plane: no push to #{host}: #{inspect(reason)}")
+    end
+  end
+
+  defp request(body, authorization) do
+    [
+      method: :post,
+      body: body,
+      headers: [
+        {"authorization", authorization},
+        {"content-encoding", "aes128gcm"},
+        {"content-type", "application/octet-stream"},
+        {"ttl", Integer.to_string(@ttl_seconds)},
+        {"urgency", "normal"}
+      ]
+    ]
+  end
+
+  defp browser_keys(%Subscription{p256dh: p256dh, auth: auth}) do
+    with {:ok, p256dh} <- decode(p256dh), {:ok, auth} <- decode(auth) do
+      {:ok, %{p256dh: p256dh, auth: auth}}
+    end
+  end
+
+  # -- what is kept -------------------------------------------------------------------
+
+  defp switched_on do
+    if enabled?(),
+      do: :ok,
+      else: {:error, Error.new(:forbidden, %{reason: "Web Push is switched off on this plane"})}
+  end
+
+  # A push service's address: https, at most 2 KiB, and a target the plane may send to by
+  # what it says, before DNS is asked; send asks again.
+  defp endpoint(endpoint) when is_binary(endpoint) and byte_size(endpoint) <= 2048 do
+    with %URI{scheme: "https"} <- URI.parse(endpoint),
+         :ok <- Notify.validate(endpoint) do
+      {:ok, endpoint}
+    else
+      %URI{} -> refused("endpoint", "is an https URL")
+      {:error, reason} -> refused("endpoint", reason)
+    end
+  end
+
+  defp endpoint(_endpoint), do: refused("endpoint", "is an https URL of at most 2048 bytes")
+
+  defp keys(%{"p256dh" => p256dh, "auth" => auth}) when is_binary(p256dh) and is_binary(auth) do
+    case {decode(p256dh), decode(auth)} do
+      {{:ok, point}, {:ok, secret}} ->
+        cond do
+          not Message.public_key?(point) -> refused("keys.p256dh", "is a P-256 public key")
+          byte_size(secret) != 16 -> refused("keys.auth", "is 16 bytes")
+          true -> {:ok, p256dh, auth}
+        end
+
+      _undecoded ->
+        refused("keys", "are base64url")
+    end
+  end
+
+  defp keys(_keys), do: refused("keys", "are {p256dh, auth}")
+
+  defp refused(field, reason),
+    do: {:error, Error.new(:invalid_params, %{field: field, reason: reason})}
+
+  # Base64url as a browser writes it, with or without padding.
+  defp decode(text) do
+    case Base.url_decode64(text, padding: false) do
+      {:ok, bytes} -> {:ok, bytes}
+      :error -> with :error <- Base.url_decode64(text), do: {:error, "is not base64url"}
+    end
+  end
+
+  # The newest `@most` of a person's browsers are kept: a browser that stopped answering
+  # without saying so would otherwise be sent to for ever.
+  defp prune(%User{id: user_id}) do
+    keep =
+      from(s in Subscription,
+        where: s.user_id == ^user_id,
+        order_by: [desc: s.updated_at],
+        limit: @most,
+        select: s.id
+      )
+
+    Repo.delete_all(
+      from(s in Subscription, where: s.user_id == ^user_id and s.id not in subquery(keep))
+    )
+  end
+
+  # Supervised where the plane runs one; a test that starts no application gets a task of
+  # its own, which is the same work without the supervisor.
+  defp start(fun) do
+    case Process.whereis(@tasks) do
+      nil -> Task.start(fun)
+      _supervisor -> Task.Supervisor.start_child(@tasks, fun)
+    end
+  end
+end

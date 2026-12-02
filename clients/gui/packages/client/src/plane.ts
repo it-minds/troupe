@@ -12,6 +12,7 @@ import type { ProposalResult } from "./proposals.js";
 import type { RemoteListRow } from "./remote.js";
 import type { ShareRequest, ShareWaiting } from "./sensitive.js";
 import type { OwnTrigger, OwnTriggerPut, OwnTriggers } from "./ownTriggers.js";
+import type { PushAbout, PushSubscriptionWire } from "./push.js";
 import type { JsonRpcError, JsonRpcResponse } from "./types.js";
 
 export interface Discovery {
@@ -671,6 +672,24 @@ export class PlaneClient {
   /** Switch one of the person's own triggers off (`false`) or on again (`true`); the answer is it as it now is. Anybody else's is refused `forbidden`. */
   switchOwnTrigger(planeToken: string, trigger: string, on: boolean): Promise<{ trigger: OwnTrigger }> {
     return this.rpc<{ trigger: OwnTrigger }>(planeToken, on ? "trigger.own.enable" : "trigger.own.disable", { trigger });
+  }
+
+  /**
+   * Whether the plane sends Web Push, and the key a browser subscribes with (troupe #1315).
+   * Only where its `initialize` says `web_push`.
+   */
+  pushAbout(planeToken: string): Promise<PushAbout> {
+    return this.rpc<PushAbout>(planeToken, "me.push");
+  }
+
+  /** Keep this browser's push subscription for the person; refused `forbidden` while the plane has push off. */
+  pushSubscribe(planeToken: string, subscription: PushSubscriptionWire): Promise<{ subscribed: boolean }> {
+    return this.rpc<{ subscribed: boolean }>(planeToken, "me.push.subscribe", { endpoint: subscription.endpoint, keys: subscription.keys });
+  }
+
+  /** Forget this browser's push subscription, by its endpoint. */
+  pushUnsubscribe(planeToken: string, endpoint: string): Promise<{ removed: boolean }> {
+    return this.rpc<{ removed: boolean }>(planeToken, "me.push.unsubscribe", { endpoint });
   }
 
   /** Remove one of the person's own triggers, for good; its runs' sessions stay. */

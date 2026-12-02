@@ -12,7 +12,7 @@ defmodule Troupe.Plane.KMSCheckTest do
   use Troupe.Plane.DataCase, async: false
 
   alias Troupe.KMS.Policy
-  alias Troupe.Plane.{Admin, KMSCheck, Triggers}
+  alias Troupe.Plane.{Admin, KMSCheck, Settings, Triggers}
   alias Troupe.Plane.GitHub.App
   alias Troupe.Plane.Triggers.Trigger
 
@@ -32,7 +32,7 @@ defmodule Troupe.Plane.KMSCheckTest do
     assert %{ok: true, error: nil, grants: grants} = KMSCheck.run(token: token)
 
     assert Enum.map(grants, & &1.id) ==
-             ~w(session-tokens plane-signing erasure invites github-app trigger-signatures)
+             ~w(session-tokens plane-signing erasure invites github-app trigger-signatures web-push)
 
     assert Enum.all?(grants, & &1.ok)
     assert Enum.all?(grants, &is_nil(&1.fix))
@@ -135,6 +135,23 @@ defmodule Troupe.Plane.KMSCheckTest do
     refute signatures.ok
     assert signatures.required
     assert signatures.detail =~ "is fired only by its key"
+  end
+
+  test "once Web Push is switched on, the grant for its key is required", context do
+    required = for grant <- Policy.plane_grants(), grant.required, do: grant.id
+    {token, _names} = token_for(context.transit, required)
+
+    assert %{ok: true, grants: grants} = KMSCheck.run(token: token)
+    refute Enum.find(grants, &(&1.id == "web-push")).required
+
+    {:ok, _} = Settings.put("web_push", "true", "root@example.test")
+    on_exit(&Settings.invalidate/0)
+
+    assert %{ok: false, grants: grants} = KMSCheck.run(token: token)
+    push = Enum.find(grants, &(&1.id == "web-push"))
+    refute push.ok
+    assert push.required
+    assert push.fix =~ ~s(path "transit/sign/troupe-plane-web-push")
   end
 
   test "an OpenBao that does not answer is one sentence, and nothing is listed" do

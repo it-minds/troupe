@@ -176,6 +176,25 @@ defmodule Troupe.KMS.Policy do
   end
 
   @doc """
+  The policy for the plane's Web Push key (#1315): make it, read its public half and sign
+  with it; nothing that exports or rotates it.
+
+  `create` and `update` on the key's path are the create, as the signing key's are; transit
+  makes it `ecdsa-p256`, not exportable. A browser subscribes with its public half, so a
+  rotation would cut every subscription off, and the plane is not given one.
+  """
+  @spec web_push(String.t(), String.t()) :: String.t()
+  def web_push(mount \\ "transit", key \\ "troupe-plane-web-push"),
+    do: render(web_push_rules(mount, key))
+
+  defp web_push_rules(mount, key) do
+    [
+      {"#{mount}/keys/#{key}", ["create", "read", "update"]},
+      {"#{mount}/sign/#{key}", ["create", "update"]}
+    ]
+  end
+
+  @doc """
   The policy for the plane's GitHub App key: import it, add a version, sign with it, and
   read its public half; nothing that exports it.
 
@@ -310,8 +329,8 @@ defmodule Troupe.KMS.Policy do
   OpenBao administrator, which the plane never is.
 
   The mounts and key names are the deployment's: `:kv_mount`, `:transit_mount`,
-  `:session_key`, `:signing_key`, `:github_key` and `:github_webhook_key`, each with the
-  default the plane has.
+  `:session_key`, `:signing_key`, `:github_key`, `:github_webhook_key` and `:web_push_key`,
+  each with the default the plane has.
   """
   @spec plane_grants(keyword()) :: [grant()]
   def plane_grants(opts \\ []) do
@@ -383,6 +402,16 @@ defmodule Troupe.KMS.Policy do
         without:
           "a webhook trigger cannot be given a sender's signature, and one given one before is fired only by its key",
         rules: trigger_signature_rules(transit)
+      },
+      %{
+        id: "web-push",
+        policy: "troupe-plane-web-push",
+        required: false,
+        only: "only where Web Push is on",
+        for:
+          "make and sign with the plane's Web Push key, which a person's browser checks a push message came from this plane with",
+        without: "no browser can subscribe to Web Push, and none is sent a message",
+        rules: web_push_rules(transit, Keyword.get(opts, :web_push_key, "troupe-plane-web-push"))
       }
     ]
   end

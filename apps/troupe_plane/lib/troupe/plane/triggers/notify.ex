@@ -50,7 +50,7 @@ defmodule Troupe.Plane.Triggers.Notify do
   name and the name the certificate is checked against (Decision 866).
   """
 
-  alias Troupe.Plane.ClusterPolicy
+  alias Troupe.Plane.{ClusterPolicy, Push}
   alias Troupe.Plane.Triggers.{Run, Trigger}
   alias Troupe.Protocol.Error
   alias Troupe.WorkerProfile.Reach
@@ -151,7 +151,7 @@ defmodule Troupe.Plane.Triggers.Notify do
   Tell the watches of `subjects` that a run of `trigger` ended, where the trigger asks for
   it (`notify_on_end`, #1312). The same lifecycle the target is posted, and never content.
   A principal has no watch, and is told nothing; nor is a person with no client open, who
-  finds the run in their list.
+  finds the run in their list, unless a browser of theirs takes Web Push (`Push.tell/2`).
   """
   @spec tell(Trigger.t(), [String.t()], map()) :: :ok
   def tell(%Trigger{notify_on_end: true}, subjects, outcome) do
@@ -163,7 +163,9 @@ defmodule Troupe.Plane.Triggers.Notify do
       )
     end
 
-    :ok
+    # And to the browsers they asked to be told in with the app closed, where the plane
+    # has Web Push on: the same people and the same lifecycle, sent after this returns.
+    Push.tell(Enum.reject(subjects, &String.starts_with?(&1, "svc:")), outcome)
   end
 
   def tell(%Trigger{}, _subjects, _outcome), do: :ok
@@ -310,31 +312,47 @@ defmodule Troupe.Plane.Triggers.Notify do
   end
 
   defp post(url, address, body) do
+    case send_to(url, address, method: :post, json: body) do
+      {:ok, %{status: status}} when status in 200..299 -> :ok
+      {:ok, %{status: status}} -> {:error, "answered #{status}"}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  @doc """
+  A request to an outside host the plane chose for somebody, held to everything a target
+  is: the same checks at send, to the address they passed, with no redirect followed.
+  `options` are `Req`'s; the response, whatever its status, or the refusal.
+
+  What a push message to a browser's push service goes through (`Troupe.Plane.Push`), so
+  that host is on the deployment's egress allowlist as a target is.
+  """
+  @spec request(String.t(), keyword()) :: {:ok, Req.Response.t()} | {:error, String.t()}
+  def request(url, options) do
+    with {:ok, address} <- target(url), do: send_to(url, address, options)
+  end
+
+  defp send_to(url, address, options) do
+    pinned = pinned(URI.parse(url), address)
+    headers = Keyword.get(options, :headers, []) ++ Keyword.get(pinned, :headers, [])
+
     options =
-      Keyword.merge(
-        [
-          method: :post,
-          url: url,
-          json: body,
-          retry: false,
-          receive_timeout: @timeout,
-          # No redirects. A target that answers `302 http://127.0.0.1/` would carry the
-          # request somewhere neither check ever saw, which would make both of them
-          # decoration.
-          redirect: false
-        ],
-        pinned(URI.parse(url), address)
-      )
+      [
+        url: url,
+        retry: false,
+        receive_timeout: @timeout,
+        # No redirects. A target that answers `302 http://127.0.0.1/` would carry the
+        # request somewhere neither check ever saw, which would make both of them
+        # decoration.
+        redirect: false
+      ]
+      |> Keyword.merge(options)
+      |> Keyword.merge(pinned)
+      |> Keyword.put(:headers, headers)
 
     case Req.request(options) do
-      {:ok, %{status: status}} when status in 200..299 ->
-        :ok
-
-      {:ok, %{status: status}} ->
-        {:error, "answered #{status}"}
-
-      {:error, reason} ->
-        {:error, inspect(reason)}
+      {:ok, response} -> {:ok, response}
+      {:error, reason} -> {:error, inspect(reason)}
     end
   end
 

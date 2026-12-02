@@ -67,11 +67,13 @@ defmodule Troupe.Worker.Auth do
   # objects and the row. A client asks the plane, whose erasure reaches this pod over the
   # control channel (`Troupe.Worker.Plane.Commands`), which this guard is not on. A fork
   # is a new row, key and placement too, so it is the plane's `session.fork`.
-  # A person's own triggers are the plane's rows, about no session.
+  # A person's own triggers are the plane's rows, about no session, and so are the browsers
+  # they take Web Push in.
   @plane_methods ~w(session.archive session.unarchive session.pin session.unpin session.erase session.fork
                     session.title.set session.lifespan.set session.sensitive.set session.share_requests
                     session.share_request.decide trigger.own.list trigger.own.put
-                    trigger.own.disable trigger.own.enable trigger.own.delete)
+                    trigger.own.disable trigger.own.enable trigger.own.delete
+                    me.push me.push.subscribe me.push.unsubscribe)
 
   @enforce_keys [:worker_id]
   defstruct [:worker_id, :issuer, jwks: %{"keys" => []}, acl: %{}, revoked: MapSet.new()]

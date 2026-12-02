@@ -151,6 +151,11 @@ export interface PlaneOptions {
   beforeSensitive?: boolean;
   /** A plane from before a person's own triggers (troupe #1235): its `initialize` says no `own_triggers`, and it has no `trigger.own.*`. */
   beforeOwnTriggers?: boolean;
+  /**
+   * Web Push switched on (troupe #1315): `me.push` answers it on, with this public key, and
+   * takes subscriptions. None is a plane that has it off, which refuses a subscription.
+   */
+  webPush?: { publicKey: string };
   /** What every profile's `sensitive.sharing` says of a sensitive session: `allow` where none is given. */
   sensitiveSharing?: "allow" | "ask" | "deny";
   /** The people who administer a team, whom a held share waits on. */
@@ -429,6 +434,8 @@ export class FakePlane {
   people: Array<{ subject: string; display_name: string; email: string }> = [];
   /** Every `client_info` an `initialize` over `/rpc` gave, in order. */
   readonly initialized: Array<{ name?: unknown; version?: unknown; platform?: unknown }> = [];
+  /** The browsers people subscribed to Web Push in, as `me.push.subscribe` keeps them. */
+  readonly pushSubscriptions: Array<{ subject: string; endpoint: string; p256dh: string; auth: string }> = [];
   /** Every `/rpc` method asked, in order: what a test counts to tell a push from a poll. */
   readonly asked: string[] = [];
   /** Each person's own memory document, by subject. */
@@ -1660,7 +1667,7 @@ export class FakePlane {
             // What this plane takes that one before it did not (troupe #1209, #1239).
             ...(this.opts.beforeLifespans
               ? {}
-              : { capabilities: { lifespans: true, ...(this.opts.beforeSensitive ? {} : { sensitive: true }), ...(this.opts.beforeOwnTriggers ? {} : { own_triggers: true }) } }),
+              : { capabilities: { lifespans: true, ...(this.opts.beforeSensitive ? {} : { sensitive: true }), ...(this.opts.beforeOwnTriggers ? {} : { own_triggers: true, web_push: true }) } }),
           },
         });
         if (!component) return hello(null);
@@ -1928,6 +1935,27 @@ export class FakePlane {
         const teams = this.opts.profileTeams?.[wanted];
         if (!teams) return { error: { code: -32005, message: "not_found", data: { profile: wanted } } };
         return { result: { profile: wanted, teams } };
+      }
+
+      // Web Push (troupe #1315): whether the plane sends it and the key to subscribe with, and
+      // a browser kept (one endpoint, whoever subscribed it last) or forgotten.
+      case "me.push":
+        if (this.opts.beforeOwnTriggers) return { error: { code: -32601, message: "method_not_found", data: { method } } };
+        return { result: { enabled: !!this.opts.webPush, public_key: this.opts.webPush?.publicKey ?? null } };
+      case "me.push.subscribe": {
+        if (!this.opts.webPush) return { error: { code: -32004, message: "forbidden", data: { reason: "Web Push is switched off on this plane" } } };
+        const endpoint = String(params["endpoint"] ?? "");
+        const keys = (params["keys"] ?? {}) as { p256dh?: unknown; auth?: unknown };
+        if (!endpoint.startsWith("https://")) return { error: { code: -32602, message: "invalid_params", data: { field: "endpoint", reason: "is an https URL" } } };
+        const at = this.pushSubscriptions.findIndex((s) => s.endpoint === endpoint);
+        if (at >= 0) this.pushSubscriptions.splice(at, 1);
+        this.pushSubscriptions.push({ subject, endpoint, p256dh: String(keys.p256dh ?? ""), auth: String(keys.auth ?? "") });
+        return { result: { subscribed: true } };
+      }
+      case "me.push.unsubscribe": {
+        const at = this.pushSubscriptions.findIndex((s) => s.endpoint === params["endpoint"] && s.subject === subject);
+        if (at >= 0) this.pushSubscriptions.splice(at, 1);
+        return { result: { removed: at >= 0 } };
       }
 
       // A person's own clients, as the plane last saw them, against its policy now.

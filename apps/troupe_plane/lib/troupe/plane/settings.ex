@@ -719,6 +719,24 @@ defmodule Troupe.Plane.Settings do
         "Checked every hour; opening it starts the count again. It goes as a delete would: every version, its files, its links and its comments, " <>
           "in the audit trail. While artifacts are off nothing is removed. The whole organisation's: a team cannot change it yet.",
       effect: :immediate
+    },
+    # Web Push (#1315): a browser told a trigger's run ended with the app closed. Off until
+    # somebody decides the plane may talk to the browsers' push services, which are hosts
+    # outside the deployment.
+    %Setting{
+      key: "web_push",
+      label: "Tell people's browsers through Web Push",
+      unit: :switch,
+      group: :notifications,
+      type: :boolean,
+      fallback: false,
+      summary:
+        "Whether a person may have a browser of theirs, a phone's included, told that a trigger's run ended while the app is closed.",
+      consequence:
+        "On, the plane sends each message to the push service the browser names: Google's, Mozilla's or Apple's, outside the deployment, " <>
+          "so those hosts must be on the egress allowlist. A message says which run ended and how, never what its session said. " <>
+          "Off, nothing is sent, and a browser that subscribed is told nothing until it is on again.",
+      effect: :immediate
     }
   ]
 
@@ -745,6 +763,8 @@ defmodule Troupe.Plane.Settings do
      "Defaults for work started after the change. Running sessions keep what they were given."},
     {:artifacts, "What people may publish",
      "Pages and files people and agents publish for the organisation or a profile's people, served from a host of their own that can reach nothing else. Each team's storage quota is on its Limits tab."},
+    {:notifications, "What people are told away from the app",
+     "Whether the plane reaches a person's browser while the app is closed, through the push service that browser uses. Those services are outside the deployment."},
     {:sign_in, "Where people sign in",
      "The identity provider, on its own screen: saved behind a check against what the provider publishes, undone with reset, and never a lock-out because the break-glass door does not need a provider."},
     {:deployment, "What this plane was deployed with",
