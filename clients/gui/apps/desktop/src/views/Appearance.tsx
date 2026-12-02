@@ -23,6 +23,7 @@ import { configKey, errorText, servesKeys } from "@troupe/client";
 import type { DaemonClient } from "@troupe/client";
 import { DEFAULT_DETAIL, isDetail } from "../frames";
 import type { Detail } from "../frames";
+import { useBackgroundSetting } from "../background";
 import { useNotificationSetting } from "../notify";
 import type { Permission } from "../notify";
 import { DEFAULT_MODE, DEFAULT_THEME, MODES, THEMES } from "../theme";
@@ -179,6 +180,7 @@ export function AppearanceSettings({ daemon = null, ...props }: Appearance & { d
           <p>Yours alone. Other people in your sessions see them in their own theme, and nothing about a theme changes what anything means.</p>
           <Chooser {...props} />
           <Notifications />
+          <Background />
           {daemon && <TranscriptDetail daemon={daemon} />}
           <Start />
         </div>
@@ -217,6 +219,46 @@ function Notifications(): JSX.Element {
       </div>
       {note && <p className="note">{note}</p>}
     </section>
+  );
+}
+
+/**
+ * What closing the window does, and whether the app starts at login: the desktop app's
+ * alone, so a browser shows neither. Beside the notifications, which they are for.
+ */
+function Background(): JSX.Element | null {
+  const setting = useBackgroundSetting();
+  if (!setting) return null;
+  const { keep, setKeep, atLogin, setAtLogin } = setting;
+  return (
+    <>
+      <section className="background">
+        <h2 className="screen">When you close the window</h2>
+        <div className="options">
+          <button type="button" className="option" aria-pressed={keep} onClick={() => setKeep(true)}>
+            <span className="label">Keep running</span>
+            <span className="consequence">Troupe stays in the tray, or the menu bar on a Mac, and goes on telling you what your sessions and triggers do. Quit it from there.</span>
+          </button>
+          <button type="button" className="option" aria-pressed={!keep} onClick={() => setKeep(false)}>
+            <span className="label">Quit</span>
+            <span className="consequence">Closing the window quits Troupe, and nothing tells you anything until you open it again.</span>
+          </button>
+        </div>
+      </section>
+      <section className="login">
+        <h2 className="screen">When you log in</h2>
+        <div className="options">
+          <button type="button" className="option" aria-pressed={atLogin === true} disabled={atLogin === null} onClick={() => setAtLogin(true)}>
+            <span className="label">Start Troupe</span>
+            <span className="consequence">In the tray, with no window, so notifications reach you from the start.</span>
+          </button>
+          <button type="button" className="option" aria-pressed={atLogin === false} disabled={atLogin === null} onClick={() => setAtLogin(false)}>
+            <span className="label">Wait to be opened</span>
+            <span className="consequence">Troupe starts when you open it.</span>
+          </button>
+        </div>
+      </section>
+    </>
   );
 }
 

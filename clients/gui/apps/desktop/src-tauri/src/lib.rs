@@ -28,12 +28,15 @@
 //                          on a screen that still exists (src/window.rs)
 //   its own links          `troupe://` opens the app, or brings it forward, at a session,
 //                          an artifact or a plane's sign-in (src/deep_link.rs)
+//   running unseen         closing the window hides it in the tray, so notifications go
+//                          on, and the app may start at login (src/background.rs)
 //
 // Each one is reached through `TroupeShell` in `src/shell.ts`, which the shell installs
 // on `window.troupe` at startup. Nothing else in the bundle knows this process exists.
 //
 mod agent_file;
 mod artifact_window;
+mod background;
 mod daemon;
 mod deep_link;
 mod file_save;
@@ -58,8 +61,17 @@ pub fn run() {
         // this copy; driven from `deep_link.rs`, and the page is granted none of its commands.
         .plugin(tauri_plugin_deep_link::init())
         .manage(deep_link::Links::default())
+        // Driven from `background.rs` alone; the page is granted none of its commands. A
+        // start at login passes `--hidden`, so the window stays in the tray.
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![background::HIDDEN]),
+        ))
+        .manage(background::Background::default())
+        .on_window_event(background::on_window_event)
         .setup(|app| {
             deep_link::setup(app);
+            background::setup(app);
             Ok(())
         })
         .plugin(tauri_plugin_http::init())
@@ -92,10 +104,14 @@ pub fn run() {
             update::update_download,
             update::update_install,
             deep_link::deep_link_take,
+            background::background_keep,
+            background::autostart_get,
+            background::autostart_set,
             shell_platform
         ])
-        .run(tauri::generate_context!())
-        .expect("the Troupe desktop shell failed to start");
+        .build(tauri::generate_context!())
+        .expect("the Troupe desktop shell failed to start")
+        .run(|app, event| background::on_run_event(app, &event));
 }
 
 /// Where the app runs, in the daemon's words (`windows/x86_64`, `macos/aarch64`,
