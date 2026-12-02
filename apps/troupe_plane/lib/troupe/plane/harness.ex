@@ -41,6 +41,7 @@ defmodule Troupe.Plane.Harness do
     Invites,
     Memory,
     Names,
+    Notifications,
     Placement,
     ProfileView,
     Push,
@@ -156,6 +157,9 @@ defmodule Troupe.Plane.Harness do
     "me.push" => :observe,
     "me.push.subscribe" => :control,
     "me.push.unsubscribe" => :control,
+    # What the person chose to be told about and where (#1329), and one choice kept.
+    "me.notifications" => :observe,
+    "me.notifications.set" => :control,
     "me.connections.list" => :observe,
     "me.connections.grant" => :control,
     "teams.list" => :observe,
@@ -464,11 +468,13 @@ defmodule Troupe.Plane.Harness do
          # `own_triggers`: `trigger.own.list`, `.put`, `.disable`, `.enable` and `.delete`;
          # a list row's `kind` says whether a put may edit it. `web_push`: `me.push`,
          # `.subscribe` and `.unsubscribe`, whether or not the plane has push on.
+         # `notifications`: `me.notifications` and `.set`.
          "capabilities" => %{
            "lifespans" => true,
            "sensitive" => true,
            "own_triggers" => true,
-           "web_push" => true
+           "web_push" => true,
+           "notifications" => true
          }
        }}
     end
@@ -803,6 +809,10 @@ defmodule Troupe.Plane.Harness do
   defp handle("me.push.subscribe", params, %{user: user}), do: Push.subscribe(user, params)
 
   defp handle("me.push.unsubscribe", params, %{user: user}), do: Push.unsubscribe(user, params)
+
+  defp handle("me.notifications", _params, %{user: user}), do: {:ok, Notifications.of(user)}
+
+  defp handle("me.notifications.set", params, %{user: user}), do: Notifications.set(user, params)
 
   defp handle("teams.list", _params, %{user: user}) do
     {:ok, %{"teams" => Enum.map(Identity.teams_for(user), &team_json/1)}}

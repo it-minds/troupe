@@ -24,8 +24,16 @@
 // Where it goes is the shell's, when it has one (WebView2 refuses the page's own), and
 // the page's `Notification` in a browser. Asked once, on the first thing the person does
 // here rather than out of nowhere at start, and a refusal is kept: nothing asks again by
-// itself. The preference beside the appearance settings turns it off, and follows the
-// person to the next client through the daemon (`ui.notifications`, shared.ts).
+// itself.
+//
+// What is said is the person's choice, an event at a time (troupe #1329, the Notifications
+// page). Of what the plane's sessions and triggers do, the plane keeps the choices, so they
+// are the same in every client the person signs in to; of what this computer's own sessions
+// do, this computer keeps them, in the same shape, since a session here needs no sign-in to
+// be heard. A plane from before it keeps none, and its news is chosen with this computer's.
+// Above both is this computer's own switch, whether it shows notifications at all, which
+// follows the person to the next client here through the daemon (`ui.notifications`,
+// shared.ts).
 //
 // A notification leads to its session. A browser says when one is clicked, and the click
 // brings the window forward and opens the session. So does the shell on Windows, which
@@ -36,8 +44,8 @@
 // there, is taken as the answer to it, and opens the session the last one was about.
 
 import { useEffect, useState } from "react";
-import { describeUnseen, runEndedWords } from "@troupe/client";
-import type { DurableEvent, FleetRow, RunEnded, TroupeEvent, Unseen } from "@troupe/client";
+import { choicesFrom, describeUnseen, planeKnowsNotifications, planeNotifications, runEndedWords, runEvent, setPlaneNotification, wantsNotification, withChoice } from "@troupe/client";
+import type { AuthSession, DurableEvent, FleetRow, NotifyChoices, NotifyEvent, RunEnded, TroupeEvent, Unseen } from "@troupe/client";
 import { onSharedChange, share } from "./shared";
 import { prefs, shell } from "./shell";
 import type { NotifyPermission } from "./shell";
@@ -93,6 +101,11 @@ let opener: ((sessionId: string) => void) | null = null;
 let unanswered: { sessionId: string; at: number } | null = null;
 /** The session on screen, whose own events say what happens in it. */
 let onScreenNow: string | null = null;
+/** The person's choices as the plane keeps them; null signed out, and with a plane that keeps none. */
+let planeChoices: NotifyChoices | null = null;
+
+/** Where news came from: this computer's own daemon, or the plane. */
+export type NotifyOrigin = "local" | "plane";
 
 function changed(): void {
   for (const l of listeners) l();
@@ -108,10 +121,25 @@ function focused(): boolean {
   return Boolean(d && d.visibilityState !== "hidden" && d.hasFocus());
 }
 
-function say(sessionId: string, key: string, body: string): void {
+/** This computer's own choices, kept here: of its own sessions, and of a plane's that keeps none. */
+function localChoices(): NotifyChoices {
+  try {
+    const kept: unknown = JSON.parse(prefs.get("notify.events", "{}"));
+    return kept && typeof kept === "object" ? (kept as NotifyChoices) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Whether the person chose to be told of `event` from there: the plane's word for the plane's, where it keeps one. */
+export function notificationWanted(event: NotifyEvent, origin: NotifyOrigin): boolean {
+  return wantsNotification(origin === "plane" && planeChoices ? planeChoices : localChoices(), event);
+}
+
+function say(sessionId: string, key: string, body: string, event: NotifyEvent, origin: NotifyOrigin): void {
   if (said.has(key)) return;
   said.add(key);
-  if (!notificationsOn() || permission !== "granted") return;
+  if (!notificationsOn() || !notificationWanted(event, origin) || permission !== "granted") return;
   const b = backend();
   if (!b) return;
   b.send(titles.get(sessionId) ?? sessionId, body, sessionId);
@@ -148,23 +176,28 @@ export function noticeRows(rows: FleetRow[], onScreen: string | null): void {
     if (!before || row.id === onScreen || now.since === null) continue;
     // A new `since` is a new stretch of nobody reading: everything in it is news.
     const fresh = before.since !== now.since;
+    // Only what the person chose to hear of counts as news: a row says several things at once.
+    const origin: NotifyOrigin = row.source === "plane" || row.source === "remote" ? "plane" : "local";
+    const turns = notificationWanted("turn_ended", origin);
+    const waits = notificationWanted("waiting", origin);
     const news = {
-      turns: Math.max(0, now.turns - (fresh ? 0 : before.turns)),
-      approvals: Math.max(0, now.approvals - (fresh ? 0 : before.approvals)),
-      questions: Math.max(0, now.questions - (fresh ? 0 : before.questions)),
+      turns: turns ? Math.max(0, now.turns - (fresh ? 0 : before.turns)) : 0,
+      approvals: waits ? Math.max(0, now.approvals - (fresh ? 0 : before.approvals)) : 0,
+      questions: waits ? Math.max(0, now.questions - (fresh ? 0 : before.questions)) : 0,
     };
     if (news.turns + news.approvals + news.questions === 0) continue;
     // A turn that failed is the news, whatever else came with it: the session stopped on it.
     const body = news.turns > 0 && row.failed ? turnFailed(row.failed.detail) : describeUnseen(news, row);
-    say(row.id, `${row.id}:${now.since}:${now.turns}:${now.approvals}:${now.questions}`, body);
+    say(row.id, `${row.id}:${now.since}:${now.turns}:${now.approvals}:${now.questions}`, body, news.turns > 0 ? "turn_ended" : "waiting", origin);
   }
 }
 
 /**
  * One event of a session this window is reading. `live` is false for the replay, which
- * is only read for whether a loop is running.
+ * is only read for whether a loop is running. `origin` is where the session is read from,
+ * which says whose choices its news goes by.
  */
-export function noticeEvent(sessionId: string, e: TroupeEvent, live: boolean): void {
+export function noticeEvent(sessionId: string, e: TroupeEvent, live: boolean, origin: NotifyOrigin = "local"): void {
   if (e.ephemeral) return;
   const d = e as DurableEvent;
   if (d.type === "loop_started") looping.add(sessionId);
@@ -177,19 +210,19 @@ export function noticeEvent(sessionId: string, e: TroupeEvent, live: boolean): v
       // A root that kept crashing ends its turn so, and its session stops (Decision 727):
       // news in a loop too, since the loop stops with it and says nothing more.
       if (d.data["reason"] === "agent_failed") {
-        say(sessionId, `${sessionId}:${d.seq}`, turnFailed(typeof d.data["detail"] === "string" ? d.data["detail"] : null));
+        say(sessionId, `${sessionId}:${d.seq}`, turnFailed(typeof d.data["detail"] === "string" ? d.data["detail"] : null), "turn_ended", origin);
       } else if (!looping.has(sessionId)) {
-        say(sessionId, `${sessionId}:${d.seq}`, "1 turn finished");
+        say(sessionId, `${sessionId}:${d.seq}`, "1 turn finished", "turn_ended", origin);
       }
       return;
     case "loop_stopped":
-      say(sessionId, `${sessionId}:${d.seq}`, d.data["reason"] === "goal_complete" ? "The loop is done: the goal is met" : "The loop stopped");
+      say(sessionId, `${sessionId}:${d.seq}`, d.data["reason"] === "goal_complete" ? "The loop is done: the goal is met" : "The loop stopped", "loop_stopped", origin);
       return;
     case "approval_requested":
-      say(sessionId, `${sessionId}:call:${callId}`, `Waiting for you: ${typeof d.data["tool"] === "string" ? `run ${d.data["tool"]}?` : "an approval"}`);
+      say(sessionId, `${sessionId}:call:${callId}`, `Waiting for you: ${typeof d.data["tool"] === "string" ? `run ${d.data["tool"]}?` : "an approval"}`, "waiting", origin);
       return;
     case "question_asked":
-      say(sessionId, `${sessionId}:call:${callId}`, `Waiting for you: ${typeof d.data["question"] === "string" ? d.data["question"] : "a question"}`);
+      say(sessionId, `${sessionId}:call:${callId}`, `Waiting for you: ${typeof d.data["question"] === "string" ? d.data["question"] : "a question"}`, "waiting", origin);
       return;
     default:
       return;
@@ -198,14 +231,22 @@ export function noticeEvent(sessionId: string, e: TroupeEvent, live: boolean): v
 
 /**
  * A run of a trigger that names the person ended. Titled with the trigger, since the run's
- * session has no title anyone gave it, and said once per run and ending.
+ * session has no title anyone gave it, and said once per run and ending. A plane that keeps
+ * the person's choices sends only what they chose; one from before it sends every run, and
+ * this computer's choices say which are shown.
  */
 export function noticeRunEnded(e: RunEnded): void {
   if (e.session_id === onScreenNow && focused()) return;
   // The same words a pushed one says with the app closed (`public/sw.js`).
   const { title, body } = runEndedWords(e);
   titles.set(e.session_id, title);
-  say(e.session_id, `run:${e.run_id}:${e.ended_at ?? e.state}`, body);
+  say(e.session_id, `run:${e.run_id}:${e.ended_at ?? e.state}`, body, runEvent(e), "plane");
+}
+
+/** What the plane says the person chose: its answer, or a change told on their watch. */
+export function noticePlaneChoices(answer: unknown): void {
+  planeChoices = choicesFrom(answer);
+  changed();
 }
 
 /** What a notification says of a turn the root failed, with what it raised. */
@@ -262,7 +303,69 @@ export function useNotifications(rows: FleetRow[], onScreen: string | null, open
   }, [open]);
 }
 
-/** The preference, for the settings screen: on or off, and what the OS or browser says. */
+/**
+ * The app's half of the plane's choices: asked at each sign-in from a plane that keeps them,
+ * and dropped at sign-out. With a plane from before them there are none, and its news goes
+ * by this computer's.
+ */
+export function usePlaneNotifications(auth: AuthSession | null): void {
+  useEffect(() => {
+    let live = true;
+    planeChoices = null;
+    changed();
+    if (auth) {
+      void planeKnowsNotifications(auth)
+        .then((known) => (known ? planeNotifications(auth) : null))
+        .then((choices) => {
+          if (!live || !choices) return;
+          planeChoices = choices;
+          changed();
+        })
+        .catch(() => undefined);
+    }
+    return () => {
+      live = false;
+    };
+  }, [auth]);
+}
+
+export interface NotificationChoices {
+  /** The plane's, where the person is signed in to one that keeps them; null otherwise. */
+  plane: NotifyChoices | null;
+  /** This computer's own. */
+  local: NotifyChoices;
+  /** Keep one choice on the plane; rejects, and changes nothing, where the plane refuses. */
+  setPlane: (event: NotifyEvent, on: boolean) => Promise<void>;
+  setLocal: (event: NotifyEvent, on: boolean) => void;
+}
+
+/** The choices, for the Notifications page: what each side keeps, and how to change one. */
+export function useNotificationChoices(auth: AuthSession | null): NotificationChoices {
+  const [, render] = useState(0);
+  useEffect(() => {
+    const l = (): void => render((n) => n + 1);
+    listeners.add(l);
+    return () => void listeners.delete(l);
+  }, []);
+  return {
+    plane: auth ? planeChoices : null,
+    local: localChoices(),
+    setPlane: async (event, on) => {
+      if (!auth) return;
+      planeChoices = await setPlaneNotification(auth, event, "app", on);
+      changed();
+      if (on && permission === "default") void askPermission();
+    },
+    setLocal: (event, on) => {
+      prefs.set("notify.events", JSON.stringify(withChoice(localChoices(), event, "app", on)));
+      changed();
+      // Turning one on is the person asking, so the question is put if it has not been answered.
+      if (on && permission === "default") void askPermission();
+    },
+  };
+}
+
+/** This computer's switch, for the Notifications page: on or off, and what the OS or browser says. */
 export function useNotificationSetting(): { on: boolean; permission: Permission; setOn: (on: boolean) => void } {
   const [on, setOnState] = useState(notificationsOn);
   const [, render] = useState(0);
@@ -294,4 +397,5 @@ export function resetNotifications(): void {
   said.clear();
   unanswered = null;
   onScreenNow = null;
+  planeChoices = null;
 }

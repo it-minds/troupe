@@ -96,6 +96,13 @@ open** stops it. The notification says which run ended and how, never what its s
 ([web-push.md](../admin/web-push.md)). On an iPhone or iPad it works only in the app added
 to the home screen, not in a Safari tab.
 
+A trigger somebody else wrote may name you too. Whether you hear of its runs is yours to
+say: **Notifications** in the desktop app and the web app has a row for a run that ended and
+one for a run that failed, beside those for a session that waits for you, a turn that
+finished and a loop that stopped. What you choose there for your platform is kept with your
+account, so it is the same in every app you sign in to, and it changes nothing for the
+others the trigger names. The rows for the sessions on this computer are kept on it.
+
 ## Stopping what you turned on
 
 It runs as you and spends your budget, so it is yours to stop without asking anybody:

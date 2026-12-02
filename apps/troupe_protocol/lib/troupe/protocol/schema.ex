@@ -1041,6 +1041,14 @@ defmodule Troupe.Protocol.Schema do
       "me.push" => %{},
       "me.push.subscribe" => %{"endpoint" => required(:string), "keys" => required(:object)},
       "me.push.unsubscribe" => %{"endpoint" => required(:string)},
+      # What the person chose to be told about and where (#1329): every event by every
+      # kind of channel, and one choice kept: the plane's, which the clients ask directly.
+      "me.notifications" => %{},
+      "me.notifications.set" => %{
+        "event" => required(:string),
+        "kind" => required(:string),
+        "enabled" => required(:boolean)
+      },
       # A pod session raised to its channel's current bundle version by its owner: the
       # plane's, which the clients ask directly.
       "session.bundle.raise" => %{"session_id" => required(:string)},

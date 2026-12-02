@@ -50,7 +50,7 @@ defmodule Troupe.Plane.Triggers.Notify do
   name and the name the certificate is checked against (Decision 866).
   """
 
-  alias Troupe.Plane.{ClusterPolicy, Push}
+  alias Troupe.Plane.{ClusterPolicy, Notifications, Push}
   alias Troupe.Plane.Triggers.{Run, Trigger}
   alias Troupe.Protocol.Error
   alias Troupe.WorkerProfile.Reach
@@ -152,10 +152,17 @@ defmodule Troupe.Plane.Triggers.Notify do
   it (`notify_on_end`, #1312). The same lifecycle the target is posted, and never content.
   A principal has no watch, and is told nothing; nor is a person with no client open, who
   finds the run in their list, unless a browser of theirs takes Web Push (`Push.tell/2`).
+
+  The trigger offers and each person decides: one who turned a run's ending off for
+  themselves, or a failed run's, is left out of the channel they turned it off on
+  (`Notifications.wanting/3`), and the others are told as before.
   """
   @spec tell(Trigger.t(), [String.t()], map()) :: :ok
   def tell(%Trigger{notify_on_end: true}, subjects, outcome) do
-    for subject <- Enum.uniq(subjects), not String.starts_with?(subject, "svc:") do
+    people = subjects |> Enum.uniq() |> Enum.reject(&String.starts_with?(&1, "svc:"))
+    event = Notifications.run_event(outcome)
+
+    for subject <- Notifications.wanting(people, event, "app") do
       Phoenix.PubSub.broadcast(
         Troupe.Plane.PubSub,
         @topic,
@@ -165,7 +172,7 @@ defmodule Troupe.Plane.Triggers.Notify do
 
     # And to the browsers they asked to be told in with the app closed, where the plane
     # has Web Push on: the same people and the same lifecycle, sent after this returns.
-    Push.tell(Enum.reject(subjects, &String.starts_with?(&1, "svc:")), outcome)
+    Push.tell(Notifications.wanting(people, event, "push"), outcome)
   end
 
   def tell(%Trigger{}, _subjects, _outcome), do: :ok

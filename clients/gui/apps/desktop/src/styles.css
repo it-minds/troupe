@@ -3834,6 +3834,11 @@ details.advanced > summary {
   margin: 0;
   max-width: var(--measure-reading);
 }
+/* The Notifications page's rows: one event each, told while pressed. Its word says On or
+   Off, so the edge is not alone in saying it, and an Off is not in the machine's cyan. */
+.notifications .events .option:not([aria-pressed="true"]) .kicker {
+  color: var(--text-secondary);
+}
 
 /* The cards: tiles, like every other choice in the product, the one in use edged in
    the machine's cyan. */
