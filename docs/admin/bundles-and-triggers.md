@@ -317,9 +317,9 @@ the owner's **Turn on** (`session.proposal.accept`, Decision 1111;
 A team admin turns this off for their team with **Members may schedule a report** on the
 team's *Limits* tab (`members_may_schedule`, on by default, under the platform setting of
 the same name, which may only narrow it); off, nothing new is made, and the triggers already
-made keep running. A person holds at most five per team, reruns and puts together. On a
-gitops plane Turn on makes nothing: the owner is handed the `Trigger` resource, with no
-principal, to commit. A "never for this report" is kept per person and artifact.
+made keep running. A person holds at most five per team, reruns and puts together. Where a
+repository holds the triggers Turn on makes nothing: the owner is handed the `Trigger` to
+commit, not on until applied. A "never for this report" is kept per person and artifact.
 
 **A prompt of their own** (Decision 1131; [reruns](../user/reruns.md#a-schedule-of-your-own)):
 `trigger.own.put` makes one as a yes does from typed fields, `allow` only what the profile
@@ -340,8 +340,8 @@ their teams); `initialize` says `own_triggers` where the plane has them:
   sessions stay, and the slot is freed: the five count every own trigger, on or off.
 
 Any other trigger of their teams is refused `forbidden` naming the principal it runs as; one
-outside them is `not_found`. On a gitops plane a switch is refused `managed_by_gitops`, the
-attempt audited, and a removal too except of a row the cluster has no resource for.
+outside them is `not_found`. Where a repository holds the triggers a switch is refused
+`managed_by_gitops`, audited, and a removal too unless the cluster has no resource for it.
 `admin.triggers.list` marks each own trigger `own_by` the person, as the Triggers page does.
 
 ## 3. Unattended session terms

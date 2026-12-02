@@ -8,6 +8,11 @@ revision as an edit does, and a resource that goes takes its trigger with it, ru
 included. Each is audited as `trigger.put` or `trigger.delete` by `system:gitops`, with the
 revision it made.
 
+A deployment may instead leave the triggers to the plane while the repository keeps the
+profiles (`plane.gitops.triggers: plane`): then none of this page's following happens, and
+the triggers are made as on a direct plane
+([gitops.md](gitops.md#triggers-made-on-a-gitops-plane)).
+
 One resource per trigger, named **`<team>.<trigger>`**: a trigger's name is unique within
 its team and a resource's within its namespace, a dot is in neither, and a team said once
 has no second field to disagree with. The principal is named by subject.

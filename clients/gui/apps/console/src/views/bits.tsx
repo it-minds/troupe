@@ -390,6 +390,16 @@ export function modeOf(answer: unknown): string | null {
   return null;
 }
 
+/**
+ * Whether a repository holds the plane's triggers, from the same answer: its `triggers`
+ * where it says (`repository` or `plane`, troupe #1316), else what the mode alone meant
+ * before a gitops plane could leave them to the plane.
+ */
+export function triggersHeld(answer: unknown): boolean {
+  if (typeof answer === "object" && answer !== null && typeof (answer as { triggers?: unknown }).triggers === "string") return (answer as { triggers: string }).triggers === "repository";
+  return modeOf(answer) === "gitops";
+}
+
 /** A title block: what a thing is configured as, a labelled field each, in a fixed order. */
 export function Fields({ rows, paths = false }: { rows: Array<[string, ReactNode]>; paths?: boolean }): JSX.Element {
   return (

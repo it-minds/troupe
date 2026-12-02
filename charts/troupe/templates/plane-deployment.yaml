@@ -299,6 +299,9 @@ spec:
               value: {{ .Values.policy.namespacePrefix | quote }}
             - name: TROUPE_PROVISIONING_MODE
               value: {{ .Values.plane.provisioningMode | quote }}
+            # Who holds the triggers in gitops mode: the repository, or the plane.
+            - name: TROUPE_GITOPS_TRIGGERS
+              value: {{ .Values.plane.gitops.triggers | default "repository" | quote }}
             # Shown beside "Held in a repository"; the plane never reads the repository it names.
             - name: TROUPE_GITOPS_SOURCE
               value: {{ .Values.plane.gitops.source | quote }}
