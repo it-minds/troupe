@@ -1049,6 +1049,10 @@ defmodule Troupe.Protocol.Schema do
         "kind" => required(:string),
         "enabled" => required(:boolean)
       },
+      # Platform news: the messages an administrator wrote that show now and the person has
+      # not put away, and one put away: the plane's, which the clients ask directly.
+      "me.news" => %{},
+      "me.news.dismiss" => %{"id" => required(:string)},
       # A pod session raised to its channel's current bundle version by its owner: the
       # plane's, which the clients ask directly.
       "session.bundle.raise" => %{"session_id" => required(:string)},

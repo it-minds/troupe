@@ -156,6 +156,8 @@ jobs:
             gui:
               - clients/gui/**
               - docs/design/lines.json
+              - docs/releases/**
+              - VERSION
               - scripts/version.exs
             gui_e2e:
               - clients/gui/packages/client/**
@@ -776,6 +778,12 @@ jobs:
       # console; this reader and its order fixture are generated from it and committed.
       - name: The committed status lines match docs/design/lines.json
         run: pnpm lines:check
+
+      # A release's notes are a file per release, which the desktop app and the console
+      # carry generated and committed: a file that does not parse, an entry under no tag,
+      # a stale generated file or a VERSION with no notes fails here.
+      - name: The release notes parse, and the committed copy is what they say
+        run: pnpm release-notes:check
 
       # The bundler needs the desktop app's icons as files, so they are committed too,
       # generated from the same design file. After the tokens, so that a stale `mark.ts`

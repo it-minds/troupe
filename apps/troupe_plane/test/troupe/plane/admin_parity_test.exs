@@ -196,7 +196,8 @@ defmodule Troupe.Plane.AdminParityTest do
       {"admin.team.enable", "attrs"} => ["name" | Admin.team_keys()],
       {"admin.host.register", "host"} => Admin.host_keys(),
       {"admin.clients.put", "policy"} => Admin.client_policy_keys(),
-      {"admin.github.put", "app"} => GitHub.keys()
+      {"admin.github.put", "app"} => GitHub.keys(),
+      {"admin.news.put", "attrs"} => Troupe.Plane.News.fields()
     }
   end
 

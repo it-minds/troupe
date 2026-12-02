@@ -1,0 +1,70 @@
+# Release notes
+
+One file per release, `<version>.md`, written in the release's pull request. The file is
+the release page's text on GitHub, and the desktop app and the console carry every one
+built in: after an update they say **What's new** once and open the notes, and the version
+at the launcher's foot and at the foot of the console's map opens them again
+([Decision 1144](../decisions/1144-a-release-s-notes-are-a-file-of-entries-under-six-tags-which-the-clients-carry.md)).
+
+| Release | Day | |
+|---|---|---|
+| [0.53.0-beta](0.53.0-beta.md) | 3 December 2026 | News from your organisation, and what is new in each release |
+| [0.52.0-beta](0.52.0-beta.md) | 29 November 2026 | The backstage, triggers of your own, signed webhooks |
+
+Releases before 0.52.0 have their notes on their
+[release pages](https://github.com/it-minds/troupe/releases) only.
+
+## The format
+
+```markdown
+---
+version: 0.53.0-beta
+date: 2026-12-03
+title: A few words naming the release
+---
+
+One optional paragraph saying what the release is about.
+
+## New
+
+- **A headline that says what is now true.** What it means for the reader, in a sentence
+  or two. (#1234)
+
+## Before you upgrade
+
+- **One migration, `news`.** Additive; `helm rollback` leaves it unused.
+```
+
+- **The head** has `version` (the file's name without `.md`), `date` (the day of the
+  release) and `title` (at most 80 characters), and nothing else.
+- **Every entry stands under one of six headings**, which is its tag. They come in this
+  order, and a release leaves out the ones it has nothing under:
+
+  | Heading | What belongs under it |
+  |---|---|
+  | `## New` | Something you could not do before. |
+  | `## Improved` | Something that was there and is better, with nothing to learn again. |
+  | `## Changed` | Something that works differently now, or is gone. |
+  | `## Fixed` | Something that was wrong and is right. |
+  | `## Security` | Something that closes a way to do harm. |
+  | `## Before you upgrade` | What an administrator does or knows before upgrading a plane: migrations, CRDs, grants, the order of clients and plane. |
+
+- **An entry** is one `- ` item: a headline in bold that says what is now true, then what
+  it means for the reader. A line that continues it is indented two spaces. The issues or
+  pull requests it comes from go last, in brackets: `(#1234)` or `(#1234, #1240)`.
+  Inline Markdown only: bold, emphasis, code and links.
+- **What nobody using or running Troupe can see is not an entry**: tests, CI, refactors.
+  It stays in the pull requests.
+
+## Writing a release's notes
+
+1. In the release's pull request, write `docs/releases/<version>.md` for the version
+   `VERSION` now names, from the chunk's pull requests.
+2. In `clients/gui`, run `pnpm release-notes`, which reads every file here and writes
+   `packages/client/src/releaseNotes.data.ts`, and commit both.
+3. Add the release to the table above.
+
+`pnpm release-notes:check` is what CI runs, and the client's own suite runs it too: it
+fails, naming the file and the line, on a file that does not parse, an entry under no tag,
+a generated file that is not what the notes say, and a `VERSION` that has no notes.
+The release workflow puts the file, without its head, at the top of the release page.

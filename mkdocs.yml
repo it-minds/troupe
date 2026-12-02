@@ -19,6 +19,7 @@ exclude_docs: |
 # and the hook fills in; three hundred of them in the nav would be a list nobody reads.
 not_in_nav: |
   /decisions/**/[0-9]*.md
+  /releases/[0-9]*.md
 
 theme:
   name: material
@@ -113,6 +114,8 @@ nav:
       - Reading a transcript: user/transcript.md
       - Sharing a session by name: user/sessions-shared.md
       - Updating: user/updating.md
+      - News, and what is new: user/news.md
+      - Release notes: releases/README.md
       - In VS Code: user/vscode.md
       - What a task costs: user/bench.md
       - The daemon: user/daemon.md
@@ -154,6 +157,7 @@ nav:
       - Triggers from a repository: admin/triggers-from-a-repository.md
       - "A trigger fired by a sender's signature": admin/trigger-signatures.md
       - "A browser told a run ended, through Web Push": admin/web-push.md
+      - Platform news: admin/news.md
       - Integrations: admin/integrations.md
       - What OpenBao must grant: admin/openbao.md
       - The GitHub App: admin/github.md

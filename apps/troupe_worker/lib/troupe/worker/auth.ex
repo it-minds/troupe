@@ -73,7 +73,8 @@ defmodule Troupe.Worker.Auth do
                     session.title.set session.lifespan.set session.sensitive.set session.share_requests
                     session.share_request.decide trigger.own.list trigger.own.put
                     trigger.own.disable trigger.own.enable trigger.own.delete
-                    me.push me.push.subscribe me.push.unsubscribe)
+                    me.push me.push.subscribe me.push.unsubscribe
+                    me.news me.news.dismiss)
 
   @enforce_keys [:worker_id]
   defstruct [:worker_id, :issuer, jwks: %{"keys" => []}, acl: %{}, revoked: MapSet.new()]

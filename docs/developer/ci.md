@@ -250,7 +250,7 @@ flowchart LR
 
 ## Release: the full suite, then everything
 
-`scripts/release 0.16.0-beta` opens the pull request that changes VERSION. Merging it is the release:
+`scripts/release 0.16.0-beta` opens the pull request that changes VERSION. That pull request also writes the release's notes, `docs/releases/0.16.0-beta.md`, and the file `pnpm release-notes` generates from them ([docs/releases/README.md](../releases/README.md), Decision 1144): the GUI's job fails a VERSION that has none. Merging it is the release:
 
 ```mermaid
 flowchart LR
@@ -262,7 +262,7 @@ flowchart LR
 - The full suite is `ci.yml` called with `full: true`: every job whatever changed, each app's suite nine more times, and the cluster suite on kind. Nothing is trusted from an earlier run.
 - The images are built from the commit being released and tagged with the version; the chart is packaged at that version, so it pulls exactly those.
 - The `publish` job runs in the `release` environment and signs the release before anything else: `scripts/release-desktop-update.exs` writes the desktop app's `latest.json` and a `.sig` beside each file it updates from (Decision 874), then `scripts/release-manifest.exs` writes `manifest.json`, every file attached with its component, target, size and sha256, and `manifest.json.minisig` with the release key ([below](#the-release-key)), then `SHA256SUMS` covers both. Without the key the job fails there and the release stays a draft: it is never published unsigned (Decision 865).
-- The chart goes to `oci://ghcr.io/it-minds/charts/troupe` just before the release is published, so a chart version in the registry is a release that finished. The release's notes show both ways to install it.
+- The chart goes to `oci://ghcr.io/it-minds/charts/troupe` just before the release is published, so a chart version in the registry is a release that finished. The release page opens with the release's notes from `docs/releases/<version>.md`, without their head, and then shows both ways to install it.
 - A version with a hyphen — a beta such as `0.15.0-beta`, or a release candidate such as `1.0.0-rc.1` — runs all of it and is published as a GitHub pre-release, so `/releases/latest` and the installers' default find it only once it is marked Latest by hand.
 - A release whose run failed after VERSION merged can be retried with `Actions → release → Run workflow`: by hand it cuts VERSION's version if that has no tag yet.
 

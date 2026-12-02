@@ -36,6 +36,7 @@ import { Connect, Local } from "./views/Local";
 import { ConnectScreen } from "./views/ConnectScreen";
 import { AppearanceSettings, Onboarding } from "./views/Appearance";
 import { NotificationSettings } from "./views/Notifications";
+import { Notices } from "./views/Notices";
 import { FirstRun, SetupScreen, setupProgress, useSetupNeeded } from "./views/Onboarding";
 import { hasLocalSide, localSide, onAbsentSide, PlaneAway, planeSide, RailBody } from "./views/Rail";
 import type { SetupOutcome } from "./views/Onboarding";
@@ -647,6 +648,7 @@ export function App(): JSX.Element {
   // opens on it and the lockup in the rail opens it again; every tile leads into the shell.
   if (where.screen === "launcher") {
     return (
+      <>
       <Launcher
         rows={snapshot.rows}
         auth={planeAuth}
@@ -668,6 +670,8 @@ export function App(): JSX.Element {
         onSettings={() => setWhere({ screen: "local" })}
         onOpen={(id) => setWhere({ screen: "session", id })}
       />
+      <Notices auth={planeAuth} />
+      </>
     );
   }
 
@@ -962,6 +966,8 @@ export function App(): JSX.Element {
           )}
         </Fragment>
       </main>
+      {/* News from the organisation and what is new in this version, over whatever screen is up. */}
+      <Notices auth={planeAuth} />
     </div>
   );
 }

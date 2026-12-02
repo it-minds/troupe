@@ -396,6 +396,8 @@ export class RemoteSource implements FleetSource {
     private readonly onRunEnded?: (ended: RunEnded) => void,
     /** What the person chose to be told of changed, as the watch tells it (troupe #1329). */
     private readonly onNotifications?: (chosen: unknown) => void,
+    /** Platform news changed for the person, as the watch tells it. */
+    private readonly onNews?: (news: unknown) => void,
   ) {}
 
   watch(push: (rows: FleetRow[]) => void, live: (up: boolean) => void): () => void {
@@ -418,6 +420,7 @@ export class RemoteSource implements FleetSource {
       ...(this.clientInfo ? { clientInfo: this.clientInfo } : {}),
       ...(this.onRunEnded ? { onRunEnded: this.onRunEnded } : {}),
       ...(this.onNotifications ? { onNotifications: this.onNotifications } : {}),
+      ...(this.onNews ? { onNews: this.onNews } : {}),
     });
     return () => w.close();
   }

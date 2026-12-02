@@ -25,7 +25,9 @@ defmodule Troupe.Plane.Remote.Watch do
   and asks for it (`notify_on_end`) is told as `trigger.run_ended`, once, as it ends
   (`Troupe.Plane.Triggers.Notify.tell/3`), unless the person turned that off for themselves
   (`Troupe.Plane.Notifications`); a change to what they chose to be told is
-  `notifications.changed`, the whole of it as `me.notifications` answers.
+  `notifications.changed`, the whole of it as `me.notifications` answers. Platform news
+  that was written, changed or retired, or that the person put away in another client, is
+  `news.changed`, what shows to them now as `me.news` answers.
 
   It carries nothing of a session, and asks nothing of a laptop: what it sends is the
   listing's metadata. It is renewed on the open socket (`auth.refresh`), warned two
@@ -36,7 +38,7 @@ defmodule Troupe.Plane.Remote.Watch do
   @behaviour WebSock
 
   alias Troupe.Plane.Artifacts.People
-  alias Troupe.Plane.{Identity, Invites, Notifications, Remote}
+  alias Troupe.Plane.{Identity, Invites, News, Notifications, Remote}
   alias Troupe.Plane.Identity.User
   alias Troupe.Plane.Remote.Auth
   alias Troupe.Plane.Triggers.Notify
@@ -74,7 +76,8 @@ defmodule Troupe.Plane.Remote.Watch do
          :ok <- Invites.subscribe(),
          :ok <- People.subscribe(),
          :ok <- Notify.subscribe(),
-         :ok <- Notifications.subscribe() do
+         :ok <- Notifications.subscribe(),
+         :ok <- News.subscribe() do
       rows = Remote.rows(user)
       invites = Invites.to(user)
       state = expiry(%{state | user: user, sent: rows, invites: invites}, claims["exp"])
@@ -91,7 +94,8 @@ defmodule Troupe.Plane.Remote.Watch do
           "invites_changed" => true,
           "artifacts_changed" => true,
           "trigger_run_ended" => true,
-          "notifications_changed" => true
+          "notifications_changed" => true,
+          "news_changed" => true
         },
         "auth" => %{"expires_at" => claims["exp"]},
         "sessions" => rows,
@@ -158,6 +162,14 @@ defmodule Troupe.Plane.Remote.Watch do
         %{user: %User{subject: subject}} = state
       ),
       do: {:push, frame({:notification, "notifications.changed", chosen}), state}
+
+  # The news changed for everybody, or this person put a message away in another client:
+  # what shows to them now, the whole of it again.
+  def handle_info({:news_changed, to}, %{user: %User{subject: subject} = user} = state)
+      when to == :everyone or to == subject,
+      do: {:push, frame({:notification, "news.changed", News.of(user)}), state}
+
+  def handle_info({:news_changed, _somebody_else}, state), do: {:ok, state}
 
   def handle_info(:auth_expiring, state) do
     {:push, frame({:notification, "auth.expiring", %{"expires_at" => state.expires_at}}), state}
