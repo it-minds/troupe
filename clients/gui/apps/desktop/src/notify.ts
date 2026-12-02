@@ -2,7 +2,7 @@
 // when a session finishes a turn or raises an approval or a question while this window
 // is not in front, or while the session is not the one on screen.
 //
-// News arrives two ways, and each is the only one for its case:
+// News arrives three ways, and each is the only one for its case:
 //
 //   rows     what the list polls. A session nobody is reading counts what happened since
 //            the last reader left (`unseen`, PROTOCOL.md §6), and a count that goes up is
@@ -13,6 +13,10 @@
 //            own `turn_ended`, `approval_requested` and `question_asked` once the replay is
 //            over, and only while the window is not in front. A loop's turns are its own
 //            business; the loop ending is the news.
+//   runs     the plane's watch: a run of a trigger that names the person ended, where the
+//            trigger asks for them to hear (`trigger.run_ended`, #1312). Nobody started it
+//            here, so nothing else would say so; a run whose session is on screen is left
+//            to that session's own events.
 //
 // Each thing is said once: a count is remembered per session, and an approval or a
 // question by its call id, which a session that wakes asks again under.
@@ -33,7 +37,7 @@
 
 import { useEffect, useState } from "react";
 import { describeUnseen } from "@troupe/client";
-import type { DurableEvent, FleetRow, TroupeEvent, Unseen } from "@troupe/client";
+import type { DurableEvent, FleetRow, RunEnded, TroupeEvent, Unseen } from "@troupe/client";
 import { onSharedChange, share } from "./shared";
 import { prefs, shell } from "./shell";
 import type { NotifyPermission } from "./shell";
@@ -87,6 +91,8 @@ const listeners = new Set<() => void>();
 let opener: ((sessionId: string) => void) | null = null;
 /** The last notification said while the window was not in front, until it comes back. */
 let unanswered: { sessionId: string; at: number } | null = null;
+/** The session on screen, whose own events say what happens in it. */
+let onScreenNow: string | null = null;
 
 function changed(): void {
   for (const l of listeners) l();
@@ -190,6 +196,22 @@ export function noticeEvent(sessionId: string, e: TroupeEvent, live: boolean): v
   }
 }
 
+/**
+ * A run of a trigger that names the person ended. Titled with the trigger, since the run's
+ * session has no title anyone gave it, and said once per run and ending.
+ */
+export function noticeRunEnded(e: RunEnded): void {
+  if (e.session_id === onScreenNow && focused()) return;
+  titles.set(e.session_id, e.team ? `${e.trigger} in ${e.team}` : e.trigger);
+  say(e.session_id, `run:${e.run_id}:${e.ended_at ?? e.state}`, runEnded(e));
+}
+
+/** What a notification says of a trigger's run that ended: done, or failed and why. */
+function runEnded(e: RunEnded): string {
+  if (e.state === "failed") return `The run failed${e.failed_reason ? `: ${e.failed_reason}` : e.done_reason ? `: ${e.done_reason}` : ""}`;
+  return e.pull_request ? `The run is done, and opened ${e.pull_request}` : "The run is done";
+}
+
 /** What a notification says of a turn the root failed, with what it raised. */
 function turnFailed(detail: string | null | undefined): string {
   return `The turn failed${detail ? `: ${detail}` : ""}`;
@@ -229,6 +251,9 @@ async function prepare(): Promise<void> {
 export function useNotifications(rows: FleetRow[], onScreen: string | null, open: (sessionId: string) => void): void {
   useEffect(() => void prepare(), []);
   useEffect(() => noticeRows(rows, onScreen), [rows, onScreen]);
+  useEffect(() => {
+    onScreenNow = onScreen;
+  }, [onScreen]);
   useEffect(() => {
     opener = open;
     globalThis.addEventListener?.("focus", cameBack);
@@ -272,4 +297,5 @@ export function resetNotifications(): void {
   looping.clear();
   said.clear();
   unanswered = null;
+  onScreenNow = null;
 }

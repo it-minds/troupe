@@ -136,6 +136,38 @@ defmodule Troupe.Plane.Triggers.Notify do
   @spec error(String.t()) :: Error.t()
   def error(reason), do: Error.new(:forbidden, %{field: "notify_url", reason: reason})
 
+  # -- the people it names ----------------------------------------------------
+
+  @topic "trigger_run_ended"
+
+  @doc """
+  Hear runs end: a person's watch subscribes, and is sent
+  `{:trigger_run_ended, subject, outcome}`, on every replica.
+  """
+  @spec subscribe() :: :ok | {:error, term()}
+  def subscribe, do: Phoenix.PubSub.subscribe(Troupe.Plane.PubSub, @topic)
+
+  @doc """
+  Tell the watches of `subjects` that a run of `trigger` ended, where the trigger asks for
+  it (`notify_on_end`, #1312). The same lifecycle the target is posted, and never content.
+  A principal has no watch, and is told nothing; nor is a person with no client open, who
+  finds the run in their list.
+  """
+  @spec tell(Trigger.t(), [String.t()], map()) :: :ok
+  def tell(%Trigger{notify_on_end: true}, subjects, outcome) do
+    for subject <- Enum.uniq(subjects), not String.starts_with?(subject, "svc:") do
+      Phoenix.PubSub.broadcast(
+        Troupe.Plane.PubSub,
+        @topic,
+        {:trigger_run_ended, subject, outcome}
+      )
+    end
+
+    :ok
+  end
+
+  def tell(%Trigger{}, _subjects, _outcome), do: :ok
+
   # -- the checks -------------------------------------------------------------
 
   # Both halves, in the order that gives the most useful refusal: what the host *is*

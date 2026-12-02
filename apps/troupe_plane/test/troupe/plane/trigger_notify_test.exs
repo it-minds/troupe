@@ -17,6 +17,7 @@ defmodule Troupe.Plane.TriggerNotifyTest do
 
   use Troupe.Plane.DataCase, async: false
 
+  alias Troupe.Plane.Remote.Watch
   alias Troupe.Plane.{Sessions, Triggers}
   alias Troupe.Plane.Triggers.Notify
 
@@ -379,7 +380,108 @@ defmodule Troupe.Plane.TriggerNotifyTest do
     end
   end
 
+  # The people a trigger names are told on their own clients when a run ends, where the
+  # trigger asks for it (#1312): over their watch, the run's session to open, and nobody
+  # without a watch.
+  describe "the people it names" do
+    setup context do
+      bo = person("bo@example.test", ["engineering"])
+      :ok = Notify.subscribe()
+      Map.put(context, :bo, bo)
+    end
+
+    test "are told a run ended, where the trigger asks", context do
+      {:ok, trigger} =
+        put(context, %{
+          "notify" => [context.bo.subject, context.principal.subject],
+          "notify_on_end" => true
+        })
+
+      assert trigger.notify_on_end
+      assert Triggers.trigger_json(trigger)["notify_on_end"] == true
+
+      id = ended_run(trigger, "done")
+      assert Triggers.announce(id) == :ok
+
+      assert_receive {:trigger_run_ended, "bo@example.test", told}
+      assert told["session_id"] == id
+      assert told["trigger"] == "triage"
+      assert told["team"] == "engineering"
+      assert told["state"] == "done"
+      refute_receive {:trigger_run_ended, "svc:" <> _rest, _told}
+    end
+
+    test "are told it failed, and why", context do
+      {:ok, trigger} =
+        put(context, %{"notify" => [context.bo.subject], "notify_on_end" => true})
+
+      id = ended_run(trigger, "idle", "the budget ran out")
+      assert Triggers.announce(id) == :ok
+
+      assert_receive {:trigger_run_ended, "bo@example.test",
+                      %{"state" => "failed", "failed_reason" => "the budget ran out"}}
+    end
+
+    test "are told nothing where the trigger does not ask", context do
+      {:ok, trigger} = put(context, %{"notify" => [context.bo.subject]})
+      refute trigger.notify_on_end
+
+      id = ended_run(trigger, "done")
+      assert Triggers.announce(id) == :ok
+      refute_receive {:trigger_run_ended, _subject, _told}
+    end
+
+    test "hear it on their watch, and only theirs", context do
+      told = %{"session_id" => "s-1", "trigger" => "triage", "state" => "done"}
+      state = %{user: context.bo}
+
+      assert {:push, {:text, frame}, ^state} =
+               Watch.handle_info(
+                 {:trigger_run_ended, "bo@example.test", told},
+                 state
+               )
+
+      assert %{"method" => "trigger.run_ended", "params" => ^told} = Jason.decode!(frame)
+
+      assert {:ok, ^state} =
+               Watch.handle_info(
+                 {:trigger_run_ended, "ada@example.test", told},
+                 state
+               )
+    end
+  end
+
   # -- helpers ----------------------------------------------------------------
+
+  # A run of `trigger` whose session has ended as `status`, as the report that ended it
+  # leaves the row.
+  defp ended_run(trigger, status, failed_reason \\ nil) do
+    {:ok, revision} = Triggers.revise(trigger)
+    id = "s-told-#{System.unique_integer([:positive])}"
+
+    {:ok, session} =
+      Sessions.create(%{id: id, owner_subject: "svc:engineering/nightly", profile: "dev"})
+
+    {:ok, _} =
+      session
+      |> Ecto.Changeset.change(status: status, failed_reason: failed_reason)
+      |> Repo.update()
+
+    {:ok, _run} =
+      %Triggers.Run{}
+      |> Triggers.Run.changeset(%{
+        trigger_id: trigger.id,
+        revision_id: revision.id,
+        idempotency_key: "k-#{id}",
+        session_id: id,
+        fired_at: DateTime.utc_now(),
+        source: "webhook",
+        state: "created"
+      })
+      |> Repo.insert()
+
+    id
+  end
 
   defp own_address do
     {:ok, interfaces} = :inet.getifaddrs()

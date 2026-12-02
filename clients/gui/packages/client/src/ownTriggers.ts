@@ -50,6 +50,8 @@ export interface OwnTrigger {
   last_run: OwnTriggerRun | null;
   budget_micros: number | null;
   profile: string | null;
+  /** Whether the person is told on their own clients when a run ends (#1312); absent from a plane before it. */
+  notify_on_end?: boolean;
   /** The session whose yes made it, and the artifact it reruns. */
   session_id: string | null;
   artifact_id: string | null;
@@ -162,6 +164,7 @@ export interface OwnTriggerPut {
   prompt?: string;
   budget_micros?: number;
   allow?: string[];
+  notify_on_end?: boolean;
 }
 
 /** The form's fields, as a person fills them in. */
@@ -176,11 +179,13 @@ export interface OwnTriggerFields {
   /** In dollars, as typed. */
   budget: string;
   allow: string[];
+  /** Whether the person is told when a run ends. */
+  tell: boolean;
 }
 
 /** A new one's fields: the first profile and its first team, every weekday at 07:00 UTC, $1 a run. */
 export function blankOwnTrigger(profile: string, team: string): OwnTriggerFields {
-  return { team, name: "", profile, agent: "", schedule: scheduleOf("0 7 * * 1-5"), prompt: "", budget: "1", allow: [] };
+  return { team, name: "", profile, agent: "", schedule: scheduleOf("0 7 * * 1-5"), prompt: "", budget: "1", allow: [], tell: false };
 }
 
 /** An own one's fields, to edit. */
@@ -194,6 +199,7 @@ export function ownTriggerFields(t: OwnTrigger): OwnTriggerFields {
     prompt: t.prompt ?? "",
     budget: String((t.budget_micros ?? 1_000_000) / 1_000_000),
     allow: t.allow ?? [],
+    tell: t.notify_on_end ?? false,
   };
 }
 
@@ -223,7 +229,10 @@ export function ownTriggerProblem(f: OwnTriggerFields): string | null {
   return null;
 }
 
-/** What a put sends: every field for a new one; for an edit, the team, the name and what changed. */
+/**
+ * What a put sends: every field for a new one, `notify_on_end` only when it is asked for, so a
+ * plane from before it still takes the rest; for an edit, the team, the name and what changed.
+ */
 export function ownTriggerPut(f: OwnTriggerFields, editing?: OwnTrigger): OwnTriggerPut {
   const whole: Required<OwnTriggerPut> = {
     team: f.team,
@@ -234,12 +243,17 @@ export function ownTriggerPut(f: OwnTriggerFields, editing?: OwnTrigger): OwnTri
     prompt: f.prompt,
     budget_micros: Math.round(Number(f.budget) * 1_000_000),
     allow: f.allow,
+    notify_on_end: f.tell,
   };
-  if (!editing) return whole;
+  if (!editing) {
+    if (f.tell) return whole;
+    const { notify_on_end: _untold, ...rest } = whole;
+    return rest;
+  }
   const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
-  const was: Record<string, unknown> = { profile: editing.profile, agent: editing.agent ?? null, cron: editing.cron, prompt: editing.prompt, budget_micros: editing.budget_micros, allow: editing.allow ?? [] };
+  const was: Record<string, unknown> = { profile: editing.profile, agent: editing.agent ?? null, cron: editing.cron, prompt: editing.prompt, budget_micros: editing.budget_micros, allow: editing.allow ?? [], notify_on_end: editing.notify_on_end ?? false };
   const put: OwnTriggerPut = { team: f.team, name: f.name };
-  for (const key of ["profile", "agent", "cron", "prompt", "budget_micros", "allow"] as const) {
+  for (const key of ["profile", "agent", "cron", "prompt", "budget_micros", "allow", "notify_on_end"] as const) {
     if (!same(whole[key], was[key])) (put as unknown as Record<string, unknown>)[key] = whole[key];
   }
   return put;

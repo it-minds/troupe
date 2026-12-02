@@ -47,7 +47,7 @@ defmodule Troupe.Plane.Triggers do
   # the two together, because a schema that named other things (it once said `kind`,
   # `schedule` and `prompt`) is a tool a model follows into a trigger that does nothing.
   @put_keys ~w(name principal profile agent enabled source prompt_template terms) ++
-              ~w(visibility lifespan review notify notify_url concurrency)
+              ~w(visibility lifespan review notify notify_url notify_on_end concurrency)
 
   @doc "How large a run's event may be, encoded."
   @spec max_event_bytes() :: pos_integer()
@@ -1362,6 +1362,10 @@ defmodule Troupe.Plane.Triggers do
   How it ended is read from the session's row, which the report that ended it has just
   written: the run's state as a listing gives it (`done` or `failed`), and the reasons
   the worker gave — why the session finished, or why the harness stopped its last turn.
+
+  Where the trigger asks for it (`notify_on_end`, read now as the target is), the people
+  the run let in are told as well, on their own clients: those its revision named in
+  `notify`, since they are the ones who may open its session.
   """
   @spec announce(String.t()) :: :ok | {:error, String.t()}
   def announce(session_id) when is_binary(session_id) do
@@ -1369,15 +1373,42 @@ defmodule Troupe.Plane.Triggers do
          %Trigger{} = trigger <- Repo.get(Trigger, run.trigger_id) do
       session = Sessions.get(session_id)
 
-      Notify.deliver(trigger, run, %{
+      outcome = %{
         "state" => state_of(run, session),
         "done_reason" => session && session.done_reason,
         "failed_reason" => session && session.failed_reason,
         "pull_request" => pull_request_url(session)
-      })
+      }
+
+      :ok = Notify.tell(trigger, told(run), told_outcome(trigger, run, outcome))
+      Notify.deliver(trigger, run, outcome)
     else
       nil -> :ok
     end
+  end
+
+  # The people a run let in, as its revision named them; nobody where it froze none.
+  defp told(%Run{revision_id: nil}), do: []
+
+  defp told(%Run{revision_id: id}) do
+    case Repo.get(Revision, id) do
+      %Revision{} = revision ->
+        Enum.reject(revision.notify, &Identity.removed_owner(&1, revision.inserted_at))
+
+      nil ->
+        []
+    end
+  end
+
+  # What a person's client says of it: which trigger, which session to open, how it ended.
+  defp told_outcome(trigger, run, outcome) do
+    Map.merge(outcome, %{
+      "run_id" => run.id,
+      "session_id" => run.session_id,
+      "team" => team_name(trigger),
+      "trigger" => trigger.name,
+      "ended_at" => DateTime.to_iso8601(DateTime.utc_now())
+    })
   end
 
   # The draft pull request the run's session opened, which is where a person reviews what
@@ -1550,6 +1581,7 @@ defmodule Troupe.Plane.Triggers do
       "review" => trigger.review,
       "notify" => trigger.notify,
       "notify_url" => trigger.notify_url,
+      "notify_on_end" => trigger.notify_on_end,
       "concurrency" => trigger.concurrency,
       # Whether there is a key and when it was last minted, never the key. A listing that
       # carried it would put a credential in every console, every audit row that quotes a

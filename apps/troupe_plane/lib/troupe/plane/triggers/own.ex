@@ -125,8 +125,9 @@ defmodule Troupe.Plane.Triggers.Own do
 
   @doc """
   Make, or edit, one of the person's own triggers in `team`: `name`, `profile`, `agent`,
-  `cron` (five fields, UTC), `prompt`, `budget_micros` and `allow`. An edit sends what
-  changes and keeps the rest.
+  `cron` (five fields, UTC), `prompt`, `budget_micros`, `allow` and `notify_on_end`, whether
+  the person is told on their own clients when a run ends. An edit sends what changes and
+  keeps the rest.
   """
   @spec put(User.t(), map()) :: {:ok, map()} | {:error, Error.t()}
   def put(%User{} = user, params) when is_map(params) do
@@ -242,7 +243,8 @@ defmodule Troupe.Plane.Triggers.Own do
          {:ok, cron} <- cron_param(pick(params, kept, "cron")),
          {:ok, prompt} <- prompt_param(pick(params, kept, "prompt")),
          {:ok, budget} <- budget_param(user, pick(params, kept, "budget_micros")),
-         {:ok, allow} <- allow_param(profile, pick(params, kept, "allow")) do
+         {:ok, allow} <- allow_param(profile, pick(params, kept, "allow")),
+         {:ok, told} <- told_param(pick(params, kept, "notify_on_end")) do
       {:ok,
        %{
          "profile" => profile,
@@ -254,6 +256,7 @@ defmodule Troupe.Plane.Triggers.Own do
          "lifespan" => "normal",
          "review" => "required",
          "notify" => [user.subject],
+         "notify_on_end" => told,
          "concurrency" => 1
        }}
     end
@@ -270,7 +273,8 @@ defmodule Troupe.Plane.Triggers.Own do
       "cron" => cron(trigger.source),
       "prompt" => trigger.prompt_template,
       "budget_micros" => terms["budget_micros"],
-      "allow" => terms["allow"]
+      "allow" => terms["allow"],
+      "notify_on_end" => trigger.notify_on_end
     }
   end
 
@@ -377,6 +381,10 @@ defmodule Troupe.Plane.Triggers.Own do
     end
   end
 
+  defp told_param(nil), do: {:ok, false}
+  defp told_param(told) when is_boolean(told), do: {:ok, told}
+  defp told_param(_told), do: invalid("notify_on_end", "notify_on_end is true or false")
+
   defp invalid(field, reason),
     do: {:error, Error.new(:invalid_params, %{field: field, reason: reason})}
 
@@ -407,6 +415,7 @@ defmodule Troupe.Plane.Triggers.Own do
         lifespan: fields["lifespan"],
         review: fields["review"],
         notify: fields["notify"],
+        notify_on_end: fields["notify_on_end"],
         concurrency: fields["concurrency"]
       }
 
@@ -480,7 +489,8 @@ defmodule Troupe.Plane.Triggers.Own do
       "agent" => trigger.agent,
       "source" => trigger.source,
       "prompt_template" => trigger.prompt_template,
-      "terms" => trigger.terms
+      "terms" => trigger.terms,
+      "notify_on_end" => trigger.notify_on_end
     }
   end
 
@@ -599,6 +609,7 @@ defmodule Troupe.Plane.Triggers.Own do
       "last_run" => last_run(trigger),
       "budget_micros" => get_in(trigger.terms || %{}, ["budget_micros"]),
       "profile" => trigger.profile,
+      "notify_on_end" => trigger.notify_on_end,
       # The session whose yes made it and the artifact it reruns, where a yes made it.
       "session_id" => made && made.session_id,
       "artifact_id" => made && made.artifact_id

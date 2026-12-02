@@ -239,6 +239,9 @@ function FormFields({ profiles, editing, put, onCancel }: { profiles: ProfileOff
           ))
         )}
       </fieldset>
+      <label className="inline">
+        <input type="checkbox" checked={fields.tell} onChange={(e) => set({ tell: e.target.checked })} /> Tell me when a run ends: a notification in the desktop app that opens its session
+      </label>
       {problem && <p className="field-error">{problem}</p>}
       {refused && (
         <p className="field-error" role="alert">

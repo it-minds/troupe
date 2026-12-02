@@ -21,6 +21,9 @@
     "name": {
       "type": "string"
     },
+    "notify_on_end": {
+      "type": "boolean"
+    },
     "profile": {
       "type": "string"
     },

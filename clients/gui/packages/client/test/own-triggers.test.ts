@@ -117,6 +117,17 @@ describe("a trigger of the person's own, the form", () => {
     assert.deepEqual(ownTriggerPut(ownTriggerFields(mine), mine), { team: "core", name: "morning" });
   });
 
+  it("asks to be told when a run ends only when ticked, so a plane from before it takes the rest", () => {
+    const fields = { ...blankOwnTrigger("dev", "core"), name: "morning", prompt: "Go." };
+    assert.equal(fields.tell, false);
+    assert.equal("notify_on_end" in ownTriggerPut(fields), false);
+    assert.equal(ownTriggerPut({ ...fields, tell: true }).notify_on_end, true);
+    assert.deepEqual(ownTriggerPut({ ...ownTriggerFields(mine), tell: true }, mine), { team: "core", name: "morning", notify_on_end: true });
+    const told = { ...mine, notify_on_end: true };
+    assert.equal(ownTriggerFields(told).tell, true);
+    assert.deepEqual(ownTriggerPut({ ...ownTriggerFields(told), tell: false }, told), { team: "core", name: "morning", notify_on_end: false });
+  });
+
   it("says what is wrong before anything is sent", () => {
     const fields = { ...blankOwnTrigger("dev", "core"), name: "morning", prompt: "Go." };
     assert.equal(ownTriggerProblem(fields), null);

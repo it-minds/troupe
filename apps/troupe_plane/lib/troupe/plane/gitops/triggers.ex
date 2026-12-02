@@ -25,6 +25,7 @@ defmodule Troupe.Plane.Gitops.Triggers do
   | `terms` | `spec.terms`, whose keys are `budgetMicros`, `maxTurns`, `wallClockSeconds` and `approvals` |
   | `visibility`, `review`, `notify`, `concurrency` | the same names |
   | `notify_url` | `spec.notifyUrl` |
+  | `notify_on_end` | `spec.notifyOnEnd`, `false` where absent |
 
   A field the resource leaves out is that field's default, not what the row said before:
   the resource is the whole trigger.
@@ -76,6 +77,7 @@ defmodule Troupe.Plane.Gitops.Triggers do
     {"review", :review},
     {"notify", :notify},
     {"notifyUrl", :notify_url},
+    {"notifyOnEnd", :notify_on_end},
     {"concurrency", :concurrency}
   ]
 
@@ -103,6 +105,7 @@ defmodule Troupe.Plane.Gitops.Triggers do
     :review,
     :notify,
     :notify_url,
+    :notify_on_end,
     :concurrency
   ]
 
@@ -422,7 +425,8 @@ defmodule Troupe.Plane.Gitops.Triggers do
     spec =
       @fields
       |> Enum.map(fn {key, field} -> {key, spec_value(field, trigger, principal)} end)
-      |> Enum.reject(fn {_key, value} -> blank?(value) end)
+      # Telling nobody is what an absent `notifyOnEnd` says, so a manifest leaves it out.
+      |> Enum.reject(fn {key, value} -> blank?(value) or {key, value} == {"notifyOnEnd", false} end)
       |> Map.new()
 
     %{

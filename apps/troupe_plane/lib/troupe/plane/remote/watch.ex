@@ -21,7 +21,9 @@ defmodule Troupe.Plane.Remote.Watch do
   to its offer is told as both: the laptop's list and the invitations, each where it moved.
   An artifact shared with the person by name is told as `artifacts.changed {shared: {id,
   title, role, by}}`, once, as it happens (`Troupe.Plane.Artifacts.People.told/3`): the
-  gallery asks `artifact.list` again.
+  gallery asks `artifact.list` again. A run of a trigger that names the person in `notify`
+  and asks for it (`notify_on_end`) is told as `trigger.run_ended`, once, as it ends
+  (`Troupe.Plane.Triggers.Notify.tell/3`).
 
   It carries nothing of a session, and asks nothing of a laptop: what it sends is the
   listing's metadata. It is renewed on the open socket (`auth.refresh`), warned two
@@ -35,6 +37,7 @@ defmodule Troupe.Plane.Remote.Watch do
   alias Troupe.Plane.{Identity, Invites, Remote}
   alias Troupe.Plane.Identity.User
   alias Troupe.Plane.Remote.Auth
+  alias Troupe.Plane.Triggers.Notify
   alias Troupe.Protocol.{Error, JSONRPC}
 
   @renew_warning_seconds 120
@@ -67,7 +70,8 @@ defmodule Troupe.Plane.Remote.Watch do
     with {:ok, user, claims} <- Auth.person(get_in(params, ["auth", "token"]) || state.bearer),
          :ok <- Remote.subscribe(),
          :ok <- Invites.subscribe(),
-         :ok <- People.subscribe() do
+         :ok <- People.subscribe(),
+         :ok <- Notify.subscribe() do
       rows = Remote.rows(user)
       invites = Invites.to(user)
       state = expiry(%{state | user: user, sent: rows, invites: invites}, claims["exp"])
@@ -79,7 +83,12 @@ defmodule Troupe.Plane.Remote.Watch do
         "server_info" => %{"name" => "troupe-plane", "watch" => "remote"},
         "principal" => %{"subject" => user.subject, "display_name" => user.display_name},
         "scopes" => [],
-        "capabilities" => %{"remote_changed" => true, "invites_changed" => true, "artifacts_changed" => true},
+        "capabilities" => %{
+          "remote_changed" => true,
+          "invites_changed" => true,
+          "artifacts_changed" => true,
+          "trigger_run_ended" => true
+        },
         "auth" => %{"expires_at" => claims["exp"]},
         "sessions" => rows,
         "invites" => invites
@@ -133,6 +142,11 @@ defmodule Troupe.Plane.Remote.Watch do
   # An artifact shared with the person by name: told once, as it happened.
   def handle_info({:artifact_shared, subject, shared}, %{user: %User{subject: subject}} = state),
     do: {:push, frame({:notification, "artifacts.changed", %{"shared" => shared}}), state}
+
+  # A run of a trigger that names the person ended, and the trigger asks for them to hear:
+  # told once, as it happened.
+  def handle_info({:trigger_run_ended, subject, ended}, %{user: %User{subject: subject}} = state),
+    do: {:push, frame({:notification, "trigger.run_ended", ended}), state}
 
   def handle_info(:auth_expiring, state) do
     {:push, frame({:notification, "auth.expiring", %{"expires_at" => state.expires_at}}), state}

@@ -536,6 +536,12 @@ defmodule Troupe.Plane.Admin.API do
         "An absolute http or https URL told when a run ends. Loopback and link-local are refused, and the host must be one this deployment's egress policy allows."
     },
     %Argument{
+      name: "notify_on_end",
+      type: :boolean,
+      description:
+        "Whether the people in notify are told on their own clients when a run ends. false where absent."
+    },
+    %Argument{
       name: "concurrency",
       type: :integer,
       description:
