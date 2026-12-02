@@ -483,6 +483,35 @@ defmodule Troupe.Plane.OwnTriggersTest do
     end
   end
 
+  describe "on a gitops plane that leaves the triggers to the plane" do
+    setup do
+      Application.put_env(:troupe_plane, :provisioning_mode, :gitops)
+      Application.put_env(:troupe_plane, :gitops_triggers, :plane)
+
+      on_exit(fn ->
+        Application.delete_env(:troupe_plane, :provisioning_mode)
+        Application.delete_env(:troupe_plane, :gitops_triggers)
+      end)
+    end
+
+    test "a put makes the trigger, and a switch and a removal work, as on a direct plane", %{
+      ada: ada,
+      bea: bea,
+      team: team
+    } do
+      assert {:ok, %{"created" => true}} = call("trigger.own.put", put_params(), bea)
+      assert Triggers.get(team, "morning-prs").principal_id
+
+      assert {:ok, _} = call("trigger.own.disable", %{"trigger" => "weekly"}, ada)
+      refute Triggers.get(team, "weekly").enabled
+
+      assert {:ok, %{"deleted" => true}} =
+               call("trigger.own.delete", %{"trigger" => "weekly"}, ada)
+
+      assert Triggers.get(team, "weekly") == nil
+    end
+  end
+
   test "an administrator's listing marks an own trigger as the person's", %{
     ada: ada,
     own: own,

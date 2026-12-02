@@ -22,8 +22,9 @@ defmodule Troupe.Plane.Proposals do
   owner may change. It makes or reuses the owner's own principal in the session's team,
   sponsored by them (so a run spends their budget and stops when they leave), the trigger as
   the team's row under it, an `edit` grant for the principal on an artifact the owner owns
-  alone, and tells the pod, which writes `proposal_answered`. On a gitops plane it makes
-  nothing and answers the `Trigger` resource to commit.
+  alone, and tells the pod, which writes `proposal_answered`. On a gitops plane whose
+  repository holds the triggers it makes nothing and answers the `Trigger` resource to
+  commit.
   """
 
   import Ecto.Query
@@ -82,7 +83,7 @@ defmodule Troupe.Plane.Proposals do
         nil ->
           %{
             "propose" => true,
-            "mode" => if(Gitops.enabled?(), do: "gitops", else: "direct"),
+            "mode" => if(Gitops.triggers_held?(), do: "gitops", else: "direct"),
             "draft" => added
           }
 
@@ -269,7 +270,8 @@ defmodule Troupe.Plane.Proposals do
   @doc """
   The owner's yes to the proposal `id` of `session`, with the fields they changed
   (`edits`: `cron`, `prompt_template`, `budget_micros`). Answers what was made, `{team,
-  name, url, artifact_url, edited}`, or on a gitops plane `{yaml, edited}`.
+  name, url, artifact_url, edited}`, or where a repository holds the triggers `{yaml, path,
+  edited}`.
   """
   @spec accept(User.t(), Session.t(), String.t(), map()) :: {:ok, map()} | {:error, Error.t()}
   def accept(%User{} = user, %Session{} = session, id, edits) when is_binary(id) do
@@ -277,7 +279,7 @@ defmodule Troupe.Plane.Proposals do
          {:ok, proposal} <- held_by_pod(worker, session, id),
          {:ok, team, owner} <- yes_allowed(session, proposal, user),
          {:ok, draft, edited} <- edited(proposal["draft"], edits || %{}) do
-      if Gitops.enabled?(),
+      if Gitops.triggers_held?(),
         do: handed_over(worker, session, team, id, draft, edited, user),
         else: made(worker, session, team, owner, id, draft, edited)
     end

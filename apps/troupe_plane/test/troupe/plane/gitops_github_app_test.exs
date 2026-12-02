@@ -326,7 +326,7 @@ defmodule Troupe.Plane.GitopsGitHubAppTest do
       rbac =
         File.read!(Path.expand("../../../../../charts/troupe/templates/plane-rbac.yaml", __DIR__))
 
-      assert rbac =~ ~s(resources: ["triggers", "githubapps"])
+      assert rbac =~ ~s(resources: ["githubapps"]\n    verbs: ["get", "list", "watch"]\n)
     end
 
     test "export holds the App and the teams' repositories, never a key, and reads back" do

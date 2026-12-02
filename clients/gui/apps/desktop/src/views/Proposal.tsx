@@ -175,7 +175,7 @@ function ProposalRecord({ entry, mine, own }: { entry: ProposalEntry; mine: bool
             >
               Copy the file
             </button>{" "}
-            {copied ?? `Commit it as ${result?.path ?? "a file of the repository"}; a team admin names its principal.`}
+            {copied ?? `Commit it as ${result?.path ?? "a file of the repository"}; a team admin names its principal. It is not on until it is committed and applied.`}
           </p>
         </>
       )}

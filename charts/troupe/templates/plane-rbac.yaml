@@ -12,7 +12,9 @@
 # (#653), and the ConfigBundles, which it publishes as versions of their channels and
 # never writes (#1198). In direct mode its triggers, its App and its bundles are rows: it
 # may get and list the Triggers, so an administrator can copy one into a row, and has no
-# grant on the App or the ConfigBundles.
+# grant on the App or the ConfigBundles. A gitops deployment that leaves the triggers to
+# the plane (plane.gitops.triggers: plane) gives it on the Triggers what direct mode does,
+# get and list, and nothing more (#1316).
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -37,8 +39,18 @@ rules:
     resources: ["workerprofiles/status"]
     verbs: ["patch"]
   - apiGroups: ["troupe.dev"]
-    resources: ["triggers", "githubapps"]
+    resources: ["githubapps"]
     verbs: ["get", "list", "watch"]
+  # The Triggers: followed where the repository holds them, and listed for an administrator
+  # to copy and nothing more where the deployment left them to the plane, as in direct mode.
+  - apiGroups: ["troupe.dev"]
+    resources: ["triggers"]
+    {{- if eq .Values.plane.gitops.triggers "plane" }}
+    verbs: ["get", "list"]
+    {{- end }}
+    {{- if ne .Values.plane.gitops.triggers "plane" }}
+    verbs: ["get", "list", "watch"]
+    {{- end }}
   # A channel's bundle as a repository holds it, published from the plane's own rows.
   - apiGroups: ["troupe.dev"]
     resources: ["configbundles"]

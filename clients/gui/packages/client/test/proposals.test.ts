@@ -63,6 +63,10 @@ describe("a proposal in the transcript", { skip: noRecordings }, () => {
     assert.equal(never?.decision, "never");
     assert.equal(answeredLine(never as ProposalState, true), "You won't be asked about rerunning “Weekly numbers” again.");
     assert.equal(answeredLine(never as ProposalState, false), "Ada said never for rerunning “Weekly numbers”.");
+
+    // A yes that handed back the file to commit turned nothing on, and the line says so.
+    const handed = { ...accepted, result: { yaml: "kind: Trigger\n", path: "triggers/eng/rerun-weekly-numbers.yaml" } } as ProposalState;
+    assert.match(answeredLine(handed, true), /It is not on: nothing reruns it until that file is committed and applied\.$/);
   });
 
   it("from a checkpoint, an open proposal in its facts is drawn as it was", () => {

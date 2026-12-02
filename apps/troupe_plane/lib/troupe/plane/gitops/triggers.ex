@@ -53,7 +53,7 @@ defmodule Troupe.Plane.Gitops.Triggers do
 
   @behaviour Troupe.Plane.Gitops
 
-  alias Troupe.Plane.{Audit, Fleet, Gitops, Identity, Principals, Provision, Triggers}
+  alias Troupe.Plane.{Audit, Fleet, Gitops, Identity, Principals, Provision, Repo, Triggers}
   alias Troupe.Plane.Triggers.Trigger
 
   require Logger
@@ -381,6 +381,47 @@ defmodule Troupe.Plane.Gitops.Triggers do
     )
 
     :removed
+  end
+
+  # -- the plane taking the triggers over ------------------------------------------
+
+  @doc """
+  Make every row a pass followed a copy of its resource, where the deployment has left the
+  triggers to the plane (`gitops_triggers: plane`): the resource and the generation it was
+  read at are recorded as an administrator's copy records them, and the row stops being
+  one a pass deletes when its resource goes. Its id, key, runs and revisions stay, and it
+  goes on firing. Audited once per row as `trigger.copy` by the plane, `via:
+  gitops_triggers`; a row already released has no generation to release again.
+  """
+  @spec release() :: :ok
+  def release do
+    for %Trigger{resource_generation: generation} = trigger <- Triggers.list_all(),
+        not is_nil(generation) do
+      resource = resource_name(trigger.team.name, trigger.name)
+
+      {:ok, _} =
+        Repo.transaction(fn ->
+          {:ok, _} =
+            trigger
+            |> Trigger.generation_changeset(nil)
+            |> Trigger.copy_changeset(resource, generation)
+            |> Repo.update()
+
+          {:ok, _} =
+            Audit.record(@actor, "trigger.copy", "#{trigger.team.name}/#{trigger.name}", %{
+              "__resource__" => resource,
+              "__generation__" => generation,
+              "via" => "gitops_triggers"
+            })
+        end)
+
+      Logger.info(
+        "troupe plane: gitops: trigger #{trigger.team.name}/#{trigger.name} is the plane's " <>
+          "now, kept as a copy of #{resource} at generation #{generation}"
+      )
+    end
+
+    :ok
   end
 
   @doc """

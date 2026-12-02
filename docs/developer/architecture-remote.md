@@ -209,7 +209,8 @@ at `POST /auth/breakglass` for a short-lived plane token, with no more access.
 Profiles are applied **directly** (server-side apply of the whole resource) or held **by
 GitOps**: a repository holds the `WorkerProfile`, `TroupePolicy` and `Trigger` resources
 and something else applies them; the plane never writes git. A cluster singleton lists the
-profiles, then the triggers, every fifteen seconds and makes the plane's rows follow them:
+profiles, then the triggers (unless the deployment leaves those to the plane,
+`gitops_triggers: plane`), every fifteen seconds and makes the plane's rows follow them:
 a resource that fails the plane's own checks is reported rather than used, admin writes are
 refused as `managed_by_gitops`, and the console is locked. The plane then writes only what
 no repository could know, a profile's `replicas`, `teams` and `mcpServers`, under its own

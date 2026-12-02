@@ -271,4 +271,28 @@ defmodule Troupe.Session.ProposalsTest do
 
     assert Enum.any?(loaded, &(Jason.encode!(&1.data) =~ ~s("reruns":["rerun-weekly-numbers"])))
   end
+
+  test "a yes the plane answered with a file to commit is kept as not on", %{install: install} = context do
+    install.({:ok, %{"propose" => true, "mode" => "gitops"}})
+    session = reporting(context, live_then_publish())
+    turn(session, "publish it")
+    await_event(session.id, "proposal_made", 5_000)
+
+    yes = %{
+      "edited" => [],
+      "result" => %{"yaml" => "kind: Trigger\n", "path" => "triggers/reports/rerun-weekly-numbers.yaml"},
+      "actor" => Actor.user("ada@example.test", "Ada")
+    }
+
+    assert :ok = Proposals.decided(session.id, "proposal-1", yes)
+    await_event(session.id, "proposal_answered", 5_000)
+
+    assert [
+             %{
+               "name" => "rerun-weekly-numbers",
+               "on" => false,
+               "path" => "triggers/reports/rerun-weekly-numbers.yaml"
+             }
+           ] = Proposals.reruns(session.id)
+  end
 end

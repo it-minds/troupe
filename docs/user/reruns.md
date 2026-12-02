@@ -60,7 +60,8 @@ The rerun is a trigger of your team's, named after the report. A team admin sees
 it or stops it on the console's Triggers page, where it is marked as yours. Where the
 platform keeps its triggers in a repository, Turn on makes nothing: it gives you the
 `Trigger` file to commit there, which a team admin completes with a principal
-([triggers-from-a-repository.md](../admin/triggers-from-a-repository.md)).
+([triggers-from-a-repository.md](../admin/triggers-from-a-repository.md)). The rerun is not
+on until that file is committed and applied, and the session says so.
 
 ## A schedule of your own
 
