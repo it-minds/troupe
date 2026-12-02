@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Which umbrella apps a change tests, and the jobs their suites run in.
+#
+#   scripts/test-legs troupe_plane          # the apps whose files changed
+#   scripts/test-legs --all                 # every app
+#   scripts/test-legs                       # none: `apps=[]`, `legs=[]`
+#
+# Prints two lines, `apps=<JSON array>` and `legs=<JSON array>`, the form a workflow step
+# appends to `$GITHUB_OUTPUT`. Both gates plan with it (`ci.yml` and `dev-check.yml`), and
+# `umbrella-tests.yml` runs one job for each leg, so a pull request into a chunk and one
+# into `main` test a change to an app with the same apps and the same services.
+#
+# The apps follow the dependency graph, read from the apps' own `mix.exs` and not written
+# down here, so it cannot drift: a change to an app tests it and every app that depends on
+# it, directly or not. Today that is
+#
+#   troupe_protocol  <- every app
+#   troupe_core      <- troupe_gateway, troupe_daemon, troupe_worker
+#   troupe_gateway   <- troupe_daemon, troupe_worker
+#   troupe_plane     <- troupe_worker
+#
+# and the rest are leaves. Run from the repository's root; it needs `jq`.
+set -euo pipefail
+
+deps_of() { grep -oE '\{:troupe_[a-z0-9_]+, in_umbrella: true' "apps/$1/mix.exs" | sed -E 's/\{:([a-z0-9_]+).*/\1/' || true; }
+
+all=$(ls apps)
+if [ "${1:-}" = --all ]; then
+  apps="$all"
+else
+  apps=""
+  for app in "$@"; do
+    [ -f "apps/$app/mix.exs" ] || { echo "scripts/test-legs: no app $app" >&2; exit 2; }
+    apps="$apps $app"
+  done
+  # Add every app that depends on one already in the set, until nothing changes.
+  grew=true
+  while $grew; do
+    grew=false
+    for app in $all; do
+      case " $apps " in *" $app "*) continue ;; esac
+      for dep in $(deps_of "$app"); do
+        case " $apps " in *" $dep "*) apps="$apps $app"; grew=true; break ;; esac
+      done
+    done
+  done
+fi
+# shellcheck disable=SC2086
+json=$(printf '%s\n' $apps | jq -R . | jq -cs 'map(select(. != "")) | unique')
+
+# Each app's suite needs some of: the native tools (inotify for the watcher, bubblewrap for
+# the sandbox), the compose services (MinIO and OpenBao, and Postgres, which comes up with
+# them), the plane's migrated test database. Read from what the app's tests reach:
+# `Troupe.Sandbox` and the watch backends (core, worker, and the gateway's files),
+# `ObjectStoreCase` and the development OpenBao (protocol, gateway, plane, worker), the
+# plane's Repo (plane, and the worker, which starts it). A suite that needs a service its
+# job did not start skips or fails loudly. The apps that need none of them share one job,
+# run one after another.
+legs=$(echo "$json" | jq -c '
+  def g: if . == "troupe_a2a" or . == "troupe_daemon" or . == "troupe_operator" then "light" else . end;
+  def uses($set): any(.[]; . as $a | $set | index($a) != null);
+  group_by(g) | map({
+    name: join(", "),
+    apps: join(" "),
+    native: uses(["troupe_core", "troupe_gateway", "troupe_worker"]),
+    services: uses(["troupe_gateway", "troupe_plane", "troupe_protocol", "troupe_worker"]),
+    database: uses(["troupe_plane", "troupe_worker"])
+  })')
+
+echo "apps=$json"
+echo "legs=$legs"

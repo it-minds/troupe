@@ -4,11 +4,19 @@
 #
 # It catches what breaks the chunk for the next fixer. That means code that does not
 # compile, a credo failure, a protocol schema nobody regenerated, a client that no longer
-# builds, a decision file that does not hold. It runs no test suite: the fixer ran the tests on its own machine, and
-# `ci.yml` runs the whole gate once, on the chunk's pull request into `main`, with every
-# issue of the run together. That is what `main` is protected by.
+# builds, a decision file that does not hold. And a test that no longer passes, in the part
+# the change touches: the suite of each umbrella app it can have broken (the same legs
+# `ci.yml` runs, `umbrella-tests.yml`), the TUI's when the TUI or the harness under it
+# changed, the GUI's when the GUI did. A fixer runs the tests it thinks of, on its own
+# machine, and a regression left for the chunk's pull request into `main` is found after
+# every fix that came later was built on it. A change to the docs alone runs no suite.
 #
-# But three: the suite that needs a cluster (`cluster.yml`), for a change to what it deploys.
+# It stays light: no native build, no soak, no macOS, none of the suites that need more
+# than the three development services. `ci.yml` runs the whole gate once, on the chunk's
+# pull request into `main`, with every issue of the run together. That is what `main` is
+# protected by.
+#
+# But three heavier ones: the suite that needs a cluster (`cluster.yml`), for a change to what it deploys.
 # A fixer's machine may have no cluster to run it on, and a CRD rule the API server refuses
 # is found by nothing short of an API server. The credential stores (`keyring.yml`),
 # for a change to the code that keeps a secret in one: a fixer's Windows machine has no
@@ -41,8 +49,10 @@ jobs:
       pull-requests: read
     outputs:
       elixir: ${{ steps.filter.outputs.elixir }}
+      legs: ${{ steps.plan.outputs.legs }}
       protocol: ${{ steps.filter.outputs.protocol }}
       tui: ${{ steps.filter.outputs.tui }}
+      tui_tests: ${{ steps.filter.outputs.tui_tests }}
       gui: ${{ steps.filter.outputs.gui }}
       vscode: ${{ steps.filter.outputs.vscode }}
       cluster: ${{ steps.filter.outputs.cluster }}
@@ -63,6 +73,29 @@ jobs:
               - protocol/**
               - docs/user/configuration.md
               - PROTOCOL.md
+            # What every umbrella app's suite stands on, and what runs the suites here: a
+            # change to any of them tests all of the apps. Narrower than `ci.yml`'s two
+            # lists: not every workflow, not the version, not PROTOCOL.md.
+            umbrella:
+              - config/**
+              - mix.exs
+              - mix.lock
+              - test/**
+              - fixtures/**
+              - protocol/**
+              - scripts/dev-up
+              - scripts/test-legs
+              - dev/docker-compose.yml
+              - .github/workflows/umbrella-tests.yml
+            # An app each, as `ci.yml` has them: the plan below reads these by the app's name.
+            troupe_protocol: [apps/troupe_protocol/**]
+            troupe_core: [apps/troupe_core/**]
+            troupe_gateway: [apps/troupe_gateway/**]
+            troupe_daemon: [apps/troupe_daemon/**]
+            troupe_plane: [apps/troupe_plane/**, clients/gui/docs/design/themes/**]
+            troupe_operator: [apps/troupe_operator/**]
+            troupe_worker: [apps/troupe_worker/**]
+            troupe_a2a: [apps/troupe_a2a/**]
             protocol:
               - apps/troupe_protocol/**
               - apps/troupe_gateway/**
@@ -73,6 +106,13 @@ jobs:
               - apps/troupe_gateway/**
               - apps/troupe_protocol/**
               - docs/user/cli-reference.md
+            # The TUI's suite: for the TUI and the harness apps it builds by path, not for
+            # the command reference alone, which the compile job's check holds.
+            tui_tests:
+              - clients/tui/**
+              - apps/troupe_core/**
+              - apps/troupe_gateway/**
+              - apps/troupe_protocol/**
             gui:
               - clients/gui/**
               - protocol/**
@@ -110,6 +150,23 @@ jobs:
               - clients/gui/apps/desktop/src-tauri/tauri.signing.conf.json
               - .github/workflows/native.yml
               - .github/workflows/signing.yml
+
+      # Which umbrella apps' suites run, and the jobs they run in: the apps whose files
+      # changed and every app that depends on one, as `ci.yml` plans them, with the same
+      # script. Nothing under `apps/` or beneath every app changed: no legs, no suite.
+      - name: Plan the test legs
+        id: plan
+        env:
+          F: ${{ toJSON(steps.filter.outputs) }}
+        run: |
+          on() { [ "$(echo "$F" | jq -r --arg k "$1" '.[$k] // "false"')" = true ]; }
+          if on umbrella; then
+            changed=--all
+          else
+            changed=""
+            for app in $(ls apps); do on "$app" && changed="$changed $app"; done
+          fi
+          scripts/test-legs $changed | tee -a "$GITHUB_OUTPUT"
 
   elixir:
     name: umbrella - compile, credo, schema
@@ -191,8 +248,22 @@ jobs:
       - name: Every page is the size a stranger reads
         run: elixir scripts/doc-size.exs
 
+  # The suites of the umbrella apps the change can have broken, a leg each, with only the
+  # services a leg's suites reach (`umbrella-tests.yml`, which `ci.yml` calls too). Beside
+  # the compile and not after it: a leg compiles for itself, and waiting would add the
+  # compile's minutes to every pull request's check.
+  test:
+    name: test
+    needs: [changes]
+    if: needs.changes.outputs.legs != '[]'
+    uses: ./.github/workflows/umbrella-tests.yml
+    with:
+      legs: ${{ needs.changes.outputs.legs }}
+    permissions:
+      contents: read
+
   tui:
-    name: the TUI - compile
+    name: the TUI - compile, test
     needs: [changes]
     if: needs.changes.outputs.tui == 'true'
     runs-on: ubuntu-24.04
@@ -202,6 +273,8 @@ jobs:
         working-directory: clients/tui
     env:
       MIX_ENV: test
+      # The idle-shutdown test waits a minute without it.
+      TROUPE_IDLE_TEST_MS: "1000"
     steps:
       - uses: actions/checkout@v7
       - uses: erlef/setup-beam@v1
@@ -227,9 +300,12 @@ jobs:
       # harness's command table, which a change to either leaves stale.
       - name: The committed command reference is current
         run: mix troupe.cli.reference --check
+      - name: Test
+        if: needs.changes.outputs.tui_tests == 'true'
+        run: mix test
 
   gui:
-    name: the GUI - build and typecheck
+    name: the GUI - build, typecheck, test
     needs: [changes]
     if: needs.changes.outputs.gui == 'true'
     runs-on: ubuntu-26.04
@@ -250,6 +326,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # `build` typechecks the desktop app against the freshly built protocol client.
       - run: pnpm build
+      - run: pnpm test
 
   # The `.vsix` it builds is the run's artifact, so a pull request's extension can be
   # installed and tried before it is merged.
@@ -316,12 +393,12 @@ jobs:
   dev-ok:
     name: dev-ok
     if: always()
-    needs: [changes, elixir, decisions, tui, gui, vscode, cluster, keyring, signing]
+    needs: [changes, elixir, test, decisions, tui, gui, vscode, cluster, keyring, signing]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - name: Every job that ran passed
         run: |
-          for r in "${{ needs.changes.result }}" "${{ needs.elixir.result }}" "${{ needs.decisions.result }}" "${{ needs.tui.result }}" "${{ needs.gui.result }}" "${{ needs.vscode.result }}" "${{ needs.cluster.result }}" "${{ needs.keyring.result }}" "${{ needs.signing.result }}"; do
+          for r in "${{ needs.changes.result }}" "${{ needs.elixir.result }}" "${{ needs.test.result }}" "${{ needs.decisions.result }}" "${{ needs.tui.result }}" "${{ needs.gui.result }}" "${{ needs.vscode.result }}" "${{ needs.cluster.result }}" "${{ needs.keyring.result }}" "${{ needs.signing.result }}"; do
             case "$r" in success|skipped) ;; *) echo "a job ended $r"; exit 1 ;; esac
           done
