@@ -102,7 +102,30 @@ defmodule Troupe.Plane.Settings do
       summary:
         "Whether this plane writes profiles to the cluster, or reads them from resources a repository puts there.",
       consequence:
-        "In direct the console's profile editor changes the cluster when you apply. In gitops the profiles, the cluster policy and the triggers are the resources a repository holds and Flux (or anything like it) applies: the console shows them locked, the admin API refuses to change them, and the plane writes only what no repository could know — workers wanted, teams' volumes, MCP servers. Running a trigger by hand and minting its key still work. Deployment only.",
+        "In direct the console's profile editor changes the cluster when you apply. In gitops the profiles, the cluster policy and, unless the deployment leaves them to the plane, the triggers are the resources a repository holds and Flux (or anything like it) applies: the console shows them locked, the admin API refuses to change them, and the plane writes only what no repository could know — workers wanted, teams' volumes, MCP servers. Running a trigger by hand and minting its key still work. Deployment only.",
+      effect: :restart
+    },
+    # The deployment's too, for the same reason: which of the two owns a trigger is how the
+    # plane was deployed, and a console that could take the triggers back from a repository
+    # would make rows its applier never sees.
+    %Setting{
+      key: "gitops_triggers",
+      label: "Who holds the triggers in gitops",
+      unit: :choice,
+      choices: [
+        repository: "Repository: Trigger resources it holds",
+        plane: "Plane: made in the console and by members"
+      ],
+      group: :provisioning,
+      type: :enum,
+      values: [:repository, :plane],
+      app_key: :gitops_triggers,
+      editable: false,
+      fallback: :repository,
+      summary:
+        "On a gitops plane, whether the triggers are Trigger resources a repository holds, or rows the plane keeps while the repository holds the profiles and the policy.",
+      consequence:
+        "In repository the plane's triggers follow the Trigger resources and every write to one is refused. In plane the console, team admins and members (a proposal's yes, their own triggers) write them as on a direct plane, the Trigger resources in the namespace are listed to copy, and the rows a repository made are kept as copies of their resources. Read only in gitops mode. Deployment only.",
       effect: :restart
     },
     %Setting{

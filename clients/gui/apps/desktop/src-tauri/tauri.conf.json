@@ -18,7 +18,9 @@
         "height": 760,
         "center": true,
         "minWidth": 640,
-        "minHeight": 480
+        "minHeight": 480,
+        "visible": false,
+        "backgroundThrottling": "disabled"
       }
     ],
     "security": {
@@ -76,7 +78,8 @@
       "deb": {
         "depends": [
           "libwebkit2gtk-4.1-0",
-          "libgtk-3-0"
+          "libgtk-3-0",
+          "libayatana-appindicator3-1"
         ]
       }
     }

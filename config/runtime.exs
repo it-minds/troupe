@@ -487,6 +487,21 @@ if config_env() == :prod do
              raise ArgumentError,
                    "TROUPE_PROVISIONING_MODE must be direct or gitops, got #{inspect(other)}"
          end),
+      # Who holds the triggers on a gitops plane: the repository, as `Trigger` resources the
+      # plane follows, or the plane itself, as on a direct plane, while the repository keeps
+      # the profiles and the policy. Read only in gitops mode. Spelled out, as the mode is.
+      gitops_triggers:
+        (case System.get_env("TROUPE_GITOPS_TRIGGERS", "repository") do
+           "repository" ->
+             :repository
+
+           "plane" ->
+             :plane
+
+           other ->
+             raise ArgumentError,
+                   "TROUPE_GITOPS_TRIGGERS must be repository or plane, got #{inspect(other)}"
+         end),
       # Where the profiles and triggers come from in gitops mode, as the console shows it
       # beside "Held in a repository": a repository and a path. Display only; the plane never
       # reads it.

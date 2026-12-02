@@ -1098,7 +1098,7 @@ defmodule Troupe.Plane.Admin do
   # comes to hold. `reason` says it of one resource where the mode alone does not hold it:
   # a channel's bundle is a repository's only where a ConfigBundle names the channel.
   defp not_held_by_repository(actor, action, name, kind \\ "WorkerProfile", reason \\ nil) do
-    if Gitops.enabled?() do
+    if held_by_repository?(kind) do
       detail = %{"outcome" => "refused", "reason" => "managed_by_gitops"}
       {:ok, _} = Audit.record(actor.subject, action, name, detail)
       {:error, Gitops.held(kind, name, reason)}
@@ -1106,6 +1106,11 @@ defmodule Troupe.Plane.Admin do
       :ok
     end
   end
+
+  # A trigger is a repository's only where the deployment left the triggers there; every
+  # other kind is wherever the plane is in gitops mode.
+  defp held_by_repository?("Trigger"), do: Gitops.triggers_held?()
+  defp held_by_repository?(_kind), do: Gitops.enabled?()
 
   @doc """
   Every machine registered to a profile, and whether each has ever been seen.
@@ -2327,15 +2332,19 @@ defmodule Troupe.Plane.Admin do
   # -- provisioning -----------------------------------------------------------
 
   @doc """
-  How this plane gets profiles into the cluster: `:direct` or `:gitops`.
+  How this plane gets profiles into the cluster, `mode`: `:direct` or `:gitops`; and who
+  holds its triggers, `triggers`: `:repository` or `:plane`.
 
   A panel shows it because the two mean different things. In direct mode the console
   writes a profile; in GitOps mode a repository holds them, the console shows them
-  locked, and a write is refused as `managed_by_gitops` (Decision 736).
+  locked, and a write is refused as `managed_by_gitops`. The triggers go with the profiles
+  unless the deployment left them to the plane (`gitops_triggers`), and on a direct plane
+  they are always the plane's, so a client or an agent knows before it writes one.
   """
   @spec provisioning_mode(actor()) :: result()
   def provisioning_mode(actor) do
-    with :ok <- require_admin(actor), do: {:ok, Provision.mode()}
+    with :ok <- require_admin(actor),
+         do: {:ok, %{mode: Provision.mode(), triggers: Gitops.triggers()}}
   end
 
   @doc """
@@ -4470,10 +4479,10 @@ defmodule Troupe.Plane.Admin do
     end
   end
 
-  # What a pass reported of the triggers, by resource name, in GitOps mode, and nothing in
-  # direct mode, whose answer is what it always was.
+  # What a pass reported of the triggers, by resource name, where a repository holds them,
+  # and nothing where the plane does, whose answer is a direct plane's.
   defp trigger_reports do
-    if Gitops.enabled?(),
+    if Gitops.triggers_held?(),
       do: Map.new(Gitops.reports(GitopsTriggers.kind()), &{&1.name, &1}),
       else: nil
   end
@@ -4543,9 +4552,10 @@ defmodule Troupe.Plane.Admin do
   made that revision and what moved. A put that changes nothing names the revision that
   was already there, which is the honest answer and not a new one.
 
-  Refused in GitOps mode as `managed_by_gitops` (Decision 737), switching one on or off
-  included: the trigger is a `Trigger` resource a repository holds, and a change to it is
-  a commit there. The attempt is in the audit trail, as a refused profile write is.
+  Refused in GitOps mode as `managed_by_gitops`, switching one on or off included, where
+  the repository holds the triggers: the trigger is a `Trigger` resource there, and a
+  change to it is a commit. The attempt is in the audit trail, as a refused profile write
+  is. Where the deployment left the triggers to the plane, it works as in direct mode.
 
   A new webhook trigger is made with its key: the answer carries `key` and `url` this once,
   and the audit row says only that one was minted. A trigger on a GitHub repository is
@@ -4876,8 +4886,9 @@ defmodule Troupe.Plane.Admin do
   Its own method rather than a part of `admin.triggers.list`, whose answer in direct mode
   is what it always was: this one asks the cluster, which the list has never needed, and a
   cluster that cannot be listed is said here (`listed` false, with the reason) without
-  taking the team's triggers off the page. Refused in gitops mode, where the rows follow
-  the resources and the list already says what each was read from.
+  taking the team's triggers off the page. Refused in gitops mode where the repository
+  holds the triggers, since the rows follow the resources and the list already says what
+  each was read from; answered as in direct mode where the plane holds them.
   """
   @spec triggers_repository(actor(), String.t()) :: result()
   def triggers_repository(actor, team_name) do
@@ -4933,7 +4944,7 @@ defmodule Troupe.Plane.Admin do
   end
 
   defp direct_triggers(method) do
-    if Gitops.enabled?() do
+    if Gitops.triggers_held?() do
       {:error,
        Error.new(:invalid_request, %{
          method: method,
@@ -4958,7 +4969,8 @@ defmodule Troupe.Plane.Admin do
   runs and revisions; a document that moved is a new revision. A row of the name nobody
   copied is taken over the same way. The row records the resource and its generation.
   Audited as `trigger.copy`, with the diff and the revision a put's row has. Refused in
-  gitops mode as `managed_by_gitops`: there the rows follow the resources by themselves.
+  gitops mode as `managed_by_gitops` where the repository holds the triggers: there the
+  rows follow the resources by themselves.
   """
   @spec trigger_copy(actor(), String.t()) :: result()
   def trigger_copy(actor, resource) do
@@ -5188,8 +5200,8 @@ defmodule Troupe.Plane.Admin do
   @doc """
   Remove a trigger. Its runs go with it; the sessions they created do not.
 
-  In GitOps mode a trigger goes when its manifest leaves the repository, and this is
-  refused as `managed_by_gitops` (Decision 737) — except for a trigger the cluster has no
+  Where a repository holds the triggers, a trigger goes when its manifest leaves it, and
+  this is refused as `managed_by_gitops` — except for a trigger the cluster has no
   resource for (reported `missing`), which the plane had before it read the cluster and
   which nothing in the repository or the cluster holds.
   """
@@ -5202,7 +5214,7 @@ defmodule Troupe.Plane.Admin do
       {:ok, _} = Audit.record(actor.subject, "trigger.delete", "#{team.name}/#{name}", detail)
       :ok = Triggers.delete(trigger)
 
-      if Gitops.enabled?(),
+      if Gitops.triggers_held?(),
         do: Gitops.forget(GitopsTriggers.kind(), GitopsTriggers.resource_name(team.name, name))
 
       {:ok, %{team: team.name, name: name, deleted: true}}
@@ -5213,7 +5225,7 @@ defmodule Troupe.Plane.Admin do
     resource = GitopsTriggers.resource_name(team.name, trigger.name)
 
     cond do
-      not Gitops.enabled?() ->
+      not Gitops.triggers_held?() ->
         :ok
 
       match?(%{problem: "missing"}, Gitops.report(GitopsTriggers.kind(), resource)) ->

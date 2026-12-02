@@ -239,6 +239,34 @@ defmodule Troupe.WhereAFileGoesTest do
     assert Harness.paragraph() |> String.split() |> length() <= 120
   end
 
+  test "a rerun handed back as a file to commit is said to be not on, apart from one that is" do
+    open = %{
+      file_tools: [],
+      artifact: :none,
+      where: :pod,
+      reruns: [
+        %{"name" => "daily", "title" => "Daily", "schedule" => "every day"},
+        %{
+          "name" => "weekly",
+          "title" => "Weekly",
+          "schedule" => "every week",
+          "on" => false,
+          "path" => "triggers/eng/weekly.yaml"
+        }
+      ]
+    }
+
+    text = Harness.text(open)
+    assert text =~ "Already scheduled from this session"
+    assert text =~ "- the trigger `daily` reruns \"Daily\" every day"
+    assert text =~ "nothing reruns until it is committed there and applied"
+
+    assert text =~
+             "- the trigger `weekly` would rerun \"Weekly\" every week, once triggers/eng/weekly.yaml is committed and applied"
+
+    refute text =~ "`weekly` reruns"
+  end
+
   # A stdio server answers `initialize` a moment after the session starts, so on the first
   # turn its tools are not offered yet: the line says it is starting rather than that no
   # tool stores files, and the turn is not held up for it.

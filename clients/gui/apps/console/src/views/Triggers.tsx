@@ -11,8 +11,9 @@
 // and is confirmed by typing its name. A change sends only the fields that moved, as the
 // plane takes a put on an existing trigger, so a field this form does not show (its terms,
 // who is told) is left as it is. Each is shown as the audit recorded it. On a plane in
-// `gitops` mode the triggers are resources a repository holds: shown locked, with where
-// they come from, and nothing offers a write. A new webhook trigger is made with its key,
+// `gitops` mode whose repository holds the triggers they are resources there: shown
+// locked, with where they come from, and nothing offers a write. A gitops plane whose
+// deployment left the triggers to the plane is a direct plane's page (troupe #1316). A new webhook trigger is made with its key,
 // which is shown once, with a button that copies it; a trigger on a GitHub repository is
 // fired by the App's signed deliveries and has none.
 //
@@ -44,7 +45,7 @@ import { ownByLine } from "@troupe/client";
 import type { AdminTeam, SignatureSet, Trigger, TriggerCopied, TriggerCopyState, TriggerFired, TriggerKey, TriggerPut, TriggerRepository, TriggerResource, TriggerSignature } from "@troupe/client";
 import { go, href } from "../route";
 import { recorded, show, useConsole, useLoad } from "../console";
-import { AuditNote, DetailList, Empty, Field, Fields, GitopsProblem, Loaded, Locked, Preview, Region, Status, linesOf, modeOf, useChange, when } from "./bits";
+import { AuditNote, DetailList, Empty, Field, Fields, GitopsProblem, Loaded, Locked, Preview, Region, Status, linesOf, triggersHeld, useChange, when } from "./bits";
 import type { DiffLine, Done } from "./bits";
 
 /** The teams this person may see triggers for: every one for a platform admin, their own for a team admin. */
@@ -156,7 +157,7 @@ function TeamTriggers({ team }: { team: AdminTeam }): JSX.Element {
   const [load, reload] = useLoad(
     () =>
       Promise.all([admin.triggers(team.name), admin.provisioningMode().catch(() => null)]).then(
-        async ([listed, mode]) => [listed, mode, modeOf(mode) === "gitops" ? null : await admin.triggerRepository(team.name).catch(() => null)] as const,
+        async ([listed, mode]) => [listed, mode, triggersHeld(mode) ? null : await admin.triggerRepository(team.name).catch(() => null)] as const,
       ),
     [admin, team.name],
   );
@@ -169,7 +170,7 @@ function TeamTriggers({ team }: { team: AdminTeam }): JSX.Element {
   return (
     <Loaded load={load} what={`${team.name}'s triggers`} retry={reload}>
       {([listed, mode, repository]) => {
-        const locked = modeOf(mode) === "gitops";
+        const locked = triggersHeld(mode);
         const copies = copiesOf(repository);
         // A gitops listing also carries resources the plane refused and has no trigger for: a name and reasons.
         const triggers = listed.filter((t) => Boolean(t.id));
@@ -597,7 +598,7 @@ export function TriggerPage({ team, name }: { team: string; name: string }): JSX
               </Empty>
             );
           }
-          const locked = modeOf(mode) === "gitops";
+          const locked = triggersHeld(mode);
           const deletable = !locked || t.gitops?.problem === "missing";
           const busy = editing || switching || deleting || running || rotating || fixing !== null;
           // A webhook that names no repository is fired with its own key; one on a GitHub

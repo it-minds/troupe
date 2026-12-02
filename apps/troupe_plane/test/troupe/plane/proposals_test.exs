@@ -275,6 +275,33 @@ defmodule Troupe.Plane.ProposalsTest do
     end
   end
 
+  describe "a yes on a gitops plane that leaves the triggers to the plane" do
+    setup do
+      Application.put_env(:troupe_plane, :provisioning_mode, :gitops)
+      Application.put_env(:troupe_plane, :gitops_triggers, :plane)
+
+      on_exit(fn ->
+        Application.delete_env(:troupe_plane, :provisioning_mode)
+        Application.delete_env(:troupe_plane, :gitops_triggers)
+      end)
+    end
+
+    test "is offered as on a direct plane and makes the trigger", %{
+      session: session,
+      artifact: artifact,
+      ada: ada,
+      team: team
+    } do
+      assert %{"propose" => true, "mode" => "direct"} =
+               Proposals.check(session, proposal(artifact["id"]))
+
+      assert {:ok, %{"team" => "eng", "name" => "rerun-weekly-numbers"}} =
+               accept(session, ada, %{})
+
+      assert Triggers.get(team, "rerun-weekly-numbers")
+    end
+  end
+
   defp own!(team, ada) do
     case Principals.get("svc:eng/own-ada-example-test") do
       nil ->

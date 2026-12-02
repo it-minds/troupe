@@ -11,8 +11,9 @@ defmodule Troupe.Plane.Triggers.Own do
   time, the team's visibility, `approvals: deny` with `allow` holding only tools the profile
   does not ask before or deny; a run's budget no larger than a yes may give, nor than the
   person's own; the five a person may hold in a team, reruns and puts alike; refused where
-  the team does not let members schedule, and on a gitops plane, where the refusal carries
-  the `Trigger` resource to commit. A put of a name they hold edits it, revised and audited
+  the team does not let members schedule, and on a gitops plane whose repository holds the
+  triggers, where the refusal carries the `Trigger` resource to commit (a gitops plane
+  whose deployment left the triggers to the plane makes it as a direct plane does). A put of a name they hold edits it, revised and audited
   as an administrator's put is. A rerun a yes made is not edited by a put: its prompt is the
   session's draft.
 
@@ -23,7 +24,7 @@ defmodule Troupe.Plane.Triggers.Own do
 
   A switch is a `trigger.put` of `enabled` alone and a removal a `trigger.delete`, audited
   under those actions with the person as actor and `via: own`, so the trail reads as an
-  administrator's does. On a gitops plane a switch is refused as an administrator's is, the
+  administrator's does. Where a repository holds the triggers a switch is refused as an administrator's is, the
   refusal audited; a removal is too, except of a row the cluster has no resource for, which
   nothing in the repository holds. A removal frees one of the five a person may hold in a
   team, which counts every trigger under their own principal there, on or off.
@@ -112,7 +113,7 @@ defmodule Troupe.Plane.Triggers.Own do
 
       :ok = Triggers.delete(trigger)
 
-      if Gitops.enabled?(),
+      if Gitops.triggers_held?(),
         do:
           Gitops.forget(
             GitopsTriggers.kind(),
@@ -388,10 +389,10 @@ defmodule Troupe.Plane.Triggers.Own do
   defp invalid(field, reason),
     do: {:error, Error.new(:invalid_params, %{field: field, reason: reason})}
 
-  # On a gitops plane nothing is made: the refusal carries the resource to commit, as a
+  # Where a repository holds the triggers nothing is made: the refusal carries the resource to commit, as a
   # proposal's yes hands it over, and the attempt is audited.
   defp not_held_put(user, team, name, fields) do
-    if Gitops.enabled?() do
+    if Gitops.triggers_held?() do
       full = "#{team.name}/#{name}"
 
       {:ok, _} =
@@ -547,7 +548,7 @@ defmodule Troupe.Plane.Triggers.Own do
   # -- what a repository holds --------------------------------------------------------
 
   defp not_held(user, action, team, trigger) do
-    if Gitops.enabled?() do
+    if Gitops.triggers_held?() do
       name = "#{team.name}/#{trigger.name}"
 
       {:ok, _} =
@@ -568,7 +569,7 @@ defmodule Troupe.Plane.Triggers.Own do
   defp removable(user, team, trigger) do
     resource = GitopsTriggers.resource_name(team.name, trigger.name)
 
-    if Gitops.enabled?() and
+    if Gitops.triggers_held?() and
          match?(%{problem: "missing"}, Gitops.report(GitopsTriggers.kind(), resource)),
        do: :ok,
        else: not_held(user, "trigger.delete", team, trigger)
