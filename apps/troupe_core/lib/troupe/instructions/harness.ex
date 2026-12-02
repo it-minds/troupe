@@ -54,14 +54,31 @@ defmodule Troupe.Instructions.Harness do
   end
 
   # A trigger the person turned on from a proposal here: said, so the agent does not offer
-  # in prose to schedule what already reruns.
-  defp rerun_lines([]), do: []
-
+  # in prose to schedule what already reruns. One the plane handed back as a file to commit
+  # is said apart: it is not on, and the agent must not go on as if it were.
   defp rerun_lines(reruns) do
+    {handed, on} = Enum.split_with(reruns, &(&1["on"] == false))
+    on_lines(on) ++ handed_lines(handed)
+  end
+
+  defp on_lines([]), do: []
+
+  defp on_lines(reruns) do
     [
       "Already scheduled from this session, so do not offer to schedule it again:"
       | Enum.map(reruns, fn rerun ->
           "- the trigger `#{rerun["name"]}` reruns \"#{rerun["title"]}\" #{rerun["schedule"]}, each run a new version of it"
+        end)
+    ]
+  end
+
+  defp handed_lines([]), do: []
+
+  defp handed_lines(reruns) do
+    [
+      "Not on, though the person said yes in this session: this plane's triggers are kept in a repository, so the person was handed the Trigger file instead, and nothing reruns until it is committed there and applied. Do not say it is scheduled or will run; if it comes up, say it is not on yet:"
+      | Enum.map(reruns, fn rerun ->
+          "- the trigger `#{rerun["name"]}` would rerun \"#{rerun["title"]}\" #{rerun["schedule"]}, once #{rerun["path"] || "its file"} is committed and applied"
         end)
     ]
   end

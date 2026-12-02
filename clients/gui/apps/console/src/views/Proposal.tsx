@@ -46,7 +46,7 @@ export function ProposalItem({ entry, mine, actions }: { entry: ProposalEntry; m
         {yaml && mine && (
           <>
             <pre className="proposal-yaml">{yaml}</pre>
-            <span className="meta">Commit it as {entry.result?.path ?? "a file of the repository"}; a team admin names its principal.</span>
+            <span className="meta">Commit it as {entry.result?.path ?? "a file of the repository"}; a team admin names its principal. It is not on until it is committed and applied.</span>
           </>
         )}
       </li>

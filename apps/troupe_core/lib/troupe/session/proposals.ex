@@ -88,7 +88,9 @@ defmodule Troupe.Session.Proposals do
 
   @doc """
   The triggers a yes in this session made, each `%{"name", "schedule", "title"}`, for the
-  root's next turn to be told, so it does not offer in prose what already reruns.
+  root's next turn to be told, so it does not offer in prose what already reruns. A yes the
+  plane answered with a `Trigger` file to commit instead made nothing, and its entry says
+  `"on" => false` with the file's `"path"`, so the turn is told it is not on.
   """
   @spec reruns(String.t()) :: [map()]
   def reruns(session_id) do
@@ -241,14 +243,23 @@ defmodule Troupe.Session.Proposals do
         {"accepted", %{"kind" => "trigger", "draft" => draft}} ->
           name = get_in(data, ["result", "name"]) || draft["name"]
 
-          state.reruns ++
-            [
-              %{
-                "name" => name,
-                "schedule" => draft["schedule"],
-                "title" => get_in(draft, ["artifact", "title"])
-              }
-            ]
+          rerun = %{
+            "name" => name,
+            "schedule" => draft["schedule"],
+            "title" => get_in(draft, ["artifact", "title"])
+          }
+
+          # Handed back as a file to commit: nothing runs until it is applied.
+          rerun =
+            case data["result"] do
+              %{"yaml" => _} = result ->
+                Map.merge(rerun, %{"on" => false, "path" => result["path"]})
+
+              _made ->
+                rerun
+            end
+
+          state.reruns ++ [rerun]
 
         _ ->
           state.reruns
