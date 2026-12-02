@@ -23,7 +23,9 @@ defmodule Troupe.Plane.Remote.Watch do
   title, role, by}}`, once, as it happens (`Troupe.Plane.Artifacts.People.told/3`): the
   gallery asks `artifact.list` again. A run of a trigger that names the person in `notify`
   and asks for it (`notify_on_end`) is told as `trigger.run_ended`, once, as it ends
-  (`Troupe.Plane.Triggers.Notify.tell/3`).
+  (`Troupe.Plane.Triggers.Notify.tell/3`), unless the person turned that off for themselves
+  (`Troupe.Plane.Notifications`); a change to what they chose to be told is
+  `notifications.changed`, the whole of it as `me.notifications` answers.
 
   It carries nothing of a session, and asks nothing of a laptop: what it sends is the
   listing's metadata. It is renewed on the open socket (`auth.refresh`), warned two
@@ -34,7 +36,7 @@ defmodule Troupe.Plane.Remote.Watch do
   @behaviour WebSock
 
   alias Troupe.Plane.Artifacts.People
-  alias Troupe.Plane.{Identity, Invites, Remote}
+  alias Troupe.Plane.{Identity, Invites, Notifications, Remote}
   alias Troupe.Plane.Identity.User
   alias Troupe.Plane.Remote.Auth
   alias Troupe.Plane.Triggers.Notify
@@ -71,7 +73,8 @@ defmodule Troupe.Plane.Remote.Watch do
          :ok <- Remote.subscribe(),
          :ok <- Invites.subscribe(),
          :ok <- People.subscribe(),
-         :ok <- Notify.subscribe() do
+         :ok <- Notify.subscribe(),
+         :ok <- Notifications.subscribe() do
       rows = Remote.rows(user)
       invites = Invites.to(user)
       state = expiry(%{state | user: user, sent: rows, invites: invites}, claims["exp"])
@@ -87,7 +90,8 @@ defmodule Troupe.Plane.Remote.Watch do
           "remote_changed" => true,
           "invites_changed" => true,
           "artifacts_changed" => true,
-          "trigger_run_ended" => true
+          "trigger_run_ended" => true,
+          "notifications_changed" => true
         },
         "auth" => %{"expires_at" => claims["exp"]},
         "sessions" => rows,
@@ -147,6 +151,13 @@ defmodule Troupe.Plane.Remote.Watch do
   # told once, as it happened.
   def handle_info({:trigger_run_ended, subject, ended}, %{user: %User{subject: subject}} = state),
     do: {:push, frame({:notification, "trigger.run_ended", ended}), state}
+
+  # What the person chose to be told changed, in whichever client: the whole of it again.
+  def handle_info(
+        {:notifications_changed, subject, chosen},
+        %{user: %User{subject: subject}} = state
+      ),
+      do: {:push, frame({:notification, "notifications.changed", chosen}), state}
 
   def handle_info(:auth_expiring, state) do
     {:push, frame({:notification, "auth.expiring", %{"expires_at" => state.expires_at}}), state}

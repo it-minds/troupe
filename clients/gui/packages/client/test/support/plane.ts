@@ -152,6 +152,12 @@ export interface PlaneOptions {
   /** A plane from before a person's own triggers (troupe #1235): its `initialize` says no `own_triggers`, and it has no `trigger.own.*`. */
   beforeOwnTriggers?: boolean;
   /**
+   * A plane from before it kept what a person chose to be told of (troupe #1329): its
+   * `initialize` says no `notifications`, it has no `me.notifications`, and every run that
+   * ends is told to the people named.
+   */
+  beforeNotifications?: boolean;
+  /**
    * Web Push switched on (troupe #1315): `me.push` answers it on, with this public key, and
    * takes subscriptions. None is a plane that has it off, which refuses a subscription.
    */
@@ -418,6 +424,9 @@ export type Keeper = (method: string, params: Record<string, unknown>) => Promis
 export const KEPT = (method: string, params: Record<string, unknown> = {}): boolean =>
   method.startsWith("me.memory") || method === "memory.in_effect" || method.startsWith("admin.memory.") || method.startsWith("artifact.") || method === "profile.teams" || (method === "people.search" && typeof params["artifact"] === "string");
 
+/** The events a person chooses among (troupe #1329), as the plane lists them. */
+const NOTIFY_EVENT_NAMES = ["waiting", "turn_ended", "loop_stopped", "run_ended", "run_failed"];
+
 export class FakePlane {
   readonly server: Server;
   readonly rows = new Map<string, Row>();
@@ -434,6 +443,8 @@ export class FakePlane {
   people: Array<{ subject: string; display_name: string; email: string }> = [];
   /** Every `client_info` an `initialize` over `/rpc` gave, in order. */
   readonly initialized: Array<{ name?: unknown; version?: unknown; platform?: unknown }> = [];
+  /** What each person turned off being told of in an open app, by subject, as `me.notifications.set` keeps it. */
+  readonly notificationsOff = new Map<string, Set<string>>();
   /** The browsers people subscribed to Web Push in, as `me.push.subscribe` keeps them. */
   readonly pushSubscriptions: Array<{ subject: string; endpoint: string; p256dh: string; auth: string }> = [];
   /** Every `/rpc` method asked, in order: what a test counts to tell a push from a poll. */
@@ -546,6 +557,35 @@ export class FakePlane {
       }
       if (msg.id !== undefined) send({ jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: "method_not_found" } });
     });
+  }
+
+  /** What `me.notifications` answers for a person: each event on each kind, on unless they turned it off. */
+  notificationsOf(subject: string): { kinds: string[]; events: Array<{ event: string; channels: Record<string, boolean> }> } {
+    const off = this.notificationsOff.get(subject);
+    return { kinds: ["app", "push"], events: NOTIFY_EVENT_NAMES.map((event) => ({ event, channels: { app: !off?.has(`${event}:app`), push: !off?.has(`${event}:push`) } })) };
+  }
+
+  /**
+   * A run of a trigger that names `subject` ended, and the trigger asks for them to hear:
+   * told on their open watches as `trigger.run_ended`, unless they turned that off for
+   * themselves (a failed run is a choice of its own). A plane from before the choices tells
+   * every one. Whether anybody was told.
+   */
+  endRun(subject: string, ended: Record<string, unknown>): boolean {
+    const event = ended["state"] === "failed" ? "run_failed" : "run_ended";
+    if (!this.opts.beforeNotifications && this.notificationsOff.get(subject)?.has(`${event}:app`)) return false;
+    return this.tellWatches(subject, "trigger.run_ended", ended);
+  }
+
+  /** Send one notification to each open watch of a person's; whether there was one. */
+  private tellWatches(subject: string, method: string, params: unknown): boolean {
+    let told = false;
+    for (const w of this.watches) {
+      if (w.subject !== subject || w.ws.readyState !== w.ws.OPEN) continue;
+      w.ws.send(JSON.stringify({ jsonrpc: "2.0", method, params }));
+      told = true;
+    }
+    return told;
   }
 
   /** Tell every watch whose list this changed, the offers and the invitations each. */
@@ -1667,7 +1707,7 @@ export class FakePlane {
             // What this plane takes that one before it did not (troupe #1209, #1239).
             ...(this.opts.beforeLifespans
               ? {}
-              : { capabilities: { lifespans: true, ...(this.opts.beforeSensitive ? {} : { sensitive: true }), ...(this.opts.beforeOwnTriggers ? {} : { own_triggers: true, web_push: true }) } }),
+              : { capabilities: { lifespans: true, ...(this.opts.beforeSensitive ? {} : { sensitive: true }), ...(this.opts.beforeOwnTriggers ? {} : { own_triggers: true, web_push: true }), ...(this.opts.beforeNotifications ? {} : { notifications: true }) } }),
           },
         });
         if (!component) return hello(null);
@@ -1956,6 +1996,27 @@ export class FakePlane {
         const at = this.pushSubscriptions.findIndex((s) => s.endpoint === params["endpoint"] && s.subject === subject);
         if (at >= 0) this.pushSubscriptions.splice(at, 1);
         return { result: { removed: at >= 0 } };
+      }
+
+      // What the person chose to be told of (troupe #1329): every event on every kind of
+      // channel, on unless turned off, and one choice kept and told to their open clients.
+      case "me.notifications":
+        if (this.opts.beforeNotifications) return { error: { code: -32601, message: "method_not_found", data: { method } } };
+        return { result: this.notificationsOf(subject) };
+      case "me.notifications.set": {
+        if (this.opts.beforeNotifications) return { error: { code: -32601, message: "method_not_found", data: { method } } };
+        const event = String(params["event"] ?? "");
+        const kind = String(params["kind"] ?? "");
+        if (!NOTIFY_EVENT_NAMES.includes(event)) return { error: { code: -32602, message: "invalid_params", data: { field: "event", reason: `is one of ${NOTIFY_EVENT_NAMES.join(", ")}` } } };
+        if (kind !== "app" && kind !== "push") return { error: { code: -32602, message: "invalid_params", data: { field: "kind", reason: "is one of app, push" } } };
+        if (typeof params["enabled"] !== "boolean") return { error: { code: -32602, message: "invalid_params", data: { field: "enabled", reason: "is true or false" } } };
+        const off = this.notificationsOff.get(subject) ?? new Set<string>();
+        this.notificationsOff.set(subject, off);
+        if (params["enabled"]) off.delete(`${event}:${kind}`);
+        else off.add(`${event}:${kind}`);
+        const chosen = this.notificationsOf(subject);
+        this.tellWatches(subject, "notifications.changed", chosen);
+        return { result: chosen };
       }
 
       // A person's own clients, as the plane last saw them, against its policy now.

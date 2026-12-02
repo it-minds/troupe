@@ -394,6 +394,8 @@ export class RemoteSource implements FleetSource {
     private readonly clientInfo?: { name: string; version: string },
     /** A run of a trigger that names the person ended, as the watch tells it (troupe #1312). */
     private readonly onRunEnded?: (ended: RunEnded) => void,
+    /** What the person chose to be told of changed, as the watch tells it (troupe #1329). */
+    private readonly onNotifications?: (chosen: unknown) => void,
   ) {}
 
   watch(push: (rows: FleetRow[]) => void, live: (up: boolean) => void): () => void {
@@ -415,6 +417,7 @@ export class RemoteSource implements FleetSource {
       onLive: live,
       ...(this.clientInfo ? { clientInfo: this.clientInfo } : {}),
       ...(this.onRunEnded ? { onRunEnded: this.onRunEnded } : {}),
+      ...(this.onNotifications ? { onNotifications: this.onNotifications } : {}),
     });
     return () => w.close();
   }

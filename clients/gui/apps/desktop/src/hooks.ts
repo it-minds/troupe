@@ -37,7 +37,7 @@ import {
 import { storedLocalOnly } from "./mode";
 import { ownTriggerSource } from "./views/OwnTriggers";
 import type { OwnTriggerSource } from "./views/OwnTriggers";
-import { noticeEvent, noticeRunEnded } from "./notify";
+import { noticeEvent, noticePlaneChoices, noticeRunEnded } from "./notify";
 import { adoptFragment, daemonHint, forgetDaemon, rememberDaemon, shell } from "./shell";
 import type {
   ApprovalDecision,
@@ -97,8 +97,9 @@ export function useFleet(
             new PlaneSource(auth.plane, () => auth.token()),
             // Laptop sessions offered for steering from another device: the person's own
             // from their other computers, and those shared with them. Its watch also says when
-            // a run of a trigger that names the person ends, which is a notification.
-            new RemoteSource(auth.plane, () => auth.token(), { name: "troupe-gui", version: __TROUPE_VERSION__ }, noticeRunEnded),
+            // a run of a trigger that names the person ends, which is a notification, and when
+            // what they chose to be told of changes in another client.
+            new RemoteSource(auth.plane, () => auth.token(), { name: "troupe-gui", version: __TROUPE_VERSION__ }, noticeRunEnded, noticePlaneChoices),
           ]
         : null,
     [auth],
@@ -1000,7 +1001,7 @@ export function useSessionView(
               feed.push(e);
               // Until the attachment is here, what arrives is the replay.
               const v = ref.current;
-              noticeEvent(sessionId, e, Boolean(v) && isDurable(e) && e.seq > v!.headSeq);
+              noticeEvent(sessionId, e, Boolean(v) && isDurable(e) && e.seq > v!.headSeq, "plane");
             },
           },
           onStatus: (s, d) => {

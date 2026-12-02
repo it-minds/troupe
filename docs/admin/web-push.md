@@ -10,6 +10,8 @@ an administrator turns it on, because those services are outside the deployment.
 
 - **Only a trigger's run ending**, to each person in the run's `notify` list where the trigger
   has `notify_on_end`: never to a service principal, and nothing for approvals or questions.
+  A person who turned a run's ending, or a failed run, off for the kind `push`
+  (`me.notifications.set`) is left out.
 - **Lifecycle, never content**: the run, trigger and team, the session to open, `done` or
   `failed`, the reasons the worker gave (cut at 500 bytes) and the draft pull request's link.
   Nothing a session said. The message is encrypted for the browser (RFC 8291), so the push

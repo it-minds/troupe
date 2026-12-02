@@ -84,6 +84,11 @@ export interface RemoteWatchOptions {
   /** A run of a trigger that names the person ended (troupe #1312): told once, as it ends. */
   onRunEnded?: (ended: RunEnded) => void;
   /**
+   * What the person chose to be told of changed, in whichever client (troupe #1329): the
+   * whole of it, as `me.notifications` answers. A plane from before it says none.
+   */
+  onNotifications?: (chosen: unknown) => void;
+  /**
    * Whether the watch is up: `true` once it opens, `false` each time a dial fails or the
    * socket drops. A list it pushed is news only while it is up; a caller asks again at each
    * `false`, which against a plane from before the watch is a poll at the backoff's pace.
@@ -158,6 +163,10 @@ export function watchRemote(opts: RemoteWatchOptions): RemoteWatch {
             if (method === "trigger.run_ended") {
               const ended = params as Partial<RunEnded> | null;
               if (typeof ended?.session_id === "string" && typeof ended.trigger === "string") opts.onRunEnded?.(ended as RunEnded);
+              return;
+            }
+            if (method === "notifications.changed") {
+              opts.onNotifications?.(params);
               return;
             }
             if (method !== "remote.changed") return;
