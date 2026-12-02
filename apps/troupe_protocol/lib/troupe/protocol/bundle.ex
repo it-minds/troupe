@@ -162,6 +162,8 @@ defmodule Troupe.Protocol.Bundle do
           tools: :all | [String.t()],
           stores: :files | nil,
           files: :all | [String.t()],
+          returns: :outside_text | nil,
+          outside_text: :all | [String.t()],
           about: server_about() | nil
         }
   @typedoc "What a server is, and a line per tool, in its author's words for a reader."
@@ -357,6 +359,7 @@ defmodule Troupe.Protocol.Bundle do
         "tools" => if(server.tools == :all, do: "all", else: server.tools)
       }
       |> put_stores(server)
+      |> put_returns(server)
     end)
   end
 
@@ -368,6 +371,18 @@ defmodule Troupe.Protocol.Bundle do
   end
 
   defp put_stores(config, _server), do: config
+
+  # A server whose tools return outside text, only on one the bundle marks so.
+  defp put_returns(config, %{returns: :outside_text} = server) do
+    tools = Map.get(server, :outside_text, :all)
+
+    Map.merge(config, %{
+      "returns" => "outside_text",
+      "outside_text" => if(tools == :all, do: "all", else: tools)
+    })
+  end
+
+  defp put_returns(config, _server), do: config
 
   @doc """
   Write a bundle's agents and skills under `dir`: `agents/<name>.md` and
@@ -1000,6 +1015,8 @@ defmodule Troupe.Protocol.Bundle do
          {:ok, tools} <- tools(name, raw["tools"]),
          {:ok, stores} <- stores(name, raw["stores"]),
          {:ok, files} <- file_tools(name, stores, raw["files"]),
+         {:ok, returns} <- returns(name, raw["returns"]),
+         {:ok, outside_text} <- outside_tools(name, returns, raw["outside_text"]),
          {:ok, about} <- server_about(name, raw["about"], tools) do
       {:ok,
        %{
@@ -1013,6 +1030,8 @@ defmodule Troupe.Protocol.Bundle do
          tools: tools,
          stores: stores,
          files: files,
+         returns: returns,
+         outside_text: outside_text,
          about: about
        }}
     end
@@ -1039,6 +1058,28 @@ defmodule Troupe.Protocol.Bundle do
     if is_list(files) and files != [] and Enum.all?(files, &is_binary/1),
       do: {:ok, files},
       else: {:error, "mcp server #{name}: files is a list of the server's tool names"}
+  end
+
+  # A server whose tools return text someone outside the session wrote
+  # (`returns: outside_text`), and which of its tools do (`outside_text`, by name; unset is
+  # all of them). Declared here, as `stores` is.
+  defp returns(_name, nil), do: {:ok, nil}
+  defp returns(_name, "outside_text"), do: {:ok, :outside_text}
+
+  defp returns(name, other),
+    do: {:error, "mcp server #{name}: returns is outside_text or unset, not #{inspect(other)}"}
+
+  defp outside_tools(_name, _returns, nil), do: {:ok, :all}
+
+  defp outside_tools(name, nil, _tools),
+    do:
+      {:error,
+       "mcp server #{name}: outside_text names the tools that return outside text, and needs returns: outside_text"}
+
+  defp outside_tools(name, :outside_text, tools) do
+    if is_list(tools) and tools != [] and Enum.all?(tools, &is_binary/1),
+      do: {:ok, tools},
+      else: {:error, "mcp server #{name}: outside_text is a list of the server's tool names"}
   end
 
   defp url_ok(name, url) do

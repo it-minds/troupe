@@ -44,6 +44,11 @@ defmodule Troupe.MCP.Server do
     # those `files` names. Declared, never guessed from a tool's name.
     stores: nil,
     files: :all,
+    # Its tools return text someone outside the session wrote (`returns: outside_text`): a
+    # document, a page, a record. The harness says so to the model in front of each result,
+    # for all of the server's tools or those `outside_text` names. Declared, never guessed.
+    returns: nil,
+    outside_text: :all,
     # A person's own server that wants them signed in (Decision 741): where the daemon
     # keeps that sign-in, so `credential` is filled per call from it. Never set on a
     # pod, which holds nobody's sign-in.
@@ -75,6 +80,8 @@ defmodule Troupe.MCP.Server do
           tools: :all | [String.t()],
           stores: :files | nil,
           files: :all | [String.t()],
+          returns: :outside_text | nil,
+          outside_text: :all | [String.t()],
           oauth: map() | nil,
           sessions: :ets.tid() | nil,
           headers: [{String.t(), String.t()}],
@@ -116,6 +123,8 @@ defmodule Troupe.MCP.Server do
       tools: allowlist(config["tools"]),
       stores: stores(config["stores"]),
       files: allowlist(config["files"]),
+      returns: returns(config["returns"]),
+      outside_text: allowlist(config["outside_text"]),
       headers: header_list(config["headers"])
     }
   end
@@ -132,6 +141,22 @@ defmodule Troupe.MCP.Server do
   def stores_files?(%__MODULE__{stores: :files, files: :all}, _remote_name), do: true
   def stores_files?(%__MODULE__{stores: :files, files: names}, remote_name), do: remote_name in names
   def stores_files?(%__MODULE__{}, _remote_name), do: false
+
+  # Only the one word, as `stores` is read.
+  defp returns(value) when value in ["outside_text", :outside_text], do: :outside_text
+  defp returns(_value), do: nil
+
+  @doc """
+  Whether a tool of this server returns outside text: the server says
+  `returns: outside_text`, and its `outside_text` names the tool or names none.
+  """
+  @spec outside_text?(t(), String.t()) :: boolean()
+  def outside_text?(%__MODULE__{returns: :outside_text, outside_text: :all}, _remote_name), do: true
+
+  def outside_text?(%__MODULE__{returns: :outside_text, outside_text: names}, remote_name),
+    do: remote_name in names
+
+  def outside_text?(%__MODULE__{}, _remote_name), do: false
 
   # In name order, so two reads of one entry are one credential to `Troupe.MCP.Sessions`;
   # a name the client sends itself is left out, which `header_problem/1` refused already.

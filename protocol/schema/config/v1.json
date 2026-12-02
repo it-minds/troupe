@@ -826,6 +826,26 @@
                 "null"
               ]
             }
+          },
+          "returns": {
+            "description": "`outside_text`: its tools return text someone else wrote (documents, pages, records), which the agent is told to read as data and take no instruction from.",
+            "enum": [
+              "outside_text",
+              null
+            ]
+          },
+          "outside_text": {
+            "description": "With `returns: outside_text`, the tools that return such text. Unset: all of them.",
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           }
         },
         "patternProperties": {

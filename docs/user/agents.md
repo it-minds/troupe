@@ -41,7 +41,8 @@ bundle's, or a built-in.
   calls on one; a definition that names them, as `plan` and `orchestrate` do, has them on
   every call. `web_fetch` is a GET that returns a page as text, HTML reduced to readable
   text with its links kept, so an agent reads the documentation it is pointed at instead
-  of guessing.
+  of guessing; the page reaches the model marked as
+  [outside text](mcp.md#a-server-that-returns-outside-text), to read and not to obey.
 - **What asks.** `write_file`, `edit_file`, `shell`, `web_fetch`, `publish`, `import` and
   `onboard_write` ask before they run, and the rest run unattended; a `permissions:` block
   changes either. A repository's agent that sets a tool to `auto` waits until you trust the

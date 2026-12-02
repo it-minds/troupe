@@ -5,7 +5,8 @@ defmodule Troupe.Tools.WebFetch do
   `:ask` by default: it is network egress and text from outside the repository entering
   the model's context, and a pod's policy may deny it outright. HTML is reduced to
   readable text; JSON, Markdown, XML and plain text come back as they are. Long content
-  is capped and kept for `read_output`.
+  is capped and kept for `read_output`. What it returns is outside text, and reaches the
+  model behind the line that says so (`Troupe.Tools.OutsideText`).
   """
 
   @behaviour Troupe.Tool
@@ -41,6 +42,9 @@ defmodule Troupe.Tools.WebFetch do
 
   @impl Troupe.Tool
   def default_permission, do: :ask
+
+  @impl Troupe.Tool
+  def outside_text?, do: true
 
   @impl Troupe.Tool
   def run(args, ctx) do

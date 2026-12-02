@@ -586,6 +586,8 @@ defmodule Troupe.Gateway.LocalSources do
       "timeout_ms" => config[:timeout_ms],
       "stores" => if(config[:stores] == :files, do: "files"),
       "files" => config[:files],
+      "returns" => if(config[:returns] == :outside_text, do: "outside_text"),
+      "outside_text" => config[:outside_text],
       "disabled" => server.disabled?,
       "refused" => config[:refused],
       "trust" => trust_of(server, workspace),

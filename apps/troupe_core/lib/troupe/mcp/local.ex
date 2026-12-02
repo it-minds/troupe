@@ -389,6 +389,7 @@ defmodule Troupe.MCP.Local do
     {config, oauth_refusal} =
       config
       |> with_stores(entry)
+      |> with_returns(entry)
       |> with_headers(headers, read)
       |> with_oauth(oauth, read)
       |> with_keys(env, headers, found)
@@ -413,6 +414,21 @@ defmodule Troupe.MCP.Local do
   end
 
   defp with_stores(config, _entry), do: config
+
+  # A server whose tools return outside text: `returns: "outside_text"`, and `outside_text`
+  # naming which of its tools do, or none for all of them. Only where the entry says so, as
+  # `stores` is.
+  defp with_returns(config, %{"returns" => "outside_text"} = entry) do
+    case entry["outside_text"] do
+      names when is_list(names) ->
+        Map.merge(config, %{returns: :outside_text, outside_text: Enum.filter(names, &is_binary/1)})
+
+      _all ->
+        Map.put(config, :returns, :outside_text)
+    end
+  end
+
+  defp with_returns(config, _entry), do: config
 
   # Headers for a server over HTTP (Decision 820), read as every other string is, under
   # `:headers` only where there are some, so every other server's config — and its
