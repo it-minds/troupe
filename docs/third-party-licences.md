@@ -103,7 +103,7 @@ tools included.
 
 ## The GUI and the VS Code extension (pnpm)
 
-338 packages, from `clients/gui/pnpm-lock.yaml` and `clients/vscode/pnpm-lock.yaml`,
+340 packages, from `clients/gui/pnpm-lock.yaml` and `clients/vscode/pnpm-lock.yaml`,
 build and test tools included; the VS Code extension's are all build and test tools. A
 package's builds for one operating system and processor, such as esbuild's, are checked
 and not listed: each is under its parent's licence, and which of them are installed
@@ -308,7 +308,7 @@ depends on the machine.
 | `get-intrinsic` | MIT |
 | `get-proto` | MIT |
 | `gopd` | MIT |
-| `graceful-fs` | ISC |
+| `graceful-fs` | BlueOak-1.0.0 |
 | `hachure-fill` | MIT |
 | `has-symbols` | MIT |
 | `hasown` | MIT |
@@ -323,6 +323,7 @@ depends on the machine.
 | `inherits` | ISC |
 | `internmap` | ISC |
 | `is-docker` | MIT |
+| `is-in-ssh` | MIT |
 | `is-inside-container` | MIT |
 | `is-interactive` | MIT |
 | `is-potential-custom-element-name` | MIT |
@@ -379,6 +380,7 @@ depends on the machine.
 | `points-on-curve` | MIT |
 | `points-on-path` | MIT |
 | `postcss` | MIT |
+| `powershell-utils` | MIT |
 | `process-nextick-args` | MIT |
 | `proper-lockfile` | MIT |
 | `punycode` | MIT |
