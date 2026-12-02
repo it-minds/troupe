@@ -79,6 +79,7 @@ export const NAV: Group[] = [
       { id: "policy", label: "Policy and settings", teamAdmin: true },
       { id: "clients", label: "Client versions", teamAdmin: true, member: true },
       { id: "organisation", label: "Organisation", teamAdmin: true },
+      { id: "news", label: "News", teamAdmin: false },
       { id: "audit", label: "Audit", teamAdmin: true },
     ],
   },

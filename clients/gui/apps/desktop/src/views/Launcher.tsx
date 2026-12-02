@@ -16,6 +16,7 @@ import { capabilities, prefs } from "../shell";
 import { Mask } from "./brand";
 import { failedTitle, statusOf, Unread } from "./bits";
 import type { DaemonState } from "./Local";
+import { openReleaseNotes, ownNotes } from "./ReleaseNotes";
 
 /** The one word for where a row runs, as the list's pill says it. */
 const KIND: Record<FleetRow["kind"], string> = { team: "Team", local: "This computer", private: "Private", remote: "Remote", invited: "Shared with you" };
@@ -189,7 +190,15 @@ export function Launcher({
 
       <footer>
         <span>
-          troupe {__TROUPE_VERSION__} · {caps.shellName ?? "browser"}
+          {/* The version opens what it carries, where this build has its release's notes. */}
+          {ownNotes() ? (
+            <button type="button" className="link" title="What's new in this version" onClick={openReleaseNotes}>
+              troupe {__TROUPE_VERSION__}
+            </button>
+          ) : (
+            <>troupe {__TROUPE_VERSION__}</>
+          )}{" "}
+          · {caps.shellName ?? "browser"}
         </span>
         <label title="Appearance, in the rail, brings it back.">
           <input type="checkbox" checked={!start.on} onChange={(e) => start.setOn(!e.target.checked)} />
