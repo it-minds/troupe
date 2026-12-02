@@ -511,7 +511,37 @@ defmodule Troupe.Plane.HarnessTest do
       assert Enum.all?(results, &match?({:ok, _}, &1))
       assert Sessions.get(session.id).epoch == 2
       assert results |> Enum.map(fn {:ok, r} -> r["epoch"] end) |> Enum.uniq() == [2]
-      assert results |> Enum.map(fn {:ok, r} -> r["state"] end) |> Enum.uniq() == ["active"]
+
+      # One caller wins the bump and is answered once the pod has the session. One that
+      # joins while the pod is still making it is told to wait and ask again, never handed
+      # the endpoint of a pod that does not hold the session yet.
+      answers = Enum.map(results, fn {:ok, answer} -> answer end)
+      {running, waiting} = Enum.split_with(answers, &(&1["state"] == "active"))
+
+      assert running != []
+
+      for answer <- running do
+        assert answer["mode"] == "activate"
+        assert answer["pod"] == "troupe-w-dev-0"
+      end
+
+      for answer <- waiting do
+        assert answer["state"] == "pending"
+        assert answer["mode"] == "waiting"
+        assert answer["step"] == "pod_starting"
+        assert answer["retry_after_ms"] == 1000
+        refute Map.has_key?(answer, "endpoint")
+      end
+
+      # Asking again, as a waiting client does, finds it running under the same epoch.
+      assert %{state: "active", epoch: 2} = Sessions.get(session.id)
+
+      assert {:ok, %{"state" => "active", "epoch" => 2, "mode" => "activate"}} =
+               Harness.call(
+                 "session.open",
+                 %{"session_id" => session.id, "mode" => "activate"},
+                 context(user)
+               )
     end
 
     # The chunk 46 audit's open question: a ceiling above what the pods run. Under it the
