@@ -26,7 +26,7 @@ serde_json = "1"
 # needs no CORS entry for the desktop app. `~2.8`, the minor of its JavaScript half in
 # package.json: the Tauri CLI refuses a build whose two halves of a plugin differ in
 # their minor.
-tauri-plugin-http = "~2.8"
+tauri-plugin-http = "~2.9"
 # `target="_blank"` does nothing in a webview and the device grant needs a real browser.
 tauri-plugin-opener = "2"
 # The clipboard, written from outside the page. WebKit lets a page write it only inside
@@ -60,7 +60,7 @@ tauri-plugin-updater = "~2.14"
 # The main window opens at the size and place it was closed at (src/window.rs). `~2.4`,
 # the minor that goes with tauri 2.12; driven from Rust alone, so it has no JavaScript
 # half, and the page is granted none of its commands.
-tauri-plugin-window-state = "~2.4"
+tauri-plugin-window-state = "~2.5"
 # The manifest's check: minisign's format, the one the updater itself verifies with, and
 # sha256 for each file it names; versions as SemVer orders them. The daemon's release is a
 # `.tar.gz`, unpacked beside the one it replaces. All of them already in the lock through
