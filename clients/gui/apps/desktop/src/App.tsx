@@ -21,6 +21,7 @@ import { Agents } from "./views/Agents";
 import { chooseLocalOnly, storedLocalOnly } from "./mode";
 import type { AppMode } from "./mode";
 import { useNotifications } from "./notify";
+import { useBackground } from "./background";
 import { capabilities, likelyPlaneUrl, prefs, shell } from "./shell";
 import { SESSION_GONE, addressOf, holdAddressPlace, placeOfAddress, sessionNotOpen, signInSentence, stepFor, stepForAddress, takeAddressPlace, writeAddress } from "./links";
 import { AppBanner, usePlaneOffers } from "./views/AppBanner";
@@ -302,6 +303,8 @@ export function App(): JSX.Element {
   // A notification the person answered leads to its session (notify.ts).
   const openSession = useCallback((id: string) => setWhere({ screen: "session", id }), []);
   useNotifications(snapshot.rows, onScreen, openSession);
+  // Closing the window keeps the app running in the tray, as this computer's setting says.
+  useBackground();
   // Asked once, on this person's first sign-in, and never again. Tracked per subject:
   // two people on one computer are two first sign-ins, and the second should not
   // inherit an answer the first one gave.
