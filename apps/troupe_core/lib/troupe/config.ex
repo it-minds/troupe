@@ -559,6 +559,7 @@ defmodule Troupe.Config do
       {name,
        server
        |> with_stores(entry)
+       |> with_returns(entry)
        |> with_headers(name, entry["headers"])
        |> with_oauth(name, entry["oauth"])
        |> with_refusal(refused[name])}
@@ -572,6 +573,14 @@ defmodule Troupe.Config do
 
   defp with_stores(server, %{"stores" => "files"}), do: Map.put(server, :stores, :files)
   defp with_stores(server, _entry), do: server
+
+  # A server whose tools return outside text, read as `mcp.json`'s `returns` and
+  # `outside_text` are: only where the entry says so.
+  defp with_returns(server, %{"returns" => "outside_text", "outside_text" => [_ | _] = names}),
+    do: Map.merge(server, %{returns: :outside_text, outside_text: names})
+
+  defp with_returns(server, %{"returns" => "outside_text"}), do: Map.put(server, :returns, :outside_text)
+  defp with_returns(server, _entry), do: server
 
   # Headers for a server over HTTP (Decision 820), read as `mcp.json`'s are: only where
   # there are some, so every other server is what it always was.

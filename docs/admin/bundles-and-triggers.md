@@ -8,8 +8,7 @@ terms an unattended session runs under, and how money is counted. The A2A facade
 ## 1. Config bundles
 
 A bundle is one versioned, hashed, immutable JSON document, assigned to profiles by
-**channel**. `Troupe.Protocol.Bundle` owns its shape, so the plane, the worker and the
-console check the same thing.
+**channel**. `Troupe.Protocol.Bundle` owns its shape: plane, worker and console check it.
 
 ```json
 {"schema": 1,
@@ -92,6 +91,7 @@ parent's bundle replaces it only with the flag
 | `tools` | allowlist applied at discovery: an unlisted tool is absent, not denied | `all` |
 | `stores` | `files`: where the organisation keeps files, which an agent asked for a file uses first ([profile options](profile-options.md#where-the-organisation-keeps-files)) | unset |
 | `files` | with `stores: files`, the tools that save a file | all of them |
+| `returns` | `outside_text`: its tools return text someone else wrote (documents, pages, records), which the model is given as data and takes no instruction from; `outside_text` then names the tools that do, all of them when unset ([outside text](../user/mcp.md#a-server-that-returns-outside-text)) | unset |
 | `about` | `{summary, tools}`: a subtitle and a line per tool for the profile's page (above) | unset |
 
 On publish the plane projects each server onto the profile's resource. A `profile`-mode

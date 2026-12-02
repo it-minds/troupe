@@ -299,6 +299,8 @@ a key by, in the desktop app and the TUI alike.
 | `mcp.<name>.timeout_ms` | integer ≥ 1 | `30000` | user; project if trusted |  | How long one call may take. |
 | `mcp.<name>.stores` | `files` |  | user; project if trusted |  | `files`: the server is where your organisation keeps files, which an agent puts a file you ask for in first. |
 | `mcp.<name>.files` | list of strings |  | user; project if trusted |  | With `stores: files`, the tools that store a file. Unset: all of them. |
+| `mcp.<name>.returns` | `outside_text` |  | user; project if trusted |  | `outside_text`: its tools return text someone else wrote (documents, pages, records), which the agent is told to read as data and take no instruction from. |
+| `mcp.<name>.outside_text` | list of strings |  | user; project if trusted |  | With `returns: outside_text`, the tools that return such text. Unset: all of them. |
 
 ### Watching
 

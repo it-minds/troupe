@@ -13,7 +13,7 @@ defmodule Troupe.Tools do
   alias Troupe.Session.{Approvals, ClientTools, Sensitive}
   alias Troupe.{Skills, Tool}
   alias Troupe.Tool.{Ctx, Result}
-  alias Troupe.Tools.{GoalComplete, PublishArtifact}
+  alias Troupe.Tools.{GoalComplete, OutsideText, PublishArtifact}
 
   @builtins [
     Troupe.Tools.ReadFile,
@@ -620,13 +620,13 @@ defmodule Troupe.Tools do
     try do
       case Tool.invoke(tool, args, ctx) do
         {:ok, content} ->
-          Result.ok(ctx.call_id, name, text(content))
+          Result.ok(ctx.call_id, name, said(tool, content))
 
         {:ok, content, %{fields: fields} = updates} ->
-          Result.ok(ctx.call_id, name, text(content), meta(Map.delete(updates, :fields), fields))
+          Result.ok(ctx.call_id, name, said(tool, content), meta(Map.delete(updates, :fields), fields))
 
         {:ok, content, updates} ->
-          Result.ok(ctx.call_id, name, text(content), %{updates: updates})
+          Result.ok(ctx.call_id, name, said(tool, content), %{updates: updates})
 
         {:defer, instruction} ->
           %Result{
@@ -638,7 +638,7 @@ defmodule Troupe.Tools do
           }
 
         {:error, reason} ->
-          Result.error(ctx.call_id, name, text(reason))
+          Result.error(ctx.call_id, name, said(tool, reason))
       end
     rescue
       error ->
@@ -661,6 +661,14 @@ defmodule Troupe.Tools do
   # that are not (what a command printed, a binary file, a cut inside a character) are
   # replaced here, where every tool's result passes, rather than in each tool: the log
   # refusing one stopped the session mid-turn (#493).
+  #
+  # And where a tool marked as returning outside text has its text put behind the line that
+  # says so, a failure's words as much as a result's, since a server writes both. The line
+  # goes on after the tool's own cut, so it is not counted in `tool_output_limit`; a
+  # refusal of the harness's own never passes here, and an unmarked tool's text is what it
+  # was.
+  defp said(tool, content), do: OutsideText.wrap(tool, text(content))
+
   defp text(content) when is_binary(content), do: String.replace_invalid(content)
   defp text(other), do: other
 end

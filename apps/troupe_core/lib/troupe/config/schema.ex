@@ -159,7 +159,13 @@ defmodule Troupe.Config.Schema do
         {:enum, ~w(files)},
         "`files`: the server is where your organisation keeps files, which an agent puts a file you ask for in first."
       ),
-      spec("files", {:list, :string}, "With `stores: files`, the tools that store a file. Unset: all of them.")
+      spec("files", {:list, :string}, "With `stores: files`, the tools that store a file. Unset: all of them."),
+      spec(
+        "returns",
+        {:enum, ~w(outside_text)},
+        "`outside_text`: its tools return text someone else wrote (documents, pages, records), which the agent is told to read as data and take no instruction from."
+      ),
+      spec("outside_text", {:list, :string}, "With `returns: outside_text`, the tools that return such text. Unset: all of them.")
     ]
   end
 

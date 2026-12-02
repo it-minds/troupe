@@ -1,10 +1,10 @@
 {
   "$comment": {
-    "tool_calls": "The tool set is pinned: the bench sets aside the hosts a daemon or a pod installs (Troupe.Artifacts, which offers publish_artifact, and Troupe.UserMemory, which gives remember its level) while a scenario runs, so the umbrella's mix troupe.bench, the TUI's suite and an installed troupe measure the same numbers. On 0.29.0 every root's instructions begin with the harness's word on where a file goes (Decision 956) and write_file has deliverable. Measured on the 0.29.0 chunk's tip (2026-10-27), each of the four prompt budgets is about 5% over: tool definitions 14900 bytes (15650), the first prompt 17796 (18700), the largest prompt 33293 (35000), the turn's input tokens 199174 (209200)."
+    "tool_calls": "The tool set is pinned: the bench sets aside the hosts a daemon or a pod installs (Troupe.Artifacts, which offers publish_artifact, and Troupe.UserMemory, which gives remember its level) while a scenario runs, so the umbrella's mix troupe.bench, the TUI's suite and an installed troupe measure the same numbers. On 0.29.0 every root's instructions begin with the harness's word on where a file goes (Decision 956) and write_file has deliverable. Measured on the 0.29.0 chunk's tip (2026-10-27), each of the four prompt budgets is about 5% over: tool definitions 14900 bytes (15650), the first prompt 17796 (18700), the largest prompt 33293 (35000), the turn's input tokens 199174 (209200). Since issue #1311 every agent's system prompt says how a result marked as outside text is read (Decision 1146): 2118 bytes, from 1692 (2220)."
   },
   "tool_calls": {
     "model_calls": 31,
-    "system_prompt_bytes": 1750,
+    "system_prompt_bytes": 2220,
     "tool_definition_bytes": 15650,
     "first_prompt_bytes": 18700,
     "largest_prompt_bytes": 35000,
