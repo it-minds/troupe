@@ -191,6 +191,16 @@ jobs:
 
           Then, in a new terminal, \`troupe config\` sets up a model (Enter at every question is Anthropic, with the key from \`ANTHROPIC_API_KEY\`) and \`troupe\` in a project directory opens a session; without the TUI, the desktop app sets the model up on This computer, under Models. The [first run](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/docs/user/README.md#first-run) has both.
           NOTES
+          # The release's own notes open the page: docs/releases/<version>.md without its
+          # head, which CI held to the format and to being there for this version.
+          if [ -f "docs/releases/${VERSION}.md" ]; then
+            {
+              awk 'head >= 2 { print } /^---$/ { head++ }' "docs/releases/${VERSION}.md" | sed '/./,$!d'
+              printf '\n## Installing\n\n'
+              cat notes.md
+            } > body.md
+            mv body.md notes.md
+          fi
           flags=(--draft --verify-tag --title "$TAG" --notes-file notes.md)
           [ "$PRERELEASE" = "true" ] && flags+=(--prerelease)
           # The licence files too, beside the downloads that are one binary or an installer;

@@ -116,6 +116,7 @@ jobs:
             gui:
               - clients/gui/**
               - protocol/**
+              - docs/releases/**
             vscode:
               - clients/vscode/**
             # The same list as `ci.yml`'s: what the cluster suite deploys or is.

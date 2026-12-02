@@ -45,7 +45,7 @@ defmodule Troupe.Plane.Admin.Console do
   @watch ~w(overview sessions connections runs)a
   @configure ~w(profiles bundles triggers integrations)a
   @operate ~w(pods hosts budgets)a
-  @govern ~w(teams identity signin policy clients organisation audit)a
+  @govern ~w(teams identity signin policy clients organisation news audit)a
 
   @doc "Every area of the console's map, in the order the map shows them."
   @spec areas() :: [atom()]
@@ -171,6 +171,10 @@ defmodule Troupe.Plane.Admin.Console do
     identity_check: {:area, :policy},
     clients_get: {:area, :clients},
     clients_put: {:area, :clients},
+    # What the organisation tells everybody: written, scheduled and retired on its own page.
+    news_list: {:area, :news},
+    news_put: {:area, :news},
+    news_retire: {:area, :news},
     audit_list: {:area, :audit},
     audit_verify: {:area, :audit},
 

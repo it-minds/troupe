@@ -8,6 +8,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { FakeAdmin, FakeTrigger } from "./admin.js";
+import { FakeNews } from "./news.js";
 import { ownTriggerRow, ownTriggerRpc } from "./ownTriggers.js";
 import { composeProfile, exampleProfiles, specOfAdminProfile } from "./profiles.js";
 import type { FakeProfileSpec } from "./profiles.js";
@@ -157,6 +158,11 @@ export interface PlaneOptions {
    * ends is told to the people named.
    */
   beforeNotifications?: boolean;
+  /**
+   * A plane from before platform news: its `initialize` says no `news`, it has no
+   * `me.news`, and its watch says nothing of it.
+   */
+  beforeNews?: boolean;
   /**
    * Web Push switched on (troupe #1315): `me.push` answers it on, with this public key, and
    * takes subscriptions. None is a plane that has it off, which refuses a subscription.
@@ -445,6 +451,8 @@ export class FakePlane {
   readonly initialized: Array<{ name?: unknown; version?: unknown; platform?: unknown }> = [];
   /** What each person turned off being told of in an open app, by subject, as `me.notifications.set` keeps it. */
   readonly notificationsOff = new Map<string, Set<string>>();
+  /** Platform news: the admin half's store where there is one, so both read the same messages. */
+  readonly news: FakeNews;
   /** The browsers people subscribed to Web Push in, as `me.push.subscribe` keeps them. */
   readonly pushSubscriptions: Array<{ subject: string; endpoint: string; p256dh: string; auth: string }> = [];
   /** Every `/rpc` method asked, in order: what a test counts to tell a push from a poll. */
@@ -495,6 +503,13 @@ export class FakePlane {
     }
     for (const a of opts.artifacts ?? []) this.artifacts.set(a.id, a);
     this.corsOrigins = opts.corsOrigins ?? [];
+    this.news = opts.admin?.news ?? new FakeNews();
+    // A change is told as the plane tells it: everybody's watch, or the one person's.
+    this.news.onChange = (to) => {
+      if (this.opts.beforeNews) return;
+      const subjects = to === "everyone" ? new Set([...this.watches].map((w) => w.subject)) : [to];
+      for (const subject of subjects) this.tellWatches(subject, "news.changed", this.news.of(subject));
+    };
     this.podTokenLifetime = opts.podTokenLifetime ?? 900;
     this.server = createServer((req, res) => void this.handle(req, res));
     this.wss = opts.beforeWatch ? null : new WebSocketServer({ server: this.server, path: "/v1/relay/watch" });
@@ -1660,6 +1675,13 @@ export class FakePlane {
     json(404, { error: "not_found" });
   }
 
+  /** A plane token for a person, as a sign-in leaves one: what a test opens a watch with. */
+  tokenFor(subject: string): string {
+    const token = `pt-${subject}-${++this.counter}`;
+    this.tokens.set(token, { subject, name: this.nameOf(subject) ?? subject, exp: Math.floor(Date.now() / 1000) + 900 });
+    return token;
+  }
+
   /** A method asked as `subject`, as their client would, for a test to set the scene another person's client made. */
   rpcAs(subject: string, method: string, params: Record<string, unknown>): { result: unknown } | { error: { code: number; message: string; data?: unknown } } {
     return this.rpc(subject, this.nameOf(subject) ?? subject, method, params);
@@ -1707,7 +1729,7 @@ export class FakePlane {
             // What this plane takes that one before it did not (troupe #1209, #1239).
             ...(this.opts.beforeLifespans
               ? {}
-              : { capabilities: { lifespans: true, ...(this.opts.beforeSensitive ? {} : { sensitive: true }), ...(this.opts.beforeOwnTriggers ? {} : { own_triggers: true, web_push: true }), ...(this.opts.beforeNotifications ? {} : { notifications: true }) } }),
+              : { capabilities: { lifespans: true, ...(this.opts.beforeSensitive ? {} : { sensitive: true }), ...(this.opts.beforeOwnTriggers ? {} : { own_triggers: true, web_push: true }), ...(this.opts.beforeNotifications ? {} : { notifications: true }), ...(this.opts.beforeNews ? {} : { news: true }) } }),
           },
         });
         if (!component) return hello(null);
@@ -2018,6 +2040,17 @@ export class FakePlane {
         this.tellWatches(subject, "notifications.changed", chosen);
         return { result: chosen };
       }
+
+      // Platform news: what shows to the person now and they have not put away, and one
+      // put away, kept so it stays away in each of their clients.
+      case "me.news":
+        if (this.opts.beforeNews) return { error: { code: -32601, message: "method_not_found", data: { method } } };
+        return { result: this.news.of(subject) };
+      case "me.news.dismiss":
+        if (this.opts.beforeNews) return { error: { code: -32601, message: "method_not_found", data: { method } } };
+        if (typeof params["id"] !== "string") return { error: { code: -32602, message: "invalid_params", data: { field: "id", reason: "is a message's id, as the list gives it" } } };
+        if (!this.news.dismiss(subject, params["id"])) return { error: { code: -32005, message: "not_found", data: { news: params["id"] } } };
+        return { result: this.news.of(subject) };
 
       // A person's own clients, as the plane last saw them, against its policy now.
       case "me.clients":

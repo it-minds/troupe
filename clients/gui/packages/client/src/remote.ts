@@ -89,6 +89,12 @@ export interface RemoteWatchOptions {
    */
   onNotifications?: (chosen: unknown) => void;
   /**
+   * Platform news changed for the person: a message written, changed or retired, or one
+   * they put away in another client. What shows to them now, as `me.news` answers. A plane
+   * from before it says none.
+   */
+  onNews?: (news: unknown) => void;
+  /**
    * Whether the watch is up: `true` once it opens, `false` each time a dial fails or the
    * socket drops. A list it pushed is news only while it is up; a caller asks again at each
    * `false`, which against a plane from before the watch is a poll at the backoff's pace.
@@ -167,6 +173,10 @@ export function watchRemote(opts: RemoteWatchOptions): RemoteWatch {
             }
             if (method === "notifications.changed") {
               opts.onNotifications?.(params);
+              return;
+            }
+            if (method === "news.changed") {
+              opts.onNews?.(params);
               return;
             }
             if (method !== "remote.changed") return;

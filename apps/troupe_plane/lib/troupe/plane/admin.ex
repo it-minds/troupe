@@ -50,6 +50,7 @@ defmodule Troupe.Plane.Admin do
     Identity,
     Ledger,
     Memory,
+    News,
     ProfileBudget,
     Releases,
     Signing
@@ -2785,6 +2786,66 @@ defmodule Troupe.Plane.Admin do
   end
 
   # -- releases kept on the plane --------------------------------------------
+
+  # -- platform news ----------------------------------------------------------
+
+  @doc """
+  Every message written for the organisation (`News`): those showing first, then the
+  scheduled, then the retired, each with its state, its window, who wrote and last changed
+  it, and how many people dismissed it. A platform admin's, as the writing is.
+  """
+  @spec news_list(actor()) :: result()
+  def news_list(actor) do
+    with :ok <- require_platform_admin(actor) do
+      {:ok, %{"news" => News.list(), "tones" => News.tones()}}
+    end
+  end
+
+  @doc """
+  Write a message for everybody in the organisation, or change one. With no `id` it is
+  made from `attrs`, which needs a title; with one, only the keys `attrs` holds change.
+  It reaches every open client at once, and is audited as `news.put` with what changed and
+  the body's size, never its text. Not configuration: it is written the same way on a
+  plane whose profiles a repository holds.
+  """
+  @spec news_put(actor(), String.t() | nil, map()) :: result()
+  def news_put(actor, id, attrs) do
+    with :ok <- require_platform_admin(actor),
+         {:ok, {message, before}} <- News.put(actor.subject, id, attrs) do
+      changes = Audit.diff(news_audited(before), news_audited(message))
+      {:ok, _} = Audit.record(actor.subject, "news.put", message.id, changes)
+      {:ok, %{"news" => News.row(message), "created" => is_nil(before), "changes" => changes}}
+    end
+  end
+
+  @doc """
+  Retire a message now: nobody is shown it from here on, whether it was showing or still
+  scheduled. Audited as `news.retire`. Undone by `news_put/3` with a later `retire_at`, or
+  none.
+  """
+  @spec news_retire(actor(), String.t()) :: result()
+  def news_retire(actor, id) do
+    with :ok <- require_platform_admin(actor),
+         {:ok, {message, before}} <- News.retire(actor.subject, id) do
+      changes = Audit.diff(news_audited(before), news_audited(message))
+      {:ok, _} = Audit.record(actor.subject, "news.retire", message.id, changes)
+      {:ok, %{"news" => News.row(message), "changes" => changes}}
+    end
+  end
+
+  # What the audit trail keeps of a message: its title, tone and window, and how long its
+  # body is. The text is on the message.
+  defp news_audited(nil), do: %{}
+
+  defp news_audited(message) do
+    %{
+      "title" => message.title,
+      "tone" => message.tone,
+      "show_from" => DateTime.to_iso8601(message.show_from),
+      "retire_at" => message.retire_at && DateTime.to_iso8601(message.retire_at),
+      "body_bytes" => byte_size(message.body)
+    }
+  end
 
   @doc """
   The releases kept in the plane's object store for `/downloads` (`Releases`): each version
