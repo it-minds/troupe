@@ -29,9 +29,12 @@ flowchart LR
 
 - **A pull request into a chunk runs the light check** (`.github/workflows/dev-check.yml`):
   compile with warnings as errors, credo, the committed protocol schema, the TUI's
-  compile, the GUI's build and typecheck, and only for what changed. No test suite runs
-  there. The fixer has run the tests on this machine, and the full suite runs once, on
-  the chunk's pull request into `main`. `ci.yml` runs only on pull requests into `main`,
+  compile, the GUI's build and typecheck, and the test suites of what changed: each
+  umbrella app the change touches and every app that depends on it, the TUI's when the
+  TUI or the harness under it changed, the GUI's when the GUI did. A change to the docs
+  alone runs no suite. Everything else (the soak, the native builds, the end-to-end
+  suites) runs once, on the chunk's pull request into `main`
+  ([ci.md](ci.md#the-light-check)). `ci.yml` runs only on pull requests into `main`,
   and it builds no macOS targets: the nightly and a release do.
 - **The person merges each fixer's pull request into the chunk.** The coordinator never
   does. A fixer that starts after another's merge branches from the newer tip, and a

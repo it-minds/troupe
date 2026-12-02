@@ -60,7 +60,7 @@ Arrows point at what an app depends on; a change flows back along them. So:
 | `PROTOCOL.md`, `protocol/`, `VERSION`, `.tool-versions`, `.github/workflows/` | everything | but the native builds, unless `native.yml` changed, the cluster suite, unless `cluster.yml` or `VERSION` changed, the credential stores, unless `keyring.yml` changed, and the signing, unless `native.yml` or `signing.yml` did |
 | anything else (docs) | — | only `versions` |
 
-Each chosen app is a leg of the `test` job, and a leg starts only what its suites reach: inotify-tools and bubblewrap for core, gateway and worker; Postgres, MinIO and OpenBao (`scripts/dev-up`) for protocol, gateway, plane and worker; the plane migration for plane and worker. The plan (`legs` in `changes`) lists it, and the a2a, daemon and operator apps, which need none of it, share one leg that runs each in turn with its own `Result:` line under its own heading. A new suite that reaches a service its leg does not start must add its app to that list in `ci.yml`. The `_build` cache is keyed on `mix.lock` and a hash of `apps/**/*.ex`, `apps/**/mix.exs` and `config/**`, so a merge refreshes it, and a miss restores the nearest earlier one; the lint, protocol and TUI jobs key theirs the same way.
+Each chosen app is a leg of the `test` job, and a leg starts only what its suites reach: inotify-tools and bubblewrap for core, gateway and worker; Postgres, MinIO and OpenBao (`scripts/dev-up`) for protocol, gateway, plane and worker; the plane migration for plane and worker. The plan (`legs` in `changes`) lists it, and the a2a, daemon and operator apps, which need none of it, share one leg that runs each in turn with its own `Result:` line under its own heading. A new suite that reaches a service its leg does not start must add its app to that list in `scripts/test-legs`, which plans the legs, for `umbrella-tests.yml`, which runs them. The `_build` cache is keyed on `mix.lock` and a hash of `apps/**/*.ex`, `apps/**/mix.exs` and `config/**`, so a merge refreshes it, and a miss restores the nearest earlier one; the lint, protocol and TUI jobs key theirs the same way.
 
 `versions` runs whatever changed, because a moved file can break any of what it checks:
 every copy of the version agrees, every Markdown link resolves, no hand-written page passes
@@ -87,6 +87,22 @@ flowchart LR
 ```
 
 `ci-ok` is the one required check: it fails if any job that ran failed, and a job skipped because its part of the repository did not change counts as passing. A push to `main` publishes the images once `ci-ok` has passed. The soak belongs to the nightly and releases, not focused runs; the cluster suite is in focused runs only where a pull request changes what it deploys (below).
+
+## The light check
+
+A pull request that is not into `main` (one fix into its `development-*` chunk, or one stacked on another branch) runs `dev-check.yml` and its gate `dev-ok`, not `ci.yml` (Decision 1147). It runs, for what changed and nothing else:
+
+| the change touches | runs |
+|---|---|
+| `apps/<app>` | the umbrella's compile, credo, boundaries, format and generated references; the suite of that app and of every app that depends on it, the legs above (`umbrella-tests.yml`) |
+| `config/`, `mix.exs`, `mix.lock`, `protocol/`, the root `test/` and `fixtures/`, `scripts/dev-up`, `scripts/test-legs`, `umbrella-tests.yml` | the same, with all eight suites |
+| `clients/tui`, or the core, gateway or protocol app | the TUI's compile, its command reference and its suite |
+| `clients/gui`, `protocol/` | the GUI's build, typecheck and suite |
+| `clients/vscode` | the extension's typecheck and its `.vsix` |
+| what the cluster suite deploys, the credential stores' code, what signs | `cluster.yml`, `keyring.yml`, `signing.yml`, as into `main` |
+| anything (docs alone too) | the decisions' check, the citation check, the page sizes; no suite |
+
+Left for the chunk's pull request into `main`: the soak, the native builds, the bench, the chart's lint, the Python client, the GUI against a plane, the desktop crate's `cargo test`, the extension's tests, and every suite for a change to a workflow, the version or `PROTOCOL.md` alone.
 
 ## The suite that needs a cluster
 
@@ -328,7 +344,8 @@ A failure is a harness regression until shown otherwise: the step prints the run
 | workflow | what | called by |
 |---|---|---|
 | `ci.yml` | every check; focused or full | pull requests into `main`, pushes to `main`, `nightly.yml`, `release.yml` |
-| `dev-check.yml` | compile, credo, schema, client builds (the VS Code extension's `.vsix` kept as the run's artifact), and the decisions' check and the citation check whatever changed; no tests but the cluster suite, when the change touches what it deploys | every other pull request: into a `development-*` chunk ([fixing-issues.md](fixing-issues.md)), or stacked on another branch |
+| `dev-check.yml` | [the light check](#the-light-check): compile, credo, schema, client builds (the VS Code extension's `.vsix` kept as the run's artifact), the test suites of what changed, and the decisions' check and the citation check whatever changed | every other pull request: into a `development-*` chunk ([fixing-issues.md](fixing-issues.md)), or stacked on another branch |
+| `umbrella-tests.yml` | the umbrella apps' suites, a leg for each app the caller's plan names (`scripts/test-legs`) | `ci.yml`, `dev-check.yml` |
 | `cluster.yml` | the suite that needs a cluster, on kind ([above](#the-suite-that-needs-a-cluster)) | `ci.yml`, `dev-check.yml` |
 | `licences.yml` | every locked package's licence against the policy in `scripts/licences.exs`, and `docs/third-party-licences.md`, `THIRD-PARTY-NOTICES.txt` and the chart's LICENSE and NOTICE current; `mix hex.audit` on both Mix locks, so a Hex security advisory fails the pull request, and the nightly finds one published against a lock nobody has changed | every pull request, `nightly.yml` |
 | `pages.yml` | the documentation site (`mkdocs.yml`), strict: a broken link, a nav entry to a missing page or a page left out of the nav fails it; on `main`, published to GitHub Pages | every pull request, pushes to `main` |

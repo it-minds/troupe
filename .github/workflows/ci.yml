@@ -127,6 +127,7 @@ jobs:
               - .credo.exs
               - .formatter.exs
               - scripts/dev-up
+              - scripts/test-legs
               - dev/docker-compose.yml
             troupe_protocol: [apps/troupe_protocol/**]
             troupe_core: [apps/troupe_core/**]
@@ -218,16 +219,9 @@ jobs:
               - .github/workflows/native.yml
               - .github/workflows/signing.yml
 
-      # Which umbrella apps to test follows the dependency graph, read from the apps' own
-      # `mix.exs` rather than written down here, so it cannot drift: a change to an app
-      # tests it and every app that depends on it, directly or not. Today that is
-      #
-      #   troupe_protocol  <- every app
-      #   troupe_core      <- troupe_gateway, troupe_daemon, troupe_worker
-      #   troupe_gateway   <- troupe_daemon, troupe_worker
-      #   troupe_plane     <- troupe_worker
-      #
-      # and the rest are leaves.
+      # Which umbrella apps to test, and the jobs their suites run in, is `scripts/test-legs`'s
+      # to say, here and in `dev-check.yml`: a change to an app tests it and every app that
+      # depends on it, directly or not.
       - name: Plan
         id: plan
         env:
@@ -237,45 +231,16 @@ jobs:
           F: ${{ toJSON(steps.filter.outputs) }}
         run: |
           on() { [ "$FULL" = true ] || [ "$(echo "$F" | jq -r --arg k "$1" '.[$k] // "false"')" = true ]; }
-          deps_of() { grep -oE '\{:troupe_[a-z0-9_]+, in_umbrella: true' "apps/$1/mix.exs" | sed -E 's/\{:([a-z0-9_]+).*/\1/'; }
 
-          all=$(ls apps)
           if on shared || on umbrella; then
-            apps="$all"
+            changed=--all
           else
-            apps=""
-            for app in $all; do on "$app" && apps="$apps $app"; done
-            # Add every app that depends on one already in the set, until nothing changes.
-            grew=true
-            while $grew; do
-              grew=false
-              for app in $all; do
-                case " $apps " in *" $app "*) continue ;; esac
-                for dep in $(deps_of "$app"); do
-                  case " $apps " in *" $dep "*) apps="$apps $app"; grew=true; break ;; esac
-                done
-              done
-            done
+            changed=""
+            for app in $(ls apps); do on "$app" && changed="$changed $app"; done
           fi
-          json=$(printf '%s\n' $apps | jq -R . | jq -cs 'map(select(. != "")) | sort')
-          # The jobs the suites run in. Each app's suite needs some of: the native tools (inotify
-          # for the watcher, bubblewrap for the sandbox), the compose services (MinIO and
-          # OpenBao, and Postgres, which comes up with them), the plane's migrated test database.
-          # Read from what the app's tests reach: `Troupe.Sandbox` and the watch backends
-          # (core, worker, and the gateway's files), `ObjectStoreCase` and the development OpenBao
-          # (protocol, gateway, plane, worker), the plane's Repo (plane, and the worker, which
-          # starts it). A suite that needs a service its job did not start skips or fails loudly.
-          # The apps that need none of them share one job, run one after another.
-          legs=$(echo "$json" | jq -c '
-            def g: if . == "troupe_a2a" or . == "troupe_daemon" or . == "troupe_operator" then "light" else . end;
-            def uses($set): any(.[]; . as $a | $set | index($a) != null);
-            group_by(g) | map({
-              name: join(", "),
-              apps: join(" "),
-              native: uses(["troupe_core", "troupe_gateway", "troupe_worker"]),
-              services: uses(["troupe_gateway", "troupe_plane", "troupe_protocol", "troupe_worker"]),
-              database: uses(["troupe_plane", "troupe_worker"])
-            })')
+          plan=$(scripts/test-legs $changed)
+          json=$(echo "$plan" | sed -n 's/^apps=//p')
+          legs=$(echo "$plan" | sed -n 's/^legs=//p')
           has() { echo "$json" | jq -e --arg a "$1" 'index($a) != null' >/dev/null; }
           flag() { if "$@"; then echo true; else echo false; fi; }
 
@@ -424,115 +389,18 @@ jobs:
             exit 1
           fi
 
-  # One leg per app the change can have broken, in parallel, and the apps that need nothing
-  # beyond the compiler share one. Each leg compiles the umbrella (from the cache), starts
-  # only what its suites reach (see `legs` in the plan) and runs each app's suite as
-  # `mix test` at the root does, one app after another.
+  # One leg per app the change can have broken, in parallel (`umbrella-tests.yml`, which
+  # `dev-check.yml` calls too, with the legs the plan lists).
   test:
-    name: test ${{ matrix.leg.name }}
+    name: test
     needs: [changes]
     if: needs.changes.outputs.server == 'true'
-    runs-on: ubuntu-26.04
-    # One pass of the slowest suite is a few minutes; a full run's ten passes of the
-    # worker's take about twenty.
-    timeout-minutes: ${{ inputs.soak > 0 && 60 || 25 }}
-    strategy:
-      fail-fast: false
-      matrix:
-        leg: ${{ fromJSON(needs.changes.outputs.legs) }}
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: erlef/setup-beam@v1
-        with:
-          elixir-version: ${{ env.ELIXIR_VERSION }}
-          otp-version: ${{ env.OTP_VERSION }}
-
-      - uses: mlugg/setup-zig@v2
-        with:
-          version: ${{ env.ZIG_VERSION }}
-
-      # inotify-tools: the native watch backend needs it; without it those tests skip
-      # and the polling backend is all that gets covered — and the done item that says
-      # a written file reaches subscribers inside a second is not met by polling.
-      # bubblewrap: `Troupe.SandboxTest` is the only thing that proves one session
-      # cannot see another's workspace, and it needs a real sandbox to prove it in.
-      - name: Install inotify-tools and bubblewrap
-        if: matrix.leg.native
-        run: |
-          sudo apt-get update && sudo apt-get install -y inotify-tools bubblewrap
-
-          # Ubuntu 24.04 restricts unprivileged user namespaces through AppArmor, and
-          # an unprivileged user namespace is the whole of how bubblewrap builds a
-          # sandbox without being root. Left on, bwrap answers every one of those tests
-          # with "setting up uid map: Permission denied" — which looks like a sandbox
-          # that refused, and is a runner that refused.
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-
-      # Postgres, MinIO and OpenBao, from the same compose file a laptop uses, on the
-      # same ports `config/config.exs` names. Not three `services:` blocks: the bucket
-      # needs versioning enabled and OpenBao needs a transit engine and a signing key
-      # before anything can mint a token, and `services:` has nowhere to put that.
-      - name: Postgres, MinIO and OpenBao
-        if: matrix.leg.services
-        run: scripts/dev-up
-
-      # Keyed on the lock and on the code, so a merge refreshes it: a key on the lock
-      # alone is saved once and never again, and the cached `_build` then ages with every
-      # merge until each job recompiles most of the umbrella. A miss restores the nearest
-      # earlier one (the same lock first), and the job saves its own at the end.
-      - uses: actions/cache@v6
-        with:
-          path: |
-            deps
-            _build
-          key: ${{ runner.os }}-mix-test-${{ hashFiles('mix.lock') }}-${{ hashFiles('apps/**/*.ex', 'apps/**/mix.exs', 'config/**') }}
-          restore-keys: |
-            ${{ runner.os }}-mix-test-${{ hashFiles('mix.lock') }}-
-            ${{ runner.os }}-mix-
-
-      - run: mix deps.get
-
-      # The same two commands `test_helper.exs` tells a developer to run when it finds
-      # no database; the sandbox then owns every transaction the suite opens.
-      - name: Migrate the plane's test database
-        if: matrix.leg.database
-        run: MIX_ENV=test mix ecto.create --quiet && MIX_ENV=test mix ecto.migrate --quiet
-
-      # From the umbrella's root with the app's own test directory, not from inside the
-      # app: some suites read across the umbrella — `troupe_protocol`'s checks every
-      # app's version and borrows the operator's fixtures — and only the root loads it all.
-      # A leg of several apps runs each in turn, whatever the one before did, and fails
-      # when any did; each app's own `Result:` line is under its heading in the log.
-      - name: Test
-        id: test
-        env:
-          APPS: ${{ matrix.leg.apps }}
-        run: |
-          status=0
-          for app in $APPS; do
-            echo "::group::$app"
-            mix test "apps/$app/test" || { status=1; echo "Result: $app failed"; }
-            echo "::endgroup::"
-          done
-          exit "$status"
-
-      # A full run's soak: the suite is concurrent, and a race that shows up one time in
-      # five is a bug this project cares about. The nightly and a release owe it; a pull
-      # request and an ordinary merge do not. Every run goes on whatever the last did
-      # (each with a seed of its own), also after the first pass failed, and the step
-      # names every test that failed in any of them (`scripts/flake-hunt`).
-      - name: Test, ${{ inputs.soak }} more times
-        if: inputs.soak > 0 && (success() || steps.test.outcome == 'failure')
-        env:
-          SOAK: ${{ inputs.soak }}
-          APPS: ${{ matrix.leg.apps }}
-        run: |
-          status=0
-          for app in $APPS; do
-            scripts/flake-hunt "$SOAK" mix test "apps/$app/test" || status=1
-          done
-          exit "$status"
+    uses: ./.github/workflows/umbrella-tests.yml
+    with:
+      legs: ${{ needs.changes.outputs.legs }}
+      soak: ${{ inputs.soak || 0 }}
+    permissions:
+      contents: read
 
   chart:
     name: helm lint, render, kubeconform
