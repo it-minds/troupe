@@ -43,7 +43,10 @@ defmodule Troupe.Plane.Gitops do
       profiles read next already see the new version.
     * `Troupe.Plane.Gitops.Profiles`, the profiles and the cluster policy.
     * `Troupe.Plane.Gitops.Triggers`, after the profiles, so that a pass reads a trigger
-      after the profile it names.
+      after the profile it names. Only where the repository holds the triggers: a
+      deployment may leave them to the plane (`gitops_triggers: plane`), and then a pass
+      makes no row of a `Trigger` resource, the plane lists them to copy as a direct plane
+      does, and a row a pass once followed is kept as a copy of its resource.
     * `Troupe.Plane.Gitops.GitHubApp`, the plane's GitHub App and the teams' repositories,
       never its key.
 
@@ -116,7 +119,11 @@ defmodule Troupe.Plane.Gitops do
 
   @doc "Every kind a pass reads."
   @spec sources() :: [module()]
-  def sources, do: [ConfigBundles, Profiles, Triggers, GitHubApp]
+  def sources do
+    if triggers_held?(),
+      do: [ConfigBundles, Profiles, Triggers, GitHubApp],
+      else: [ConfigBundles, Profiles, GitHubApp]
+  end
 
   @doc """
   Where the resources come from, as a person should read it: the repository and path the
@@ -128,6 +135,19 @@ defmodule Troupe.Plane.Gitops do
   @doc "Whether this plane is in GitOps mode."
   @spec enabled?() :: boolean()
   def enabled?, do: Provision.mode() == :gitops
+
+  @doc """
+  Who holds this plane's triggers: `:repository` in GitOps mode where the deployment left
+  them there, the default, and `:plane` in direct mode or where it left them to the plane.
+  """
+  @spec triggers() :: :repository | :plane
+  def triggers do
+    if enabled?() and Settings.get("gitops_triggers") != :plane, do: :repository, else: :plane
+  end
+
+  @doc "Whether a repository holds this plane's triggers, so that a write to one is refused."
+  @spec triggers_held?() :: boolean()
+  def triggers_held?, do: triggers() == :repository
 
   @doc """
   The refusal a write to what a repository holds gets on this plane, whoever asked:
@@ -156,8 +176,18 @@ defmodule Troupe.Plane.Gitops do
   # -- a pass -----------------------------------------------------------------
 
   @doc "One pass over every kind: what became of each resource and each row, by kind."
+  #
+  # Where the plane holds the triggers, the rows a pass followed before the switch become
+  # copies of their resources first, and what an earlier pass reported of the triggers goes.
   @spec sync_all() :: %{String.t() => {:ok, [outcome()]} | {:error, term()}}
-  def sync_all, do: Map.new(sources(), &{&1.kind(), sync(&1)})
+  def sync_all do
+    if not triggers_held?() do
+      :ok = Triggers.release()
+      if reports(Triggers.kind()) != [], do: remember(Triggers.kind(), [])
+    end
+
+    Map.new(sources(), &{&1.kind(), sync(&1)})
+  end
 
   @doc """
   One pass over one kind.

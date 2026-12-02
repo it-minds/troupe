@@ -173,7 +173,7 @@ export function answeredLine(p: ProposalState, mine: boolean): string {
   const who = mine ? "You" : (p.answeredByName ?? p.answeredBy ?? "The owner");
   switch (p.decision) {
     case "accepted":
-      if (p.result?.yaml) return `${who} took the Trigger resource that reruns ${title}, to commit to the repository this plane's triggers come from.`;
+      if (p.result?.yaml) return `${who} took the Trigger resource that would rerun ${title}, to commit to the repository this plane's triggers come from. It is not on: nothing reruns it until that file is committed and applied.`;
       return `${who} turned on a rerun of ${title}, ${scheduleWords(p.result?.cron ?? p.draft.source.cron)}.`;
     case "later":
       return mine ? `Not now: not asked again in this session about ${title}.` : `${who} said not now to rerunning ${title}.`;

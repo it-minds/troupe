@@ -147,6 +147,15 @@ defmodule Troupe.ProposalCommandTest do
     assert Proposal.accepted(%{"yaml" => "kind: Trigger\n", "path" => "triggers/eng/x.yaml"}) =~
              "Commit this as triggers/eng/x.yaml"
 
+    # Handing back the file turns nothing on, and the line says so.
+    assert Proposal.accepted(%{"yaml" => "kind: Trigger\n", "path" => "triggers/eng/x.yaml"}) =~
+             "It is not on: nothing reruns it until this is committed and applied"
+
+    assert Proposal.answered(
+             %{"decision" => "accepted", "result" => %{"yaml" => "kind: Trigger\n"}},
+             "Weekly numbers"
+           ) =~ "It is not on: nothing reruns it until that file is committed and applied."
+
     assert Proposal.not_here() =~ "nothing on this computer runs one"
   end
 end

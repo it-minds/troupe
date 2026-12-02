@@ -116,4 +116,19 @@ describe("a direct plane's Trigger resources", () => {
     expect(says("In the repository")).toBe(false);
     expect(button("Copy nightly-review")).toBeNull();
   });
+
+  it("is listed and copied on a gitops plane that leaves the triggers to the plane, which locks nothing", async () => {
+    fake.admin.mode = "gitops";
+    fake.admin.gitopsTriggers = "plane";
+    fake.admin.applyTrigger("core.nightly-review", review);
+    await open("#/triggers/core");
+    await waitFor(() => card("core.nightly-review"), "the resources in the repository");
+    await sees("In the repository");
+    expect(says("Held in a repository")).toBe(false);
+    (await waitFor(() => button("Copy nightly-review"), "the copy button")).click();
+    await waitFor(() => says("becomes a trigger of core, made from the resource core.nightly-review at generation 1"), "the preview");
+    button("Copy nightly-review", document.querySelector(".preview")!)!.click();
+    await waitFor(() => says("Recorded in the audit as trigger.copy on core/nightly-review"), "the audit's note");
+    expect(trigger("core", "nightly-review")).toBeDefined();
+  });
 });

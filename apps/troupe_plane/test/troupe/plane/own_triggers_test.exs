@@ -228,6 +228,36 @@ defmodule Troupe.Plane.OwnTriggersTest do
                call("trigger.own.put", put_params(%{"team" => "ops"}), bea)
     end
 
+    # #1312: the person says whether they are told on their own clients when a run ends;
+    # an edit that does not say keeps what they said.
+    test "tells the person a run ended only where they ask", %{bea: bea, team: team} do
+      assert {:ok, %{"trigger" => row}} = call("trigger.own.put", put_params(), bea)
+      assert row["notify_on_end"] == false
+      refute Triggers.get(team, "morning-prs").notify_on_end
+
+      assert {:ok, %{"trigger" => row}} =
+               call(
+                 "trigger.own.put",
+                 %{"team" => "eng", "name" => "morning-prs", "notify_on_end" => true},
+                 bea
+               )
+
+      assert row["notify_on_end"] == true
+
+      assert {:ok, %{"trigger" => row}} =
+               call(
+                 "trigger.own.put",
+                 %{"team" => "eng", "name" => "morning-prs", "prompt" => "Only the merged ones."},
+                 bea
+               )
+
+      assert row["notify_on_end"] == true
+      assert Triggers.get(team, "morning-prs").notify_on_end
+
+      assert {:error, %{data: %{field: "notify_on_end"}}} =
+               call("trigger.own.put", put_params(%{"notify_on_end" => "yes"}), bea)
+    end
+
     test "a run's budget is at most the person's own", %{bea: bea} do
       {:ok, bea} = Identity.set_budget(bea, 500_000)
 
@@ -445,6 +475,35 @@ defmodule Troupe.Plane.OwnTriggersTest do
       team: team
     } do
       Repo.insert!(%Report{kind: "Trigger", name: "eng.weekly", problem: "missing", reasons: []})
+
+      assert {:ok, %{"deleted" => true}} =
+               call("trigger.own.delete", %{"trigger" => "weekly"}, ada)
+
+      assert Triggers.get(team, "weekly") == nil
+    end
+  end
+
+  describe "on a gitops plane that leaves the triggers to the plane" do
+    setup do
+      Application.put_env(:troupe_plane, :provisioning_mode, :gitops)
+      Application.put_env(:troupe_plane, :gitops_triggers, :plane)
+
+      on_exit(fn ->
+        Application.delete_env(:troupe_plane, :provisioning_mode)
+        Application.delete_env(:troupe_plane, :gitops_triggers)
+      end)
+    end
+
+    test "a put makes the trigger, and a switch and a removal work, as on a direct plane", %{
+      ada: ada,
+      bea: bea,
+      team: team
+    } do
+      assert {:ok, %{"created" => true}} = call("trigger.own.put", put_params(), bea)
+      assert Triggers.get(team, "morning-prs").principal_id
+
+      assert {:ok, _} = call("trigger.own.disable", %{"trigger" => "weekly"}, ada)
+      refute Triggers.get(team, "weekly").enabled
 
       assert {:ok, %{"deleted" => true}} =
                call("trigger.own.delete", %{"trigger" => "weekly"}, ada)

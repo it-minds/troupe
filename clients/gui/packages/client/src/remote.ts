@@ -53,6 +53,23 @@ export function when(iso: string): string {
 /** A row of the plane's `remote.list`, as it says it. */
 export type RemoteListRow = Record<string, unknown>;
 
+/**
+ * A run of a trigger that names the person ended, and the trigger asks for them to hear
+ * (`trigger.run_ended`, troupe #1312): which trigger, the session to open, and how it went.
+ */
+export interface RunEnded {
+  run_id: string;
+  session_id: string;
+  team: string | null;
+  trigger: string;
+  /** `done` or `failed`, as the run listing says it. */
+  state: string;
+  done_reason?: string | null;
+  failed_reason?: string | null;
+  pull_request?: string | null;
+  ended_at?: string;
+}
+
 export interface RemoteWatchOptions {
   planeUrl: string;
   /** The person's plane token, the one `/rpc` takes; asked again at each dial and renewal. */
@@ -64,6 +81,8 @@ export interface RemoteWatchOptions {
    * and each time one is made, changed or taken back. A plane from before them says none.
    */
   onInvites?: (invites: Invitation[]) => void;
+  /** A run of a trigger that names the person ended (troupe #1312): told once, as it ends. */
+  onRunEnded?: (ended: RunEnded) => void;
   /**
    * Whether the watch is up: `true` once it opens, `false` each time a dial fails or the
    * socket drops. A list it pushed is news only while it is up; a caller asks again at each
@@ -134,6 +153,11 @@ export function watchRemote(opts: RemoteWatchOptions): RemoteWatch {
             if (method === "invites.changed") {
               invited = true;
               opts.onInvites?.(invitationsFrom((params as { invites?: unknown } | null)?.invites));
+              return;
+            }
+            if (method === "trigger.run_ended") {
+              const ended = params as Partial<RunEnded> | null;
+              if (typeof ended?.session_id === "string" && typeof ended.trigger === "string") opts.onRunEnded?.(ended as RunEnded);
               return;
             }
             if (method !== "remote.changed") return;

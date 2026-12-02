@@ -22,7 +22,7 @@ defmodule Troupe.Plane.KMSCheck do
   """
 
   alias Troupe.KMS.Policy
-  alias Troupe.Plane.{GitHub, Signing, Tokens, Triggers}
+  alias Troupe.Plane.{GitHub, Push, Signing, Tokens, Triggers}
   alias Troupe.Plane.GitHub.{Key, WebhookSecret}
 
   require Logger
@@ -112,6 +112,9 @@ defmodule Troupe.Plane.KMSCheck do
   defp required_now(%{id: "trigger-signatures"} = grant),
     do: %{grant | required: Triggers.signatures?()}
 
+  # The Web Push key's is needed once push is on.
+  defp required_now(%{id: "web-push"} = grant), do: %{grant | required: Push.enabled?()}
+
   defp required_now(grant), do: grant
 
   # The deployment's mounts and key names, as the modules that use them read them.
@@ -124,7 +127,8 @@ defmodule Troupe.Plane.KMSCheck do
       session_key: transit[:key] || "troupe-session-tokens",
       signing_key: Signing.name(),
       github_key: Key.name(),
-      github_webhook_key: WebhookSecret.name()
+      github_webhook_key: WebhookSecret.name(),
+      web_push_key: Push.Key.name()
     ]
   end
 

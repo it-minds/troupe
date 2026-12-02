@@ -231,6 +231,13 @@ plane:
     # URL and a path, shown beside "Held in a repository". Display only; the plane never
     # reads it.
     source: ""
+    # Who holds the triggers in gitops mode. `repository`: Trigger resources the plane
+    # follows, and refuses every write to. `plane`: the repository keeps the profiles and the
+    # policy, and the triggers are rows the console, team admins and members make, as on a
+    # direct plane; Trigger resources in the namespace are listed to copy, and the Role gets
+    # only get and list on them. Switching a running plane to `plane` keeps every trigger as
+    # a copy of its resource. docs/admin/gitops.md, "Triggers made on a gitops plane".
+    triggers: repository
   # The identity provider group whose members administer the platform. Membership is
   # the provider's business and is never edited in Troupe.
   platformAdminGroup: troupe-platform-admins

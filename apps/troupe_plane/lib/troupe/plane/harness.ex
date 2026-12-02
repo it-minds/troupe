@@ -43,6 +43,7 @@ defmodule Troupe.Plane.Harness do
     Names,
     Placement,
     ProfileView,
+    Push,
     Remote,
     Sessions,
     Signing
@@ -150,6 +151,11 @@ defmodule Troupe.Plane.Harness do
     # What a new session of theirs in a team reads, as one list of topics.
     "memory.in_effect" => :observe,
     "me.clients" => :observe,
+    # The person's browsers that take Web Push (#1315): whether the plane sends it and the
+    # key a browser subscribes with, and one browser kept or forgotten.
+    "me.push" => :observe,
+    "me.push.subscribe" => :control,
+    "me.push.unsubscribe" => :control,
     "me.connections.list" => :observe,
     "me.connections.grant" => :control,
     "teams.list" => :observe,
@@ -456,8 +462,14 @@ defmodule Troupe.Plane.Harness do
          # `sensitive`: a row's `sensitive`, `session.sensitive.set`, `session.create`'s
          # `sensitive` and the share requests a sensitive session's profile holds.
          # `own_triggers`: `trigger.own.list`, `.put`, `.disable`, `.enable` and `.delete`;
-         # a list row's `kind` says whether a put may edit it.
-         "capabilities" => %{"lifespans" => true, "sensitive" => true, "own_triggers" => true}
+         # a list row's `kind` says whether a put may edit it. `web_push`: `me.push`,
+         # `.subscribe` and `.unsubscribe`, whether or not the plane has push on.
+         "capabilities" => %{
+           "lifespans" => true,
+           "sensitive" => true,
+           "own_triggers" => true,
+           "web_push" => true
+         }
        }}
     end
   end
@@ -785,6 +797,12 @@ defmodule Troupe.Plane.Harness do
   defp handle("me.clients", _params, %{user: user}) do
     {:ok, %{"clients" => ClientsSeen.of(user)}}
   end
+
+  defp handle("me.push", _params, _context), do: Push.about()
+
+  defp handle("me.push.subscribe", params, %{user: user}), do: Push.subscribe(user, params)
+
+  defp handle("me.push.unsubscribe", params, %{user: user}), do: Push.unsubscribe(user, params)
 
   defp handle("teams.list", _params, %{user: user}) do
     {:ok, %{"teams" => Enum.map(Identity.teams_for(user), &team_json/1)}}

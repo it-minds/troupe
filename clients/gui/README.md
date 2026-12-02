@@ -321,6 +321,8 @@ apps/desktop/src
   hooks.ts        React bindings over the stores above; no protocol knowledge
   notify.ts       a notification when a session finishes or asks while nobody is looking,
                   and its answer: a click, or the window back soon after, opens the session
+  background.ts   closing the window keeps the app running in the tray, said once, and
+                  starting at login; the shell's half is src-tauri/src/background.rs
   theme.ts        which theme and mode this person reads in; the only place that knows
   tokens.css      generated from docs/design/themes/*.tokens.json — do not edit
   mark.ts         the mask's geometry, generated from the same files — do not edit

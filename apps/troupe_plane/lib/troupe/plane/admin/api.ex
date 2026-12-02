@@ -536,6 +536,12 @@ defmodule Troupe.Plane.Admin.API do
         "An absolute http or https URL told when a run ends. Loopback and link-local are refused, and the host must be one this deployment's egress policy allows."
     },
     %Argument{
+      name: "notify_on_end",
+      type: :boolean,
+      description:
+        "Whether the people in notify are told on their own clients when a run ends. false where absent."
+    },
+    %Argument{
       name: "concurrency",
       type: :integer,
       description:
@@ -1504,7 +1510,7 @@ defmodule Troupe.Plane.Admin.API do
       name: "admin.provisioning.mode",
       function: :provisioning_mode,
       summary:
-        "Whether this plane writes profiles to the cluster itself (direct) or reads them and the triggers from resources a repository holds (gitops), where a write to either is refused. Worth knowing before writing one.",
+        "How this plane provisions, mode: direct, where it writes profiles to the cluster itself, or gitops, where it reads them from resources a repository holds and refuses a write; and who holds its triggers, triggers: repository (gitops only), where a write to one is refused too, or plane, where admin.trigger.put, a proposal's yes and a member's own triggers make them. Worth knowing before writing one.",
       risk: :read
     },
     %Method{
@@ -2024,7 +2030,7 @@ defmodule Troupe.Plane.Admin.API do
       name: "admin.triggers.list",
       function: :triggers_list,
       summary:
-        "A team's triggers: what fires them, what they run, and whether they are enabled. On a gitops plane each carries `gitops`: the Trigger resource it comes from, the generation it was read at, and any problem the last pass reported (`refused` with the reasons, or `missing`). A refused resource of the team with no trigger behind it is listed too, and a platform admin also sees those that name no team here, with team null.",
+        "A team's triggers: what fires them, what they run, and whether they are enabled. On a gitops plane whose repository holds the triggers each carries `gitops`: the Trigger resource it comes from, the generation it was read at, and any problem the last pass reported (`refused` with the reasons, or `missing`). A refused resource of the team with no trigger behind it is listed too, and a platform admin also sees those that name no team here, with team null.",
       risk: :read,
       arguments: [
         %Argument{name: "team", type: :string, required: true, description: "The team's name."}
@@ -2034,7 +2040,7 @@ defmodule Troupe.Plane.Admin.API do
       name: "admin.trigger.put",
       function: :trigger_put,
       summary:
-        "Create or update a trigger. A new webhook trigger is made with its key: the answer carries key and url once, and nothing shows the key again (a trigger on a GitHub repository needs none). A signature sent with it is set as well: the answer carries signature {scheme, header} and, where the plane minted it, secret, once; where OpenBao would not take the secret the trigger is saved and signature_refused says why. Refused on a gitops plane as managed_by_gitops, switching one on or off included: there a repository holds the triggers, and a change is a commit to it.",
+        "Create or update a trigger. A new webhook trigger is made with its key: the answer carries key and url once, and nothing shows the key again (a trigger on a GitHub repository needs none). A signature sent with it is set as well: the answer carries signature {scheme, header} and, where the plane minted it, secret, once; where OpenBao would not take the secret the trigger is saved and signature_refused says why. Refused on a gitops plane whose repository holds the triggers as managed_by_gitops, switching one on or off included: a change is a commit there. Where the deployment left the triggers to the plane (admin.provisioning.mode says triggers: plane) it works as on a direct plane.",
       risk: :write,
       arguments: [
         %Argument{
@@ -2051,7 +2057,7 @@ defmodule Troupe.Plane.Admin.API do
       name: "admin.trigger.delete",
       function: :trigger_delete,
       summary:
-        "Remove a trigger. Its runs go with it; the sessions they created do not. Refused on a gitops plane as managed_by_gitops, except for a trigger the cluster has no resource for (reported missing).",
+        "Remove a trigger. Its runs go with it; the sessions they created do not. Refused on a gitops plane whose repository holds the triggers as managed_by_gitops, except for a trigger the cluster has no resource for (reported missing).",
       risk: :destructive,
       confirm: "name",
       arguments: [
@@ -2151,7 +2157,7 @@ defmodule Troupe.Plane.Admin.API do
       name: "admin.triggers.repository",
       function: :triggers_repository,
       summary:
-        "On a direct plane, the team's Trigger resources in the plane's namespace, which the plane lists and never acts on by itself: each with its generation, whether it would pass the plane's checks today and why not, and where the team's row of its name stands against it (copy: copied, changed with a field-by-field diff, differs after a console edit, or not_copied). Copied rows whose resource has gone are in gone, and keep running. A platform admin also sees resources that name no team here, with team null. listed is false, with the reason, where the cluster did not answer. Refused on a gitops plane, where the rows follow the resources.",
+        "On a plane that holds its triggers (direct, or gitops with triggers: plane), the team's Trigger resources in the plane's namespace, which the plane lists and never acts on by itself: each with its generation, whether it would pass the plane's checks today and why not, and where the team's row of its name stands against it (copy: copied, changed with a field-by-field diff, differs after a console edit, or not_copied). Copied rows whose resource has gone are in gone, and keep running. A platform admin also sees resources that name no team here, with team null. listed is false, with the reason, where the cluster did not answer. Refused on a gitops plane whose repository holds the triggers, where the rows follow the resources.",
       risk: :read,
       arguments: [
         %Argument{name: "team", type: :string, required: true, description: "The team's name."}
@@ -2161,7 +2167,7 @@ defmodule Troupe.Plane.Admin.API do
       name: "admin.trigger.copy",
       function: :trigger_copy,
       summary:
-        "On a direct plane, make a trigger from a Trigger resource in the plane's namespace, or copy it again onto the row made from it, which keeps its URL, key, runs and revisions. Refused with the reasons where the resource would not pass the plane's checks. A webhook trigger with no key gets one: the answer carries key and url once. The row records the resource and its generation; audited as trigger.copy. Refused on a gitops plane as managed_by_gitops.",
+        "On a plane that holds its triggers (direct, or gitops with triggers: plane), make a trigger from a Trigger resource in the plane's namespace, or copy it again onto the row made from it, which keeps its URL, key, runs and revisions. Refused with the reasons where the resource would not pass the plane's checks. A webhook trigger with no key gets one: the answer carries key and url once. The row records the resource and its generation; audited as trigger.copy. Refused on a gitops plane whose repository holds the triggers as managed_by_gitops.",
       risk: :write,
       arguments: [
         %Argument{

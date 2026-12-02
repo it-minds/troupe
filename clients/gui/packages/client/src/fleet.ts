@@ -20,6 +20,7 @@ import type { SensitiveMark } from "./sensitive.js";
 import { named } from "./people.js";
 import type { PlaneClient, SessionRow, SessionsFilter } from "./plane.js";
 import { watchRemote } from "./remote.js";
+import type { RunEnded } from "./remote.js";
 import { repositoriesOf, repositoryName } from "./repositories.js";
 import { ErrorCodes } from "./types.js";
 import type { Unseen } from "./types.js";
@@ -391,6 +392,8 @@ export class RemoteSource implements FleetSource {
     private readonly plane: PlaneClient,
     private readonly token: () => Promise<string>,
     private readonly clientInfo?: { name: string; version: string },
+    /** A run of a trigger that names the person ended, as the watch tells it (troupe #1312). */
+    private readonly onRunEnded?: (ended: RunEnded) => void,
   ) {}
 
   watch(push: (rows: FleetRow[]) => void, live: (up: boolean) => void): () => void {
@@ -411,6 +414,7 @@ export class RemoteSource implements FleetSource {
       },
       onLive: live,
       ...(this.clientInfo ? { clientInfo: this.clientInfo } : {}),
+      ...(this.onRunEnded ? { onRunEnded: this.onRunEnded } : {}),
     });
     return () => w.close();
   }

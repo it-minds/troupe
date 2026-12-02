@@ -25,6 +25,7 @@ defmodule Troupe.Plane.Gitops.Triggers do
   | `terms` | `spec.terms`, whose keys are `budgetMicros`, `maxTurns`, `wallClockSeconds` and `approvals` |
   | `visibility`, `review`, `notify`, `concurrency` | the same names |
   | `notify_url` | `spec.notifyUrl` |
+  | `notify_on_end` | `spec.notifyOnEnd`, `false` where absent |
 
   A field the resource leaves out is that field's default, not what the row said before:
   the resource is the whole trigger.
@@ -52,7 +53,7 @@ defmodule Troupe.Plane.Gitops.Triggers do
 
   @behaviour Troupe.Plane.Gitops
 
-  alias Troupe.Plane.{Audit, Fleet, Gitops, Identity, Principals, Provision, Triggers}
+  alias Troupe.Plane.{Audit, Fleet, Gitops, Identity, Principals, Provision, Repo, Triggers}
   alias Troupe.Plane.Triggers.Trigger
 
   require Logger
@@ -76,6 +77,7 @@ defmodule Troupe.Plane.Gitops.Triggers do
     {"review", :review},
     {"notify", :notify},
     {"notifyUrl", :notify_url},
+    {"notifyOnEnd", :notify_on_end},
     {"concurrency", :concurrency}
   ]
 
@@ -103,6 +105,7 @@ defmodule Troupe.Plane.Gitops.Triggers do
     :review,
     :notify,
     :notify_url,
+    :notify_on_end,
     :concurrency
   ]
 
@@ -380,6 +383,47 @@ defmodule Troupe.Plane.Gitops.Triggers do
     :removed
   end
 
+  # -- the plane taking the triggers over ------------------------------------------
+
+  @doc """
+  Make every row a pass followed a copy of its resource, where the deployment has left the
+  triggers to the plane (`gitops_triggers: plane`): the resource and the generation it was
+  read at are recorded as an administrator's copy records them, and the row stops being
+  one a pass deletes when its resource goes. Its id, key, runs and revisions stay, and it
+  goes on firing. Audited once per row as `trigger.copy` by the plane, `via:
+  gitops_triggers`; a row already released has no generation to release again.
+  """
+  @spec release() :: :ok
+  def release do
+    for %Trigger{resource_generation: generation} = trigger <- Triggers.list_all(),
+        not is_nil(generation) do
+      resource = resource_name(trigger.team.name, trigger.name)
+
+      {:ok, _} =
+        Repo.transaction(fn ->
+          {:ok, _} =
+            trigger
+            |> Trigger.generation_changeset(nil)
+            |> Trigger.copy_changeset(resource, generation)
+            |> Repo.update()
+
+          {:ok, _} =
+            Audit.record(@actor, "trigger.copy", "#{trigger.team.name}/#{trigger.name}", %{
+              "__resource__" => resource,
+              "__generation__" => generation,
+              "via" => "gitops_triggers"
+            })
+        end)
+
+      Logger.info(
+        "troupe plane: gitops: trigger #{trigger.team.name}/#{trigger.name} is the plane's " <>
+          "now, kept as a copy of #{resource} at generation #{generation}"
+      )
+    end
+
+    :ok
+  end
+
   @doc """
   The fields of a row, or of a resource's attributes, that say what a trigger is: what an
   audit diff is taken over, and what a copied row is compared with its resource by.
@@ -422,7 +466,8 @@ defmodule Troupe.Plane.Gitops.Triggers do
     spec =
       @fields
       |> Enum.map(fn {key, field} -> {key, spec_value(field, trigger, principal)} end)
-      |> Enum.reject(fn {_key, value} -> blank?(value) end)
+      # Telling nobody is what an absent `notifyOnEnd` says, so a manifest leaves it out.
+      |> Enum.reject(fn {key, value} -> blank?(value) or {key, value} == {"notifyOnEnd", false} end)
       |> Map.new()
 
     %{

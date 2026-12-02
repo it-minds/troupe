@@ -102,7 +102,30 @@ defmodule Troupe.Plane.Settings do
       summary:
         "Whether this plane writes profiles to the cluster, or reads them from resources a repository puts there.",
       consequence:
-        "In direct the console's profile editor changes the cluster when you apply. In gitops the profiles, the cluster policy and the triggers are the resources a repository holds and Flux (or anything like it) applies: the console shows them locked, the admin API refuses to change them, and the plane writes only what no repository could know — workers wanted, teams' volumes, MCP servers. Running a trigger by hand and minting its key still work. Deployment only.",
+        "In direct the console's profile editor changes the cluster when you apply. In gitops the profiles, the cluster policy and, unless the deployment leaves them to the plane, the triggers are the resources a repository holds and Flux (or anything like it) applies: the console shows them locked, the admin API refuses to change them, and the plane writes only what no repository could know — workers wanted, teams' volumes, MCP servers. Running a trigger by hand and minting its key still work. Deployment only.",
+      effect: :restart
+    },
+    # The deployment's too, for the same reason: which of the two owns a trigger is how the
+    # plane was deployed, and a console that could take the triggers back from a repository
+    # would make rows its applier never sees.
+    %Setting{
+      key: "gitops_triggers",
+      label: "Who holds the triggers in gitops",
+      unit: :choice,
+      choices: [
+        repository: "Repository: Trigger resources it holds",
+        plane: "Plane: made in the console and by members"
+      ],
+      group: :provisioning,
+      type: :enum,
+      values: [:repository, :plane],
+      app_key: :gitops_triggers,
+      editable: false,
+      fallback: :repository,
+      summary:
+        "On a gitops plane, whether the triggers are Trigger resources a repository holds, or rows the plane keeps while the repository holds the profiles and the policy.",
+      consequence:
+        "In repository the plane's triggers follow the Trigger resources and every write to one is refused. In plane the console, team admins and members (a proposal's yes, their own triggers) write them as on a direct plane, the Trigger resources in the namespace are listed to copy, and the rows a repository made are kept as copies of their resources. Read only in gitops mode. Deployment only.",
       effect: :restart
     },
     %Setting{
@@ -719,6 +742,24 @@ defmodule Troupe.Plane.Settings do
         "Checked every hour; opening it starts the count again. It goes as a delete would: every version, its files, its links and its comments, " <>
           "in the audit trail. While artifacts are off nothing is removed. The whole organisation's: a team cannot change it yet.",
       effect: :immediate
+    },
+    # Web Push (#1315): a browser told a trigger's run ended with the app closed. Off until
+    # somebody decides the plane may talk to the browsers' push services, which are hosts
+    # outside the deployment.
+    %Setting{
+      key: "web_push",
+      label: "Tell people's browsers through Web Push",
+      unit: :switch,
+      group: :notifications,
+      type: :boolean,
+      fallback: false,
+      summary:
+        "Whether a person may have a browser of theirs, a phone's included, told that a trigger's run ended while the app is closed.",
+      consequence:
+        "On, the plane sends each message to the push service the browser names: Google's, Mozilla's or Apple's, outside the deployment, " <>
+          "so those hosts must be on the egress allowlist. A message says which run ended and how, never what its session said. " <>
+          "Off, nothing is sent, and a browser that subscribed is told nothing until it is on again.",
+      effect: :immediate
     }
   ]
 
@@ -745,6 +786,8 @@ defmodule Troupe.Plane.Settings do
      "Defaults for work started after the change. Running sessions keep what they were given."},
     {:artifacts, "What people may publish",
      "Pages and files people and agents publish for the organisation or a profile's people, served from a host of their own that can reach nothing else. Each team's storage quota is on its Limits tab."},
+    {:notifications, "What people are told away from the app",
+     "Whether the plane reaches a person's browser while the app is closed, through the push service that browser uses. Those services are outside the deployment."},
     {:sign_in, "Where people sign in",
      "The identity provider, on its own screen: saved behind a check against what the provider publishes, undone with reset, and never a lock-out because the break-glass door does not need a provider."},
     {:deployment, "What this plane was deployed with",

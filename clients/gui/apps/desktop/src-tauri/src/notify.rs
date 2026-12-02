@@ -39,7 +39,10 @@ pub fn bring_forward(app: &AppHandle) {
 /// window comes forward, so that coming forward is not taken for the answer to some other
 /// notification.
 pub fn open_session(app: &AppHandle, session: &str) {
-    let _ = app.emit_to("main", OPEN_SESSION, session);
+    // A notification about the app itself names no session, and only brings it forward.
+    if !session.is_empty() {
+        let _ = app.emit_to("main", OPEN_SESSION, session);
+    }
     bring_forward(app);
 }
 

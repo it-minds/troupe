@@ -458,7 +458,7 @@ depends on the machine.
 
 ## The desktop app (Cargo)
 
-537 crates, from `clients/gui/apps/desktop/src-tauri/Cargo.lock`, for every
+543 crates, from `clients/gui/apps/desktop/src-tauri/Cargo.lock`, for every
 platform, build dependencies included.
 
 | package | licence |
@@ -483,6 +483,7 @@ platform, build dependencies included.
 | `atk` | MIT |
 | `atk-sys` | MIT |
 | `atomic-waker` | Apache-2.0 OR MIT |
+| `auto-launch` | MIT |
 | `autocfg` | Apache-2.0 OR MIT |
 | `base64` | MIT OR Apache-2.0 |
 | `bit-set` | Apache-2.0 OR MIT |
@@ -721,6 +722,8 @@ platform, build dependencies included.
 | `objc2-io-surface` | Zlib OR Apache-2.0 OR MIT |
 | `objc2-osa-kit` | Zlib OR Apache-2.0 OR MIT |
 | `objc2-quartz-core` | Zlib OR Apache-2.0 OR MIT |
+| `objc2-security` | Zlib OR Apache-2.0 OR MIT |
+| `objc2-service-management` | Zlib OR Apache-2.0 OR MIT |
 | `objc2-ui-kit` | Zlib OR Apache-2.0 OR MIT |
 | `objc2-user-notifications` | Zlib OR Apache-2.0 OR MIT |
 | `objc2-web-kit` | Zlib OR Apache-2.0 OR MIT |
@@ -730,6 +733,7 @@ platform, build dependencies included.
 | `option-ext` | MPL-2.0 |
 | `ordered-multimap` | MIT |
 | `ordered-stream` | MIT OR Apache-2.0 |
+| `os_info` | MIT |
 | `os_pipe` | MIT |
 | `osakit` | MIT OR Apache-2.0 |
 | `pango` | MIT |
@@ -827,6 +831,7 @@ platform, build dependencies included.
 | `siphasher` | MIT/Apache-2.0 |
 | `slab` | MIT |
 | `smallvec` | MIT OR Apache-2.0 |
+| `smappservice-rs` | MIT |
 | `socket2` | MIT OR Apache-2.0 |
 | `softbuffer` | MIT OR Apache-2.0 |
 | `soup3` | MIT |
@@ -852,6 +857,7 @@ platform, build dependencies included.
 | `tauri-codegen` | Apache-2.0 OR MIT |
 | `tauri-macros` | Apache-2.0 OR MIT |
 | `tauri-plugin` | Apache-2.0 OR MIT |
+| `tauri-plugin-autostart` | Apache-2.0 OR MIT |
 | `tauri-plugin-clipboard-manager` | Apache-2.0 OR MIT |
 | `tauri-plugin-deep-link` | Apache-2.0 OR MIT |
 | `tauri-plugin-dialog` | Apache-2.0 OR MIT |

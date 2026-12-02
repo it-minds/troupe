@@ -233,7 +233,7 @@ repository holds the triggers' definitions as well ([triggers-from-a-repository.
 | `visibility` | `private` or `team` | `team` |
 | `lifespan` | how long each run's session lasts: `throwaway` (erased a set time after it goes quiet, never before it is reviewed), `normal` or `persistent` ([How long a session lasts](../user/sessions.md#how-long-a-session-lasts)); a trigger from a repository has no such field yet, and its runs are normal | `normal` |
 | `review` | `required`: each run waits in the review queue (`admin.runs.list`, `sessions.list` with `needs_review`, the console's count) until somebody reviews it, and a throwaway run is not erased before then. `none`: its runs are never in the queue and a throwaway one is erased when its window has passed; the notification to `notify` is unchanged. Written into each run's origin when it starts, so a run that began before the setting was carried stays queued | `required` |
-| `notify` | subjects granted `collaborator` on every run's session | `[]` |
+| `notify` | subjects granted `collaborator` on every run's session; with `notify_on_end: true` (default `false`) each person among them is also told on their own clients when a run ends, done or failed (`trigger.run_ended` on their watch, PROTOCOL.md §7): a desktop notification that opens the session, never its content | `[]` |
 | `notify_url` | an absolute `http` or `https` URL posted the run's outcome when it ends, never its content; not loopback (`localhost` included), unspecified, link-local, multicast, a cloud metadata address (`fd00:ec2::254`, `100.100.100.200`) or in `100.64.0.0/10`, by address, in any IPv6 spelling of one, or by a name that resolves there (Decision 866), and a host the policy's egress allows, checked when saved and again at send, and posted to the address the second check passed, following no redirect | none |
 | `concurrency` | cap on live runs, 1–100; a firing over it records a `skipped` run | 1 |
 
@@ -317,9 +317,9 @@ the owner's **Turn on** (`session.proposal.accept`, Decision 1111;
 A team admin turns this off for their team with **Members may schedule a report** on the
 team's *Limits* tab (`members_may_schedule`, on by default, under the platform setting of
 the same name, which may only narrow it); off, nothing new is made, and the triggers already
-made keep running. A person holds at most five per team, reruns and puts together. On a
-gitops plane Turn on makes nothing: the owner is handed the `Trigger` resource, with no
-principal, to commit. A "never for this report" is kept per person and artifact.
+made keep running. A person holds at most five per team, reruns and puts together. Where a
+repository holds the triggers Turn on makes nothing: the owner is handed the `Trigger` to
+commit, not on until applied. A "never for this report" is kept per person and artifact.
 
 **A prompt of their own** (Decision 1131; [reruns](../user/reruns.md#a-schedule-of-your-own)):
 `trigger.own.put` makes one as a yes does from typed fields, `allow` only what the profile
@@ -340,8 +340,8 @@ their teams); `initialize` says `own_triggers` where the plane has them:
   sessions stay, and the slot is freed: the five count every own trigger, on or off.
 
 Any other trigger of their teams is refused `forbidden` naming the principal it runs as; one
-outside them is `not_found`. On a gitops plane a switch is refused `managed_by_gitops`, the
-attempt audited, and a removal too except of a row the cluster has no resource for.
+outside them is `not_found`. Where a repository holds the triggers a switch is refused
+`managed_by_gitops`, audited, and a removal too unless the cluster has no resource for it.
 `admin.triggers.list` marks each own trigger `own_by` the person, as the Triggers page does.
 
 ## 3. Unattended session terms

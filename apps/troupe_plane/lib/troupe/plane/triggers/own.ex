@@ -11,8 +11,9 @@ defmodule Troupe.Plane.Triggers.Own do
   time, the team's visibility, `approvals: deny` with `allow` holding only tools the profile
   does not ask before or deny; a run's budget no larger than a yes may give, nor than the
   person's own; the five a person may hold in a team, reruns and puts alike; refused where
-  the team does not let members schedule, and on a gitops plane, where the refusal carries
-  the `Trigger` resource to commit. A put of a name they hold edits it, revised and audited
+  the team does not let members schedule, and on a gitops plane whose repository holds the
+  triggers, where the refusal carries the `Trigger` resource to commit (a gitops plane
+  whose deployment left the triggers to the plane makes it as a direct plane does). A put of a name they hold edits it, revised and audited
   as an administrator's put is. A rerun a yes made is not edited by a put: its prompt is the
   session's draft.
 
@@ -23,7 +24,7 @@ defmodule Troupe.Plane.Triggers.Own do
 
   A switch is a `trigger.put` of `enabled` alone and a removal a `trigger.delete`, audited
   under those actions with the person as actor and `via: own`, so the trail reads as an
-  administrator's does. On a gitops plane a switch is refused as an administrator's is, the
+  administrator's does. Where a repository holds the triggers a switch is refused as an administrator's is, the
   refusal audited; a removal is too, except of a row the cluster has no resource for, which
   nothing in the repository holds. A removal frees one of the five a person may hold in a
   team, which counts every trigger under their own principal there, on or off.
@@ -112,7 +113,7 @@ defmodule Troupe.Plane.Triggers.Own do
 
       :ok = Triggers.delete(trigger)
 
-      if Gitops.enabled?(),
+      if Gitops.triggers_held?(),
         do:
           Gitops.forget(
             GitopsTriggers.kind(),
@@ -125,8 +126,9 @@ defmodule Troupe.Plane.Triggers.Own do
 
   @doc """
   Make, or edit, one of the person's own triggers in `team`: `name`, `profile`, `agent`,
-  `cron` (five fields, UTC), `prompt`, `budget_micros` and `allow`. An edit sends what
-  changes and keeps the rest.
+  `cron` (five fields, UTC), `prompt`, `budget_micros`, `allow` and `notify_on_end`, whether
+  the person is told on their own clients when a run ends. An edit sends what changes and
+  keeps the rest.
   """
   @spec put(User.t(), map()) :: {:ok, map()} | {:error, Error.t()}
   def put(%User{} = user, params) when is_map(params) do
@@ -242,7 +244,8 @@ defmodule Troupe.Plane.Triggers.Own do
          {:ok, cron} <- cron_param(pick(params, kept, "cron")),
          {:ok, prompt} <- prompt_param(pick(params, kept, "prompt")),
          {:ok, budget} <- budget_param(user, pick(params, kept, "budget_micros")),
-         {:ok, allow} <- allow_param(profile, pick(params, kept, "allow")) do
+         {:ok, allow} <- allow_param(profile, pick(params, kept, "allow")),
+         {:ok, told} <- told_param(pick(params, kept, "notify_on_end")) do
       {:ok,
        %{
          "profile" => profile,
@@ -254,6 +257,7 @@ defmodule Troupe.Plane.Triggers.Own do
          "lifespan" => "normal",
          "review" => "required",
          "notify" => [user.subject],
+         "notify_on_end" => told,
          "concurrency" => 1
        }}
     end
@@ -270,7 +274,8 @@ defmodule Troupe.Plane.Triggers.Own do
       "cron" => cron(trigger.source),
       "prompt" => trigger.prompt_template,
       "budget_micros" => terms["budget_micros"],
-      "allow" => terms["allow"]
+      "allow" => terms["allow"],
+      "notify_on_end" => trigger.notify_on_end
     }
   end
 
@@ -377,13 +382,17 @@ defmodule Troupe.Plane.Triggers.Own do
     end
   end
 
+  defp told_param(nil), do: {:ok, false}
+  defp told_param(told) when is_boolean(told), do: {:ok, told}
+  defp told_param(_told), do: invalid("notify_on_end", "notify_on_end is true or false")
+
   defp invalid(field, reason),
     do: {:error, Error.new(:invalid_params, %{field: field, reason: reason})}
 
-  # On a gitops plane nothing is made: the refusal carries the resource to commit, as a
+  # Where a repository holds the triggers nothing is made: the refusal carries the resource to commit, as a
   # proposal's yes hands it over, and the attempt is audited.
   defp not_held_put(user, team, name, fields) do
-    if Gitops.enabled?() do
+    if Gitops.triggers_held?() do
       full = "#{team.name}/#{name}"
 
       {:ok, _} =
@@ -407,6 +416,7 @@ defmodule Troupe.Plane.Triggers.Own do
         lifespan: fields["lifespan"],
         review: fields["review"],
         notify: fields["notify"],
+        notify_on_end: fields["notify_on_end"],
         concurrency: fields["concurrency"]
       }
 
@@ -480,7 +490,8 @@ defmodule Troupe.Plane.Triggers.Own do
       "agent" => trigger.agent,
       "source" => trigger.source,
       "prompt_template" => trigger.prompt_template,
-      "terms" => trigger.terms
+      "terms" => trigger.terms,
+      "notify_on_end" => trigger.notify_on_end
     }
   end
 
@@ -537,7 +548,7 @@ defmodule Troupe.Plane.Triggers.Own do
   # -- what a repository holds --------------------------------------------------------
 
   defp not_held(user, action, team, trigger) do
-    if Gitops.enabled?() do
+    if Gitops.triggers_held?() do
       name = "#{team.name}/#{trigger.name}"
 
       {:ok, _} =
@@ -558,7 +569,7 @@ defmodule Troupe.Plane.Triggers.Own do
   defp removable(user, team, trigger) do
     resource = GitopsTriggers.resource_name(team.name, trigger.name)
 
-    if Gitops.enabled?() and
+    if Gitops.triggers_held?() and
          match?(%{problem: "missing"}, Gitops.report(GitopsTriggers.kind(), resource)),
        do: :ok,
        else: not_held(user, "trigger.delete", team, trigger)
@@ -599,6 +610,7 @@ defmodule Troupe.Plane.Triggers.Own do
       "last_run" => last_run(trigger),
       "budget_micros" => get_in(trigger.terms || %{}, ["budget_micros"]),
       "profile" => trigger.profile,
+      "notify_on_end" => trigger.notify_on_end,
       # The session whose yes made it and the artifact it reruns, where a yes made it.
       "session_id" => made && made.session_id,
       "artifact_id" => made && made.artifact_id

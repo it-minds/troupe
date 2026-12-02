@@ -8,6 +8,11 @@ revision as an edit does, and a resource that goes takes its trigger with it, ru
 included. Each is audited as `trigger.put` or `trigger.delete` by `system:gitops`, with the
 revision it made.
 
+A deployment may instead leave the triggers to the plane while the repository keeps the
+profiles (`plane.gitops.triggers: plane`): then none of this page's following happens, and
+the triggers are made as on a direct plane
+([gitops.md](gitops.md#triggers-made-on-a-gitops-plane)).
+
 One resource per trigger, named **`<team>.<trigger>`**: a trigger's name is unique within
 its team and a resource's within its namespace, a dot is in neither, and a team said once
 has no second field to disagree with. The principal is named by subject.
@@ -48,6 +53,7 @@ spec:
 | `profile`, `agent`, `enabled`, `source`, `visibility`, `review`, `notify`, `concurrency` | the same names, with the defaults in [the table of fields](bundles-and-triggers.md#2-triggers) |
 | `prompt_template` | `spec.promptTemplate` |
 | `notify_url` | `spec.notifyUrl` |
+| `notify_on_end` | `spec.notifyOnEnd`, left out of an export where it is `false` |
 | `terms` ([terms](bundles-and-triggers.md#3-unattended-session-terms)) | `spec.terms`, spelt `budgetMicros`, `maxTurns`, `wallClockSeconds`, `approvals` |
 
 A field the manifest leaves out is its default, not what the trigger said before.

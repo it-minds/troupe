@@ -5,7 +5,8 @@ On a plane with `plane.provisioningMode: gitops`
 a repository holds the `WorkerProfile` manifests; Flux, Argo CD or a pipeline running
 `kubectl apply --server-side` applies them, and the plane never writes git and holds no
 credential for it (Decision 736). The same repository can hold the triggers
-([triggers-from-a-repository.md](triggers-from-a-repository.md)), the GitHub App's settings
+([triggers-from-a-repository.md](triggers-from-a-repository.md)), or leave them to the plane
+([below](#triggers-made-on-a-gitops-plane)), the GitHub App's settings
 ([github.md §8](github.md#8-the-app-from-a-repository)) and, channel by channel, the
 configuration bundles
 ([bundles-and-triggers.md](bundles-and-triggers.md#bundles-from-a-repository)). Teams, their
@@ -19,7 +20,7 @@ resource that goes takes its profile with it, its sessions becoming read-only as
 delete; each is audited as `profile.put` or `profile.delete` by `system:gitops`. The
 scaler's count is the plane's: a row takes `spec.replicas` from the resource when it is
 made, and the scaler's number from then on. The same pass then reads the `Trigger`
-resources (Decision 737) and the `GitHubApp`. Before the profiles it reads the
+resources (Decision 737), where the repository holds the triggers, and the `GitHubApp`. Before the profiles it reads the
 `ConfigBundle` resources, each a channel's bundle, and publishes one as the channel's next
 version when its content changes, so a profile and the prompt its bundle gives it land in
 one pass ([bundles-and-triggers.md](bundles-and-triggers.md#bundles-from-a-repository));
@@ -37,7 +38,7 @@ profile is listed with nothing running), and on the console's **Pods** and the
 profile's own page.
 
 The console shows every profile read-only, marked **Held in a repository** with
-`plane.gitops.source`, and the Triggers page is locked too. `admin.profile.put` and
+`plane.gitops.source`, and the Triggers page is locked too where the repository holds them. `admin.profile.put` and
 `admin.profile.delete` are refused as `managed_by_gitops` and audited with
 `outcome: refused`. The plane writes its three fields (`spec.replicas`, `spec.teams`,
 `spec.mcpServers`) onto a resource only where they differ from what it says, and only onto
@@ -231,6 +232,37 @@ direct-mode Role gives it `get` and `list` on `triggers` and no write.
 Nothing is automatic, and nothing about the row is the resource's but what a copy put
 there. Once every row is a clean copy, switching to `gitops` changes nothing: the first pass
 reads each resource into the row it was copied into, key and runs included.
+
+## Triggers made on a gitops plane
+
+Profiles are infrastructure, reviewed and merged by whoever runs the deployment; a trigger
+is mostly a person's recurring work, which a member makes by saying yes to a proposed rerun
+or by putting a prompt of their own on a schedule
+([bundles-and-triggers.md](bundles-and-triggers.md)). A gitops plane whose repository holds
+the triggers hands that member a `Trigger` file to commit and runs nothing until an
+administrator does. With `plane.gitops.triggers: plane` (`TROUPE_GITOPS_TRIGGERS`) the
+repository keeps the profiles, the policy, the bundles and the GitHub App, and the triggers
+are the plane's, as on a direct plane:
+
+- A pass reads no `Trigger` resource into a row, and reports none `missing`.
+- `admin.trigger.put` and `admin.trigger.delete`, the console's Triggers page, a proposal's
+  yes and `trigger.own.put` work as on a direct plane; nothing is `managed_by_gitops`.
+- `Trigger` resources in the namespace are listed under **In the repository** with
+  **Copy**, as [above](#triggers-from-a-repository-on-a-direct-plane), so a deployment may
+  still keep some of its triggers in git.
+- The chart's Role keeps `get` and `list` on `triggers` and nothing more.
+- `admin.provisioning.mode` answers `{mode, triggers}`, `triggers` being `repository` or
+  `plane` (always `plane` on a direct plane), so an administrator or an agent knows before
+  writing one; `admin.settings.list` shows `gitops_triggers`.
+
+**Switching from `repository` to `plane`.** Redeploy with `plane.gitops.triggers: plane`. At
+its first pass the plane keeps every trigger it read from a resource as a copy of that
+resource: the resource and the generation it was read at are recorded, as a **Copy**
+records them, and each is audited once as `trigger.copy` by `system:gitops`,
+`via: gitops_triggers`. Its URL, key, runs and revisions stay, and it goes on firing. From
+then on drift shows as it does for a copy, and a resource removed from the repository leaves
+its row running until an administrator deletes it. Switching back to `repository` adopts
+each row by its resource's name, as a switch from direct does.
 
 ## Switching a running plane
 

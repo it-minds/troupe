@@ -813,6 +813,8 @@ export interface Trigger {
   /** Subjects made collaborators on every run's session. */
   notify: string[] | Record<string, unknown> | null;
   notify_url?: string | null;
+  /** Whether the people in `notify` are told on their own clients when a run ends; absent from a plane before it. */
+  notify_on_end?: boolean;
   concurrency: number | null;
   last_fired_at: string | null;
   created_by: string | null;

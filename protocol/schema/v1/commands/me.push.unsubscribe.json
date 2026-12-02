@@ -1,0 +1,15 @@
+{
+  "$id": "https://troupe.dev/schema/v1/commands/me.push.unsubscribe.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "endpoint": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "endpoint"
+  ],
+  "title": "me.push.unsubscribe",
+  "type": "object"
+}

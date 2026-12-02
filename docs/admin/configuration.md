@@ -84,6 +84,7 @@ session reads](client-config.md).
 | `TROUPE_SCIM_TOKEN` | unset | the deployment's SCIM bearer; the console can mint its own | `plane.scim.*` |
 | `TROUPE_PLANE_AUDIENCE` | `troupe-plane-api` | `aud` of plane tokens | none |
 | `TROUPE_PROVISIONING_MODE` | `direct` | `direct`: the console writes profiles to the cluster. `gitops`: a repository holds the `WorkerProfile`, `TroupePolicy`, `Trigger` and `GitHubApp` resources and something else applies them ([gitops.md](gitops.md)). Deployment only; in `gitops` the chart's Role drops `create` and `delete` on `WorkerProfile` and reads `Trigger` and `GitHubApp` | `plane.provisioningMode` |
+| `TROUPE_GITOPS_TRIGGERS` | `repository` | who holds the triggers in `gitops` mode. `repository`: `Trigger` resources the plane follows and refuses every write to. `plane`: the repository keeps the profiles and the policy, and the triggers are rows the console, team admins and members make, as on a direct plane; `Trigger` resources are listed to copy, and the chart's Role gets only `get` and `list` on them ([gitops.md](gitops.md#triggers-made-on-a-gitops-plane)). Read only in `gitops` mode; deployment only | `plane.gitops.triggers` |
 | `TROUPE_GITOPS_SOURCE` | unset | the repository and path the console shows beside "Held in a repository". Display only; the plane never reads it | `plane.gitops.source` |
 | `TROUPE_KUBECONFIG` | unset | how the plane reaches Kubernetes to apply profiles and read the policy; unset, the in-pod ServiceAccount; with neither, profiles are saved and reported `not_applied` | none |
 | `TROUPE_WORKER_IMAGE` | unset | the image a profile whose image is `release` runs | `worker.image.*`, tag default `appVersion` |
@@ -225,8 +226,8 @@ fallback; `reset` deletes the row. Reads are cached for five seconds per node. S
 back as set or unset, never as values.
 
 The groups: **administration** (`platform_admin_group`, `groups_claim`, the platform
-budget), **provisioning** (`provisioning_mode` and `gitops_source`, the deployment's, shown
-and not editable), **team defaults** (a team is enabled with
+budget), **provisioning** (`provisioning_mode`, `gitops_triggers` and `gitops_source`, the
+deployment's, shown and not editable), **team defaults** (a team is enabled with
 the budget, its period, the idle timeout and erase-after set here; cache eviction, pins,
 whether members may control sessions and a person's monthly ceiling hold for every team
 at once), **sessions** (managed permission rules and MCP servers only, the default
@@ -286,7 +287,8 @@ What does not move:
 - A plane token minted before the move names nobody afterwards: `/rpc` answers
   `unauthenticated` until the client exchanges again, which it does within fifteen minutes.
   An open console session is turned away and signs in again.
-- In `gitops` mode, a trigger's `notify` list is the repository's: change it there.
+- In `gitops` mode, a trigger's `notify` list is the repository's, unless the deployment
+  left the triggers to the plane (`gitops_triggers: plane`): change it there.
 
 Switching back moves nobody back. People moved to `oid` are not found under their `sub`
 and arrive as new people, so pick the claim before people sign in where you can.

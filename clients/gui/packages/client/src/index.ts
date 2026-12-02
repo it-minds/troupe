@@ -195,6 +195,8 @@ export {
   utcWords,
 } from "./ownTriggers.js";
 export type { OwnTrigger, OwnTriggerAction, OwnTriggerFields, OwnTriggerPut, OwnTriggerRun, OwnTriggers } from "./ownTriggers.js";
+export { applicationServerKey, knowsWebPush, planeKnowsWebPush, runEndedWords } from "./push.js";
+export type { PushAbout, PushSubscriptionWire } from "./push.js";
 export { behind, configurationLine, owedLine, raiseKept, raiseRefusal, updateLine, upgradedText, versionOf } from "./bundle.js";
 export { AGENT_NOT_HERE, moveAsk, movedSentence, moveRefusal, parkedFor, parkedRefusal, parkedSentence } from "./agentMove.js";
 export type { Parked } from "./agentMove.js";
@@ -272,7 +274,7 @@ export type { ArtifactBlocked, ArtifactBlockedKind, ArtifactRetention } from "./
 export { goesDate, goesLine, goesSentence, versionGoes, versionsSentence } from "./retention.js";
 export type { Artifact, ArtifactAudience, ArtifactDetail, ArtifactFile, ArtifactFilter, ArtifactKind, ArtifactLinkUse, ArtifactList, ArtifactNewLink, ArtifactOrigin, ArtifactOwner, ArtifactPerson, ArtifactPublish, ArtifactPut, ArtifactRole, ArtifactScope, ArtifactShare, ArtifactText, ArtifactTicket, ArtifactTransferTo, ArtifactUpload, ArtifactVersion } from "./artifacts.js";
 export { openRemote, remoteRefusal, watchRemote, when as remoteWhen } from "./remote.js";
-export type { RemoteListRow, RemoteWatch, RemoteWatchOptions } from "./remote.js";
+export type { RemoteListRow, RemoteWatch, RemoteWatchOptions, RunEnded } from "./remote.js";
 export { AdminApi, bundleErrors, ceilingAboveWords, clientStanding, releaseVersion, requiredRole, versionOlder } from "./admin.js";
 export type {
   AdminFilter,

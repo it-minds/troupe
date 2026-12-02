@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket as NodeWebSocket } from "ws";
 import type { DurableEvent, FleetRow } from "@troupe/client";
 import { App } from "../src/App";
-import { ANSWER_MS, askPermission, noticeEvent, noticeRows, resetNotifications } from "../src/notify";
+import { ANSWER_MS, askPermission, noticeEvent, noticeRows, noticeRunEnded, resetNotifications } from "../src/notify";
 import { FakeDaemon } from "../../../packages/client/test/support/daemon.js";
 import { button, render, sessionOpener, sleep, startOnTheList, waitFor } from "./support";
 
@@ -138,6 +138,20 @@ describe("notifications", () => {
     daemon.ask(session.id, { call_id: "q-2", question: "And now?" });
     await sleep(300);
     expect(FakeNotification.sent).toHaveLength(4);
+  });
+
+  it("says a trigger's run ended, from the plane's watch, once per run, titled with the trigger (#1312)", async () => {
+    await askPermission();
+    const ended = { run_id: "r-1", session_id: "s-run", team: "eng", trigger: "morning-prs", state: "done", ended_at: "2026-11-30T07:01:00Z" };
+    noticeRunEnded(ended);
+    noticeRunEnded(ended);
+    expect(FakeNotification.sent).toEqual([{ title: "morning-prs in eng", body: "The run is done" }]);
+
+    noticeRunEnded({ ...ended, run_id: "r-2", state: "failed", failed_reason: "the budget ran out", ended_at: "2026-11-30T08:01:00Z" });
+    expect(FakeNotification.sent[1]).toEqual({ title: "morning-prs in eng", body: "The run failed: the budget ran out" });
+
+    // Its click opens the run's session, as any other notification's does.
+    expect(FakeNotification.shown).toHaveLength(2);
   });
 
   it("says what a session nobody here is reading did, from the list, once", async () => {

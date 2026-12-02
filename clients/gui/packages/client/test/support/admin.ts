@@ -1179,6 +1179,8 @@ export class FakeAdmin {
   enforceable: ReadonlyArray<Record<string, unknown> & { key: string }> | null = ENFORCEABLE;
   /** How this plane provisions: `direct` writes profiles and triggers, `gitops` reads them from a repository and refuses a write. */
   mode: "direct" | "gitops" = "direct";
+  /** Who holds the triggers on a gitops plane, as its `gitops_triggers` setting says (troupe #1316). */
+  gitopsTriggers: "repository" | "plane" = "repository";
   /** Where a gitops plane reads from, as its `gitops_source` setting says. */
   gitopsSource: string | null = null;
   /** Every published version, by channel, oldest first. */
@@ -1529,7 +1531,7 @@ export class FakeAdmin {
         return admin ? { result: this.profilesFor(subject).map((p) => this.profileJson(p)) } : notAdmin;
 
       case "admin.provisioning.mode":
-        return admin ? { result: this.mode } : notAdmin;
+        return admin ? { result: { mode: this.mode, triggers: this.triggersHeld() ? "repository" : "plane" } } : notAdmin;
 
       case "admin.profile.get": {
         if (role !== "platform_admin") return notPlatform;
@@ -2470,7 +2472,7 @@ export class FakeAdmin {
       case "admin.triggers.repository": {
         const found = this.fetchTeam(subject, params["team"]);
         if ("error" in found) return found;
-        if (this.mode === "gitops") return refuse(INVALID_REQUEST, "invalid_request", { method, reason: "this plane is in gitops mode, where its triggers follow the Trigger resources by themselves: admin.triggers.list says what each was read from" });
+        if (this.triggersHeld()) return refuse(INVALID_REQUEST, "invalid_request", { method, reason: "this plane is in gitops mode, where its triggers follow the Trigger resources by themselves: admin.triggers.list says what each was read from" });
         const t = found.team;
         const answer = { team: t.name, source: this.gitopsSource };
         if (this.clusterRefusal) return { result: { ...answer, listed: false, reason: `the cluster did not list its Trigger resources: ${this.clusterRefusal}`, resources: [], gone: [] } };
@@ -3448,10 +3450,14 @@ export class FakeAdmin {
     return { run: { ...made }, session_id: made.session_id, state: made.state };
   }
 
-  /** The refusal every write to what a repository holds gets on a gitops plane, recorded as the attempt it is. */
+  /** Whether a repository holds the triggers: a gitops plane that did not leave them to the plane. */
+  triggersHeld(): boolean {
+    return this.mode === "gitops" && this.gitopsTriggers === "repository";
+  }
+
   /** The refusal a write to what a repository holds gets on a gitops plane, the attempt recorded; null on a direct one. */
   heldByRepository(subject: string, action: string, name: string, kind: string): Refusal | null {
-    if (this.mode !== "gitops") return null;
+    if (kind === "Trigger" ? !this.triggersHeld() : this.mode !== "gitops") return null;
     this.record(subject, action, name, { outcome: "refused", reason: "managed_by_gitops" });
     return refuse(MANAGED_BY_GITOPS, "managed_by_gitops", {
       kind,
@@ -3651,7 +3657,7 @@ export class FakeAdmin {
       revision: last ? revisionJson(last) : null,
       copied_from: row.copied_from ?? null,
       copied_generation: row.copied_generation ?? null,
-      ...(this.mode === "gitops" ? { gitops: { ...this.gitopsOf(row.gitops), resource: `${row.team}.${row.name}` } } : {}),
+      ...(this.triggersHeld() ? { gitops: { ...this.gitopsOf(row.gitops), resource: `${row.team}.${row.name}` } } : {}),
     };
   }
 

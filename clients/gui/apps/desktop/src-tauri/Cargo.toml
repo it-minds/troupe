@@ -16,7 +16,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon"] }
 # `generate_context!` and `#[tauri::command]` both expand into code that names these, so
 # they are dependencies of the macros rather than of anything written here.
 serde = { version = "1", features = ["derive"] }
@@ -41,6 +41,9 @@ tauri-plugin-dialog = "2"
 # the host answers for it, and wry answers only the clipboard's. `~2.8`, the minor of its
 # JavaScript half in package.json, which moves with tauri in the one group, not behind it.
 tauri-plugin-notification = "~2.8"
+# Start at login, driven from `background.rs` alone: the registry's Run key on Windows, a
+# LaunchAgent on macOS, an XDG autostart entry on Linux.
+tauri-plugin-autostart = "2"
 # One copy of the app: a second launch, from the Start menu or from a click on a
 # notification, hands its arguments to the one running and exits. `~2.5`, the minor that
 # goes with tauri 2.12; it has no JavaScript half.

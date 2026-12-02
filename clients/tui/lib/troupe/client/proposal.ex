@@ -64,7 +64,9 @@ defmodule Troupe.Client.Proposal do
   @spec answered(map(), String.t() | nil) :: String.t()
   def answered(%{"decision" => "accepted", "result" => %{"yaml" => _} = result}, title),
     do:
-      "#{by(result)}took the Trigger file that reruns #{quoted(title)}: commit it as #{result["path"] || "a file of the repository"}."
+      "#{by(result)}took the Trigger file that would rerun #{quoted(title)}: commit it as " <>
+        "#{result["path"] || "a file of the repository"}. It is not on: nothing reruns it until " <>
+        "that file is committed and applied."
 
   def answered(%{"decision" => "accepted"} = data, title) do
     result = data["result"] || %{}
@@ -92,7 +94,8 @@ defmodule Troupe.Client.Proposal do
   @spec accepted(map()) :: String.t()
   def accepted(%{"yaml" => yaml} = answer),
     do:
-      "Commit this as #{answer["path"] || "a file of the repository"}; a team admin names its principal:\n#{yaml}"
+      "Commit this as #{answer["path"] || "a file of the repository"}; a team admin names its " <>
+        "principal. It is not on: nothing reruns it until this is committed and applied:\n#{yaml}"
 
   def accepted(answer),
     do:
