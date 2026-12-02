@@ -36,7 +36,7 @@
 // there, is taken as the answer to it, and opens the session the last one was about.
 
 import { useEffect, useState } from "react";
-import { describeUnseen } from "@troupe/client";
+import { describeUnseen, runEndedWords } from "@troupe/client";
 import type { DurableEvent, FleetRow, RunEnded, TroupeEvent, Unseen } from "@troupe/client";
 import { onSharedChange, share } from "./shared";
 import { prefs, shell } from "./shell";
@@ -202,14 +202,10 @@ export function noticeEvent(sessionId: string, e: TroupeEvent, live: boolean): v
  */
 export function noticeRunEnded(e: RunEnded): void {
   if (e.session_id === onScreenNow && focused()) return;
-  titles.set(e.session_id, e.team ? `${e.trigger} in ${e.team}` : e.trigger);
-  say(e.session_id, `run:${e.run_id}:${e.ended_at ?? e.state}`, runEnded(e));
-}
-
-/** What a notification says of a trigger's run that ended: done, or failed and why. */
-function runEnded(e: RunEnded): string {
-  if (e.state === "failed") return `The run failed${e.failed_reason ? `: ${e.failed_reason}` : e.done_reason ? `: ${e.done_reason}` : ""}`;
-  return e.pull_request ? `The run is done, and opened ${e.pull_request}` : "The run is done";
+  // The same words a pushed one says with the app closed (`public/sw.js`).
+  const { title, body } = runEndedWords(e);
+  titles.set(e.session_id, title);
+  say(e.session_id, `run:${e.run_id}:${e.ended_at ?? e.state}`, body);
 }
 
 /** What a notification says of a turn the root failed, with what it raised. */

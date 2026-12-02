@@ -131,6 +131,15 @@ path "transit/hmac/troupe-trigger-*" {
 }
 POLICY
 
+  bao policy write troupe-plane-web-push - <<'POLICY'
+path "transit/keys/troupe-plane-web-push" {
+  capabilities = ["create", "read", "update"]
+}
+path "transit/sign/troupe-plane-web-push" {
+  capabilities = ["create", "update"]
+}
+POLICY
+
   # The worker's: every team's session keys, as the shared role on a cluster has, and
   # no delete anywhere, so a worker cannot make a session unreadable.
   bao policy write troupe-shared-worker - <<'POLICY'
@@ -147,7 +156,7 @@ POLICY
     bao token create -orphan -field=token -display-name=troupe-plane \
       -policy=troupe-plane-session-tokens -policy=troupe-plane-signing -policy=troupe-plane \
       -policy=troupe-plane-invites -policy=troupe-plane-github \
-      -policy=troupe-plane-trigger-signatures > "$TOKENS/plane"
+      -policy=troupe-plane-trigger-signatures -policy=troupe-plane-web-push > "$TOKENS/plane"
     echo "openbao: the plane's token is written"
   fi
   if [ ! -s "$TOKENS/worker" ]; then

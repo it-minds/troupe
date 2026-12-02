@@ -47,6 +47,7 @@ ServiceAccount token says so at start, and on the Overview, with the role line a
 | `invites` (only for inviting people into private sessions) | `troupe-plane-invites` | destroy the copy of a private session's key its owner's daemon put in an invitee's own slot, when the invitation is taken back or the session erased | an erasure of a private session somebody was invited into stays pending, and taking an invitation back leaves the copy it gave in the invitee's slot |
 | `github-app` (only with a GitHub App) | `troupe-plane-github` | import, sign with and delete the GitHub App's key and webhook secret | a GitHub App cannot be set up, and one set up before stops signing |
 | `trigger-signatures` (only for webhook triggers that check a sender's signature) | `troupe-plane-trigger-signatures` | import, check deliveries against and delete the secrets webhook triggers check a sender's signature with | a webhook trigger cannot be given a sender's signature, and one given one before is fired only by its key |
+| `web-push` (only where Web Push is on) | `troupe-plane-web-push` | make and sign with the plane's Web Push key, which a person's browser checks a push message came from this plane with | no browser can subscribe to Web Push, and none is sent a message |
 
 `token_policies` replaces the role's whole list, so each section below ends with the
 same line, naming every policy in the table, the optional ones too: OpenBao grants
@@ -68,7 +69,7 @@ path "transit/keys/troupe-session-tokens" {
   capabilities = ["read"]
 }
 POLICY
-bao write auth/kubernetes/role/troupe-plane token_policies=troupe-plane-session-tokens,troupe-plane-signing,troupe-plane,troupe-plane-invites,troupe-plane-github,troupe-plane-trigger-signatures
+bao write auth/kubernetes/role/troupe-plane token_policies=troupe-plane-session-tokens,troupe-plane-signing,troupe-plane,troupe-plane-invites,troupe-plane-github,troupe-plane-trigger-signatures,troupe-plane-web-push
 ```
 
 ### `troupe-plane-signing`
@@ -89,7 +90,7 @@ path "transit/sign/troupe-plane-signing" {
   capabilities = ["create", "update"]
 }
 POLICY
-bao write auth/kubernetes/role/troupe-plane token_policies=troupe-plane-session-tokens,troupe-plane-signing,troupe-plane,troupe-plane-invites,troupe-plane-github,troupe-plane-trigger-signatures
+bao write auth/kubernetes/role/troupe-plane token_policies=troupe-plane-session-tokens,troupe-plane-signing,troupe-plane,troupe-plane-invites,troupe-plane-github,troupe-plane-trigger-signatures,troupe-plane-web-push
 ```
 
 ### `troupe-plane`
@@ -110,7 +111,7 @@ path "secret/metadata/troupe/people/+/mcp/*" {
   capabilities = ["list", "read"]
 }
 POLICY
-bao write auth/kubernetes/role/troupe-plane token_policies=troupe-plane-session-tokens,troupe-plane-signing,troupe-plane,troupe-plane-invites,troupe-plane-github,troupe-plane-trigger-signatures
+bao write auth/kubernetes/role/troupe-plane token_policies=troupe-plane-session-tokens,troupe-plane-signing,troupe-plane,troupe-plane-invites,troupe-plane-github,troupe-plane-trigger-signatures,troupe-plane-web-push
 ```
 
 ### `troupe-plane-invites`
@@ -123,7 +124,7 @@ path "secret/metadata/troupe/people/+/invited/*" {
   capabilities = ["delete"]
 }
 POLICY
-bao write auth/kubernetes/role/troupe-plane token_policies=troupe-plane-session-tokens,troupe-plane-signing,troupe-plane,troupe-plane-invites,troupe-plane-github,troupe-plane-trigger-signatures
+bao write auth/kubernetes/role/troupe-plane token_policies=troupe-plane-session-tokens,troupe-plane-signing,troupe-plane,troupe-plane-invites,troupe-plane-github,troupe-plane-trigger-signatures,troupe-plane-web-push
 ```
 
 ### `troupe-plane-github`
@@ -176,7 +177,7 @@ path "transit/hmac/troupe-github-webhook/sha2-256" {
   capabilities = ["create", "update"]
 }
 POLICY
-bao write auth/kubernetes/role/troupe-plane token_policies=troupe-plane-session-tokens,troupe-plane-signing,troupe-plane,troupe-plane-invites,troupe-plane-github,troupe-plane-trigger-signatures
+bao write auth/kubernetes/role/troupe-plane token_policies=troupe-plane-session-tokens,troupe-plane-signing,troupe-plane,troupe-plane-invites,troupe-plane-github,troupe-plane-trigger-signatures,troupe-plane-web-push
 ```
 
 ### `troupe-plane-trigger-signatures`
@@ -197,7 +198,24 @@ path "transit/hmac/troupe-trigger-*" {
   capabilities = ["create", "update"]
 }
 POLICY
-bao write auth/kubernetes/role/troupe-plane token_policies=troupe-plane-session-tokens,troupe-plane-signing,troupe-plane,troupe-plane-invites,troupe-plane-github,troupe-plane-trigger-signatures
+bao write auth/kubernetes/role/troupe-plane token_policies=troupe-plane-session-tokens,troupe-plane-signing,troupe-plane,troupe-plane-invites,troupe-plane-github,troupe-plane-trigger-signatures,troupe-plane-web-push
+```
+
+### `troupe-plane-web-push`
+
+To make and sign with the plane's Web Push key, which a person's browser checks a push message came from this plane with. Only where the plane has a GitHub App.
+
+```sh
+bao policy write troupe-plane-web-push - <<'POLICY'
+path "transit/keys/troupe-plane-web-push" {
+  capabilities = ["create", "read", "update"]
+}
+
+path "transit/sign/troupe-plane-web-push" {
+  capabilities = ["create", "update"]
+}
+POLICY
+bao write auth/kubernetes/role/troupe-plane token_policies=troupe-plane-session-tokens,troupe-plane-signing,troupe-plane,troupe-plane-invites,troupe-plane-github,troupe-plane-trigger-signatures,troupe-plane-web-push
 ```
 
 ## 3. Workers and people

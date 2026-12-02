@@ -162,6 +162,17 @@ defmodule Troupe.Egress do
           "address or in 100.64.0.0/10, by address or by what its name resolves to; checked at " <>
           "save and again at send, and posted to the address the second check passed"
     },
+    %{
+      component: "plane",
+      kind: :configured,
+      host: nil,
+      setting: "a browser's push endpoint (setting web_push, off by default)",
+      why:
+        "where a person's browser takes Web Push: Google's (fcm.googleapis.com), Mozilla's " <>
+          "(updates.push.services.mozilla.com), Apple's (*.push.apple.com) or Microsoft's " <>
+          "(*.notify.windows.com), named by the browser; held to what notify_url is, and nothing " <>
+          "is sent until an administrator turns it on"
+    },
 
     # -- what the operator dials ---------------------------------------------
     %{

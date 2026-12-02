@@ -39,6 +39,7 @@ Three kinds, and the difference is what an operator needs:
 | `the GitHub App's api_url (admin.github.put)` | named by a setting | minting a session's installation token for the repository it clones: api.github.com unless the App is on GitHub Enterprise |
 | `object_store.endpoint` | named by a setting | the bucket a session's log and workspace live in |
 | `notify_url (per trigger)` | named by a setting | where a trigger posts its outcome. Absolute; not loopback, link-local, a cloud metadata address or in 100.64.0.0/10, by address or by what its name resolves to; checked at save and again at send, and posted to the address the second check passed |
+| `a browser's push endpoint (setting web_push, off by default)` | named by a setting | where a person's browser takes Web Push: Google's (fcm.googleapis.com), Mozilla's (updates.push.services.mozilla.com), Apple's (*.push.apple.com) or Microsoft's (*.notify.windows.com), named by the browser; held to what notify_url is, and nothing is sent until an administrator turns it on |
 
 ## operator
 
