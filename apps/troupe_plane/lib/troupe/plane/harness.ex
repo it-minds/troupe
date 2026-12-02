@@ -3736,9 +3736,10 @@ defmodule Troupe.Plane.Harness do
 
   defp activate(session, user, role) do
     # The conditional epoch bump is the decision. Exactly one caller wins it, and only
-    # the winner places the session and pushes it to a pod — the others wait for that to
-    # land and are handed the same tree. A design where every caller placed would spend
-    # the profile's capacity on one session.
+    # the winner places the session and pushes it to a pod — the others are handed the
+    # same tree once the pod has it, or told to wait and ask again while it is still
+    # `pending`. A design where every caller placed would spend the profile's capacity on
+    # one session.
     with :ok <- may_wake(session) do
       case Sessions.activate(session.id) do
         {:ok, bumped} -> start_elsewhere(bumped, user, role)
