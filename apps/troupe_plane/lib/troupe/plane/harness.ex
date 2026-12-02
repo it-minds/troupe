@@ -41,6 +41,8 @@ defmodule Troupe.Plane.Harness do
     Invites,
     Memory,
     Names,
+    News,
+    Notifications,
     Placement,
     ProfileView,
     Push,
@@ -156,6 +158,12 @@ defmodule Troupe.Plane.Harness do
     "me.push" => :observe,
     "me.push.subscribe" => :control,
     "me.push.unsubscribe" => :control,
+    # What the person chose to be told about and where (#1329), and one choice kept.
+    "me.notifications" => :observe,
+    "me.notifications.set" => :control,
+    # Platform news: what shows now that the person has not put away, and one put away.
+    "me.news" => :observe,
+    "me.news.dismiss" => :control,
     "me.connections.list" => :observe,
     "me.connections.grant" => :control,
     "teams.list" => :observe,
@@ -464,11 +472,14 @@ defmodule Troupe.Plane.Harness do
          # `own_triggers`: `trigger.own.list`, `.put`, `.disable`, `.enable` and `.delete`;
          # a list row's `kind` says whether a put may edit it. `web_push`: `me.push`,
          # `.subscribe` and `.unsubscribe`, whether or not the plane has push on.
+         # `notifications`: `me.notifications` and `.set`. `news`: `me.news` and `.dismiss`.
          "capabilities" => %{
            "lifespans" => true,
            "sensitive" => true,
            "own_triggers" => true,
-           "web_push" => true
+           "web_push" => true,
+           "notifications" => true,
+           "news" => true
          }
        }}
     end
@@ -803,6 +814,14 @@ defmodule Troupe.Plane.Harness do
   defp handle("me.push.subscribe", params, %{user: user}), do: Push.subscribe(user, params)
 
   defp handle("me.push.unsubscribe", params, %{user: user}), do: Push.unsubscribe(user, params)
+
+  defp handle("me.notifications", _params, %{user: user}), do: {:ok, Notifications.of(user)}
+
+  defp handle("me.notifications.set", params, %{user: user}), do: Notifications.set(user, params)
+
+  defp handle("me.news", _params, %{user: user}), do: {:ok, News.of(user)}
+
+  defp handle("me.news.dismiss", params, %{user: user}), do: News.dismiss(user, params["id"])
 
   defp handle("teams.list", _params, %{user: user}) do
     {:ok, %{"teams" => Enum.map(Identity.teams_for(user), &team_json/1)}}
@@ -3736,9 +3755,10 @@ defmodule Troupe.Plane.Harness do
 
   defp activate(session, user, role) do
     # The conditional epoch bump is the decision. Exactly one caller wins it, and only
-    # the winner places the session and pushes it to a pod — the others wait for that to
-    # land and are handed the same tree. A design where every caller placed would spend
-    # the profile's capacity on one session.
+    # the winner places the session and pushes it to a pod — the others are handed the
+    # same tree once the pod has it, or told to wait and ask again while it is still
+    # `pending`. A design where every caller placed would spend the profile's capacity on
+    # one session.
     with :ok <- may_wake(session) do
       case Sessions.activate(session.id) do
         {:ok, bumped} -> start_elsewhere(bumped, user, role)

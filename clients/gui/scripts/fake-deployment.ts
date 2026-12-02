@@ -45,6 +45,10 @@ const plane = await FakePlane.start({
   // LISTS_ONE_TEAM=1 has the listing name only the first, so the plane's refusal asks instead.
   ...(process.env["TEAMS"] ? { teams: process.env["TEAMS"].split(",") } : {}),
   ...(process.env["LISTS_ONE_TEAM"] ? { listsOneTeam: true } : {}),
+  // BEFORE_NOTIFICATIONS=1: a plane from before it kept what a person chose to be told of
+  // (#1329), so the Notifications page keeps the platform's news with this computer's.
+  ...(process.env["BEFORE_NOTIFICATIONS"] ? { beforeNotifications: true } : {}),
+  ...(process.env["BEFORE_NEWS"] ? { beforeNews: true } : {}),
   // The plane's GitHub App: the team lists two repositories and every one of example-org's
   // docs owner, and a session on dev holds up to three; ux has no spec.github (#1207).
   github: { repositories: ["example-org/widgets", "example-org/gadgets", "example-docs/*"], profiles: { dev: 3 } },
@@ -130,6 +134,62 @@ plane.seedOwnTrigger("alice@example.com", {
   last_run: { fired_at: new Date(Date.now() - 2 * 86_400_000).toISOString().replace(/\.\d+Z$/, "Z"), state: "done", session_id: stopped.id },
 });
 plane.ownTriggersGitops = Boolean(process.env["OWN_TRIGGERS_GITOPS"]);
+// RUNS=10: every ten seconds a run of a trigger that names Alice ends, done and failed by
+// turns, and her open app is told unless its Notifications page has that row off (#1329).
+if (process.env["RUNS"]) {
+  let n = 0;
+  setInterval(
+    () => {
+      n += 1;
+      const failed = n % 2 === 0;
+      plane.endRun("alice@example.com", {
+        run_id: `run-${n}`,
+        session_id: stopped.id,
+        team: "core",
+        trigger: "weekly",
+        state: failed ? "failed" : "done",
+        done_reason: failed ? null : "finished",
+        failed_reason: failed ? "the budget ran out" : null,
+        pull_request: null,
+        ended_at: new Date().toISOString(),
+      });
+    },
+    Math.max(1, Number(process.env["RUNS"]) || 10) * 1000,
+  ).unref?.();
+}
+// Platform news: a message from the organisation shows as a card over the app, with a
+// second behind it. NEWS=0 is a plane with none; NEWS=important adds one that is answered
+// before anything else; NEWS_EVERY=20 has an administrator write another every twenty
+// seconds, which reaches the open app on its watch; BEFORE_NEWS=1 is a plane from before it.
+plane.news.names = { "alice@example.com": "Alice Example", "bob@example.com": "Bob Example" };
+if (process.env["NEWS"] !== "0") {
+  plane.news.seed({
+    title: "The platform is upgraded on Friday at 18:00",
+    body: "Sessions on the platform **sleep for about ten minutes** while it restarts, and wake where they were.\n\n- Sessions on your own computer are not touched.\n- A trigger that would fire meanwhile fires after.\n\nQuestions go to `#platform`.",
+    created_by: "bob@example.com",
+    show_from: new Date(Date.now() - 3 * 3_600_000).toISOString(),
+    retire_at: new Date(Date.now() + 3 * 86_400_000).toISOString(),
+  });
+  plane.news.seed({ title: "A new profile, research, is open to every team", body: "It reads the web and writes nothing outside its session. Pick it under **Profiles**.", show_from: new Date(Date.now() - 3_600_000).toISOString() });
+  if (process.env["NEWS"] === "important") {
+    plane.news.seed({
+      title: "Sign in again before Monday",
+      body: "The identity provider moves on Monday at 08:00. Sign out and in once before then, or the app asks you to in the middle of your work.",
+      tone: "important",
+      created_by: "bob@example.com",
+    });
+  }
+}
+if (process.env["NEWS_EVERY"]) {
+  let n = 0;
+  setInterval(
+    () => {
+      n += 1;
+      plane.news.put("bob@example.com", null, { title: `Message ${n} from the organisation`, body: "Written while the app was open.", tone: n % 3 === 0 ? "important" : "info" });
+    },
+    Math.max(1, Number(process.env["NEWS_EVERY"]) || 20) * 1000,
+  ).unref?.();
+}
 // The people the identity record names, as SCIM or a sign-in left them (troupe #931).
 plane.names.set("alice@example.com", "Alice Example");
 plane.names.set("bob@example.com", "Bob Example");

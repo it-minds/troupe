@@ -15,6 +15,7 @@ import { checkRuleSet } from "../../src/rules.js";
 import { BUILTIN_AGENTS, checkAgent } from "./agents.js";
 import { parse as parseEntries } from "./entries.js";
 import { older } from "./plane.js";
+import { FakeNews, newsAudited } from "./news.js";
 import { monthStart } from "./profiles.js";
 import { PROVIDER_TYPES } from "./provider-types.js";
 import { MAX_DEPTH, WRITTEN_KEYS, composeBundle, empty as emptyResolved, fieldsOf, merge as mergeExtends, rowOf } from "./extends.js";
@@ -1169,6 +1170,8 @@ export class FakeAdmin {
   /** Which version each person's client of each kind last gave at `initialize`, as the plane records it (#657). */
   readonly seen: SeenClient[] = [];
   readonly audit: AuditEntry[] = [];
+  /** Platform news: the messages written for everybody, which the fake plane's `me.news` reads too. */
+  readonly news = new FakeNews();
   /** Answer this method with this error instead: how a test sees a screen's error state. */
   readonly failing = new Map<string, { code: number; message: string; data?: unknown }>();
   /** Hold every answer this long: how a test, or a person, sees a screen's loading state. */
@@ -1288,6 +1291,7 @@ export class FakeAdmin {
     this.groups = opts.groups ?? [];
     this.memberships = opts.memberships ?? {};
     this.names = opts.names ?? {};
+    this.news.names = this.names;
     this.profiles = opts.profiles ?? [];
     this.sessions = opts.sessions ?? [];
     this.deployed = opts.deployed ?? {};
@@ -2109,6 +2113,30 @@ export class FakeAdmin {
         this.releases = [{ version, state: "mirroring", files: 0 }, ...this.releases.filter((r) => r.version !== version)];
         this.record(subject, "release.mirror", `v${version}`, { files: 4 });
         return { result: { version, state: "mirroring", files: 4 } };
+      }
+
+      // Platform news: a platform admin's, every message with its state, written, changed
+      // and retired, each change audited without the body's text.
+      case "admin.news.list":
+        return role === "platform_admin" ? { result: this.news.list() } : notPlatform;
+
+      case "admin.news.put": {
+        if (role !== "platform_admin") return notPlatform;
+        const put = this.news.put(subject, params["id"], params["attrs"]);
+        if ("refused" in put) return refuse(INVALID_PARAMS, "invalid_params", put.refused);
+        if ("missing" in put) return refuse(NOT_FOUND, "not_found", { news: params["id"] });
+        const changes = diff(newsAudited(put.before), newsAudited(put.message));
+        this.record(subject, "news.put", put.message.id, changes);
+        return { result: { news: this.news.row(put.message), created: put.before === null, changes } };
+      }
+
+      case "admin.news.retire": {
+        if (role !== "platform_admin") return notPlatform;
+        const retired = this.news.retire(subject, params["id"]);
+        if ("missing" in retired) return refuse(NOT_FOUND, "not_found", { news: params["id"] });
+        const changes = diff(newsAudited(retired.before), newsAudited(retired.message));
+        this.record(subject, "news.retire", retired.message.id, changes);
+        return { result: { news: this.news.row(retired.message), changes } };
       }
 
       case "admin.memory.list": {

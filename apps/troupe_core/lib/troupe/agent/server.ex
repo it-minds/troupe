@@ -82,7 +82,7 @@ defmodule Troupe.Agent.Server do
   alias Troupe.Session.MCP, as: SessionMCP
   alias Troupe.Sessions.Index
   alias Troupe.Tool.{Ctx, Result}
-  alias Troupe.Tools.{Delegate, Finish, Output, Patch, ReadFile, ReadOutput, Show}
+  alias Troupe.Tools.{Delegate, Finish, Output, OutsideText, Patch, ReadFile, ReadOutput, Show}
   alias Troupe.Watch.Trigger
 
   require Logger
@@ -2016,6 +2016,9 @@ defmodule Troupe.Agent.Server do
         do: Instructions.to_prompt(state.instructions, recall: recall?(definition))
       ),
       environment_section(state),
+      # How a result marked as outside text is read: fixed, so the prompt is the same on
+      # every call whatever tools a turn offers.
+      OutsideText.section(),
       skills_section(state, definition),
       unless(stable?, do: goal_section(state)),
       unless(stable?, do: configuration_section(state))

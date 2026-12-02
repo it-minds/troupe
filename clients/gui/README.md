@@ -184,6 +184,7 @@ rather than guess.
 pnpm test                        # the client's tests and the app's, below
 pnpm first-token                 # sign-in to first streamed token, against the fakes
 pnpm tokens:check                # fails if the generated design tokens are stale
+pnpm release-notes:check         # fails if a release's notes do not parse, or the file generated from them is stale
 pnpm icons:check                 # fails if the desktop app's icons are not the mask
 ```
 
@@ -320,7 +321,12 @@ apps/desktop/src
   frames.ts       a transcript's frames, worked out as data (docs/design/frames.md)
   hooks.ts        React bindings over the stores above; no protocol knowledge
   notify.ts       a notification when a session finishes or asks while nobody is looking,
-                  and its answer: a click, or the window back soon after, opens the session
+                  and its answer: a click, or the window back soon after, opens the session;
+                  what is said is the person's choice, the plane's for its news and this
+                  computer's for its own (views/Notifications)
+  news.ts         platform news as the plane last said it, held to the clock: what shows
+                  now, a message put off until the app starts again, one dismissed on the
+                  plane (views/Notices)
   background.ts   closing the window keeps the app running in the tray, said once, and
                   starting at login; the shell's half is src-tauri/src/background.rs
   theme.ts        which theme and mode this person reads in; the only place that knows
@@ -328,7 +334,8 @@ apps/desktop/src
   mark.ts         the mask's geometry, generated from the same files — do not edit
   views/          SignIn · Launcher · Sessions · StartSession · Session · Approval · Question
                   Onboard (a start's onboarding and brief questions) · Approvals · Files · Review
-                  CommandPalette · Local (Models · Servers) · LocalControls · Appearance
+                  CommandPalette · Local (Models · Servers) · LocalControls · Appearance · Notifications
+                  Notices (news from the organisation, What's new) · ReleaseNotes
                   Agents · AgentEditor · AgentSwitch · Frames · Goal · Memory · Offer · Update
                   Onboarding/     the first run's questions, one screen per step, over `setup.get`
                                   and `setup.answer`; FirstRun leads with the theme, SetupScreen

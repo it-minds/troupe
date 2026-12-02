@@ -198,7 +198,7 @@ describe("notifications", () => {
     session.log.append("turn_ended", {});
     await sleep(300);
     expect(FakeNotification.sent).toEqual([]);
-    button("Appearance", document.querySelector(".rail nav")!)!.click();
+    button("Notifications", document.querySelector(".rail nav")!)!.click();
     await waitFor(() => document.body.textContent?.includes("Troupe will not ask again"), "the refusal, said on the settings screen");
 
     // Allowed, but turned off here: still nothing.

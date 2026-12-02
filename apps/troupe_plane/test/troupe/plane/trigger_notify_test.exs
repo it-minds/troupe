@@ -17,6 +17,7 @@ defmodule Troupe.Plane.TriggerNotifyTest do
 
   use Troupe.Plane.DataCase, async: false
 
+  alias Troupe.Plane.Notifications
   alias Troupe.Plane.Remote.Watch
   alias Troupe.Plane.{Sessions, Triggers}
   alias Troupe.Plane.Triggers.Notify
@@ -429,6 +430,62 @@ defmodule Troupe.Plane.TriggerNotifyTest do
       id = ended_run(trigger, "done")
       assert Triggers.announce(id) == :ok
       refute_receive {:trigger_run_ended, _subject, _told}
+    end
+
+    # The trigger's author offers and the person decides (#1329): a choice of theirs takes
+    # them out, for themselves alone, and never puts anybody in.
+    test "who turned a run's ending off are not told, and the others still are", context do
+      cy = person("cy@example.test", ["engineering"])
+
+      {:ok, trigger} =
+        put(context, %{"notify" => [context.bo.subject, cy.subject], "notify_on_end" => true})
+
+      {:ok, _chosen} =
+        Notifications.set(context.bo, %{
+          "event" => "run_ended",
+          "kind" => "app",
+          "enabled" => false
+        })
+
+      assert Triggers.announce(ended_run(trigger, "done")) == :ok
+      assert_receive {:trigger_run_ended, "cy@example.test", %{"state" => "done"}}
+      refute_receive {:trigger_run_ended, "bo@example.test", _told}
+
+      # A run that failed is a row of its own: off for the one says nothing of the other.
+      assert Triggers.announce(ended_run(trigger, "idle", "the budget ran out")) == :ok
+      assert_receive {:trigger_run_ended, "bo@example.test", %{"state" => "failed"}}
+      assert_receive {:trigger_run_ended, "cy@example.test", %{"state" => "failed"}}
+
+      {:ok, _chosen} =
+        Notifications.set(context.bo, %{
+          "event" => "run_ended",
+          "kind" => "app",
+          "enabled" => true
+        })
+
+      assert Triggers.announce(ended_run(trigger, "done")) == :ok
+      assert_receive {:trigger_run_ended, "bo@example.test", %{"state" => "done"}}
+    end
+
+    test "who chose to be told are still told nothing by a trigger that does not ask them",
+         context do
+      dee = person("dee@example.test", ["engineering"])
+
+      for person <- [context.bo, dee], event <- ~w(run_ended run_failed) do
+        {:ok, _chosen} =
+          Notifications.set(person, %{"event" => event, "kind" => "app", "enabled" => true})
+      end
+
+      # Named, by a trigger that does not ask: nobody hears.
+      {:ok, quiet} = put(context, %{"notify" => [context.bo.subject]})
+      assert Triggers.announce(ended_run(quiet, "done")) == :ok
+      refute_receive {:trigger_run_ended, _subject, _told}
+
+      # Asked for, and naming only one of them: the other's choice does not add them.
+      {:ok, asking} = put(context, %{"notify" => [context.bo.subject], "notify_on_end" => true})
+      assert Triggers.announce(ended_run(asking, "done")) == :ok
+      assert_receive {:trigger_run_ended, "bo@example.test", _told}
+      refute_receive {:trigger_run_ended, "dee@example.test", _told}
     end
 
     test "hear it on their watch, and only theirs", context do

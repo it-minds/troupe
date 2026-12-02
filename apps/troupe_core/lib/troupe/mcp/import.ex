@@ -180,6 +180,8 @@ defmodule Troupe.MCP.Import do
           "timeout_ms" => timeout(raw),
           "stores" => stores(raw),
           "files" => file_tools(raw),
+          "returns" => returns(raw),
+          "outside_text" => outside_tools(raw),
           "disabled" => raw["disabled"] == true
         }
         |> Map.reject(fn {key, value} -> empty?(key, value) end)
@@ -545,6 +547,16 @@ defmodule Troupe.MCP.Import do
     do: Enum.filter(names, &is_binary/1)
 
   defp file_tools(_raw), do: nil
+
+  # A server whose tools return outside text, declared (`returns: outside_text`), and which
+  # of its tools do (`outside_text`, by name; none named is all of them).
+  defp returns(%{"returns" => "outside_text"}), do: "outside_text"
+  defp returns(_raw), do: nil
+
+  defp outside_tools(%{"returns" => "outside_text", "outside_text" => names}) when is_list(names),
+    do: Enum.filter(names, &is_binary/1)
+
+  defp outside_tools(_raw), do: nil
 
   defp warnings(name, raw, _entry) do
     # Claude Code's command that prints headers when a server is connected.

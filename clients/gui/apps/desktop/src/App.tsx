@@ -20,7 +20,7 @@ import { UpdateBanner } from "./views/Update";
 import { Agents } from "./views/Agents";
 import { chooseLocalOnly, storedLocalOnly } from "./mode";
 import type { AppMode } from "./mode";
-import { useNotifications } from "./notify";
+import { useNotifications, usePlaneNotifications } from "./notify";
 import { useBackground } from "./background";
 import { capabilities, likelyPlaneUrl, prefs, shell } from "./shell";
 import { SESSION_GONE, addressOf, holdAddressPlace, placeOfAddress, sessionNotOpen, signInSentence, stepFor, stepForAddress, takeAddressPlace, writeAddress } from "./links";
@@ -35,6 +35,8 @@ import { Launcher, opensOnLauncher } from "./views/Launcher";
 import { Connect, Local } from "./views/Local";
 import { ConnectScreen } from "./views/ConnectScreen";
 import { AppearanceSettings, Onboarding } from "./views/Appearance";
+import { NotificationSettings } from "./views/Notifications";
+import { Notices } from "./views/Notices";
 import { FirstRun, SetupScreen, setupProgress, useSetupNeeded } from "./views/Onboarding";
 import { hasLocalSide, localSide, onAbsentSide, PlaneAway, planeSide, RailBody } from "./views/Rail";
 import type { SetupOutcome } from "./views/Onboarding";
@@ -64,6 +66,7 @@ type Where =
   | { screen: "connect"; workspace?: string }
   | { screen: "agents"; workspace?: string; agent?: string }
   | { screen: "appearance" }
+  | { screen: "notifications" }
   | { screen: "setup" }
   | { screen: "session"; id: string; kind?: SessionKind; workspace?: string };
 
@@ -184,6 +187,8 @@ function screenTitle(where: Where): string {
       return "Tools and skills";
     case "appearance":
       return "Appearance";
+    case "notifications":
+      return "Notifications";
     case "setup":
       return "Setup";
   }
@@ -303,6 +308,7 @@ export function App(): JSX.Element {
   // A notification the person answered leads to its session (notify.ts).
   const openSession = useCallback((id: string) => setWhere({ screen: "session", id }), []);
   useNotifications(snapshot.rows, onScreen, openSession);
+  usePlaneNotifications(planeAuth);
   // Closing the window keeps the app running in the tray, as this computer's setting says.
   useBackground();
   // Asked once, on this person's first sign-in, and never again. Tracked per subject:
@@ -642,6 +648,7 @@ export function App(): JSX.Element {
   // opens on it and the lockup in the rail opens it again; every tile leads into the shell.
   if (where.screen === "launcher") {
     return (
+      <>
       <Launcher
         rows={snapshot.rows}
         auth={planeAuth}
@@ -663,6 +670,8 @@ export function App(): JSX.Element {
         onSettings={() => setWhere({ screen: "local" })}
         onOpen={(id) => setWhere({ screen: "session", id })}
       />
+      <Notices auth={planeAuth} />
+      </>
     );
   }
 
@@ -910,6 +919,8 @@ export function App(): JSX.Element {
 
           {where.screen === "appearance" && <AppearanceSettings {...appearance} daemon={daemon.client} />}
 
+          {where.screen === "notifications" && <NotificationSettings auth={planeAuth} local={sides.local} />}
+
           {where.screen === "setup" && (
             <SetupScreen client={daemon.client} opened={daemon.opened} onDone={setupDone} noDaemon={sides.local ? undefined : <Connect daemon={daemon} />} />
           )}
@@ -955,6 +966,8 @@ export function App(): JSX.Element {
           )}
         </Fragment>
       </main>
+      {/* News from the organisation and what is new in this version, over whatever screen is up. */}
+      <Notices auth={planeAuth} />
     </div>
   );
 }

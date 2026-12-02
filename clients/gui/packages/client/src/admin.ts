@@ -17,6 +17,7 @@ import type { AgentCheck } from "./agents.js";
 import type { ArtifactComment, ArtifactDetail } from "./artifacts.js";
 import type { MemoryEntry } from "./entries.js";
 import type { MemoryProposal } from "./instructions.js";
+import type { NewsFields, NewsListing, NewsRow } from "./news.js";
 import type { SessionRepository } from "./plane.js";
 import type { UnpricedCalls } from "./profile.js";
 
@@ -1812,6 +1813,21 @@ export class AdminApi {
   /** Copy a release into the plane's object store, once its manifest checks against the release keys. */
   mirrorRelease(version: string): Promise<{ version: string; state: "mirroring"; files: number }> {
     return this.rpc<{ version: string; state: "mirroring"; files: number }>("admin.releases.mirror", { version });
+  }
+
+  /** Platform news: every message written for the organisation, with its state and how many put it away. */
+  news(): Promise<NewsListing> {
+    return this.rpc<NewsListing>("admin.news.list", {});
+  }
+
+  /** Write a message for everybody, or change one: with an `id`, only the fields sent change. */
+  putNews(attrs: NewsFields, id?: string): Promise<{ news: NewsRow; created: boolean; changes: Record<string, unknown> }> {
+    return this.rpc<{ news: NewsRow; created: boolean; changes: Record<string, unknown> }>("admin.news.put", { ...(id ? { id } : {}), attrs });
+  }
+
+  /** Retire a message now: nobody is shown it from here on. */
+  retireNews(id: string): Promise<{ news: NewsRow; changes: Record<string, unknown> }> {
+    return this.rpc<{ news: NewsRow; changes: Record<string, unknown> }>("admin.news.retire", { id });
   }
 
   /** Every memory document you may read: the organisation's, your teams', and for a platform admin each profile's. */

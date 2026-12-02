@@ -36,7 +36,9 @@ import { Pods } from "./Pods";
 import { Policy } from "./Policy";
 import { Profile, Profiles } from "./Profiles";
 import { TriggerPage, Triggers } from "./Triggers";
+import { News } from "./News";
 import { Organisation } from "./Organisation";
+import { VersionLine, WhatsNew } from "./ReleaseNotes";
 import { Memory, PersonMemoryPage } from "./Memory";
 import { Overview } from "./Overview";
 import { RunPage, Runs } from "./Runs";
@@ -174,12 +176,13 @@ export function Shell(): JSX.Element {
                 Sign out
               </button>
             </div>
-            <span className="mono version">console {__TROUPE_VERSION__}</span>
+            <VersionLine />
           </div>
         </div>
       </nav>
       <main className="main">
         {signed.me.breakglass && <BreakGlassBanner until={signed.auth.me?.expires_at ?? null} />}
+        <WhatsNew />
         {refused && (
           <section className="banner refused" role="status" aria-label="Not for your role">
             <p>{signed.role === "member" ? "That page is for administrators." : "That page is for platform administrators."}</p>
@@ -261,6 +264,7 @@ function Screen({ route }: { route: Route }): JSX.Element {
   if (route.page === "audit") return <Audit />;
   if (route.page === "clients") return <ClientVersions />;
   if (route.page === "organisation") return <Organisation />;
+  if (route.page === "news") return <News />;
   if (route.page === "memory" && first === "person" && second && role === "platform_admin") return <PersonMemoryPage person={second} key={second} />;
   if (route.page === "memory") return <Memory />;
   if (route.page === "integrations") return <Integrations />;

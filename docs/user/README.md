@@ -102,6 +102,8 @@ and the others link to it.
 - [Configuration](configuration.md): the files and every key;
   [which file wins](configuration-layers.md), [seeing and changing
   settings](configuration-settings.md) and the [cookbook](configuration/cookbook.md).
+- [News, and what is new](news.md): a message from your organisation in the desktop app,
+  which you read and dismiss, and each release's notes, said once after an update.
 - [Updating Troupe](updating.md): `troupe update`, the desktop app's update, and what a
   plane recommends.
 - [Troupe in VS Code](vscode.md): the extension.

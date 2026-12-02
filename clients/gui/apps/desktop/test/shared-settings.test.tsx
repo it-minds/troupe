@@ -144,7 +144,7 @@ describe("what follows the person: the theme, light or dark, and notifications",
 
   it("notifications turned off here are off in the daemon, and turned on elsewhere are on here", async () => {
     await start();
-    nav("Appearance")!.click();
+    nav("Notifications")!.click();
     await waitFor(() => document.querySelector(".notify"), "the notifications choice");
 
     click(".notify button", "Off");

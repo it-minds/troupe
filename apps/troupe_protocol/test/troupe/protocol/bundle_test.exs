@@ -630,4 +630,43 @@ defmodule Troupe.Protocol.BundleTest do
       assert reason =~ "files is a list"
     end
   end
+
+  # Issue #1311: a server whose tools return text someone outside the session wrote says so,
+  # and which of its tools do; the worker's servers carry it.
+  describe "a server whose tools return outside text" do
+    test "is marked returns: outside_text, with the tools that do, and reaches the worker so" do
+      assert {:ok, parsed} =
+               Bundle.validate(docs(%{"returns" => "outside_text", "outside_text" => ["search"]}))
+
+      assert [%{returns: :outside_text, outside_text: ["search"]}] = parsed.mcp_servers
+
+      assert [%{"returns" => "outside_text", "outside_text" => ["search"]} = config] =
+               Bundle.mcp_server_configs(parsed)
+
+      server = Server.from_config(config)
+      assert Server.outside_text?(server, "search")
+      refute Server.outside_text?(server, "upload")
+
+      assert {:ok, %{mcp_servers: [%{returns: :outside_text, outside_text: :all}]} = all} =
+               Bundle.validate(docs(%{"returns" => "outside_text"}))
+
+      assert all |> Bundle.mcp_server_configs() |> hd() |> Server.from_config() |> Server.outside_text?("any")
+
+      assert {:ok, %{mcp_servers: [%{returns: nil}]} = plain} = Bundle.validate(docs(%{}))
+      refute Map.has_key?(hd(Bundle.mcp_server_configs(plain)), "returns")
+    end
+
+    test "is told apart only by the word: anything else, or the tools without it, is refused" do
+      assert {:error, [reason]} = Bundle.validate(docs(%{"returns" => true}))
+      assert reason =~ "returns is outside_text or unset"
+
+      assert {:error, [reason]} = Bundle.validate(docs(%{"outside_text" => ["search"]}))
+      assert reason =~ "needs returns: outside_text"
+
+      assert {:error, [reason]} =
+               Bundle.validate(docs(%{"returns" => "outside_text", "outside_text" => "search"}))
+
+      assert reason =~ "outside_text is a list"
+    end
+  end
 end

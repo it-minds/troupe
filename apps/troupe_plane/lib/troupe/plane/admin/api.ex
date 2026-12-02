@@ -36,7 +36,7 @@ defmodule Troupe.Plane.Admin.API do
     dialog to read.
   """
 
-  alias Troupe.Plane.{Admin, ClientVersions}
+  alias Troupe.Plane.{Admin, ClientVersions, News}
   alias Troupe.Plane.Admin.API.{Argument, Method}
   alias Troupe.Plane.Fleet.Provisioner
   alias Troupe.Plane.Identity.Team
@@ -1665,6 +1665,84 @@ defmodule Troupe.Plane.Admin.API do
       ]
     },
     %Method{
+      name: "admin.news.list",
+      function: :news_list,
+      role: :platform_admin,
+      summary:
+        "Platform news: every message written for the organisation, those showing first, then the scheduled, then the retired. Each has id, title, body (Markdown), tone, show_from, retire_at (null for none), state (scheduled, showing or retired, worked out from the two times), dismissed (how many people put it away, never who), and who wrote and last changed it and when. tones lists the tones a message takes.",
+      risk: :read,
+      arguments: []
+    },
+    %Method{
+      name: "admin.news.put",
+      function: :news_put,
+      role: :platform_admin,
+      summary:
+        "Write a message for everybody in the organisation, or change one. Without id it is made from attrs, which needs a title; with id only the keys sent change. People with a client open are shown it at once where it shows now (news.changed on their watch), one at a time, and each puts it away for themselves. It is not configuration: it is written the same way on a gitops plane. Audited as news.put with what changed and the body's size, never its text.",
+      risk: :write,
+      arguments: [
+        %Argument{
+          name: "id",
+          type: :string,
+          description: "The message to change, as admin.news.list gives it. Absent to write a new one."
+        },
+        %Argument{
+          name: "attrs",
+          type: :object,
+          required: true,
+          description: "The message's fields. Only those sent change.",
+          properties: [
+            %Argument{
+              name: "title",
+              type: :string,
+              description: "One line, at most 120 characters. Needed for a new message."
+            },
+            %Argument{
+              name: "body",
+              type: :string,
+              description:
+                "What it says, as Markdown, at most 4000 bytes. A client renders it and loads nothing it links to."
+            },
+            %Argument{
+              name: "tone",
+              type: :string,
+              values: :news_tones,
+              description:
+                "info (the default) is a card a person may leave open while they work; important is shown so that it must be answered before anything else."
+            },
+            %Argument{
+              name: "show_from",
+              type: :string,
+              description:
+                "When it begins to show, as ISO 8601 with its offset (2026-12-24T08:00:00Z). Absent or null is now."
+            },
+            %Argument{
+              name: "retire_at",
+              type: :string,
+              description:
+                "When it stops showing, as ISO 8601 with its offset, after show_from. Absent on a new message, or null, is until somebody retires it."
+            }
+          ]
+        }
+      ]
+    },
+    %Method{
+      name: "admin.news.retire",
+      function: :news_retire,
+      role: :platform_admin,
+      summary:
+        "Retire a message now: nobody is shown it from here on, whether it was showing or still scheduled, and it leaves the clients that have it open. One already retired is left as it is. Undone with admin.news.put and a later retire_at, or null. Audited as news.retire.",
+      risk: :write,
+      arguments: [
+        %Argument{
+          name: "id",
+          type: :string,
+          required: true,
+          description: "The message's id, as admin.news.list gives it."
+        }
+      ]
+    },
+    %Method{
       name: "admin.memory.list",
       function: :memory_list,
       summary:
@@ -2234,6 +2312,7 @@ defmodule Troupe.Plane.Admin.API do
   defp values(:budget_periods), do: Team.budget_periods()
   defp values(:source_kinds), do: Trigger.source_kinds()
   defp values(:client_components), do: ClientVersions.components()
+  defp values(:news_tones), do: News.tones()
   defp values(values), do: values
 
   @doc "Whether a method name is an admin one."

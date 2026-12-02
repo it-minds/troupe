@@ -197,6 +197,37 @@ export {
 export type { OwnTrigger, OwnTriggerAction, OwnTriggerFields, OwnTriggerPut, OwnTriggerRun, OwnTriggers } from "./ownTriggers.js";
 export { applicationServerKey, knowsWebPush, planeKnowsWebPush, runEndedWords } from "./push.js";
 export type { PushAbout, PushSubscriptionWire } from "./push.js";
+export {
+  NOTIFY_EVENTS,
+  NOTIFY_EVENT_WORDS,
+  SESSION_EVENTS,
+  choicesFrom,
+  knowsNotifications,
+  planeKnowsNotifications,
+  planeNotifications,
+  runEvent,
+  setPlaneNotification,
+  wantsNotification,
+  withChoice,
+} from "./notifications.js";
+export type { NotifyChoices, NotifyEvent, NotifyKind } from "./notifications.js";
+export { dismissNews, knowsNews, newsFrom, newsState, nextNewsChange, planeKnowsNews, planeNews, showingNews } from "./news.js";
+export type { NewsFields, NewsItem, NewsListing, NewsNow, NewsRow, NewsState, NewsTone } from "./news.js";
+export {
+  RELEASE_TAGS,
+  RELEASE_TAG_WORDS,
+  ReleaseNotesError,
+  entriesBy,
+  inlineParts,
+  notesFor,
+  owesWhatsNew,
+  parseReleaseNotes,
+  releaseCore,
+  releaseDay,
+  releasesUpTo,
+} from "./releaseNotes.js";
+export type { InlinePart, ReleaseEntry, ReleaseNotes, ReleaseTag } from "./releaseNotes.js";
+export { RELEASES } from "./releaseNotes.data.js";
 export { behind, configurationLine, owedLine, raiseKept, raiseRefusal, updateLine, upgradedText, versionOf } from "./bundle.js";
 export { AGENT_NOT_HERE, moveAsk, movedSentence, moveRefusal, parkedFor, parkedRefusal, parkedSentence } from "./agentMove.js";
 export type { Parked } from "./agentMove.js";

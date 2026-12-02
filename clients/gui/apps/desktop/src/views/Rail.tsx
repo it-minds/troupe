@@ -32,6 +32,7 @@ export type RailScreen =
   | "agents"
   | "connect"
   | "appearance"
+  | "notifications"
   | "setup";
 
 /** How a side stands: up, on its way, or down. Each is a dot and a word. */
@@ -245,6 +246,10 @@ export function RailBody({ current, go, local, plane, sessions, waiting, here, s
         <div className="rail-group rail-foot">
           <Item screen="appearance" current={current} go={go}>
             Appearance
+          </Item>
+          {/* What you are told of while not looking: the platform's kept with your account, this computer's kept here. */}
+          <Item screen="notifications" current={current} go={go}>
+            Notifications
           </Item>
           {!unfinished && (
             <Item screen="setup" current={current} go={go}>

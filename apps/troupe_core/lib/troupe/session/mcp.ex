@@ -715,7 +715,9 @@ defmodule Troupe.Session.MCP do
       "permission" => config[:permission] || :ask,
       "timeout_ms" => config[:timeout_ms] || 30_000,
       "stores" => config[:stores],
-      "files" => config[:files]
+      "files" => config[:files],
+      "returns" => config[:returns],
+      "outside_text" => config[:outside_text]
     })
     |> Map.put(:pinned, true)
     |> with_oauth(config[:oauth], state_dir)

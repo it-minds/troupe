@@ -3834,6 +3834,11 @@ details.advanced > summary {
   margin: 0;
   max-width: var(--measure-reading);
 }
+/* The Notifications page's rows: one event each, told while pressed. Its word says On or
+   Off, so the edge is not alone in saying it, and an Off is not in the machine's cyan. */
+.notifications .events .option:not([aria-pressed="true"]) .kicker {
+  color: var(--text-secondary);
+}
 
 /* The cards: tiles, like every other choice in the product, the one in use edged in
    the machine's cyan. */
@@ -7913,4 +7918,296 @@ details.under-hood[open] > summary::before {
   margin: 0;
   font: var(--t-micro);
   color: var(--error-fg);
+}
+
+/* -- notices: news from the organisation, and what is new --------------------- */
+
+/* What the app says over whatever screen is up, at the window's lower corner. One family:
+   a ruled card on the hard shadow with the machine's cyan along its left edge, as an offer
+   wears it; nothing here waits on the person, so nothing here is the reserved colour. */
+.notices {
+  position: fixed;
+  right: var(--space-5);
+  bottom: var(--space-5);
+  z-index: 40;
+  width: min(440px, calc(100vw - 2 * var(--space-4)));
+  max-height: calc(100dvh - 2 * var(--space-5));
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: var(--space-4);
+  /* The corner is the cards', not the strip between them. */
+  pointer-events: none;
+}
+.notice {
+  pointer-events: auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5) var(--space-4);
+  background: var(--bg-panel);
+  border: var(--bw-hairline) solid var(--border-strong);
+  border-left: var(--bw-marker) solid var(--running-solid);
+  box-shadow: 8px 8px 0 var(--bg-shadow);
+  animation: notice-in var(--dur-base) var(--ease-enter);
+}
+@keyframes notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .notice {
+    animation: none;
+  }
+}
+/* An important message is the same card in a dialog: it keeps the dialog's width and room. */
+.dialog.notice {
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-6);
+  border-left: var(--bw-marker) solid var(--running-solid);
+}
+.notice-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.notice-head .count {
+  color: var(--text-label);
+}
+.notice h2 {
+  margin: 0;
+  font: var(--t-subheading);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.dialog.notice h2 {
+  font: var(--t-heading);
+}
+.notice-line {
+  margin: 0;
+  font: var(--t-note);
+  color: var(--text-secondary);
+}
+/* A long message scrolls inside its card; the card never grows past the window. */
+.notice-body {
+  min-height: 0;
+  max-height: 38vh;
+  overflow: auto;
+  font: var(--t-note);
+  color: var(--text-body);
+}
+.dialog.notice .notice-body {
+  max-height: none;
+  overflow: visible;
+  font: var(--t-body);
+}
+.notice-body .md > :first-child {
+  margin-top: 0;
+}
+.notice-body .md > :last-child {
+  margin-bottom: 0;
+}
+.notice-error {
+  margin: 0;
+  font: var(--t-note);
+  color: var(--error-fg);
+}
+.notice-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.notice-foot .micro {
+  color: var(--text-label);
+}
+.notice-foot .actions {
+  margin-left: auto;
+}
+/* The version in the launcher's footer opens its notes: the footer's own caption, as a link. */
+.launcher footer button.link {
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+}
+
+/* -- what's new: a release's notes -------------------------------------------- */
+
+/* The head stays and the notes scroll inside: a release's name and day, then its entries
+   by tag. A tag is a status pill, a glyph and a word before a colour. */
+.dialog.release-notes {
+  width: min(780px, 100%);
+  max-height: min(88vh, 900px);
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+.notes-head {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-5);
+  padding: var(--space-5) var(--space-6);
+  border-bottom: var(--bw-hairline) solid var(--border-hairline);
+}
+.notes-head .lead {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.notes-head h1 {
+  margin: var(--space-1) 0 0;
+  font: var(--t-title);
+  letter-spacing: var(--tracking-title);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.notes-title {
+  margin: 0 0 var(--space-1);
+  font: var(--t-subheading);
+  color: var(--text-secondary);
+}
+.notes-head .micro {
+  color: var(--text-label);
+  text-transform: uppercase;
+}
+.notes-head .side {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-4);
+}
+.notes-head .side label {
+  gap: var(--space-1);
+}
+.notes-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 var(--space-6) var(--space-7);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.notes-summary {
+  margin: 0;
+  max-width: var(--measure-reading);
+  font: var(--t-body);
+  color: var(--text-secondary);
+}
+/* The chips stay at the top of the notes as they scroll under. */
+.notes-filter {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-4) 0 var(--space-3);
+  background: var(--bg-panel);
+  border-bottom: var(--bw-hairline) solid var(--border-hairline);
+}
+.notes-filter button {
+  min-height: 32px;
+  gap: 6px;
+}
+.notes-filter .n {
+  opacity: 0.75;
+}
+/* A chip not chosen is its tag's colour in outline; chosen, it is filled and stands on the
+   shadow, and All takes the ink as a tab does. */
+.notes-filter button[aria-pressed="false"] {
+  background: none;
+}
+.notes-filter button[aria-pressed="true"] {
+  box-shadow: 3px 3px 0 var(--bg-shadow);
+}
+.notes-filter button.all[aria-pressed="true"] {
+  color: var(--text-inverse);
+  background: var(--text-body);
+  border-color: transparent;
+}
+.notes-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.notes-group h2 {
+  margin: 0;
+  display: flex;
+  font: var(--t-micro);
+}
+.notes-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.notes-group li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) 0 var(--space-3) var(--space-4);
+  border-left: var(--bw-hairline) solid var(--border-hairline);
+}
+.notes-group h3 {
+  margin: 0;
+  font: var(--t-subheading);
+  color: var(--text-primary);
+}
+.notes-group p {
+  margin: 0;
+  max-width: var(--measure-reading);
+  font: var(--t-body);
+  color: var(--text-body);
+}
+.notes-group code,
+.notice code {
+  padding: 0 4px;
+  font: var(--t-code-small);
+  background: var(--bg-sunken);
+}
+.notes-group .refs {
+  color: var(--text-muted);
+}
+
+/* A phone: the cards fill the width inside the gutter, and the notes' head stacks. */
+@media (max-width: 719px) {
+  .notices {
+    left: var(--space-4);
+    right: var(--space-4);
+    bottom: var(--space-4);
+    width: auto;
+  }
+  .notice-foot .actions button,
+  .notes-filter button {
+    min-height: var(--touch-target);
+  }
+  .dialog.release-notes {
+    max-height: calc(100dvh - 2 * var(--space-4));
+  }
+  .notes-head {
+    flex-direction: column-reverse;
+    gap: var(--space-3);
+    padding: var(--space-4);
+  }
+  .notes-head .side {
+    width: 100%;
+    flex-direction: row-reverse;
+    align-items: flex-end;
+    justify-content: space-between;
+  }
+  .notes-body {
+    padding: 0 var(--space-4) var(--space-6);
+  }
+  .dialog.notice {
+    padding: var(--space-4) var(--space-5);
+  }
 }

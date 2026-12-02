@@ -318,6 +318,11 @@ defmodule Troupe.Tool do
       tool nor let call it, as if it were not registered. The answer must not change
       during a session.
 
+    * `outside_text?/0` — whether what the tool returns is text someone outside the
+      session wrote (`web_fetch`'s pages), which reaches the model behind the line that
+      says so (`Troupe.Tools.OutsideText`). An MCP server's tool says it with its
+      `outside` field, from the server's `returns: outside_text`.
+
   `run/2` returns `{:ok, content}` or `{:error, reason}`; inline tools may also return
   `{:ok, content, updates}` to change agent state, or `{:defer, instruction}` to hand
   an effect to the agent and have the call completed later. Any tool may return
@@ -351,8 +356,9 @@ defmodule Troupe.Tool do
   @callback describe(Ctx.t()) :: String.t()
   @callback must_ask?(args :: map()) :: boolean()
   @callback available?(session_id :: String.t() | nil) :: boolean()
+  @callback outside_text?() :: boolean()
 
-  @optional_callbacks mode: 0, describe: 1, must_ask?: 1, available?: 1
+  @optional_callbacks mode: 0, describe: 1, must_ask?: 1, available?: 1, outside_text?: 0
 
   @typedoc """
   A tool, as the harness holds one.
@@ -404,6 +410,16 @@ defmodule Troupe.Tool do
   end
 
   def available?(%{}, _session_id), do: true
+
+  @doc "Whether what a tool returns is outside text; a tool that does not say returns none."
+  @spec outside_text?(handle()) :: boolean()
+  def outside_text?(module) when is_atom(module) do
+    Code.ensure_loaded?(module) and function_exported?(module, :outside_text?, 0) and
+      module.outside_text?() == true
+  end
+
+  def outside_text?(%{outside: true}), do: true
+  def outside_text?(%{}), do: false
 
   @doc "A tool's description for this session, context-sensitive when the tool asks."
   @spec describe(handle(), Ctx.t()) :: String.t()

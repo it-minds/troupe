@@ -298,6 +298,7 @@ defmodule Troupe.MCP.Stdio do
       schema: listed["inputSchema"] || %{"type" => "object", "properties" => %{}},
       default_permission: Map.get(state.config, :permission, :ask),
       files: stores_files?(state.config, remote),
+      outside: outside_text?(state.config, remote),
       run: fn args, _ctx -> call_tool(session_id, name, remote, args) end
     }
     |> Map.merge(Tool.said(listed))
@@ -309,6 +310,13 @@ defmodule Troupe.MCP.Stdio do
     do: Map.get(config, :files, :all) == :all or remote in config.files
 
   defp stores_files?(_config, _remote), do: false
+
+  # A tool that returns outside text, as the server's entry declares it
+  # (`returns: outside_text`, and `outside_text` naming the tools, or none for all of them).
+  defp outside_text?(%{returns: :outside_text} = config, remote),
+    do: Map.get(config, :outside_text, :all) == :all or remote in config.outside_text
+
+  defp outside_text?(_config, _remote), do: false
 
   defp describe(%{"message" => message}), do: message
   defp describe(error), do: inspect(error)

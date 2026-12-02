@@ -1744,3 +1744,321 @@ pre.manifest {
 .remote-session .composer textarea {
   width: 100%;
 }
+
+/* -- news: what the organisation tells everybody ------------------------------- */
+
+/* A message's row: its words, its state, and what may be done to it. */
+.row.news-row {
+  grid-template-columns: minmax(260px, 1fr) 120px 180px;
+}
+.news-row .news-text {
+  max-width: var(--measure-reading);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.news-row .news-facts {
+  font: var(--t-code-small);
+  color: var(--text-label);
+}
+.news-form {
+  max-width: 640px;
+}
+.news-form textarea {
+  width: 100%;
+  min-height: 140px;
+  padding: var(--space-2) var(--space-3);
+  font: var(--t-ui);
+  line-height: 1.6;
+  color: var(--text-primary);
+  background: var(--bg-sunken);
+  border: var(--bw-hairline) solid var(--border-strong);
+  border-radius: var(--radius-none);
+  resize: vertical;
+}
+.news-window {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-4);
+}
+.actions.start {
+  margin: 0 0 var(--space-4);
+}
+@media (max-width: 1120px) {
+  .row.news-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* -- what's new: a release's notes ---------------------------------------------- */
+
+/* Said once after the console's version changed: a line at the top of the page, with the
+   machine's cyan along its edge. Nothing waits on it, so it is not the reserved colour. */
+.banner.whats-new {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: var(--bw-hairline) solid var(--border-hairline);
+  border-left: var(--bw-marker) solid var(--running-solid);
+  background: var(--bg-panel);
+  color: var(--text-body);
+}
+.banner.whats-new p {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-3);
+}
+.banner.whats-new .screen {
+  margin: 0;
+}
+.banner.whats-new .actions {
+  margin: 0;
+}
+/* The version at the foot of the map opens its notes: the same mono line, as a link. */
+.rail .who button.version {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  color: var(--link);
+  cursor: pointer;
+}
+.rail .who button.version:hover {
+  background: none;
+  color: var(--link-hover);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.notes-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  background: var(--scrim);
+}
+/* The head stays and the notes scroll inside, on the one flat shadow. */
+.release-notes {
+  width: min(780px, 100%);
+  max-height: min(88vh, 900px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg-panel);
+  border: var(--bw-hairline) solid var(--border-strong);
+  box-shadow: 8px 8px 0 var(--bg-shadow);
+}
+.notes-head {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-5);
+  padding: var(--space-5) var(--space-6);
+  border-bottom: var(--bw-hairline) solid var(--border-hairline);
+}
+.notes-head .lead {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.notes-head .screen {
+  margin: 0;
+}
+.notes-head h2 {
+  margin: var(--space-1) 0 0;
+  font: var(--t-title);
+  letter-spacing: var(--tracking-title);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.notes-title {
+  margin: 0 0 var(--space-1);
+  font: var(--t-subheading);
+  color: var(--text-secondary);
+}
+.notes-head .day,
+.notes-head .side label span {
+  font: var(--t-micro);
+  letter-spacing: var(--tracking-micro);
+  text-transform: uppercase;
+  color: var(--text-label);
+}
+.notes-head .side {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-4);
+}
+.notes-head .side label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.notes-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 var(--space-6) var(--space-7);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.notes-summary {
+  margin: 0;
+  max-width: var(--measure-reading);
+  color: var(--text-secondary);
+}
+/* The chips stay at the top of the notes as they scroll under. */
+.notes-filter {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-4) 0 var(--space-3);
+  background: var(--bg-panel);
+  border-bottom: var(--bw-hairline) solid var(--border-hairline);
+}
+/* A tag's chip: a glyph and a word, in a status's colours. Square, ruled. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 0;
+  padding: 3px 9px;
+  font: var(--t-micro);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--text-label);
+  border: var(--bw-hairline) solid var(--border-strong);
+}
+.chip.new {
+  color: var(--running-fg);
+  border-color: var(--running-bd);
+}
+.chip.private {
+  color: var(--private-fg);
+  background: var(--private-bg);
+  border-color: var(--private-bd);
+}
+.chip.offline {
+  color: var(--offline-fg);
+  background: var(--offline-bg);
+  border-color: var(--offline-bd);
+}
+.chip.allowed {
+  color: var(--allowed-fg);
+  background: var(--allowed-bg);
+  border-color: var(--allowed-bd);
+}
+.chip.denied {
+  color: var(--denied-fg);
+  background: var(--denied-bg);
+  border-color: var(--denied-bd);
+}
+.chip.queued {
+  color: var(--queued-fg);
+  background: var(--queued-bg);
+  border-color: var(--queued-bd);
+}
+.notes-filter button.chip {
+  min-height: 32px;
+}
+.notes-filter .n {
+  opacity: 0.75;
+}
+/* A chip not chosen is its tag's colour in outline; chosen, it is filled and stands on the
+   shadow, and All takes the ink. */
+.notes-filter button.chip[aria-pressed="false"],
+.notes-filter button.chip[aria-pressed="false"]:hover {
+  background: none;
+}
+.notes-filter button.chip[aria-pressed="true"] {
+  box-shadow: 3px 3px 0 var(--bg-shadow);
+}
+.notes-filter button.chip.all[aria-pressed="true"] {
+  color: var(--text-inverse);
+  background: var(--text-body);
+  border-color: transparent;
+}
+.notes-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.notes-group h3 {
+  margin: 0;
+  display: flex;
+}
+.notes-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.notes-group li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) 0 var(--space-3) var(--space-4);
+  border-left: var(--bw-hairline) solid var(--border-hairline);
+}
+.notes-group h4 {
+  margin: 0;
+  font: var(--t-subheading);
+  color: var(--text-primary);
+}
+.notes-group p {
+  margin: 0;
+  max-width: var(--measure-reading);
+  font: var(--t-body);
+  color: var(--text-body);
+}
+.notes-group code {
+  padding: 0 4px;
+  font: var(--t-code-small);
+  background: var(--bg-sunken);
+}
+.notes-group .refs {
+  font: var(--t-micro);
+  letter-spacing: var(--tracking-micro);
+  color: var(--text-muted);
+}
+@media (max-width: 760px) {
+  .release-notes {
+    max-height: calc(100dvh - 2 * var(--space-4));
+  }
+  .notes-head {
+    flex-direction: column-reverse;
+    gap: var(--space-3);
+    padding: var(--space-4);
+  }
+  .notes-head .side {
+    width: 100%;
+    flex-direction: row-reverse;
+    align-items: flex-end;
+    justify-content: space-between;
+  }
+  .notes-body {
+    padding: 0 var(--space-4) var(--space-6);
+  }
+  .notes-filter button.chip {
+    min-height: var(--touch-target);
+  }
+}

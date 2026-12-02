@@ -19,6 +19,9 @@ defmodule Troupe.MCP.Tool do
   @enforce_keys [:name, :description, :schema, :run]
   # `files`: the server's config says this tool is where the organisation keeps files
   # (`stores: files`), which the harness names to the agent; nothing else reads it.
+  # `outside`: the server's config says this tool returns text someone outside the session
+  # wrote (`returns: outside_text`), so its result reaches the model behind the line that
+  # says so (`Troupe.Tools.OutsideText`).
   # `title`, `summary` and `read_only` are what the server says of the tool for a person:
   # its display title, its own description, and its `readOnlyHint`. A client shows them;
   # nothing decides on them, since a hint is the server's word and not a guarantee.
@@ -33,6 +36,7 @@ defmodule Troupe.MCP.Tool do
     :summary,
     default_permission: :ask,
     files: false,
+    outside: false,
     read_only: false
   ]
 
@@ -45,6 +49,7 @@ defmodule Troupe.MCP.Tool do
           remote_name: String.t(),
           default_permission: :auto | :ask | :deny,
           files: boolean(),
+          outside: boolean(),
           title: String.t() | nil,
           summary: String.t() | nil,
           read_only: boolean()
@@ -63,6 +68,7 @@ defmodule Troupe.MCP.Tool do
       schema: listed["inputSchema"] || %{"type" => "object", "properties" => %{}},
       default_permission: server.permission,
       files: Server.stores_files?(server, remote_name),
+      outside: Server.outside_text?(server, remote_name),
       run: fn args, ctx -> call(server, remote_name, args, ctx) end
     }
     |> Map.merge(said(listed))

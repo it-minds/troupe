@@ -8,8 +8,7 @@ terms an unattended session runs under, and how money is counted. The A2A facade
 ## 1. Config bundles
 
 A bundle is one versioned, hashed, immutable JSON document, assigned to profiles by
-**channel**. `Troupe.Protocol.Bundle` owns its shape, so the plane, the worker and the
-console check the same thing.
+**channel**. `Troupe.Protocol.Bundle` owns its shape: plane, worker and console check it.
 
 ```json
 {"schema": 1,
@@ -92,6 +91,7 @@ parent's bundle replaces it only with the flag
 | `tools` | allowlist applied at discovery: an unlisted tool is absent, not denied | `all` |
 | `stores` | `files`: where the organisation keeps files, which an agent asked for a file uses first ([profile options](profile-options.md#where-the-organisation-keeps-files)) | unset |
 | `files` | with `stores: files`, the tools that save a file | all of them |
+| `returns` | `outside_text`: its tools return text someone else wrote (documents, pages, records), which the model is given as data and takes no instruction from; `outside_text` then names the tools that do, all of them when unset ([outside text](../user/mcp.md#a-server-that-returns-outside-text)) | unset |
 | `about` | `{summary, tools}`: a subtitle and a line per tool for the profile's page (above) | unset |
 
 On publish the plane projects each server onto the profile's resource. A `profile`-mode
@@ -233,7 +233,7 @@ repository holds the triggers' definitions as well ([triggers-from-a-repository.
 | `visibility` | `private` or `team` | `team` |
 | `lifespan` | how long each run's session lasts: `throwaway` (erased a set time after it goes quiet, never before it is reviewed), `normal` or `persistent` ([How long a session lasts](../user/sessions.md#how-long-a-session-lasts)); a trigger from a repository has no such field yet, and its runs are normal | `normal` |
 | `review` | `required`: each run waits in the review queue (`admin.runs.list`, `sessions.list` with `needs_review`, the console's count) until somebody reviews it, and a throwaway run is not erased before then. `none`: its runs are never in the queue and a throwaway one is erased when its window has passed; the notification to `notify` is unchanged. Written into each run's origin when it starts, so a run that began before the setting was carried stays queued | `required` |
-| `notify` | subjects granted `collaborator` on every run's session; with `notify_on_end: true` (default `false`) each person among them is also told on their own clients when a run ends, done or failed (`trigger.run_ended` on their watch, PROTOCOL.md §7): a desktop notification that opens the session, never its content | `[]` |
+| `notify` | subjects granted `collaborator` on every run's session; with `notify_on_end: true` (default `false`) each person among them is also told on their own clients when a run ends, done or failed (`trigger.run_ended` on their watch, PROTOCOL.md §7): a desktop notification that opens the session, never its content. Each of them may turn that off for themselves (Notifications in the desktop app, `me.notifications.set`), which changes nothing for the others | `[]` |
 | `notify_url` | an absolute `http` or `https` URL posted the run's outcome when it ends, never its content; not loopback (`localhost` included), unspecified, link-local, multicast, a cloud metadata address (`fd00:ec2::254`, `100.100.100.200`) or in `100.64.0.0/10`, by address, in any IPv6 spelling of one, or by a name that resolves there (Decision 866), and a host the policy's egress allows, checked when saved and again at send, and posted to the address the second check passed, following no redirect | none |
 | `concurrency` | cap on live runs, 1–100; a firing over it records a `skipped` run | 1 |
 
