@@ -453,8 +453,15 @@ defmodule Troupe.Tools.PublishArtifact do
 
   defp blocked_one(found) do
     line = if is_integer(found["line"]), do: ", line #{found["line"]}", else: ""
-    "#{found["file"]}: #{found["reference"]} (#{blocked_kind(found["kind"])}#{line})"
+    "#{found["file"]}: #{found["reference"]} (#{blocked_kind(found)}#{line})"
   end
+
+  # What a reference is, as the host blocks it; a path from the site's root says the
+  # address that finds the artifact's own file.
+  defp blocked_kind(%{"kind" => "root_relative", "reference" => path}),
+    do: "a path from the site's root, which misses the artifact's address; write .#{path}"
+
+  defp blocked_kind(%{"kind" => kind}), do: blocked_kind(kind)
 
   defp blocked_kind("stylesheet"), do: "a stylesheet from another site"
   defp blocked_kind("script"), do: "a script from another site"

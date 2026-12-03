@@ -12,6 +12,92 @@ defmodule Troupe.Plane.Artifacts.BlockedTest do
 
   defp kinds(findings), do: Enum.map(findings, &{&1["kind"], &1["reference"]})
 
+  describe "a path from the site's root" do
+    # The default page of Vite's build, written as it is.
+    @vite """
+    <!doctype html>
+    <html lang="en">
+      <head>
+        <meta charset="UTF-8" />
+        <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+        <title>Vite App</title>
+        <script type="module" crossorigin src="/assets/index-DiwrgTda.js"></script>
+        <link rel="stylesheet" crossorigin href="/assets/index-B3tYHRvR.css">
+      </head>
+      <body>
+        <div id="root"></div>
+      </body>
+    </html>
+    """
+
+    test "Vite's default page is named, each address as it must be written" do
+      found = Blocked.scan("index.html", "text/html", @vite)
+
+      assert [
+               %{"kind" => "root_relative", "reference" => "/vite.svg", "line" => 5},
+               %{"kind" => "root_relative", "reference" => "/assets/index-DiwrgTda.js", "line" => 7},
+               %{"kind" => "read", "reference" => "/assets/index-DiwrgTda.js", "line" => 7},
+               %{"kind" => "root_relative", "reference" => "/assets/index-B3tYHRvR.css", "line" => 8},
+               %{"kind" => "read", "reference" => "/assets/index-B3tYHRvR.css", "line" => 8}
+             ] = found
+
+      assert Enum.all?(found, &(&1["file"] == "index.html"))
+    end
+
+    test "a script, stylesheet, image, source and stylesheet url() from the root are named" do
+      page = """
+      <html><head>
+        <link rel="stylesheet" href="/app.css">
+        <script src="/app.js"></script>
+        <style>@import "/base.css"; body { background: url('/bg.png') }</style>
+      </head><body>
+        <img src="/logo.png">
+        <picture><source srcset="/a.webp" src="/a.mp4"></picture>
+      </body></html>
+      """
+
+      assert Enum.sort(kinds(Blocked.scan("index.html", "text/html", page))) ==
+               Enum.sort([
+                 {"root_relative", "/app.css"},
+                 {"root_relative", "/app.js"},
+                 {"root_relative", "/base.css"},
+                 {"root_relative", "/bg.png"},
+                 {"root_relative", "/logo.png"},
+                 {"root_relative", "/a.webp"},
+                 {"root_relative", "/a.mp4"}
+               ])
+
+      css = "@font-face { src: url(/f.woff2) } .a { background: url(/i.png) }"
+
+      assert [{"root_relative", "/f.woff2"}, {"read", "/f.woff2"}, {"root_relative", "/i.png"}] =
+               kinds(Blocked.scan("app.css", "text/css", css))
+    end
+
+    test "relative paths, other sites' and a link are not" do
+      page = """
+      <html><head>
+        <link rel="stylesheet" href="./app.css">
+        <link rel="stylesheet" href="assets/app2.css">
+        <script src="../app.js"></script>
+      </head><body>
+        <a href="/elsewhere">elsewhere</a>
+        <img src="data:image/png;base64,AAAA">
+      </body></html>
+      """
+
+      assert [] = Blocked.scan("index.html", "text/html", page)
+
+      assert [{"script", "//cdn.example.test/a.js"}] =
+               kinds(
+                 Blocked.scan("a.html", "text/html", ~s(<script src="//cdn.example.test/a.js">))
+               )
+    end
+
+    test "a Markdown document's image is not read for it" do
+      assert [] = Blocked.markdown("README.md", "![chart](/chart.png)")
+    end
+  end
+
   describe "an HTML page" do
     test "names each reference the host blocks, with its file and line" do
       page = """
@@ -280,7 +366,7 @@ defmodule Troupe.Plane.Artifacts.BlockedTest do
     end
 
     test "every kind found is one the header blocks, and what is let through the header allows" do
-      for kind <- Blocked.kinds() do
+      for kind <- Blocked.kinds() -- ["root_relative"] do
         sources = header_sources(Blocked.directive(kind))
         assert CSP.sources(Blocked.directive(kind)) == sources
 
