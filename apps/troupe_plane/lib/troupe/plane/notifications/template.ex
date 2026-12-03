@@ -32,6 +32,8 @@ defmodule Troupe.Plane.Notifications.Template do
   documented; an instance names one, or carries a copy of one edited into its own.
   """
 
+  alias Troupe.Plane.Notifications.Events
+
   @placeholders ~w(event title summary link team session session_title trigger state person handle at)
   @presets ~w(troupe slack teams rocketchat)
   @default "troupe"
@@ -243,7 +245,7 @@ defmodule Troupe.Plane.Notifications.Template do
       "team" => team || "engineering",
       "trigger" => nil,
       "state" => "waiting",
-      "link" => Troupe.Plane.Notifications.Events.link("s-sample"),
+      "link" => Events.link("s-sample"),
       "at" => DateTime.to_iso8601(DateTime.utc_now())
     }
 

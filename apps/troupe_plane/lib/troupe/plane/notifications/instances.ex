@@ -113,16 +113,13 @@ defmodule Troupe.Plane.Notifications.Instances do
          {:ok, url} <- url(attrs, instance),
          {:ok, shape} <- shape(attrs, instance),
          {:ok, default_on} <- default_on(attrs, instance) do
-      changes =
-        %{name: name, url: url, default_on: default_on}
-        |> Map.merge(shape)
-        |> then(fn changes ->
-          if team == :keep, do: changes, else: Map.put(changes, :team_id, team && team.id)
-        end)
-
-      {:ok, changes}
+      changes = Map.merge(%{name: name, url: url, default_on: default_on}, shape)
+      {:ok, with_team(changes, team)}
     end
   end
+
+  defp with_team(changes, :keep), do: changes
+  defp with_team(changes, team), do: Map.put(changes, :team_id, team && team.id)
 
   defp name(_given, %Instance{name: name}), do: {:ok, name}
 
@@ -200,40 +197,34 @@ defmodule Troupe.Plane.Notifications.Instances do
   @spec create(map(), String.t() | nil, String.t(), keyword()) ::
           {:ok, Instance.t(), String.t() | nil} | {:error, {String.t(), String.t()}}
   def create(changes, secret, by, opts \\ []) do
-    with {:ok, pasted} <- secret(secret) do
-      key = pasted || Signature.mint(@scheme)
-      id = Ecto.UUID.generate()
-      now = DateTime.utc_now()
+    with {:ok, pasted} <- secret(secret),
+         key = pasted || Signature.mint(@scheme),
+         {:ok, instance} <- Repo.transaction(fn -> made(changes, by, key, opts) end) do
+      {:ok, instance, if(pasted, do: nil, else: key)}
+    end
+  end
 
-      Repo.transaction(fn ->
-        instance =
-          Repo.insert!(
-            struct(
-              Instance,
-              Map.merge(changes, %{
-                id: id,
-                created_by: by,
-                key_rotated_at: now,
-                key_rotated_by: by
-              })
-            )
-          )
+  defp made(changes, by, key, opts) do
+    now = DateTime.utc_now()
+    fields = %{id: Ecto.UUID.generate(), created_by: by, key_rotated_at: now, key_rotated_by: by}
 
-        case Signature.store_as(transit_name(id), @scheme, key, opts) do
-          {:ok, version} ->
-            instance
-            |> Ecto.Changeset.change(key_version: version)
-            |> Repo.update!()
-            |> Repo.preload(:team, force: true)
+    Instance
+    |> struct(Map.merge(changes, fields))
+    |> Repo.insert!()
+    |> keyed(key, opts)
+  end
 
-          {:error, reason} ->
-            Repo.rollback({"secret", refusal(reason)})
-        end
-      end)
-      |> case do
-        {:ok, instance} -> {:ok, instance, if(pasted, do: nil, else: key)}
-        {:error, refused} -> {:error, refused}
-      end
+  # The instance with its key in transit, or the transaction undone where transit refused it.
+  defp keyed(instance, key, opts) do
+    case Signature.store_as(transit_name(instance), @scheme, key, opts) do
+      {:ok, version} ->
+        instance
+        |> Ecto.Changeset.change(key_version: version)
+        |> Repo.update!()
+        |> Repo.preload(:team, force: true)
+
+      {:error, reason} ->
+        Repo.rollback({"secret", refusal(reason)})
     end
   end
 
@@ -259,23 +250,24 @@ defmodule Troupe.Plane.Notifications.Instances do
   @spec rotate_key(Instance.t(), String.t() | nil, String.t(), keyword()) ::
           {:ok, Instance.t(), String.t() | nil} | {:error, {String.t(), String.t()}}
   def rotate_key(%Instance{} = instance, secret, by, opts \\ []) do
-    with {:ok, pasted} <- secret(secret) do
-      key = pasted || Signature.mint(@scheme)
+    with {:ok, pasted} <- secret(secret),
+         key = pasted || Signature.mint(@scheme),
+         {:ok, version} <- stored(instance, key, opts) do
+      {:ok, rotated} =
+        change(instance, %{
+          key_version: version,
+          key_rotated_at: DateTime.utc_now(),
+          key_rotated_by: by
+        })
 
-      case Signature.store_as(transit_name(instance), @scheme, key, opts) do
-        {:ok, version} ->
-          {:ok, rotated} =
-            change(instance, %{
-              key_version: version,
-              key_rotated_at: DateTime.utc_now(),
-              key_rotated_by: by
-            })
+      {:ok, rotated, if(pasted, do: nil, else: key)}
+    end
+  end
 
-          {:ok, rotated, if(pasted, do: nil, else: key)}
-
-        {:error, reason} ->
-          {:error, {"secret", refusal(reason)}}
-      end
+  defp stored(instance, key, opts) do
+    case Signature.store_as(transit_name(instance), @scheme, key, opts) do
+      {:ok, version} -> {:ok, version}
+      {:error, reason} -> {:error, {"secret", refusal(reason)}}
     end
   end
 

@@ -16,6 +16,7 @@ defmodule Troupe.Plane.NotificationWebhooksTest do
 
   alias Troupe.Plane.{Admin, Audit, OIDC, Sessions, Tokens, TransitHmac}
   alias Troupe.Plane.Notifications.{Delivery, Events, Instance, Instances, Template}
+  alias Troupe.Plane.Triggers.Notify
   alias Troupe.Protocol.Token
 
   @endpoint Troupe.Plane.Web.Endpoint
@@ -539,7 +540,7 @@ defmodule Troupe.Plane.NotificationWebhooksTest do
     allowed =
       for {_name, options} <- interfaces,
           {:addr, {_a, _b, _c, _d} = address} <- options,
-          Troupe.Plane.Triggers.Notify.allowed?("http://#{:inet.ntoa(address)}/") == :ok,
+          Notify.allowed?("http://#{:inet.ntoa(address)}/") == :ok,
           do: address
 
     case allowed do
