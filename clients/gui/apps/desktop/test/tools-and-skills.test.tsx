@@ -141,7 +141,7 @@ describe("tools and skills", () => {
     (await seesButton("Details", row)).click();
     (await seesButton("Edit", row)).click();
     await waitFor(() => document.querySelector('[aria-label="Results are outside text"]'), "the drawer");
-    expect(field("Results are outside text").checked).toBe(false);
+    await waitFor(() => !field("Results are outside text").checked, "the box unticked");
 
     field("Results are outside text").click();
     type(field("Tools that return outside text"), "search, get_document");
@@ -153,7 +153,7 @@ describe("tools and skills", () => {
     (await seesButton("Details", await waitFor(() => rowOf("docs"), "the row"))).click();
     (await seesButton("Edit", await waitFor(() => rowOf("docs"), "the row"))).click();
     await waitFor(() => document.querySelector<HTMLInputElement>('[aria-label="Results are outside text"]')?.checked, "the box ticked");
-    expect(field("Tools that return outside text").value).toBe("search, get_document");
+    await waitFor(() => field("Tools that return outside text").value === "search, get_document", "the tools it names");
     field("Results are outside text").click();
     (await seesButton("Save")).click();
     await waitFor(() => daemon.written.length === 2, "the second write");
