@@ -555,7 +555,7 @@ written before 0.13.0, whose agents send their next call without the blocks once
 and the skills, that the call took and the turn offers to its end (Decisions 871 and 876),
 as `digest` (`sha256:`), with `tools` (each `name`, `description`, `schema`,
 `default_permission`) and `skills` (`bundle` and `local`, each `name`, `description`,
-`layer`, `dir`, and `missing` for a skill whose `requires:` names a program this machine
+`layer` (`builtin` in `local` for a skill Troupe ships), `dir`, and `missing` for a skill whose `requires:` names a program this machine
 lacks, which the turn lists as unable to run here, Decision 977, and `agents` for a bundle's
 skill that opens itself to agents, `"all"` or their names, Decision 980) when they differ from the
 last hold the agent wrote whole; an agent
