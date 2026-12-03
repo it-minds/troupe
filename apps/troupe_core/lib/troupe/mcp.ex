@@ -98,6 +98,73 @@ defmodule Troupe.MCP do
   end
 
   @doc """
+  Run `call` with who the turn is for, on a server the profile calls as itself that is told
+  so (`Server.acting_for`): with the assertion the plane signed for this server and the
+  turn's person or team, or with none where the plane names nobody (a repository trigger's
+  run, a session nobody can be named on). Any other server is called as it is.
+
+  The assertion narrows what the system is shown and never widens it, so a call that should
+  carry one and cannot get it fails, saying why, rather than going out without it: the
+  server would answer that as the system's own view. A server that refuses the assertion as
+  expired gets a new one, once; it refuses any other reason because the assertion is built
+  wrong, which a new one would repeat, and the reason is the call's error.
+
+  The assertion comes from a function the host installs, as the profile's token does: a pod
+  asks the plane, which knows who the session and the turn are for. It is asked
+  `(server, %{session_id, actor}, nil)`, and `(server, …, refused)` for one other than the
+  assertion the server just refused.
+  """
+  @spec acting_for(Server.t(), Troupe.Tool.Ctx.t(), (Server.t() -> answer)) :: answer
+        when answer: {:ok, term()} | {:error, term()}
+  def acting_for(%Server{acting_for: true} = server, ctx, call) do
+    turn = %{session_id: ctx.session_id, actor: ctx.turn_actor}
+
+    case assertion(server, turn, nil) do
+      :none ->
+        call.(server)
+
+      {:ok, assertion} ->
+        server
+        |> Map.put(:assertion, assertion)
+        |> call.()
+        |> retried(server, turn, assertion, call)
+
+      {:error, _sentence} = failed ->
+        failed
+    end
+  end
+
+  def acting_for(%Server{} = server, _ctx, call), do: call.(server)
+
+  defp retried({:error, {:acting_for_refused, reason}} = refused, server, turn, assertion, call) do
+    if expired?(reason), do: re_signed(server, turn, assertion, call), else: refused
+  end
+
+  defp retried(answer, _server, _turn, _assertion, _call), do: answer
+
+  defp re_signed(server, turn, refused, call) do
+    case assertion(server, turn, refused) do
+      {:ok, fresh} -> call.(%{server | assertion: fresh})
+      :none -> call.(server)
+      {:error, _sentence} = failed -> failed
+    end
+  end
+
+  defp expired?(reason), do: String.contains?(String.downcase(reason), "expired")
+
+  defp assertion(server, turn, refused) do
+    case Application.get_env(:troupe_core, :acting_for) do
+      fun when is_function(fun, 3) ->
+        fun.(server, turn, refused)
+
+      _none ->
+        {:error,
+         "mcp server #{server.name}: is told who a turn is for, and nothing here signs the " <>
+           "assertion that says it"}
+    end
+  end
+
+  @doc """
   Which identity a call to this server goes out as, for the log — both halves of it.
 
   `subject` is whose credential went out: the profile's service account, or a person's.

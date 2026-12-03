@@ -352,7 +352,8 @@ defmodule Troupe.Agent.Server do
       budget: Keyword.get(opts, :budget, Config.budget(config)),
       turn: %Spend{},
       fake: Keyword.get(opts, :fake),
-      restart_limit: limit
+      restart_limit: limit,
+      turn_actor: Keyword.get(opts, :turn_actor)
     }
 
     state = apply_definition_budget(state)
@@ -556,11 +557,15 @@ defmodule Troupe.Agent.Server do
   defp fold_event(%Event{type: "tool_call_completed", data: %{"spent" => %{} = spent}}, state),
     do: charge_child(state, Spend.from_json(spent))
 
-  defp fold_event(%Event{type: type, data: data}, state) do
+  defp fold_event(%Event{type: type, data: data} = event, state) do
     case type do
       "user_input" ->
         fold_input(
-          %{state | conversation: state.conversation ++ [Message.user(data["text"])]},
+          %{
+            state
+            | conversation: state.conversation ++ [Message.user(data["text"])],
+              turn_actor: folded_actor(state, data["source"], event.actor)
+          },
           data
         )
 
@@ -1505,7 +1510,12 @@ defmodule Troupe.Agent.Server do
         actor
       )
 
-      state = %{state | queued: MapSet.delete(state.queued, meta.command_id)}
+      state = %{
+        state
+        | queued: MapSet.delete(state.queued, meta.command_id),
+          turn_actor: turn_actor(state, source, actor)
+      }
+
       brief_attempted(state)
 
       state
@@ -1530,6 +1540,25 @@ defmodule Troupe.Agent.Server do
   # "watch" says more about who asked than "system" does.
   defp author(%Event.Actor{subject: subject}, _source) when is_binary(subject), do: subject
   defp author(_actor, source), do: Atom.to_string(source)
+
+  # Who the turn an input starts is for: the person who typed it, or a `/loop` they run. A
+  # subagent's inputs are its task and what it is told, and its turn stays the one that
+  # delegated to it; any other input no person typed is nobody's.
+  defp turn_actor(%State{parent: parent} = state, _source, _actor) when is_pid(parent),
+    do: state.turn_actor
+
+  defp turn_actor(_state, source, %Event.Actor{kind: :user, subject: subject})
+       when source in [:user, :loop, "user", "loop"] and is_binary(subject),
+       do: subject
+
+  defp turn_actor(_state, _source, _actor), do: nil
+
+  # As the input was taken, for the inputs that start a turn; a harness note, a subagent's
+  # end or a person's command lands inside one and leaves whose it is.
+  defp folded_actor(state, source, actor) when source in ~w(user loop watch tui_todo_edit),
+    do: turn_actor(state, source, actor)
+
+  defp folded_actor(state, _source, _actor), do: state.turn_actor
 
   defp rendered(:watch, %Trigger{} = trigger), do: Trigger.render(trigger)
   defp rendered(:tui_todo_edit, %Todo.Edit{} = edit), do: inspect(edit)
@@ -3154,7 +3183,8 @@ defmodule Troupe.Agent.Server do
       loop: if(state.turn_mode == :loop, do: state.loop),
       binds_thinking: binds_thinking?(state),
       turn_tools: state.turn_tools,
-      turn_skills: state.turn_skills
+      turn_skills: state.turn_skills,
+      turn_actor: state.turn_actor
     }
   end
 
@@ -3934,7 +3964,9 @@ defmodule Troupe.Agent.Server do
       budget: Budget.slice(state.budget, definition.budget_share),
       watcher: state.watcher,
       bundle: state.bundle,
-      fake: state.fake
+      fake: state.fake,
+      # Its calls are for whoever the turn that delegated to it is for.
+      turn_actor: state.turn_actor
     ]
 
     # The one place the two kinds of delegate differ. Everything around it — the child path,

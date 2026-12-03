@@ -150,8 +150,13 @@ defmodule Troupe.Protocol.Bundle do
   `secretRef` on the `WorkerProfile` — is refused alongside `:person` and
   `:client_credentials` at publish. A server with two credentials is a server whose
   identity depends on which code path ran.
+
+  `acting_for: true`, on a `:client_credentials` server alone, tells the server who a turn
+  is for: each call in a turn with a person or a team behind it carries an assertion the
+  plane signs, naming them. Refused on any other mode, which has no system to name as `act`.
   """
   @type mcp_server :: %{
+          optional(:acting_for) => boolean(),
           name: String.t(),
           url: String.t(),
           credential_ref: String.t() | nil,
@@ -360,8 +365,13 @@ defmodule Troupe.Protocol.Bundle do
       }
       |> put_stores(server)
       |> put_returns(server)
+      |> put_acting_for(server)
     end)
   end
+
+  # Told who a turn is for, only on a server the bundle marks so.
+  defp put_acting_for(config, %{acting_for: true}), do: Map.put(config, "acting_for", true)
+  defp put_acting_for(config, _server), do: config
 
   # Where the organisation keeps files, only on a server the bundle marks so.
   defp put_stores(config, %{stores: :files} = server) do
@@ -1011,6 +1021,7 @@ defmodule Troupe.Protocol.Bundle do
          {:ok, mode} <- credential_mode(name, raw["credential_mode"]),
          :ok <- one_credential(name, mode, raw),
          {:ok, ref} <- credential(name, mode, raw),
+         {:ok, acting_for} <- acting_for(name, mode, raw["acting_for"]),
          {:ok, permission} <- permission(name, raw["permission"]),
          {:ok, tools} <- tools(name, raw["tools"]),
          {:ok, stores} <- stores(name, raw["stores"]),
@@ -1032,12 +1043,29 @@ defmodule Troupe.Protocol.Bundle do
          files: files,
          returns: returns,
          outside_text: outside_text,
-         about: about
+         about: about,
+         acting_for: acting_for
        }}
     end
   end
 
   defp server(other, _), do: {:error, "mcp server #{inspect(other)} needs a name and a url"}
+
+  # Whether a call in a turn says who the turn is for (`acting_for: true`). Only where the
+  # profile calls the server as itself: the assertion's `act` is the system its token names,
+  # and a service account's secret or a person's own credential names none.
+  defp acting_for(_name, _mode, nil), do: {:ok, false}
+  defp acting_for(_name, _mode, false), do: {:ok, false}
+  defp acting_for(_name, :client_credentials, true), do: {:ok, true}
+
+  defp acting_for(name, _mode, true),
+    do:
+      {:error,
+       "mcp server #{name}: acting_for needs credential_mode client_credentials, where the " <>
+         "profile calls the server as itself"}
+
+  defp acting_for(name, _mode, other),
+    do: {:error, "mcp server #{name}: acting_for is true or false, not #{inspect(other)}"}
 
   # Where the organisation keeps files (`stores: files`), and which of the server's tools do
   # it (`files`, by name; unset is all of them). Declared here, never guessed from a name.

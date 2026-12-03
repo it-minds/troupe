@@ -192,6 +192,37 @@ describe("the editor", () => {
     await waitFor(() => says("wiki.example.com") && button("Change dev"), "dev read again");
   });
 
+  // #1385: a server's switch writes actingFor: true, and turned off leaves no key at all.
+  it("names the person behind the turn on a server where the switch is on, and on no other", async () => {
+    await open("#/profiles/dev");
+    (await waitFor(() => button("Change dev"), "dev")).click();
+    const actingFor = (await waitFor(() => field("Name the person behind the turn"), "the editor")) as HTMLInputElement;
+    expect(actingFor.checked).toBe(false);
+    await sees("A repository trigger's calls name nobody.");
+    actingFor.click();
+    await waitFor(() => (field("Name the person behind the turn") as HTMLInputElement).checked, "the switch on");
+    await sees("Kept as it is: secretRef, credentialMode.");
+
+    button("Preview")!.click();
+    await waitFor(() => says("What will happen"), "the preview");
+    button("Apply")!.click();
+    await waitFor(() => says("Recorded in the audit as profile.put on dev"), "the audit's note");
+    const servers = () => fake.admin.profiles.find((p) => p.name === "dev")!.spec!["mcpServers"] as Record<string, unknown>[];
+    expect(servers()[0]!["actingFor"]).toBe(true);
+
+    // Opened again from what the plane stored, the switch is on.
+    await open("#/profiles/dev");
+    (await waitFor(() => button("Change dev"), "dev read again")).click();
+    const again = (await waitFor(() => field("Name the person behind the turn"), "the editor")) as HTMLInputElement;
+    expect(again.checked).toBe(true);
+    again.click();
+    await waitFor(() => !(field("Name the person behind the turn") as HTMLInputElement).checked, "the switch off");
+    button("Preview")!.click();
+    await waitFor(() => says("What will happen"), "the preview");
+    button("Apply")!.click();
+    await waitFor(() => !("actingFor" in servers()[0]!), "the switch's key gone");
+  });
+
   it("maps the form onto the spec over what was loaded, and leaves out what the plane writes", () => {
     const loaded = { llm: { endpoint: "https://a.example.com", prices: { m: { input: 1 } }, extra: 1 }, egress: { fqdns: ["a.example.com"], other: true }, sessionsPerPod: 4, resources: {}, unknown: { x: 1 } };
     const kept = keptOf(loaded);

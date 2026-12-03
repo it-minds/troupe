@@ -149,6 +149,24 @@ defmodule Troupe.Worker.MCPProbeTest do
     refute inspect(answer) =~ token
   end
 
+  test "a server told who a turn is for is called without an assertion, and says so",
+       %{stub: stub} do
+    token = "e30." <> Base.url_encode64(~s({"sub":"sys-dev"}), padding: false) <> ".sig"
+    Application.put_env(:troupe_core, :profile_tokens, fn _server, _rejected -> {:ok, token} end)
+
+    serve([
+      server(stub, %{
+        "credential" => nil,
+        "credential_mode" => "client_credentials",
+        "acting_for" => true
+      })
+    ])
+
+    assert {:ok, answer} = probe(%{"tool" => "whoami"})
+    assert answer["stopped_at"] == nil
+    assert step(answer, "credential")["detail"]["acting_for"] =~ "none sent"
+  end
+
   test "an identity provider's refusal stops at the credential, in its words", %{stub: stub} do
     Application.put_env(:troupe_core, :profile_tokens, fn _server, _rejected ->
       {:error,

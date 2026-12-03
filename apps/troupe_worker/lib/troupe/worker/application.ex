@@ -50,6 +50,7 @@ defmodule Troupe.Worker.Application do
       Troupe.Worker.GitCredentials,
       Troupe.Worker.GitHub,
       Troupe.Worker.ClientCredentials,
+      Troupe.Worker.ActingFor,
       Troupe.Worker.MCP,
       Troupe.Worker.Bundles,
       Troupe.Worker.Usage,
