@@ -17,7 +17,7 @@ looked things up in.
 | [build.md](build.md) | The images, the native builds, the reaper, generated files, `VERSION` |
 | [ci.md](ci.md) | CI, pre-releases, releases, the nightly, and the documentation site |
 | [deployment.md](deployment.md) | What a release publishes, what a roll does, rolling back |
-| [conventions.md](conventions.md) | The gate, boundaries, the formatter's blind spot, commit style, naming, recipes |
+| [conventions.md](conventions.md) | The gate, boundaries, seams (no public plugin boundary, Decision 1150), the formatter's blind spot, commit style, naming, recipes |
 | [fixing-issues.md](fixing-issues.md) | Working through GitHub issues in chunks: triage, fix, install locally, verify, pull request |
 | [stage-1-gate.yml](../../.github/ISSUE_TEMPLATE/stage-1-gate.yml) | The Stage 1 gate: the issue template a release's walk is recorded in, its eight rows, and `scripts/gate-check` for the half a desk runs |
 | [code-signing.md](code-signing.md) | Buying and setting up OS code signing (Apple Developer ID, a Windows signing service) and the secrets a release needs |
