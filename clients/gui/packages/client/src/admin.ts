@@ -68,7 +68,27 @@ export interface AdminSessionRow {
    * plane from before it.
    */
   memory?: "current" | "behind" | null;
+  /**
+   * Whether the harness offered it a rerun of a report (troupe #1355), oldest first, from the
+   * audit trail; empty where it was never asked, absent from an older plane.
+   */
+  proposals?: AdminSessionProposal[];
   [k: string]: unknown;
+}
+
+/**
+ * One rerun the harness offered in a session, as `admin.sessions.list` reads it back from the
+ * audit trail: when, whether by rule at a publish or because the person asked the agent
+ * (`by`), what a yes would have done (`mode`), and the answer, `null` for none yet.
+ */
+export interface AdminSessionProposal {
+  id: string;
+  key: string;
+  at: string;
+  mode: string | null;
+  by: "rule" | "request" | null;
+  answer: "accepted" | "later" | "never" | null;
+  answered_at: string | null;
 }
 
 /**

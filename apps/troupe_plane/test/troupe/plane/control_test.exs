@@ -16,6 +16,7 @@ defmodule Troupe.Plane.ControlTest do
     Bundles,
     Drain,
     FakePod,
+    FakeWatch,
     Fleet,
     Identity,
     Memory,
@@ -26,6 +27,7 @@ defmodule Troupe.Plane.ControlTest do
   }
 
   alias Troupe.Plane.Control.{Connection, Connections, Listener}
+  alias Troupe.Plane.Notifications.Deliveries
 
   @moduletag timeout: 60_000
 
@@ -1057,6 +1059,55 @@ defmodule Troupe.Plane.ControlTest do
     dump = database_dump()
     refute dump =~ marker
     refute dump =~ "NEVER-LEAVES-THE-POD"
+  end
+
+  # A pod session that stops to ask a question is told to its person by the plane itself,
+  # with no client of theirs attached to the session (#1345).
+  describe "session.lifecycle" do
+    test "a question asked is a waiting event the plane delivers and records", %{port: port} do
+      worker = enrolled(port, "dev-token", "troupe-w-dev-0")
+      ada = person("ada-asked@example.test")
+      {:ok, _} = Sessions.create(%{id: "s-asks", owner_subject: ada.subject, profile: "dev"})
+      FakeWatch.open(ada.subject)
+
+      asked = %{
+        "session_id" => "s-asks",
+        "epoch" => 1,
+        "event" => "waiting",
+        "key" => "call:c-1",
+        "state" => "waiting",
+        "reason" => "question"
+      }
+
+      assert {:ok, %{"ok" => true}} = call(worker, "session.lifecycle", asked)
+
+      assert_receive {:told, "ada-asked@example.test", "notifications.event", told}, 5_000
+      assert told["event"] == "waiting"
+      assert told["session_id"] == "s-asks"
+      assert told["reason"] == "question"
+      assert told["id"] == "s-asks:call:c-1"
+      assert told["link"] =~ "#/session/s-asks"
+
+      assert eventually(fn ->
+               match?(
+                 {:ok, %{"deliveries" => [%{"state" => "delivered", "instance" => "app"}]}},
+                 Deliveries.of(ada)
+               )
+             end)
+
+      # The same question asked again under its id, as a session that wakes asks it, is one
+      # occurrence: nobody is told it twice.
+      assert {:ok, _} = call(worker, "session.lifecycle", asked)
+      refute_receive {:told, _subject, _method, _told}, 300
+
+      # A pod on an older epoch than the session's has nothing to say about it.
+      {:ok, _} = Sessions.create(%{id: "s-moved", owner_subject: ada.subject, profile: "dev", epoch: 2})
+
+      assert {:error, %{"message" => "conflict"}} =
+               call(worker, "session.lifecycle", %{asked | "session_id" => "s-moved"})
+
+      refute_receive {:told, _subject, _method, _told}, 300
+    end
   end
 
   # -- a worker, as a socket --------------------------------------------------

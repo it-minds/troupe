@@ -256,4 +256,64 @@ defmodule Troupe.Session.Proposals.TriggerRuleTest do
              "draft" => %{"source" => %{"cron" => "0 6 * * *"}}
            } = TriggerRule.draft(rule)
   end
+
+  test "a schedule the person named to the agent is read, or refused rather than guessed" do
+    assert TriggerRule.read_schedule("every Monday") == {:ok, {"0 6 * * 1", "every Monday"}}
+    assert TriggerRule.read_schedule("weekly") == {:ok, {"0 6 * * 1", "every week"}}
+    assert TriggerRule.read_schedule("monthly") == {:ok, {"0 6 1 * *", "every month"}}
+
+    assert TriggerRule.read_schedule(" 30  7 * * 1-5 ") ==
+             {:ok, {"30 7 * * 1-5", "on the schedule 30 7 * * 1-5 (UTC)"}}
+
+    assert {:error, "the schedule \"now and then\" is not one this reads" <> _} =
+             TriggerRule.read_schedule("now and then")
+
+    assert {:error, _} = TriggerRule.read_schedule(nil)
+  end
+
+  test "what the person asks for: any artifact the session published, their schedule and words" do
+    rule =
+      fold([
+        created(),
+        said("Pull the numbers and make the report"),
+        call("c-1", "web_fetch", %{"url" => "https://stats.example.test/week"}),
+        publish(),
+        ev("turn_ended", %{"reason" => "done"}),
+        said("Put that on a schedule, every weekday")
+      ])
+      |> TriggerRule.rested()
+
+    # The rule has nothing to say at this rest, nothing published in it; the request does.
+    assert TriggerRule.draft(rule) == nil
+
+    assert {:ok, asked} = TriggerRule.requested(rule, "art-weekly", "every weekday", nil)
+    assert asked["key"] == "artifact:art-weekly"
+    assert asked["title"] == "Rerun this report every weekday?"
+
+    assert asked["why"] =~
+             ~r/^Asked for in this session\. It was built from live data \(1 page fetched\)/
+
+    assert asked["draft"]["source"]["cron"] == "0 6 * * 1-5"
+    assert asked["draft"]["prompt_template"] =~ ~r/^Pull the numbers and make the report\n\n/
+    assert asked["draft"]["terms"]["allow"] == ["publish_artifact", "web_fetch"]
+
+    assert {:ok, own} =
+             TriggerRule.requested(rule, "art-weekly", "daily", "Only the totals, please")
+
+    assert own["draft"]["prompt_template"] =~ ~r/^Only the totals, please\n\n/
+
+    assert {:error, "only an artifact this session published" <> _} =
+             TriggerRule.requested(rule, "art-other", "daily", nil)
+
+    # A report built from no live read is the person's to schedule too, since they asked.
+    plain = fold([created(), said("Make the report"), publish()])
+
+    assert {:ok, %{"why" => "Asked for in this session."}} =
+             TriggerRule.requested(plain, "art-weekly", "daily", nil)
+
+    triggered = fold([created(), ev("trigger_fired", %{}), said("Make it"), publish()])
+
+    assert {:error, "a session something other than a person started" <> _} =
+             TriggerRule.requested(triggered, "art-weekly", "daily", nil)
+  end
 end

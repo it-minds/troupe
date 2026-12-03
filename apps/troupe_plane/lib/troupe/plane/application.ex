@@ -91,8 +91,11 @@ defmodule Troupe.Plane.Application do
       # has answered (`Releases`), and which copies are under way. Before the endpoint,
       # which is where that call arrives.
       {Task.Supervisor, name: Troupe.Plane.Releases.Tasks},
-      # A run's Web Push messages, sent after the run has been told (`Push.tell/2`).
-      {Task.Supervisor, name: Troupe.Plane.Push.Tasks},
+      # Each notification's attempts on its channel, off the path of what it tells of
+      # (`Notifications.Deliveries`); and the open watches by person, on every replica, that
+      # the `app` channel hands one to (`Notifications.App`).
+      {Task.Supervisor, name: Troupe.Plane.Notifications.Tasks},
+      Troupe.Plane.Notifications.App,
       {Registry, keys: :unique, name: Troupe.Plane.Releases.Copies},
       Troupe.Plane.Web.Endpoint
     ] ++ artifacts() ++ cluster()

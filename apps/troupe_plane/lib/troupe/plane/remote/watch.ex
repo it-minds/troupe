@@ -21,11 +21,15 @@ defmodule Troupe.Plane.Remote.Watch do
   to its offer is told as both: the laptop's list and the invitations, each where it moved.
   An artifact shared with the person by name is told as `artifacts.changed {shared: {id,
   title, role, by}}`, once, as it happens (`Troupe.Plane.Artifacts.People.told/3`): the
-  gallery asks `artifact.list` again. A run of a trigger that names the person in `notify`
-  and asks for it (`notify_on_end`) is told as `trigger.run_ended`, once, as it ends
-  (`Troupe.Plane.Triggers.Notify.tell/3`), unless the person turned that off for themselves
-  (`Troupe.Plane.Notifications`); a change to what they chose to be told is
-  `notifications.changed`, the whole of it as `me.notifications` answers. Platform news
+  gallery asks `artifact.list` again. The watch is the `app` channel's way to the person
+  (`Troupe.Plane.Notifications.App`): it joins its person's group at `initialize`, and each
+  delivery handed to it is acknowledged as it is taken and written as a frame. A run of a
+  trigger that names the person in `notify` and asks for it (`notify_on_end`) is told as
+  `trigger.run_ended`; a pod session of theirs that waits for them, ends a turn or stops a
+  loop as `notifications.event`, the plane's fixed payload; each once, as it happens, unless
+  the person turned that off for themselves (`Troupe.Plane.Notifications`). A change to what
+  they chose to be told is `notifications.changed`, the whole of it as `me.notifications`
+  answers. Platform news
   that was written, changed or retired, or that the person put away in another client, is
   `news.changed`, what shows to them now as `me.news` answers.
 
@@ -40,8 +44,8 @@ defmodule Troupe.Plane.Remote.Watch do
   alias Troupe.Plane.Artifacts.People
   alias Troupe.Plane.{Identity, Invites, News, Notifications, Remote}
   alias Troupe.Plane.Identity.User
+  alias Troupe.Plane.Notifications.App
   alias Troupe.Plane.Remote.Auth
-  alias Troupe.Plane.Triggers.Notify
   alias Troupe.Protocol.{Error, JSONRPC}
 
   @renew_warning_seconds 120
@@ -75,9 +79,9 @@ defmodule Troupe.Plane.Remote.Watch do
          :ok <- Remote.subscribe(),
          :ok <- Invites.subscribe(),
          :ok <- People.subscribe(),
-         :ok <- Notify.subscribe(),
          :ok <- Notifications.subscribe(),
-         :ok <- News.subscribe() do
+         :ok <- News.subscribe(),
+         :ok <- App.watching(user.subject) do
       rows = Remote.rows(user)
       invites = Invites.to(user)
       state = expiry(%{state | user: user, sent: rows, invites: invites}, claims["exp"])
@@ -95,6 +99,7 @@ defmodule Troupe.Plane.Remote.Watch do
           "artifacts_changed" => true,
           "trigger_run_ended" => true,
           "notifications_changed" => true,
+          "notifications_event" => true,
           "news_changed" => true
         },
         "auth" => %{"expires_at" => claims["exp"]},
@@ -151,10 +156,12 @@ defmodule Troupe.Plane.Remote.Watch do
   def handle_info({:artifact_shared, subject, shared}, %{user: %User{subject: subject}} = state),
     do: {:push, frame({:notification, "artifacts.changed", %{"shared" => shared}}), state}
 
-  # A run of a trigger that names the person ended, and the trigger asks for them to hear:
-  # told once, as it happened.
-  def handle_info({:trigger_run_ended, subject, ended}, %{user: %User{subject: subject}} = state),
-    do: {:push, frame({:notification, "trigger.run_ended", ended}), state}
+  # A delivery on the `app` channel, handed only to the watches of its person: acknowledged
+  # as it is taken, and written once.
+  def handle_info({:notification_event, event, reply}, %{user: %User{}} = state) do
+    {method, params} = App.take(event, reply)
+    {:push, frame({:notification, method, params}), state}
+  end
 
   # What the person chose to be told changed, in whichever client: the whole of it again.
   def handle_info(

@@ -7,9 +7,12 @@ defmodule Troupe.Plane.ProposalsTest do
 
   use Troupe.Plane.DataCase, async: false
 
+  import Troupe.Eventually
+
   alias Troupe.ObjectStore
 
   alias Troupe.Plane.{
+    Admin,
     Artifacts,
     Audit,
     FakePod,
@@ -94,7 +97,14 @@ defmodule Troupe.Plane.ProposalsTest do
         answers: %{"session.proposal.get" => %{"proposal" => proposal(artifact["id"])}}
       )
 
-    %{team: team, ada: ada, bea: bea, artifact: artifact, session: running(ada, team, pod)}
+    %{
+      team: team,
+      ada: ada,
+      bea: bea,
+      artifact: artifact,
+      pod: pod,
+      session: running(ada, team, pod)
+    }
   end
 
   describe "whether a pod may propose" do
@@ -272,6 +282,109 @@ defmodule Troupe.Plane.ProposalsTest do
       assert Triggers.get(team, "rerun-weekly-numbers") == nil
       assert Principals.get("svc:eng/own-ada-example-test") == nil
       assert_receive {:pushed, "session.proposal.decided", %{"result" => %{"yaml" => _}}}, 5_000
+    end
+  end
+
+  describe "a proposal the person asked the agent for" do
+    test "is refused as the rule's is, in the same words, and a schedule the scheduler cannot read is refused",
+         %{session: session, team: team, artifact: artifact} do
+      asked =
+        proposal(artifact["id"])
+        |> Map.put("why", "Asked for in this session.")
+        |> put_in(["draft", "source", "cron"], "0 7 * * 1-5")
+
+      assert %{"propose" => true, "mode" => "direct"} = Proposals.check(session, asked)
+
+      {:ok, off} = Identity.update_team(team, %{members_may_schedule: false})
+
+      assert Proposals.check(session, asked) ==
+               Proposals.check(session, proposal(artifact["id"]))
+
+      assert %{"propose" => false, "reason" => "eng does not let members schedule"} =
+               Proposals.check(session, asked)
+
+      {:ok, _} = Identity.update_team(off, %{members_may_schedule: true})
+      unread = put_in(asked, ["draft", "source", "cron"], "0 25 * * *")
+
+      assert %{"propose" => false, "reason" => "the schedule 0 25 * * * is not readable: " <> _} =
+               Proposals.check(session, unread)
+    end
+  end
+
+  describe "whether a session was asked" do
+    test "the pod's made and later, and the plane's yes, are kept under the session and listed",
+         %{session: session, ada: ada, bea: bea, team: team, artifact: artifact} do
+      {:ok, _} = Identity.add_team_admin(team, bea.subject, ada.subject)
+      assert {:ok, [row]} = Admin.sessions_list(Admin.actor_for(bea))
+      assert row.proposals == []
+
+      for id <- ["proposal-1", "proposal-2"] do
+        assert :ok =
+                 Proposals.record(session, %{
+                   "event" => "made",
+                   "id" => id,
+                   "kind" => "trigger",
+                   "key" => "artifact:#{artifact["id"]}",
+                   "mode" => "direct",
+                   "by" => if(id == "proposal-1", do: "rule", else: "request")
+                 })
+      end
+
+      # A yes is never the pod's to record.
+      assert {:error, %{message: "invalid_params"}} =
+               Proposals.record(session, %{
+                 "event" => "answered",
+                 "id" => "proposal-1",
+                 "key" => "artifact:#{artifact["id"]}",
+                 "decision" => "accepted"
+               })
+
+      assert :ok =
+               Proposals.record(session, %{
+                 "event" => "answered",
+                 "id" => "proposal-2",
+                 "kind" => "trigger",
+                 "key" => "artifact:#{artifact["id"]}",
+                 "decision" => "later"
+               })
+
+      [made | _] =
+        Repo.all(
+          from(a in Audit.Event,
+            where: a.action == "proposal.made" and a.subject_id == ^session.id
+          )
+        )
+
+      assert made.actor == ada.subject
+      assert made.subject_kind == "session"
+
+      # The yes is the plane's own to record, where it makes the trigger.
+      assert {:ok, _made} = accept(session, ada, %{})
+      assert {:ok, [row]} = Admin.sessions_list(Admin.actor_for(bea))
+
+      assert [
+               %{id: "proposal-1", by: "rule", mode: "direct", answer: "accepted"} = first,
+               %{id: "proposal-2", by: "request", answer: "later"}
+             ] = row.proposals
+
+      assert %DateTime{} = first.at
+      assert %DateTime{} = first.answered_at
+    end
+
+    test "a pod tells it over its control link", %{session: session, pod: pod} do
+      :ok =
+        FakePod.say(pod, "session.proposal.record", %{
+          "session_id" => session.id,
+          "event" => "made",
+          "id" => "proposal-1",
+          "kind" => "trigger",
+          "key" => "artifact:art-1",
+          "mode" => "gitops",
+          "by" => "rule"
+        })
+
+      assert eventually(fn -> Proposals.asked([session.id])[session.id] end, 5_000)
+      assert [%{mode: "gitops", answer: nil}] = Proposals.asked([session.id])[session.id]
     end
   end
 

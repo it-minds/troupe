@@ -54,6 +54,18 @@ describe("sessions", () => {
     await sees("Metadata only");
   });
 
+  // Whether the harness offered a session a rerun, when and what its owner answered
+  // (troupe #1355), from the audit trail; a session never asked says no.
+  it("says whether a session was offered a rerun, when, and what was answered", async () => {
+    await open("#/sessions");
+    await waitFor(() => row("s-7f3a9c21"), "the sessions");
+    await sees("asked 2026-10-12 · not now", row("s-7f3a9c21")!);
+    await sees("asked for 2026-10-12 · not answered", row("s-7f3a9c22")!);
+    const cell = [...row("s-7f3a9c21")!.querySelectorAll("td span")].find((e) => e.textContent === "asked 2026-10-12 · not now");
+    expect(cell?.getAttribute("title")).toBe("Asked 2026-10-12 09:14 UTC about art-weekly: not now (2026-10-12 09:20 UTC)");
+    expect(says("asked", row("s-7f3a9c23")!)).toBe(false);
+  });
+
   // A running pod session whose last turn read an older version of its memory
   // than the one in force is marked; one that read the version in force is not.
   it("marks a running session whose last turn read memory older than the version in force", async () => {

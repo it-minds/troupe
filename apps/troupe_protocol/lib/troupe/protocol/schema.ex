@@ -426,7 +426,9 @@ defmodule Troupe.Protocol.Schema do
       # held until a prompt is under it again (#1050). Key
       # `memory_proposals`: an administrator accepted or declined what an agent of the
       # session proposed for a team's or the organisation's memory (#55); `proposal` is its
-      # id, and the message says which and why.
+      # id, and the message says which and why. Key `proposals`: a publish at the root's
+      # rest could have led to a `proposal_made` and did not, the message saying why, each
+      # sentence once (#1355).
       "config_note" => %{
         "key" => required(:string),
         "message" => required(:string),
@@ -800,7 +802,8 @@ defmodule Troupe.Protocol.Schema do
         "display_name" => optional(:string)
       },
       # Something the harness offers the session's owner, written at the root's rest and
-      # never during a turn; nothing waits for it. `kind` says what (`trigger`, a schedule
+      # never during a turn, or when the person asked the agent for it (`propose_rerun`,
+      # #1355); nothing waits for it. `kind` says what (`trigger`, a schedule
       # that reruns what the session published), `key` what "the same thing" is
       # (`artifact:<id>`), `title` the question, `why` the one sentence naming what
       # prompted it, `draft` what a yes makes, as the owner may edit it, `options` the
@@ -1041,14 +1044,19 @@ defmodule Troupe.Protocol.Schema do
       "me.push" => %{},
       "me.push.subscribe" => %{"endpoint" => required(:string), "keys" => required(:object)},
       "me.push.unsubscribe" => %{"endpoint" => required(:string)},
-      # What the person chose to be told about and where (#1329): every event by every
-      # kind of channel, and one choice kept: the plane's, which the clients ask directly.
+      # What the person chose to be told about and where (#1329): every event on every
+      # channel instance, and one choice kept, the instance named as `instance` or, by a
+      # client from before instances, as `kind` (#1345); and what became of the
+      # notifications the plane sent them, newest first: the plane's, which the clients ask
+      # directly.
       "me.notifications" => %{},
       "me.notifications.set" => %{
         "event" => required(:string),
-        "kind" => required(:string),
+        "instance" => optional(:string),
+        "kind" => optional(:string),
         "enabled" => required(:boolean)
       },
+      "me.notifications.deliveries" => %{"limit" => optional(:integer)},
       # Platform news: the messages an administrator wrote that show now and the person has
       # not put away, and one put away: the plane's, which the clients ask directly.
       "me.news" => %{},

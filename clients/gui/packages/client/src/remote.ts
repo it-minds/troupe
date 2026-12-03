@@ -10,6 +10,8 @@
 import { TroupeConnection, TroupeRpcError } from "./connection.js";
 import { invitationsFrom } from "./invites.js";
 import type { Invitation } from "./invites.js";
+import { planeEventFrom } from "./notifications.js";
+import type { PlaneEvent } from "./notifications.js";
 import type { Attachment } from "./plane.js";
 import { errorText } from "./words.js";
 
@@ -88,6 +90,12 @@ export interface RemoteWatchOptions {
    * whole of it, as `me.notifications` answers. A plane from before it says none.
    */
   onNotifications?: (chosen: unknown) => void;
+  /**
+   * One of the plane's own sessions waited for the person, ended a turn or stopped a loop
+   * (`notifications.event`, troupe #1345): told once, as it happens, in the fixed shape. A
+   * plane from before it says none, and a client says them of the sessions it reads.
+   */
+  onPlaneEvent?: (event: PlaneEvent) => void;
   /**
    * Platform news changed for the person: a message written, changed or retired, or one
    * they put away in another client. What shows to them now, as `me.news` answers. A plane
@@ -173,6 +181,11 @@ export function watchRemote(opts: RemoteWatchOptions): RemoteWatch {
             }
             if (method === "notifications.changed") {
               opts.onNotifications?.(params);
+              return;
+            }
+            if (method === "notifications.event") {
+              const told = planeEventFrom(params);
+              if (told) opts.onPlaneEvent?.(told);
               return;
             }
             if (method === "news.changed") {

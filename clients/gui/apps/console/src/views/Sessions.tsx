@@ -17,7 +17,7 @@
 
 import { useState } from "react";
 import type { JSX } from "react";
-import { AGENT_NOT_HERE, bytes, movedSentence, lifespanMark, lifespanOf, nameOrSubject, repositoriesOf, repositoryName, sensitiveMark, sensitiveOf } from "@troupe/client";
+import { AGENT_NOT_HERE, askedAnswer, askedLine, bytes, movedSentence, lifespanMark, lifespanOf, nameOrSubject, repositoriesOf, repositoryName, sensitiveMark, sensitiveOf } from "@troupe/client";
 import type { AdminSessionRow, AgentMoved, SessionErasePreview, SessionErased, SessionGitHub, SessionRepository } from "@troupe/client";
 import { describeError, recorded, useConsole, useLoad } from "../console";
 import { href } from "../route";
@@ -229,6 +229,7 @@ export function Sessions({ query: initial = "" }: { query?: string } = {}): JSX.
                       <th>Pinned</th>
                       <th>Lasts</th>
                       <th>Sensitive</th>
+                      <th>Rerun asked</th>
                       <th>On GitHub</th>
                       <th>Last active</th>
                       <th className="row-actions" aria-label="Actions" />
@@ -303,6 +304,9 @@ function SessionRow({ session: s, busy, onErase, onMove }: { session: AdminSessi
         <SensitiveCell row={s} />
       </td>
       <td>
+        <AskedCell row={s} />
+      </td>
+      <td>
         <OnGitHub repositories={repositoriesOf(s)} />
       </td>
       <td>{when(s.last_active_at)}</td>
@@ -330,6 +334,20 @@ function SensitiveCell({ row }: { row: AdminSessionRow }): JSX.Element {
   if (row.sensitive === undefined) return <span className="muted">—</span>;
   const mark = sensitiveMark({ sensitive: sensitiveOf(row.sensitive) }, { nameOf: (s) => (s === row.owner ? row.owner_name : null) });
   return mark ? <span title={mark.title}>{mark.word}</span> : <span className="muted">no</span>;
+}
+
+/**
+ * Whether the harness offered a session a rerun (troupe #1355): the last time, by rule or
+ * asked for, and the answer; every time on hover; a dash from a plane that does not say.
+ */
+function AskedCell({ row }: { row: AdminSessionRow }): JSX.Element {
+  if (row.proposals === undefined) return <span className="muted">—</span>;
+  const line = askedLine(row.proposals);
+  if (!line) return <span className="muted">no</span>;
+  const title = row.proposals
+    .map((p) => `${p.by === "request" ? "Asked for" : "Asked"} ${when(p.at)} about ${p.key.replace(/^artifact:/, "")}: ${askedAnswer(p.answer)}${p.answered_at ? ` (${when(p.answered_at)})` : ""}`)
+    .join("\n");
+  return <span title={title}>{line}</span>;
 }
 
 function OnGitHub({ repositories }: { repositories: SessionRepository[] }): JSX.Element {

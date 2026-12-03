@@ -58,6 +58,7 @@ defmodule Troupe.Plane.Control.Connection do
     GitHub,
     Identity,
     Memory,
+    Notifications,
     Placement,
     Sessions,
     TeamBudget,
@@ -492,6 +493,18 @@ defmodule Troupe.Plane.Control.Connection do
     end
   end
 
+  # Lifecycle, not content: a session waited for its person, ended a turn or stopped a
+  # loop, as the pod saw it logged. The plane records a delivery for its person here and
+  # tries it off this process (`Notifications.Events`); a report from a fenced pod is
+  # dropped.
+  defp dispatch("session.lifecycle", params, state) do
+    case Notifications.Events.session(params) do
+      :ok -> {:ok, %{"ok" => true}, state}
+      {:error, :stale_epoch} -> {:error, Error.new(:conflict, %{reason: "stale epoch"}), state}
+      {:error, reason} -> {:error, Error.new(:invalid_params, %{reason: inspect(reason)}), state}
+    end
+  end
+
   defp dispatch("session.dormant", params, state) do
     session_id = params["session_id"]
 
@@ -842,6 +855,21 @@ defmodule Troupe.Plane.Control.Connection do
          :ok <- at_epoch(session, params["epoch"]) do
       case Troupe.Plane.Proposals.never(session, params["kind"], params["key"]) do
         :ok -> {:ok, %{"kept" => true}, state}
+        {:error, %Error{} = error} -> {:error, error, state}
+      end
+    else
+      :stale_epoch -> {:error, Error.new(:conflict, %{reason: "stale epoch"}), state}
+      nil -> {:error, Error.new(:not_found, %{session_id: params["session_id"]}), state}
+    end
+  end
+
+  # What happened to a proposal of a session on this pod, made or answered later or never,
+  # for the audit trail under the session; whose it is is read off the session's row.
+  defp dispatch("session.proposal.record", params, state) do
+    with %Session{} = session <- session_of(params["session_id"], state.worker),
+         :ok <- at_epoch(session, params["epoch"]) do
+      case Troupe.Plane.Proposals.record(session, params) do
+        :ok -> {:ok, %{"recorded" => true}, state}
         {:error, %Error{} = error} -> {:error, error, state}
       end
     else

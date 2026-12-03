@@ -9,7 +9,7 @@
 // records it. A console that is right against this is right against the plane's rules,
 // which `apps/troupe_plane/test` holds the plane to.
 
-import type { OpenBaoCheck } from "../../src/admin.js";
+import type { AdminSessionProposal, OpenBaoCheck } from "../../src/admin.js";
 import { parseAgent } from "../../src/agents.js";
 import { checkRuleSet } from "../../src/rules.js";
 import { BUILTIN_AGENTS, checkAgent } from "./agents.js";
@@ -555,6 +555,8 @@ export interface FakeSession {
   erases_at?: string | null;
   /** Since when, and by what, it is sensitive (troupe #1239); not sensitive where a test says nothing. */
   sensitive?: { at: string; by: string; how: "call" | "person" } | null;
+  /** Whether the harness offered it a rerun (troupe #1355); none where a test says nothing. */
+  proposals?: AdminSessionProposal[];
   last_active_at: string;
   parent: string | null;
   origin: "user" | "trigger";
@@ -3333,6 +3335,7 @@ export class FakeAdmin {
       lifespan: s.lifespan ?? "normal",
       erases_at: s.erases_at ?? null,
       sensitive: s.sensitive ?? null,
+      proposals: s.proposals ?? [],
       last_active_at: s.last_active_at,
       repository: s.repository ?? null,
       github: s.github ?? null,
@@ -4602,8 +4605,20 @@ export function exampleAdmin(): FakeAdmin {
       },
     ],
     sessions: [
-      session("s-7f3a9c21", "alice@example.com", "core", "dev", { last_active_at: "2026-10-13T08:52:00Z", last_seq: 212 }),
-      session("s-7f3a9c22", "dan@example.com", "core", "dev", { state: "dormant", pinned: true, pinned_by: "dan@example.com", last_active_at: "2026-10-12T17:10:00Z" }),
+      session("s-7f3a9c21", "alice@example.com", "core", "dev", {
+        last_active_at: "2026-10-13T08:52:00Z",
+        last_seq: 212,
+        // Offered a rerun at a publish, which its owner put off (troupe #1355).
+        proposals: [{ id: "proposal-1", key: "artifact:art-weekly", at: "2026-10-12T09:14:00Z", mode: "direct", by: "rule", answer: "later", answered_at: "2026-10-12T09:20:00Z" }],
+      }),
+      session("s-7f3a9c22", "dan@example.com", "core", "dev", {
+        state: "dormant",
+        pinned: true,
+        pinned_by: "dan@example.com",
+        last_active_at: "2026-10-12T17:10:00Z",
+        // Asked for by its owner through the agent, and not answered yet.
+        proposals: [{ id: "proposal-1", key: "artifact:art-deals", at: "2026-10-12T16:58:00Z", mode: "direct", by: "request", answer: null, answered_at: null }],
+      }),
       session("s-7f3a9c23", "erin@example.com", "core", "ux", {
         last_active_at: "2026-10-13T08:40:00Z",
         workspace_bytes: 64_000_000,
