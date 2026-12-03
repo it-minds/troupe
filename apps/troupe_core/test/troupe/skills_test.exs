@@ -15,6 +15,7 @@ defmodule Troupe.SkillsTest do
 
   alias Troupe.Agent.{Definition, Definitions, Hold}
   alias Troupe.{Mounts, Skills, Tool, Tools}
+  alias Troupe.Session.{Checkpoint, Log}
   alias Troupe.Tool.Ctx
   alias Troupe.Tools.{ReadFile, WriteFile}
 
@@ -96,7 +97,8 @@ defmodule Troupe.SkillsTest do
       assert Tool.name(tool) == "skill"
       assert Tool.default_permission(tool) == :auto
 
-      assert {:ok, content} = Tool.invoke(tool, %{"name" => "review-checklist"}, ctx(context))
+      assert {:ok, content, %{fields: %{"skill" => "review-checklist"}}} =
+               Tool.invoke(tool, %{"name" => "review-checklist"}, ctx(context))
       assert content =~ @checklist
       assert content =~ "skills:/review-checklist/checklist.md"
     end
@@ -148,7 +150,8 @@ defmodule Troupe.SkillsTest do
       assert Skills.prompt_section(context.bundle, build) =~ "- review-checklist: How we review"
 
       assert [tool] = Skills.tools(context.bundle, build)
-      assert {:ok, content} = Tool.invoke(tool, %{"name" => "review-checklist"}, ctx(context))
+      assert {:ok, content, %{fields: %{"skill" => "review-checklist"}}} =
+               Tool.invoke(tool, %{"name" => "review-checklist"}, ctx(context))
       assert content =~ @checklist
 
       offered = build |> Tools.available(ctx(context)) |> Enum.map(&Tool.name/1)
@@ -234,7 +237,8 @@ defmodule Troupe.SkillsTest do
 
       assert [tool] = Skills.tools(narrowed, definition)
 
-      assert {:ok, content} = Tool.invoke(tool, %{"name" => "review-checklist"}, ctx(context))
+      assert {:ok, content, %{fields: %{"skill" => "review-checklist"}}} =
+               Tool.invoke(tool, %{"name" => "review-checklist"}, ctx(context))
       assert content =~ @checklist
 
       # Absent rather than denied: the model is told there is no such skill, which is
@@ -316,7 +320,7 @@ defmodule Troupe.SkillsTest do
       assert {:error, reason} = Tool.invoke(tool, %{"name" => "pptx"}, ctx(context))
       assert reason == {:skill_cannot_run, "pptx", ["troupe-absent-873"]}
       assert Tool.Result.describe(reason) =~ "cannot run here: it needs troupe-absent-873"
-      assert {:ok, _content} = Tool.invoke(tool, %{"name" => "zipper"}, ctx(context))
+      assert {:ok, _content, _fields} = Tool.invoke(tool, %{"name" => "zipper"}, ctx(context))
     end
 
     test "a turn's hold keeps what a skill lacks, and writes nothing for one that lacks nothing",
@@ -459,8 +463,16 @@ defmodule Troupe.SkillsTest do
       [read, refused] = events_of_type(session.id, "tool_call_completed")
       assert read.data["ok"]
       assert read.data["content"] =~ @checklist
+      # The read names its skill, which the session's count of skills read counts; one
+      # it could not read names none.
+      assert read.data["skill"] == "review-checklist"
       refute refused.data["ok"]
       assert refused.data["content"] =~ "no skill named deploy"
+      refute Map.has_key?(refused.data, "skill")
+
+      facts = session.id |> Log.replay() |> Checkpoint.fold_all() |> Checkpoint.facts()
+      assert facts["skills"] == %{"review-checklist" => 1}
+      assert facts["tools"]["skill"] == %{"calls" => 2, "failed" => 1}
 
       # Nothing about skills is logged besides the tool call and its result.
       types = event_types(session.id)

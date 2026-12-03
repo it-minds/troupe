@@ -49,6 +49,9 @@ const plane = await FakePlane.start({
   // (#1329), so the Notifications page keeps the platform's news with this computer's.
   ...(process.env["BEFORE_NOTIFICATIONS"] ? { beforeNotifications: true } : {}),
   ...(process.env["BEFORE_NEWS"] ? { beforeNews: true } : {}),
+  // WEB_PUSH=1: the plane sends Web Push, and Alice's phone and a laptop are told by it, which
+  // the Notifications page lists, names and removes (#1347).
+  ...(process.env["WEB_PUSH"] ? { webPush: { publicKey: "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U" } } : {}),
   // The plane's GitHub App: the team lists two repositories and every one of example-org's
   // docs owner, and a session on dev holds up to three; ux has no spec.github (#1207).
   github: { repositories: ["example-org/widgets", "example-org/gadgets", "example-docs/*"], profiles: { dev: 3 } },
@@ -177,6 +180,12 @@ if (process.env["PLANE_EVENTS"]) {
     },
     Math.max(1, Number(process.env["PLANE_EVENTS"]) || 10) * 1000,
   ).unref?.();
+}
+if (process.env["WEB_PUSH"]) {
+  plane.pushSubscriptions.push(
+    { id: "dev-phone", subject: "alice@example.com", endpoint: "https://fcm.googleapis.com/fcm/send/phone", p256dh: "", auth: "", name: "Phone", added_at: new Date(Date.now() - 6 * 86_400_000).toISOString() },
+    { id: "dev-laptop", subject: "alice@example.com", endpoint: "https://updates.push.services.mozilla.com/wpush/v2/laptop", p256dh: "", auth: "", name: null, added_at: new Date(Date.now() - 86_400_000).toISOString() },
+  );
 }
 // Platform news: a message from the organisation shows as a card over the app, with a
 // second behind it. NEWS=0 is a plane with none; NEWS=important adds one that is answered
@@ -415,9 +424,10 @@ function rehearse(text: string, live: boolean): void {
   const as = { kind: "user", subject: "ada" };
   const say = (type: string, data: Record<string, unknown>) => () => void s.log.append(type, data, type === "user_input" ? as : undefined);
   const now = (type: string, data: Record<string, unknown>) => () => void (live && daemon.ephemeral(s, type, data));
-  const call = (id: string, name: string, args: Record<string, unknown>, ok: boolean, content: string, ms: number): Array<[number, () => void]> => [
+  // `fields` are what the harness puts beside `ok`: the skill a `skill` call read.
+  const call = (id: string, name: string, args: Record<string, unknown>, ok: boolean, content: string, ms: number, fields: Record<string, unknown> = {}): Array<[number, () => void]> => [
     [0, say("tool_call_started", { call_id: id, name, args })],
-    [ms, say("tool_call_completed", { call_id: id, name, ok, content })],
+    [ms, say("tool_call_completed", { call_id: id, name, ok, content, ...fields })],
   ];
   const tag = Date.now().toString(36);
   const steps: Array<[number, () => void]> = [
@@ -439,6 +449,10 @@ function rehearse(text: string, live: boolean): void {
       }),
     ],
     [0, now("agent_state", { state: "acting" })],
+    // The skill the repository gives for Elixir, and its issue tracker's MCP server: the
+    // backstage's Tools pane counts both (troupe #1380).
+    ...call(`skill-${tag}`, "skill", { name: "elixir-style" }, true, "# Elixir style\n\nPattern-match in the head; pipe from data.", 300, { skill: "elixir-style" }),
+    ...call(`issue-${tag}`, "mcp.tracker.get_issue", { id: "PARSER-12" }, true, "PARSER-12: the parser drops the last line", 400),
     ...call(`ls-${tag}`, "list_files", { path: "lib" }, true, "lib/p.ex\nlib/q.ex\nlib/r.ex", 700),
     ...call(`nope-${tag}`, "read_file", { path: "nope.ex" }, false, "No such file: nope.ex", 300),
     ...call(`read-${tag}`, "read_file", { path: "lib/p.ex" }, true, '1\tdefmodule P do\n2\t  def parse(text), do: text |> String.split("\\n") |> Enum.drop(-1)\n3\tend', 500),

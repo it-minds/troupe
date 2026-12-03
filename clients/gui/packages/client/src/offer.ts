@@ -64,8 +64,11 @@ export interface OfferOptions {
 
 /** One tool as the session is offered it, and where the call goes. */
 interface Offered {
-  /** `files`: where the organisation keeps files, which the session's harness names to its agent. */
-  spec: { name: string; description: string; schema: Record<string, unknown>; files?: true };
+  /**
+   * `files`: where the organisation keeps files, which the session's harness names to its agent.
+   * `returns`: the tool's results are text someone outside the session wrote, which the pod puts behind its fixed line.
+   */
+  spec: { name: string; description: string; schema: Record<string, unknown>; files?: true; returns?: "outside_text" };
   server: string;
   tool: string;
 }
@@ -255,7 +258,7 @@ export class ServerOffer {
     return listed.flatMap((r) =>
       r?.state === "ready"
         ? r.tools.map((t) => ({
-            spec: { name: offeredName(r.server, t.name), description: t.description, schema: t.schema, ...(t.files === true ? { files: true as const } : {}) },
+            spec: { name: offeredName(r.server, t.name), description: t.description, schema: t.schema, ...(t.files === true ? { files: true as const } : {}), ...(t.returns === "outside_text" ? { returns: "outside_text" as const } : {}) },
             server: r.server,
             tool: t.name,
           }))

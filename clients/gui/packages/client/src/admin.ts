@@ -1157,6 +1157,78 @@ export interface Integrations {
   notify: Array<{ team: string; trigger: string; url: string; refusal: string | null }>;
 }
 
+/**
+ * A webhook notification channel (troupe #1346), as `admin.notification.channels.list`
+ * answers it: never its URL beyond the host (at Slack, Teams and Rocket.Chat the URL is the
+ * credential that posts) and never its key beyond the version.
+ */
+export interface NotificationChannel {
+  name: string;
+  scope: "organisation" | "team";
+  team: string | null;
+  host: string | null;
+  /** False on a gitops plane until the URL, which no resource holds, is set here. */
+  has_url: boolean;
+  /** The preset it posts in, or null for a template of its own. */
+  preset: string | null;
+  template: string | null;
+  /** Whether a person who chose nothing is told on it. */
+  default_on: boolean;
+  /** `gone` once its URL answered 404 or 410 to every attempt of a delivery; a new URL clears it. */
+  state: "ok" | "gone";
+  gone_reason: string | null;
+  gone_at: string | null;
+  key: { version: number | null; rotated_at: string | null; rotated_by: string | null };
+  created_by: string | null;
+  updated_at: string;
+}
+
+/** What `admin.notification.channels.list` answers. */
+export interface NotificationChannels {
+  channels: NotificationChannel[];
+  presets: string[];
+  placeholders: string[];
+  /** On a gitops plane `NotificationChannel` resources hold them, but for the URL and the key. */
+  managed_by_gitops: boolean;
+}
+
+/** What `admin.notification.channel.put` takes: making one needs `name` and `url`; changing one, the fields that move. */
+export interface NotificationChannelChange {
+  name: string;
+  url?: string;
+  preset?: string | null;
+  template?: string | null;
+  team?: string | null;
+  default_on?: boolean;
+  /** Only when making one: a relay's own key, `whsec_` and base64. Left out, one is minted and answered once. */
+  secret?: string;
+}
+
+/** What a put or a key rotation answers: the channel, and the key the plane minted, this once. */
+export interface NotificationChannelPut {
+  channel: NotificationChannel;
+  created?: boolean;
+  changes?: Record<string, { from: unknown; to: unknown }>;
+  secret?: string;
+}
+
+/** What a test or a preview answers: the body, and whether the channel's URL took it. */
+export interface NotificationChannelTest {
+  preview: string | null;
+  delivered: boolean;
+  reason: string | null;
+}
+
+/** A preset a channel may name: the vendor format it follows, as of a date, and its template as text. */
+export interface NotificationPreset {
+  name: string;
+  title: string;
+  follows: string;
+  as_of: string;
+  documentation: string;
+  template: string;
+}
+
 /** The plane's GitHub App as `admin.github.get` answers it: never the key, only whether one is set and which. */
 export interface GitHubApp {
   configured: boolean;
@@ -1544,6 +1616,8 @@ export interface ProfilesExport {
   triggers: Manifest[];
   /** The GitHub App and the teams' repositories, as a `GitHubApp`; never its key. Absent from an older plane. */
   github?: Manifest[];
+  /** Each webhook notification channel as a `NotificationChannel`; never its URL or key. Absent from an older plane. */
+  notification_channels?: Manifest[];
   /** What no profile's manifest holds, because the plane or the cluster writes it. */
   left_out: string[];
 }
@@ -1632,6 +1706,49 @@ export interface ProfileAgent {
   offered: boolean;
 }
 
+/** One step of a test call of a profile's MCP tool, as the pod that made it says it. */
+export interface McpCallStep {
+  name: "credential" | "connection" | "discovery" | "call";
+  started_at: string;
+  duration_ms: number;
+  outcome: "ok" | "failed" | "skipped";
+  /** What the step found: `error` where it failed, `reason` where it was skipped, `requests` (each request's status and headers, the credential's left out) where it reached the server. */
+  detail: Record<string, unknown>;
+}
+
+/** A tool as discovery lists it. */
+export interface McpCallTool {
+  name: string;
+  title: string | null;
+  summary: string | null;
+  read_only: boolean;
+  /** Whether the bundle's tools list lets a session be offered it. */
+  allowed: boolean;
+  /** Its arguments, as JSON Schema: what the argument form is built from. */
+  input_schema: Record<string, unknown>;
+}
+
+/**
+ * What `admin.mcp.call` answers: the steps a pod of the profile took, as the profile, and the
+ * tool's raw result. `outcome` `confirm` is a tool the server does not mark read-only, called
+ * once `confirm` names it; `person` a server called as a person, explained; `no_pod` a profile
+ * with no pod up; `not_called` a pod that did not answer, with `reason`. Kept nowhere.
+ */
+export interface McpCall {
+  profile: string;
+  server: string;
+  tool: string | null;
+  mode: "profile" | "client_credentials" | "person";
+  url: string;
+  outcome: "ok" | "failed" | "confirm" | "person" | "no_pod" | "not_called";
+  pod: string | null;
+  steps: McpCallStep[];
+  stopped_at: string | null;
+  result?: unknown;
+  confirm?: string | null;
+  reason?: string;
+}
+
 /** What `admin.profile.agents` answers. */
 export interface ProfileAgents {
   profile: string;
@@ -1715,6 +1832,14 @@ export class AdminApi {
   }
 
   /**
+   * Call one of a profile's MCP tools as the profile, from a pod of it, and say each step.
+   * Without `tool` it stops after discovery, which lists the tools. A platform admin's.
+   */
+  mcpCall(params: { profile: string; server: string; tool?: string; arguments?: Record<string, unknown>; confirm?: string }): Promise<McpCall> {
+    return this.rpc<McpCall>("admin.mcp.call", { ...params });
+  }
+
+  /**
    * The provider types and size classes a profile may be: what its editor offers. With a
    * profile, `models` are the ones the plane knows that profile's provider by, for an agent's
    * model to be picked from.
@@ -1785,6 +1910,41 @@ export class AdminApi {
   /** Every MCP server, every host anything dials against the policy, and every notification target. */
   integrations(): Promise<Integrations> {
     return this.rpc<Integrations>("admin.integrations.list", {});
+  }
+
+  /** The webhook notification channels the caller administers. */
+  notificationChannels(): Promise<NotificationChannels> {
+    return this.rpc<NotificationChannels>("admin.notification.channels.list", {});
+  }
+
+  /** Make a webhook notification channel, its key answered once, or change one. */
+  putNotificationChannel(channel: NotificationChannelChange): Promise<NotificationChannelPut> {
+    return this.rpc<NotificationChannelPut>("admin.notification.channel.put", { channel });
+  }
+
+  /** Remove a webhook notification channel, everybody's choices for it and its key. */
+  deleteNotificationChannel(name: string): Promise<{ name: string; deleted: boolean }> {
+    return this.rpc<{ name: string; deleted: boolean }>("admin.notification.channel.delete", { name });
+  }
+
+  /** Post the sample event to a channel once, now, signed: the body, and whether it was taken. */
+  testNotificationChannel(name: string): Promise<NotificationChannelTest> {
+    return this.rpc<NotificationChannelTest>("admin.notification.channel.test", { name });
+  }
+
+  /** A preset or a template filled with the sample event, sent nowhere: how a template is seen before it is saved. */
+  previewNotificationTemplate(shape: { preset: string } | { template: string }): Promise<NotificationChannelTest> {
+    return this.rpc<NotificationChannelTest>("admin.notification.channel.test", shape);
+  }
+
+  /** A new signing key for a channel: minted and answered once, or the one pasted. */
+  rotateNotificationChannelKey(name: string, secret?: string): Promise<NotificationChannelPut> {
+    return this.rpc<NotificationChannelPut>("admin.notification.channel.key.rotate", secret ? { name, secret } : { name });
+  }
+
+  /** The presets a channel may name, each with its template to copy. */
+  notificationPresets(): Promise<{ presets: NotificationPreset[]; placeholders: string[] }> {
+    return this.rpc<{ presets: NotificationPreset[]; placeholders: string[] }>("admin.notification.channel.presets", {});
   }
 
   /** The plane's GitHub App. Never the key. */

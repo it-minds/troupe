@@ -206,10 +206,161 @@ export const DELIVERY_STATE_WORDS: Record<DeliveryState, string> = {
 export function instanceWords(instance: string): string {
   if (instance === "app") return "in the app";
   if (instance === "push") return "in your browser";
-  return instance;
+  return `on ${ownLabel(instance)}`;
+}
+
+/** A channel as a heading says it: the two built in by what they are, a webhook by its name, one of the person's own by the name they gave it. */
+export function channelWords(instance: string): string {
+  if (instance === "app") return "In the app";
+  if (instance === "push") return "In your browser";
+  return ownLabel(instance);
+}
+
+/** The name a person gave a webhook of their own, from its name on the plane (`<theirs>.<eight hex>`); an administrator's name as it is. */
+export function ownLabel(instance: string): string {
+  return instance.split(".")[0] ?? instance;
+}
+
+/** The deliveries by the channel they went to, each channel's newest first, the channel last told first. */
+export function deliveriesByChannel(deliveries: readonly Delivery[]): Array<{ instance: string; deliveries: Delivery[] }> {
+  const groups = new Map<string, Delivery[]>();
+  for (const d of deliveries) groups.set(d.instance, [...(groups.get(d.instance) ?? []), d]);
+  return [...groups].map(([instance, list]) => ({ instance, deliveries: list }));
 }
 
 /** Keep one choice on the plane; the whole of them, as it stands after. */
 export function setPlaneNotification(auth: PlaneAsker, event: NotifyEvent, kind: NotifyKind, enabled: boolean): Promise<NotifyChoices> {
   return auth.rpc<unknown>("me.notifications.set", { event, kind, enabled }).then(choicesFrom);
+}
+
+/**
+ * A webhook channel an administrator made (troupe #1346): a chat channel in Teams, Slack or
+ * Rocket.Chat, or a relay, which the person may choose to be told on, event by event. Off
+ * where they chose nothing, unless the administrator made it on for everybody who has not
+ * chosen. `handle` is what the channel's message names them by there.
+ */
+export interface PlaneWebhook {
+  name: string;
+  /** `person` for one of the person's own (troupe #1347), which only they choose and see. */
+  scope: "organisation" | "team" | "person";
+  team: string | null;
+  /** `gone` where its URL answered that it no longer exists; nothing is posted to it then. */
+  state: "ok" | "gone";
+  default_on: boolean;
+  handle: string | null;
+  /** Each event, told on it or not. */
+  events: Record<NotifyEvent, boolean>;
+  /** One of the person's own: the name they gave it, its URL's host, its preset or template, and why it is gone. */
+  own?: { label: string; host: string | null; preset: string | null; template: string | null; gone_reason: string | null };
+}
+
+/** The presets a webhook of the person's own may take, as the plane ships them. */
+export const WEBHOOK_PRESETS = ["slack", "teams", "rocketchat", "troupe"] as const;
+
+/** Each preset as a form offers it. */
+export const WEBHOOK_PRESET_WORDS: Record<(typeof WEBHOOK_PRESETS)[number], string> = {
+  slack: "Slack",
+  teams: "Microsoft Teams",
+  rocketchat: "Rocket.Chat",
+  troupe: "Another system: the plain event",
+};
+
+/** Whether a plane's `initialize` capabilities say it has webhook channels a person chooses. */
+export function knowsWebhooks(capabilities: Record<string, unknown> | null | undefined): boolean {
+  return capabilities?.["notification_webhooks"] === true;
+}
+
+/** The webhook channels in what `me.notifications` answered, each with its events as chosen. */
+export function webhooksFrom(answer: unknown): PlaneWebhook[] {
+  const a = answer as { webhooks?: unknown; events?: unknown } | null;
+  if (!Array.isArray(a?.webhooks)) return [];
+  const rows = Array.isArray(a?.events) ? (a.events as Array<{ event?: unknown; channels?: Record<string, unknown> | null } | null>) : [];
+  return (a.webhooks as Array<Record<string, unknown> | null>).flatMap((w) => {
+    if (!w || typeof w["name"] !== "string") return [];
+    const name = w["name"];
+    const fallback = w["default_on"] === true;
+    const events = Object.fromEntries(
+      NOTIFY_EVENTS.map((event) => {
+        const on = rows.find((r) => r?.event === event)?.channels?.[name];
+        return [event, typeof on === "boolean" ? on : fallback];
+      }),
+    ) as Record<NotifyEvent, boolean>;
+    const str = (key: string): string | null => (typeof w[key] === "string" ? (w[key] as string) : null);
+    const scope = w["scope"] === "person" ? "person" : w["scope"] === "team" ? "team" : "organisation";
+    return [
+      {
+        name,
+        scope,
+        team: str("team"),
+        state: w["state"] === "gone" ? "gone" : "ok",
+        default_on: fallback,
+        handle: str("handle"),
+        events,
+        ...(scope === "person" ? { own: { label: str("label") ?? ownLabel(name), host: str("host"), preset: str("preset"), template: str("template"), gone_reason: str("gone_reason") } } : {}),
+      },
+    ];
+  });
+}
+
+/** How many webhooks of their own a person may have, from what `me.notifications` answered; null from a plane without them. */
+export function ownMostFrom(answer: unknown): number | null {
+  const most = (answer as { own_most?: unknown } | null)?.own_most;
+  return typeof most === "number" ? most : null;
+}
+
+/** Whether a plane's `initialize` capabilities say a person may add webhooks of their own. */
+export function knowsOwnWebhooks(capabilities: Record<string, unknown> | null | undefined): boolean {
+  return capabilities?.["notification_own_webhooks"] === true;
+}
+
+/** A webhook of the person's own as a form puts it: a new one by the name they give it, or one they have by its name. */
+export interface OwnWebhookPut {
+  name: string;
+  url?: string;
+  preset?: string;
+  template?: string;
+  default_on?: boolean;
+}
+
+/** What the plane answered a put: the channels after, the channel's name, whether it was made, and its signing key, answered this once. */
+export interface OwnWebhookPutAnswer {
+  webhooks: PlaneWebhook[];
+  name: string;
+  created: boolean;
+  secret: string | null;
+}
+
+/** Make or change a webhook of the person's own. Only where `initialize` says `notification_own_webhooks`. */
+export function putOwnWebhook(auth: PlaneAsker, channel: OwnWebhookPut): Promise<OwnWebhookPutAnswer> {
+  return auth.rpc<{ channel?: unknown; created?: unknown; secret?: unknown }>("me.notifications.channel.put", { channel }).then((a) => ({
+    webhooks: webhooksFrom(a),
+    name: typeof a?.channel === "string" ? a.channel : channel.name,
+    created: a?.created === true,
+    secret: typeof a?.secret === "string" ? a.secret : null,
+  }));
+}
+
+/** Remove a webhook of the person's own, with every choice for it; the channels after. */
+export function deleteOwnWebhook(auth: PlaneAsker, name: string): Promise<PlaneWebhook[]> {
+  return auth.rpc<unknown>("me.notifications.channel.delete", { name }).then(webhooksFrom);
+}
+
+/** The webhook channels the person may choose. Only where `initialize` says `notification_webhooks`. */
+export function planeWebhooks(auth: PlaneAsker): Promise<PlaneWebhook[]> {
+  return auth.rpc<unknown>("me.notifications").then(webhooksFrom);
+}
+
+/** Be told of `event` on the webhook channel `instance`, or not; the channels as they stand after. */
+export function setPlaneWebhook(auth: PlaneAsker, instance: string, event: NotifyEvent, enabled: boolean): Promise<PlaneWebhook[]> {
+  return auth.rpc<unknown>("me.notifications.set", { event, instance, enabled }).then(webhooksFrom);
+}
+
+/** What the channel `instance` names the person by; empty clears it. The channels as they stand after. */
+export function setPlaneHandle(auth: PlaneAsker, instance: string, handle: string): Promise<PlaneWebhook[]> {
+  return auth.rpc<unknown>("me.notifications.handle.set", { instance, handle }).then(webhooksFrom);
+}
+
+/** Post the person a sample on the channel `instance` now: whether it was taken, and why not. */
+export function testPlaneWebhook(auth: PlaneAsker, instance: string): Promise<{ delivered: boolean; reason: string | null }> {
+  return auth.rpc<{ delivered?: unknown; reason?: unknown }>("me.notifications.test", { instance }).then((a) => ({ delivered: a?.delivered === true, reason: typeof a?.reason === "string" ? a.reason : null }));
 }

@@ -158,11 +158,20 @@ defmodule Troupe.Plane.Harness do
     "me.push" => :observe,
     "me.push.subscribe" => :control,
     "me.push.unsubscribe" => :control,
+    # One of those browsers named (#1347).
+    "me.push.device.set" => :control,
     # What the person chose to be told about and where (#1329), and one choice kept.
     "me.notifications" => :observe,
     "me.notifications.set" => :control,
     # What became of the notifications the plane sent the person (#1345), newest first.
     "me.notifications.deliveries" => :observe,
+    # The person's handle on a webhook channel, and a sample sent to it (#1346).
+    "me.notifications.handle.set" => :control,
+    "me.notifications.test" => :control,
+    # A webhook of the person's own (#1347): made or changed, removed, and a sample.
+    "me.notifications.channel.put" => :control,
+    "me.notifications.channel.delete" => :control,
+    "me.notifications.channel.test" => :control,
     # Platform news: what shows now that the person has not put away, and one put away.
     "me.news" => :observe,
     "me.news.dismiss" => :control,
@@ -477,7 +486,12 @@ defmodule Troupe.Plane.Harness do
          # `notifications`: `me.notifications` and `.set`. `notification_events`: the plane
          # sends its sessions' `waiting`, `turn_ended` and `loop_stopped` itself, on the watch
          # as `notifications.event`, so a client says them only of its own computer's; and
-         # `me.notifications.deliveries`. `news`: `me.news` and `.dismiss`.
+         # `me.notifications.deliveries`. `notification_webhooks`: `me.notifications`'s
+         # `webhooks`, `me.notifications.handle.set` and `me.notifications.test`.
+         # `notification_own_webhooks`: `me.notifications.channel.put`, `.delete` and
+         # `.test`, and `me.notifications`'s `own_most`. `push_devices`: `me.push`'s
+         # `devices`, `me.push.device.set`, and `me.push.unsubscribe` by `id`. `news`:
+         # `me.news` and `.dismiss`.
          "capabilities" => %{
            "lifespans" => true,
            "sensitive" => true,
@@ -485,6 +499,9 @@ defmodule Troupe.Plane.Harness do
            "web_push" => true,
            "notifications" => true,
            "notification_events" => true,
+           "notification_webhooks" => true,
+           "notification_own_webhooks" => true,
+           "push_devices" => true,
            "news" => true
          }
        }}
@@ -815,11 +832,13 @@ defmodule Troupe.Plane.Harness do
     {:ok, %{"clients" => ClientsSeen.of(user)}}
   end
 
-  defp handle("me.push", _params, _context), do: Push.about()
+  defp handle("me.push", _params, %{user: user}), do: Push.about_for(user)
 
   defp handle("me.push.subscribe", params, %{user: user}), do: Push.subscribe(user, params)
 
   defp handle("me.push.unsubscribe", params, %{user: user}), do: Push.unsubscribe(user, params)
+
+  defp handle("me.push.device.set", params, %{user: user}), do: Push.name_device(user, params)
 
   defp handle("me.notifications", _params, %{user: user}), do: {:ok, Notifications.of(user)}
 
@@ -827,6 +846,21 @@ defmodule Troupe.Plane.Harness do
 
   defp handle("me.notifications.deliveries", params, %{user: user}),
     do: Notifications.Deliveries.of(user, params)
+
+  defp handle("me.notifications.handle.set", params, %{user: user}),
+    do: Notifications.set_handle(user, params)
+
+  defp handle("me.notifications.test", params, %{user: user}),
+    do: Notifications.test(user, params)
+
+  defp handle("me.notifications.channel.put", params, %{user: user}),
+    do: Notifications.put_channel(user, params)
+
+  defp handle("me.notifications.channel.delete", params, %{user: user}),
+    do: Notifications.delete_channel(user, params)
+
+  defp handle("me.notifications.channel.test", params, %{user: user}),
+    do: Notifications.test_channel(user, params)
 
   defp handle("me.news", _params, %{user: user}), do: {:ok, News.of(user)}
 

@@ -158,6 +158,7 @@ nav:
       - Triggers from a repository: admin/triggers-from-a-repository.md
       - "A trigger fired by a sender's signature": admin/trigger-signatures.md
       - "A browser told a run ended, through Web Push": admin/web-push.md
+      - "Notification channels: Teams, Slack, Rocket.Chat": admin/notifications.md
       - Platform news: admin/news.md
       - Integrations: admin/integrations.md
       - What OpenBao must grant: admin/openbao.md

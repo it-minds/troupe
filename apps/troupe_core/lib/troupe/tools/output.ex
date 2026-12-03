@@ -21,6 +21,7 @@ defmodule Troupe.Tools.Output do
   """
 
   alias Troupe.Agent.Definition
+  alias Troupe.Config
   alias Troupe.LLM.{Message, ToolResult}
   alias Troupe.Session.Blobs
   alias Troupe.Tools.ReadOutput
@@ -65,6 +66,23 @@ defmodule Troupe.Tools.Output do
     do: Definition.permission(definition, ReadOutput.name(), :allow) != :deny
 
   defp pages_back?(_ctx), do: true
+
+  @doc """
+  A tool's answer with its text cut at the session's `tool_output_limit` by `cap/3`, the
+  rest kept for `read_output`: for a tool whose text is another party's, an MCP server's or
+  a client's, which has no cut of its own. A failure's message is cut the same way; anything
+  that is not text is left as it is.
+  """
+  @spec cap_result(term(), Troupe.Tool.Ctx.t()) :: term()
+  def cap_result({tag, text}, ctx) when tag in [:ok, :error] and is_binary(text),
+    do: {tag, cap(text, limit(ctx), ctx)}
+
+  def cap_result(result, _ctx), do: result
+
+  @doc "The bytes of a tool's output the model sees: the session's `tool_output_limit`."
+  @spec limit(Troupe.Tool.Ctx.t()) :: pos_integer()
+  def limit(%{config: %{tool_output_limit: limit}}), do: limit
+  def limit(_ctx), do: %Config{}.tool_output_limit
 
   @doc "Cap text taken from the *end* of a stream, such as shell output."
   @spec cap_tail(String.t(), pos_integer()) :: String.t()

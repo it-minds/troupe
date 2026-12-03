@@ -628,7 +628,7 @@ defmodule Troupe.Plane.Admin.API do
       function: :profiles_export,
       role: :platform_admin,
       summary:
-        "Every profile, the cluster policy, every trigger and the GitHub App as a repository would hold them, to bootstrap one before switching a plane to gitops mode: a path and the YAML for each, and notes where something needs deciding first. Left out of every profile's manifest is what the plane or the cluster writes (spec.replicas, spec.teams, spec.mcpServers, the troupe.dev/drained annotation, status), listed in left_out: a repository must not hold them. A trigger's manifest has no key, runs or revisions, which stay with the plane. The GitHubApp's (github) has the App's ID, API URL and installations and each team's repositories and caps, and never its private key or webhook secret, which stay in OpenBao.",
+        "Every profile, the cluster policy, every trigger and the GitHub App as a repository would hold them, to bootstrap one before switching a plane to gitops mode: a path and the YAML for each, and notes where something needs deciding first. Left out of every profile's manifest is what the plane or the cluster writes (spec.replicas, spec.teams, spec.mcpServers, the troupe.dev/drained annotation, status), listed in left_out: a repository must not hold them. A trigger's manifest has no key, runs or revisions, which stay with the plane. The GitHubApp's (github) has the App's ID, API URL and installations and each team's repositories and caps, and never its private key or webhook secret, which stay in OpenBao. Each webhook notification channel's (notification_channels) has its team, preset or template and default, and never its URL or signing key.",
       risk: :read
     },
     %Method{
@@ -1110,6 +1110,139 @@ defmodule Troupe.Plane.Admin.API do
       risk: :read
     },
     %Method{
+      name: "admin.notification.channels.list",
+      function: :notification_channels_list,
+      summary:
+        "The webhook notification channels: every one for a platform admin, the teams' you administer for a team admin. Each has its name, scope (organisation or team) and team, host (the URL's host and never the rest of it: at Slack, Teams and Rocket.Chat the URL is the credential that posts), has_url, preset or template, default_on (whether a person who chose nothing is told on it), state (ok, or gone once its URL answered 404 or 410 to every attempt of a delivery, which a new URL clears) and key {version, rotated_at, rotated_by}, never the key. managed_by_gitops is true on a gitops plane, where NotificationChannel resources hold them.",
+      risk: :read
+    },
+    %Method{
+      name: "admin.notification.channel.put",
+      function: :notification_channel_put,
+      summary:
+        "Make a webhook notification channel, or change one. The plane posts each event a person chose to hear on it to the URL, in the preset's or the template's shape, with Standard Webhooks headers (webhook-id, webhook-timestamp, webhook-signature) over the body. A new one is made with its signing key, imported into OpenBao transit: minted and answered once as secret, or the one pasted; nothing is made where OpenBao will not take it. The URL is held to a trigger's notify_url rules. A template is refused at save with the line that says which placeholder broke the rule, or where. Refused on a gitops plane as managed_by_gitops, but for the url of an instance a NotificationChannel resource holds, which no repository holds.",
+      risk: :write,
+      arguments: [
+        %Argument{
+          name: "channel",
+          type: :object,
+          required: true,
+          description:
+            "The instance. Making one needs name and url; changing one changes only the fields sent.",
+          properties: [
+            %Argument{
+              name: "name",
+              type: :string,
+              required: true,
+              description:
+                "Its name, unique on the plane: lower-case letters, digits and hyphens, a letter first, at most 40; never app or push. What a person's choice names."
+            },
+            %Argument{
+              name: "url",
+              type: :string,
+              description:
+                "The incoming webhook's URL, as the chat tool gave it: absolute http or https, not loopback, link-local or a cloud's metadata address, and on the egress allowlist. A new URL clears gone."
+            },
+            %Argument{
+              name: "preset",
+              type: :string,
+              values: ~w(troupe slack teams rocketchat),
+              description:
+                "The shape it posts, by a preset's name: troupe (each placeholder under its own name, the default), slack, teams (a Workflows message with an Adaptive Card) or rocketchat. Replaces a template."
+            },
+            %Argument{
+              name: "template",
+              type: :string,
+              description:
+                "A shape of its own instead of a preset: a JSON object, as text, in which {{event}}, {{title}}, {{summary}}, {{link}}, {{team}}, {{session}}, {{session_title}}, {{trigger}}, {{state}}, {{person}}, {{handle}} and {{at}} stand only inside JSON strings, filled JSON-escaped. At most 16384 bytes. admin.notification.channel.presets has each preset's to copy."
+            },
+            %Argument{
+              name: "team",
+              type: :string,
+              description:
+                "The team it belongs to, whose sessions' and runs' events it is told; null for the organisation's, told everybody's, which is a platform admin's to make. Fixed once made."
+            },
+            %Argument{
+              name: "default_on",
+              type: :boolean,
+              description:
+                "Whether a person who chose nothing is told on it. False, the default: each person turns it on for the events they want."
+            },
+            %Argument{
+              name: "secret",
+              type: :string,
+              description:
+                "Only when making one: the signing key a relay issued, whsec_ and base64, 16 to 512 bytes. Left out, one is minted and answered once."
+            }
+          ]
+        }
+      ]
+    },
+    %Method{
+      name: "admin.notification.channel.delete",
+      function: :notification_channel_delete,
+      summary:
+        "Remove a webhook notification channel: nothing more is posted to it, every person's choices and handle for it go, and its signing key is deleted from OpenBao. Deliveries already made stay in each person's record. Refused on a gitops plane as managed_by_gitops for an instance a NotificationChannel resource holds.",
+      risk: :destructive,
+      confirm: "name",
+      arguments: [
+        %Argument{name: "name", type: :string, required: true, description: "The channel's name."}
+      ]
+    },
+    %Method{
+      name: "admin.notification.channel.test",
+      function: :notification_channel_test,
+      summary:
+        "Send a sample event, a session waiting for an answer, to a webhook notification channel once, now, in its shape and signed, naming you: preview is the body sent, delivered whether its URL took it and reason why not. Never retried, never recorded, and a 404 or 410 here does not mark it gone. With send: false the body alone. With a preset or a template instead of a name, the body alone, which is how a template is seen before it is saved; a template that breaks the rule is refused with the line that says where.",
+      risk: :write,
+      arguments: [
+        %Argument{
+          name: "name",
+          type: :string,
+          description: "The channel to test. Or a preset or a template instead."
+        },
+        %Argument{
+          name: "preset",
+          type: :string,
+          values: ~w(troupe slack teams rocketchat),
+          description: "A preset to preview, without a name."
+        },
+        %Argument{
+          name: "template",
+          type: :string,
+          description: "A template to preview, as text, without a name."
+        },
+        %Argument{
+          name: "send",
+          type: :boolean,
+          description: "With a name: false to have the body without posting it. True where absent."
+        }
+      ]
+    },
+    %Method{
+      name: "admin.notification.channel.key.rotate",
+      function: :notification_channel_key_rotate,
+      summary:
+        "Give a webhook notification channel a new signing key in OpenBao transit, which signs from the next post: minted and answered once as secret, or the one pasted. A relay that checks the signature needs the new one. Works on a gitops plane too: no repository holds a key.",
+      risk: :write,
+      arguments: [
+        %Argument{name: "name", type: :string, required: true, description: "The channel's name."},
+        %Argument{
+          name: "secret",
+          type: :string,
+          description:
+            "The key a relay issued, whsec_ and base64, 16 to 512 bytes. Left out, one is minted and answered once."
+        }
+      ]
+    },
+    %Method{
+      name: "admin.notification.channel.presets",
+      function: :notification_channel_presets,
+      summary:
+        "The presets a webhook notification channel may name: troupe, slack, teams and rocketchat, each with its title, the vendor format it follows (follows), the date that format was taken from (as_of), where it is documented, and its template as text to copy into a channel's own; and the placeholders a template may use.",
+      risk: :read
+    },
+    %Method{
       name: "admin.run.review",
       function: :run_review,
       summary:
@@ -1489,6 +1622,44 @@ defmodule Troupe.Plane.Admin.API do
       risk: :read,
       arguments: [
         %Argument{name: "url", type: :string, required: true, description: "The server's URL."}
+      ]
+    },
+    %Method{
+      name: "admin.mcp.call",
+      function: :mcp_call,
+      role: :platform_admin,
+      summary:
+        "Call one of a profile's MCP tools as the profile, from a pod of it, and say each step: credential (the server's mode; for client_credentials whether the profile's token came and its claims, never the token), connection (the URL, the cluster policy's egress word on its host, the name resolved, initialize), discovery (tools/list: each tool, whether the bundle lets it through, whether the server marks it read-only, and the chosen tool's input schema) and call (tools/call: the request, the error object, the raw result). Each step has started_at, duration_ms, outcome ok, failed or skipped, and detail, with the HTTP status and headers of each request, the credential's left out; a failure stops at its step, named in stopped_at. outcome is ok, failed, confirm, person (a person-mode server, explained and not called: the plane holds nobody's credential), no_pod (no pod of the profile is up: start a session on it and call again) or not_called. Without tool, it stops after discovery. Audited as mcp.call without the arguments or the answer; the answer is kept nowhere.",
+      risk: :write,
+      arguments: [
+        %Argument{
+          name: "profile",
+          type: :string,
+          required: true,
+          description: "The profile whose pod makes the call, as itself."
+        },
+        %Argument{
+          name: "server",
+          type: :string,
+          required: true,
+          description: "One of the MCP servers the profile's pods load, by name."
+        },
+        %Argument{
+          name: "tool",
+          type: :string,
+          description: "The server's name for the tool. Absent: discovery is the last step."
+        },
+        %Argument{
+          name: "arguments",
+          type: :object,
+          description: "The tool's arguments, as its input schema in discovery describes them."
+        },
+        %Argument{
+          name: "confirm",
+          type: :string,
+          description:
+            "The tool's name, typed back, to call a tool the server does not mark read-only. Without it such a tool is not called and the answer is outcome confirm."
+        }
       ]
     },
     %Method{

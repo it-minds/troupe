@@ -223,7 +223,14 @@ defmodule Troupe.Protocol.Schema do
         "artifact" => optional(:object),
         # Why a call that did not run was refused, where a client shows it apart from a
         # failure: `sensitive`, a sensitive session's rule. Absent on every other result.
-        "refused" => optional(:string)
+        "refused" => optional(:string),
+        # A `skill` call's that read one: the skill's name, which the session's count of
+        # skills read counts.
+        "skill" => optional(:string),
+        # A call the harness ended before it had a result, by what ended it (`cancelled`,
+        # `interrupted`, `stopped`, `failed`, as `agent_done` says a reason): no failure of
+        # the tool's.
+        "closed" => optional(:string)
       },
       "tool_results" => %{"results" => required(:array)},
       "todo_updated" => %{"items" => required(:array), "source" => optional(:string)},
@@ -1039,11 +1046,16 @@ defmodule Troupe.Protocol.Schema do
       "trigger.own.delete" => %{"trigger" => required(:string)},
       # The person's browsers that take Web Push (#1315): whether the plane sends it and the
       # key a browser subscribes with, a browser's `PushSubscription` kept (`endpoint` and
-      # `keys: {p256dh, auth}`), and one forgotten by its endpoint: the plane's, which the
-      # web app asks directly.
+      # `keys: {p256dh, auth}`, and a `name` the person gives it), one named (#1347), and one
+      # forgotten by its endpoint or its id: the plane's, which the web app asks directly.
       "me.push" => %{},
-      "me.push.subscribe" => %{"endpoint" => required(:string), "keys" => required(:object)},
-      "me.push.unsubscribe" => %{"endpoint" => required(:string)},
+      "me.push.subscribe" => %{
+        "endpoint" => required(:string),
+        "keys" => required(:object),
+        "name" => optional(:string)
+      },
+      "me.push.unsubscribe" => %{"endpoint" => optional(:string), "id" => optional(:string)},
+      "me.push.device.set" => %{"id" => required(:string), "name" => optional(:string)},
       # What the person chose to be told about and where (#1329): every event on every
       # channel instance, and one choice kept, the instance named as `instance` or, by a
       # client from before instances, as `kind` (#1345); and what became of the
@@ -1057,6 +1069,24 @@ defmodule Troupe.Protocol.Schema do
         "enabled" => required(:boolean)
       },
       "me.notifications.deliveries" => %{"limit" => optional(:integer)},
+      # The person's handle on one webhook channel, an empty one clearing it, and a sample
+      # sent there now (#1346): the plane's, which the clients ask directly.
+      "me.notifications.handle.set" => %{
+        "instance" => required(:string),
+        "handle" => optional(:string)
+      },
+      "me.notifications.test" => %{"instance" => required(:string)},
+      # A webhook of the person's own (#1347): made or changed (`{name, url, preset |
+      # template, default_on, secret}`), removed by its name, and a sample, sent to it by its
+      # name or a preset's or a template's body alone: the plane's, which the clients ask
+      # directly.
+      "me.notifications.channel.put" => %{"channel" => required(:object)},
+      "me.notifications.channel.delete" => %{"name" => required(:string)},
+      "me.notifications.channel.test" => %{
+        "name" => optional(:string),
+        "preset" => optional(:string),
+        "template" => optional(:string)
+      },
       # Platform news: the messages an administrator wrote that show now and the person has
       # not put away, and one put away: the plane's, which the clients ask directly.
       "me.news" => %{},

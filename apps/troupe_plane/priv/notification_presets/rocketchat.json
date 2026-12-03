@@ -1,0 +1,21 @@
+{
+  "name": "rocketchat",
+  "title": "Rocket.Chat",
+  "follows": "Rocket.Chat's incoming webhook integration, with no script: text and attachments",
+  "as_of": "2026-12-03",
+  "documentation": "https://docs.rocket.chat/docs/integrations",
+  "template": {
+    "text": "*{{title}}* {{handle}}\n{{summary}}",
+    "attachments": [
+      {
+        "title": "Open the session",
+        "title_link": "{{link}}",
+        "text": "{{team}} {{session_title}}",
+        "fields": [
+          { "short": true, "title": "State", "value": "{{state}}" },
+          { "short": true, "title": "Person", "value": "{{person}}" }
+        ]
+      }
+    ]
+  }
+}

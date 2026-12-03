@@ -90,6 +90,7 @@ defmodule Troupe.Session.ClientTools do
           schema: map(),
           default_permission: :auto | :ask | :deny,
           files: boolean(),
+          outside: boolean(),
           run: (map(), Troupe.Tool.Ctx.t() -> Troupe.Tool.result()),
           connection: pid(),
           actor: Event.Actor.t() | nil
@@ -437,6 +438,10 @@ defmodule Troupe.Session.ClientTools do
            # The client says the tool is where the organisation keeps files: its server's
            # entry is marked `stores: files`. Only the harness's word reads it.
            files: Map.get(spec, :files) == true,
+           # The client says the tool returns text someone outside the session wrote
+           # (`Troupe.Tools.OutsideText`); its result reaches the model behind the fixed
+           # line, as an MCP server's marked tool's does.
+           outside: Map.get(spec, :outside) == true,
            run: spec.run,
            connection: connection,
            actor: actor

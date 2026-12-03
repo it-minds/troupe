@@ -78,6 +78,24 @@ defmodule Troupe.Gateway.CheckpointReadTest do
     assert Enum.map(collect(head), & &1.seq) == Enum.to_list(1..head)
   end
 
+  test "a session whose checkpoint is of the shape before the call counts replays from the start",
+       context do
+    events = [
+      %Event{type: "user_input", agent: ["root"], data: %{"text" => "go"}},
+      %Event{type: "turn_ended", agent: ["root"], data: %{}},
+      %Event{type: "checkpoint", agent: ["root"], data: %{checkpoint_data(2) | "shape" => "session/1"}},
+      %Event{type: "user_input", agent: ["root"], data: %{"text" => "again"}}
+    ]
+
+    id = dormant_log(context, seal(events))
+    client = connect(context)
+
+    assert {:ok, %{"checkpoint" => nil, "from_seq" => 0, "head_seq" => 4}} =
+             Client.subscribe(client, "session:" <> id, from: :checkpoint)
+
+    assert Enum.map(collect(4), & &1.seq) == [1, 2, 3, 4]
+  end
+
   test "session.events pages back before a seq, oldest first, a page at a time, each beginning a turn",
        context do
     id = dormant(context, @recorded, "manual")
@@ -181,7 +199,7 @@ defmodule Troupe.Gateway.CheckpointReadTest do
 
   defp checkpoint_data(through) do
     %{
-      "shape" => "session/1",
+      "shape" => Checkpoint.shape(),
       "through" => through,
       "compacted" => through - 1,
       "previous" => nil,

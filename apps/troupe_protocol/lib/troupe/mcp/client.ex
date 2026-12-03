@@ -250,25 +250,66 @@ defmodule Troupe.MCP.Client do
   end
 
   defp post(server, headers, session, body) do
-    watched(server.timeout_ms, fn into ->
+    sent =
       [
-        method: :post,
-        url: server.url,
-        json: body,
-        headers:
-          [
-            {"accept", "application/json, text/event-stream"},
-            {"mcp-protocol-version", if(session, do: session.version, else: @protocol_version)}
-          ] ++ session_header(session) ++ headers,
-        # Past the wait, so the wait is what ends it. The body is read by `into`, which
-        # does not decompress, so none is asked for.
-        receive_timeout: server.timeout_ms * 2,
-        compressed: false,
-        into: into,
-        retry: false
-      ] ++ reach(server)
-    end)
+        {"accept", "application/json, text/event-stream"},
+        {"mcp-protocol-version", if(session, do: session.version, else: @protocol_version)}
+      ] ++ session_header(session)
+
+    started = System.monotonic_time(:millisecond)
+
+    result =
+      watched(server.timeout_ms, fn into ->
+        [
+          method: :post,
+          url: server.url,
+          json: body,
+          headers: sent ++ headers,
+          # Past the wait, so the wait is what ends it. The body is read by `into`, which
+          # does not decompress, so none is asked for.
+          receive_timeout: server.timeout_ms * 2,
+          compressed: false,
+          into: into,
+          retry: false
+        ] ++ reach(server)
+      end)
+
+    traced(server, body, sent, result, started)
+    result
   end
+
+  # What went out and what came back, for whoever asked to be told (`Server.trace`): the
+  # headers this module sets and never the ones that carry a credential, which are the
+  # server's credential header and the entry's own.
+  defp traced(%{trace: trace}, body, sent, result, started) when is_function(trace, 1) do
+    exchange = %{
+      method: body["method"],
+      headers: Map.new(sent),
+      duration_ms: System.monotonic_time(:millisecond) - started
+    }
+
+    case result do
+      {:ok, %Req.Response{status: status, headers: headers}} ->
+        trace.(Map.merge(exchange, %{status: status, response_headers: shown(headers)}))
+
+      {:error, reason} ->
+        trace.(Map.put(exchange, :error, failure(reason)))
+    end
+
+    :ok
+  end
+
+  defp traced(_server, _body, _sent, _result, _started), do: :ok
+
+  # A cookie the server sets is a credential of its own.
+  defp shown(headers) do
+    for {name, values} <- headers, name != "set-cookie", into: %{} do
+      {name, values |> List.wrap() |> Enum.join(", ")}
+    end
+  end
+
+  defp failure(%{__exception__: true} = exception), do: Exception.message(exception)
+  defp failure(reason), do: inspect(reason)
 
   # A request that gets no answer within `idle` ms (a chunk of the answer arriving starts
   # the count again, as a receive timeout does) runs in a process that is ended when the

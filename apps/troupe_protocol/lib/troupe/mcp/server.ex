@@ -65,7 +65,11 @@ defmodule Troupe.MCP.Server do
     # to an address its name was resolved to and checked at, never a link-local, cloud
     # metadata or unspecified one (`Troupe.MCP.Address`). Set by the daemon, never from a
     # file; a pod's egress is its network policy's.
-    pinned: false
+    pinned: false,
+    # A function told of each request that goes out to the server, as it comes back: an
+    # administrator's test call reads what crossed the wire from it. `nil` everywhere
+    # else, and never told the credential.
+    trace: nil
   ]
 
   @type t :: %__MODULE__{
@@ -85,7 +89,8 @@ defmodule Troupe.MCP.Server do
           oauth: map() | nil,
           sessions: :ets.tid() | nil,
           headers: [{String.t(), String.t()}],
-          pinned: boolean()
+          pinned: boolean(),
+          trace: (map() -> term()) | nil
         }
 
   # What the client sends on its own, per request: a header of the entry's with one of

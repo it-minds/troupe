@@ -24,6 +24,7 @@ defmodule Troupe.UI.TUI.Server do
     MemoryPage,
     Model,
     NewSessionPage,
+    NotificationsPage,
     ProfilesPage,
     Theme,
     View
@@ -59,6 +60,7 @@ defmodule Troupe.UI.TUI.Server do
             | :artifacts
             | :own_memory
             | :profiles
+            | :notifications
             | :hq
             | :palette
             | :agents
@@ -110,6 +112,7 @@ defmodule Troupe.UI.TUI.Server do
           artifacts_page: ArtifactsPage.t() | nil,
           memory_page: MemoryPage.t() | nil,
           profiles_page: ProfilesPage.t() | nil,
+          notifications_page: NotificationsPage.t() | nil,
           new_page: NewSessionPage.t() | nil,
           new_task: reference() | nil,
           new_start: map() | nil,
@@ -360,6 +363,8 @@ defmodule Troupe.UI.TUI.Server do
       memory_page: nil,
       # `/profiles` and `/profile <name>`: what a profile the person may use gives a session.
       profiles_page: nil,
+      # `/notifications`: what the person chose to be told of and where, read-only.
+      notifications_page: nil,
       # `/new`'s screen, and the start it is waiting on with its casting: one start at a
       # time, which goes on when the screen goes back to the form or closes.
       new_page: nil,
@@ -937,6 +942,9 @@ defmodule Troupe.UI.TUI.Server do
   def handle_event(%Key{} = key, %{focus: :profiles} = state),
     do: {:noreply, profiles_key(key, %{state | quit_armed: false})}
 
+  def handle_event(%Key{} = key, %{focus: :notifications} = state),
+    do: {:noreply, notifications_key(key, %{state | quit_armed: false})}
+
   def handle_event(%Key{} = key, %{focus: :hq} = state),
     do: {:noreply, hq_key(key, %{state | quit_armed: false})}
 
@@ -1013,6 +1021,9 @@ defmodule Troupe.UI.TUI.Server do
       :profiles ->
         {:noreply, state, render?: false}
 
+      :notifications ->
+        {:noreply, state, render?: false}
+
       :hq ->
         {:noreply, state, render?: false}
 
@@ -1045,6 +1056,7 @@ defmodule Troupe.UI.TUI.Server do
              :artifacts,
              :own_memory,
              :profiles,
+             :notifications,
              :hq,
              :palette,
              :agents,
@@ -1161,6 +1173,10 @@ defmodule Troupe.UI.TUI.Server do
 
       :profiles ->
         {:noreply, profiles_wheel(state, step)}
+
+      :notifications ->
+        {:noreply,
+         %{state | notifications_page: NotificationsPage.scroll(state.notifications_page, step)}}
 
       _ ->
         {:noreply, state, render?: false}
@@ -1338,7 +1354,7 @@ defmodule Troupe.UI.TUI.Server do
   # than being dispatched as an agent.
   @builtins ~w(new cancel dismiss merge discard compact goal loop steer invite uninvite share lifespan sensitive proposal triggers trigger bundle repo sessions archive
                unarchive rename keep agent back hq observer files
-               scratch upload save publish artifacts profiles profile copy memory context watch settings
+               scratch upload save publish artifacts profiles profile notifications copy memory context watch settings
                models mcp
                skills help
                agents worktree workflow detail unlink quit)
@@ -1417,6 +1433,7 @@ defmodule Troupe.UI.TUI.Server do
       :own_memory -> open_own_memory(state)
       :artifacts -> open_artifacts(state)
       {:profiles, name} -> open_profiles(state, name)
+      :notifications -> open_notifications(state)
       {:mcp, text} -> state |> notice(text) |> open_mcp(state.mcp_cursor)
       {:mcp_secret, asking} -> %{open_mcp(state, state.mcp_cursor) | mcp_secret: asking}
       {:mcp_sign_in, _name, _url, _text} = signing -> signing_in(state, signing)
@@ -1727,6 +1744,7 @@ defmodule Troupe.UI.TUI.Server do
 
   # What the profiles the person may use give a session: the list, or one profile's page.
   defp builtin("profiles", _args, _state, _target), do: {:profiles, nil}
+  defp builtin("notifications", _args, _state, _target), do: :notifications
   defp builtin("profile", args, _state, _target), do: {:profiles, String.trim(args)}
 
   defp builtin("context", _args, state, _target),
@@ -3122,6 +3140,7 @@ defmodule Troupe.UI.TUI.Server do
 
   @add_usage "usage: /mcp add|try <name> [--env K=V] [--header K=V] [--oauth] " <>
                "[--client-id ID] [--scope S] [--auto|--ask] [--cd DIR] [--stores-files] " <>
+               "[--outside-text|--no-outside-text] " <>
                "[<url> | <command> [args…]] [--workspace]"
 
   # `/mcp secret <name> <KEY> [--header]` opens the page with the value asked for there,
@@ -3219,6 +3238,12 @@ defmodule Troupe.UI.TUI.Server do
 
   defp parse_words(["--stores-files" | rest], name, server),
     do: parse_words(rest, name, Map.put(server, "stores", "files"))
+
+  defp parse_words(["--outside-text" | rest], name, server),
+    do: parse_words(rest, name, Map.put(server, "returns", "outside_text"))
+
+  defp parse_words(["--no-outside-text" | rest], name, server),
+    do: parse_words(rest, name, Map.merge(server, %{"returns" => nil, "outside_text" => nil}))
 
   defp parse_words(["--" <> _flag | _rest], _name, _server), do: {:error, @add_usage}
 
@@ -4106,6 +4131,16 @@ defmodule Troupe.UI.TUI.Server do
 
   defp open_profiles(state, name),
     do: %{put_cmd(state, "") | focus: :profiles, profiles_page: ProfilesPage.open(nil, name)}
+
+  defp open_notifications(state),
+    do: %{put_cmd(state, "") | focus: :notifications, notifications_page: NotificationsPage.open()}
+
+  defp notifications_key(key, state) do
+    case NotificationsPage.key(state.notifications_page, key) do
+      :close -> %{state | focus: :command, notifications_page: nil}
+      {:ok, page} -> %{state | notifications_page: page}
+    end
+  end
 
   defp profiles_key(key, state) do
     case ProfilesPage.key(state.profiles_page, key) do

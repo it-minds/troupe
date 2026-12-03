@@ -50,20 +50,30 @@
 import { useEffect, useState } from "react";
 import {
   choicesFrom,
+  deleteOwnWebhook,
   describeUnseen,
+  knowsOwnWebhooks,
+  knowsWebhooks,
+  ownMostFrom,
+  planeCapabilities,
   planeDeliveries,
   planeEventTitle,
   planeEventWords,
   planeKnowsEvents,
   planeKnowsNotifications,
   planeNotifications,
+  putOwnWebhook,
   runEndedWords,
   runEvent,
+  setPlaneHandle,
   setPlaneNotification,
+  setPlaneWebhook,
+  testPlaneWebhook,
   wantsNotification,
+  webhooksFrom,
   withChoice,
 } from "@troupe/client";
-import type { AuthSession, Delivery, DurableEvent, FleetRow, NotifyChoices, NotifyEvent, PlaneEvent, RunEnded, TroupeEvent, Unseen } from "@troupe/client";
+import type { AuthSession, Delivery, DurableEvent, FleetRow, NotifyChoices, NotifyEvent, OwnWebhookPut, OwnWebhookPutAnswer, PlaneEvent, PlaneWebhook, RunEnded, TroupeEvent, Unseen } from "@troupe/client";
 import { onSharedChange, share } from "./shared";
 import { prefs, shell } from "./shell";
 import type { NotifyPermission } from "./shell";
@@ -402,6 +412,73 @@ export function usePlaneDeliveries(auth: AuthSession | null): Delivery[] | null 
     };
   }, [auth]);
   return deliveries;
+}
+
+export interface PlaneWebhooks {
+  /** The chat channels the person may choose, or null where the plane has none to offer or is not asked. */
+  webhooks: PlaneWebhook[] | null;
+  /** Be told of an event on a channel, or not; rejects, and changes nothing, where the plane refuses. */
+  choose: (instance: string, event: NotifyEvent, on: boolean) => Promise<void>;
+  /** What a channel names the person by; empty clears it. */
+  setHandle: (instance: string, handle: string) => Promise<void>;
+  /** A sample posted to a channel now: whether it was taken, and why not. */
+  test: (instance: string) => Promise<{ delivered: boolean; reason: string | null }>;
+  /** How many webhooks of their own the person may have; null where the plane takes none (troupe #1347). */
+  ownMost: number | null;
+  /** Make or change a webhook of the person's own; rejects with the plane's refusal. */
+  putOwn: (channel: OwnWebhookPut) => Promise<OwnWebhookPutAnswer>;
+  /** Remove a webhook of the person's own, with every choice for it. */
+  removeOwn: (name: string) => Promise<void>;
+}
+
+/**
+ * The webhook channels the person may choose, for the Notifications page: those an
+ * administrator made (troupe #1346), asked where the plane's `initialize` says
+ * `notification_webhooks`, and their own (troupe #1347), where it says
+ * `notification_own_webhooks`.
+ */
+export function usePlaneWebhooks(auth: AuthSession | null): PlaneWebhooks {
+  const [webhooks, setWebhooks] = useState<PlaneWebhook[] | null>(null);
+  const [ownMost, setOwnMost] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    setWebhooks(null);
+    setOwnMost(null);
+    if (auth) {
+      void planeCapabilities(auth)
+        .then(async (caps) => {
+          if (!knowsWebhooks(caps)) return;
+          const answer = await auth.rpc<unknown>("me.notifications");
+          if (!live) return;
+          setWebhooks(webhooksFrom(answer));
+          setOwnMost(knowsOwnWebhooks(caps) ? ownMostFrom(answer) : null);
+        })
+        .catch(() => undefined);
+    }
+    return () => {
+      live = false;
+    };
+  }, [auth]);
+  return {
+    webhooks,
+    ownMost,
+    putOwn: async (channel) => {
+      if (!auth) throw new Error("not signed in");
+      const answer = await putOwnWebhook(auth, channel);
+      setWebhooks(answer.webhooks);
+      return answer;
+    },
+    removeOwn: async (name) => {
+      if (auth) setWebhooks(await deleteOwnWebhook(auth, name));
+    },
+    choose: async (instance, event, on) => {
+      if (auth) setWebhooks(await setPlaneWebhook(auth, instance, event, on));
+    },
+    setHandle: async (instance, handle) => {
+      if (auth) setWebhooks(await setPlaneHandle(auth, instance, handle));
+    },
+    test: (instance) => (auth ? testPlaneWebhook(auth, instance) : Promise.resolve({ delivered: false, reason: "not signed in" })),
+  };
 }
 
 export interface NotificationChoices {

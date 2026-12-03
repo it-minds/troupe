@@ -56,6 +56,16 @@ last used and whether it still works.
    version of the channel, newest first. `admin.bundle.retire` takes a version out of
    service for new sessions. The new MCP variable is a new StatefulSet revision, which waits
    for the restart below.
+4. Check the server from the profile after the change, or when a person reports that a tool
+   fails: `admin.mcp.call {profile, server, tool?, arguments?}`, or *Call a tool* on the
+   profile's page in the console. A pod of the profile calls it as its sessions would and
+   says each step with its time: the credential (for `client_credentials`, the token's
+   claims, never the token), the connection, `tools/list` and `tools/call`, stopping at the
+   step that fails. Without `tool` it stops after `tools/list`. A tool the server does not
+   mark read-only is called only with `confirm` equal to its name. Platform admins only;
+   audited as `mcp.call` without the arguments or the answer, and the answer is kept
+   nowhere. A `person` server is explained, not called, and a profile with no pod up says
+   so: start a session on it, or keep a pod warm, and call again.
 
 ## Drain, restart, scale
 

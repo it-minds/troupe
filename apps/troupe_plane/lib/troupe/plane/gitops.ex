@@ -49,6 +49,8 @@ defmodule Troupe.Plane.Gitops do
       does, and a row a pass once followed is kept as a copy of its resource.
     * `Troupe.Plane.Gitops.GitHubApp`, the plane's GitHub App and the teams' repositories,
       never its key.
+    * `Troupe.Plane.Gitops.NotificationChannels`, the webhook notification channels, after
+      the teams are known; never a channel's URL or key.
 
   A kind the cluster does not serve, a CRD this release added and nobody has applied yet,
   is a list that fails: said once, and the other kinds go on.
@@ -60,7 +62,7 @@ defmodule Troupe.Plane.Gitops do
 
   alias Troupe.Plane.{ClusterPolicy, Provision, Repo, Settings, Singleton}
   alias Troupe.Plane.Gitops.Bundles, as: ConfigBundles
-  alias Troupe.Plane.Gitops.{GitHubApp, Profiles, Report, Triggers}
+  alias Troupe.Plane.Gitops.{GitHubApp, NotificationChannels, Profiles, Report, Triggers}
 
   require Logger
 
@@ -121,8 +123,8 @@ defmodule Troupe.Plane.Gitops do
   @spec sources() :: [module()]
   def sources do
     if triggers_held?(),
-      do: [ConfigBundles, Profiles, Triggers, GitHubApp],
-      else: [ConfigBundles, Profiles, GitHubApp]
+      do: [ConfigBundles, Profiles, Triggers, GitHubApp, NotificationChannels],
+      else: [ConfigBundles, Profiles, GitHubApp, NotificationChannels]
   end
 
   @doc """
@@ -400,7 +402,8 @@ defmodule Troupe.Plane.Gitops do
 
   @doc """
   The manifests a repository would hold, as they would be committed: every profile, the
-  cluster policy, every trigger and the GitHub App (`admin.profiles.export`).
+  cluster policy, every trigger, the GitHub App and the webhook notification channels
+  (`admin.profiles.export`).
 
   Built from the plane's rows, which in direct mode are the truth and in GitOps mode are
   what the plane last read, and with nothing in them the plane or the cluster writes.
@@ -412,6 +415,7 @@ defmodule Troupe.Plane.Gitops do
       policy: ClusterPolicy.export(),
       triggers: Triggers.export(),
       github: GitHubApp.export(),
+      notification_channels: NotificationChannels.export(),
       left_out: Profiles.left_out()
     }
   end

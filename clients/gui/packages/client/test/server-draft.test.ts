@@ -60,6 +60,20 @@ describe("a server as the form edits it", () => {
     assert.deepEqual(serverPatch(draft, server), { stores: "files", files: ["upload_document", "save"] });
   });
 
+  it("marks a server whose tools return outside text, names which, and takes it out again", () => {
+    const server = listed({ name: "d", transport: "http", url: "https://d.example.test" });
+    const draft = { ...draftOf(server), returnsOutsideText: true, outsideTextTools: "search, get_document" };
+    assert.deepEqual(serverPatch(draft, server), { returns: "outside_text", outside_text: ["search", "get_document"] });
+
+    const marked = listed({ name: "d", transport: "http", url: "https://d.example.test", returns: "outside_text", outside_text: ["search"] });
+    const again = draftOf(marked);
+    assert.equal(again.returnsOutsideText, true);
+    assert.equal(again.outsideTextTools, "search");
+    assert.deepEqual(serverPatch(again, marked), {});
+    assert.deepEqual(serverPatch({ ...again, returnsOutsideText: false }, marked), { returns: null, outside_text: null });
+    assert.deepEqual(serverPatch({ ...again, outsideTextTools: "" }, marked), { outside_text: null });
+  });
+
   it("says what a try cannot carry: the values the file keeps", () => {
     const server = listed({ name: "t", transport: "http", url: "https://t.example.test", headers: ["Authorization", "X-Team"] });
     const draft = draftOf(server);

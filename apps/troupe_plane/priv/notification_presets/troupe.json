@@ -1,0 +1,21 @@
+{
+  "name": "troupe",
+  "title": "Troupe (the plain event)",
+  "follows": "Troupe's own form: every placeholder under its own name, for a relay or any system that reads JSON and checks the Standard Webhooks signature",
+  "as_of": "2026-12-03",
+  "documentation": "https://www.standardwebhooks.com/",
+  "template": {
+    "event": "{{event}}",
+    "title": "{{title}}",
+    "summary": "{{summary}}",
+    "link": "{{link}}",
+    "team": "{{team}}",
+    "session": "{{session}}",
+    "session_title": "{{session_title}}",
+    "trigger": "{{trigger}}",
+    "state": "{{state}}",
+    "person": "{{person}}",
+    "handle": "{{handle}}",
+    "at": "{{at}}"
+  }
+}

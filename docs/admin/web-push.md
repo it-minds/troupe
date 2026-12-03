@@ -61,11 +61,14 @@ answered <status>`, and the subscription is kept. A person sees their own on
 
 ## What people do
 
-On **Your triggers** in the app's browser build, **Tell this browser** asks the browser's
-permission and subscribes it; **Only while it is open** unsubscribes. The choice is shown only
-where the plane has push on and the browser can take it. A browser is one subscription: a
-second person subscribing in it takes it over. A person keeps at most ten browsers; the
-oldest goes past that. Their subscriptions are removed with them.
+On **Notifications** in the app's browser build, under *With the app closed*, **Tell this
+browser** asks the browser's permission and subscribes it; **Only while it is open**
+unsubscribes. The choice is shown only where the plane has push on and the browser can take
+it. Below it, in the desktop app too, the person's browsers are listed by the name they give
+each and the push service's host, never the endpoint; **Remove** forgets one, and nothing more
+is pushed to it. A browser is one subscription: a second person subscribing in it takes it
+over. A person keeps at most ten browsers; the oldest goes past that. Their subscriptions are
+removed with them.
 
 On Android, Chrome delivers to a tab as well as to the installed app. On iPhone and iPad,
 Safari delivers only to the app added to the home screen (iOS 16.4 and later).

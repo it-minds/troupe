@@ -22,6 +22,7 @@ defmodule Troupe.Plane.AdminParityTest do
   alias Troupe.Plane.Admin.API
   alias Troupe.Plane.Admin.API.{Argument, Method}
   alias Troupe.Plane.Admin.MCP
+  alias Troupe.Plane.Admin.NotificationChannels
 
   # Not administrative actions: these work out *who is asking* rather than doing anything
   # on their behalf. Listed one by one rather than filtered by a naming rule, because a
@@ -197,7 +198,8 @@ defmodule Troupe.Plane.AdminParityTest do
       {"admin.host.register", "host"} => Admin.host_keys(),
       {"admin.clients.put", "policy"} => Admin.client_policy_keys(),
       {"admin.github.put", "app"} => GitHub.keys(),
-      {"admin.news.put", "attrs"} => News.fields()
+      {"admin.news.put", "attrs"} => News.fields(),
+      {"admin.notification.channel.put", "channel"} => NotificationChannels.put_keys()
     }
   end
 

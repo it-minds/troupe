@@ -16,6 +16,31 @@ export interface PushAbout {
   enabled: boolean;
   /** The plane's VAPID public key, base64url: what a browser subscribes with. */
   public_key: string | null;
+  /** The person's browsers that take it (troupe #1347), from a plane whose `initialize` says `push_devices`. */
+  devices?: PushDevice[];
+}
+
+/** One of the person's browsers that takes Web Push: what they called it, and its push service's host, never its address. */
+export interface PushDevice {
+  id: string;
+  name: string | null;
+  /** The push service's host: Google's for Chrome, Mozilla's for Firefox, Apple's for Safari. */
+  service: string;
+  added_at: string;
+}
+
+/** Whether a plane's `initialize` capabilities say it lists, names and removes a person's browsers by id. */
+export function knowsPushDevices(capabilities: Record<string, unknown>): boolean {
+  return capabilities["push_devices"] === true;
+}
+
+/** A browser as a list says it: its name, else its push service. */
+export function deviceWords(d: PushDevice): string {
+  if (d.name) return d.name;
+  if (d.service.endsWith("googleapis.com")) return "A Chrome or Edge browser";
+  if (d.service.endsWith("mozilla.com")) return "A Firefox browser";
+  if (d.service.endsWith("apple.com")) return "A Safari browser";
+  return `A browser told through ${d.service}`;
 }
 
 /** A browser's subscription, as `PushSubscription.toJSON()` gives it and `me.push.subscribe` takes it. */

@@ -240,7 +240,7 @@ function Manifests(): JSX.Element {
           <p className="note">
             Left out of every profile's manifest, because the plane or the cluster writes it: <span className="mono">{state.answer.left_out.join(", ")}</span>.
           </p>
-          {[...state.answer.profiles, ...(state.answer.policy ? [state.answer.policy] : []), ...state.answer.triggers].map((m) => (
+          {[...state.answer.profiles, ...(state.answer.policy ? [state.answer.policy] : []), ...state.answer.triggers, ...(state.answer.notification_channels ?? [])].map((m) => (
             <details key={m.path}>
               <summary className="mono">{m.path}</summary>
               {m.notes.length > 0 && (

@@ -102,7 +102,12 @@ defmodule Troupe.Remote.Offer do
               }
               # Where the organisation keeps files, as the server's own entry says
               # (`stores: files`): the session's harness names it to its agent.
-              |> Map.merge(if listed["files"] == true, do: %{files: true}, else: %{}),
+              |> Map.merge(if listed["files"] == true, do: %{files: true}, else: %{})
+              # Text someone outside the session wrote, as the entry says
+              # (`returns: outside_text`): the pod puts the same line before each result.
+              |> Map.merge(
+                if listed["returns"] == "outside_text", do: %{returns: "outside_text"}, else: %{}
+              ),
             server: server,
             tool: tool
           }

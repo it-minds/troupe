@@ -123,6 +123,25 @@ defmodule Troupe.MCPPageTest do
     assert edited["permission"] == "auto"
     refute Map.has_key?(edited, "env")
 
+    # The marking is a flag too: `--outside-text` writes `returns`, `--no-outside-text`
+    # takes it out again, and the rest of the entry stays.
+    press(pid, "esc")
+    type(pid, "/mcp add stub --outside-text")
+    press(pid, "enter")
+
+    eventually(fn -> file |> File.read!() |> Jason.decode!() |> marked?() end, 20_000, 250)
+    assert %{"mcpServers" => %{"stub" => marked}} = file |> File.read!() |> Jason.decode!()
+    assert marked["returns"] == "outside_text"
+    assert marked["permission"] == "auto"
+
+    press(pid, "esc")
+    type(pid, "/mcp add stub --no-outside-text")
+    press(pid, "enter")
+
+    eventually(fn -> not (file |> File.read!() |> Jason.decode!() |> marked?()) end, 20_000, 250)
+    assert %{"mcpServers" => %{"stub" => unmarked}} = file |> File.read!() |> Jason.decode!()
+    assert unmarked["command"] == elixir
+
     eventually(
       fn -> match?([%{name: "stub", state: :ready}], Client.mcp_status(sid)) end,
       20_000,
@@ -196,6 +215,12 @@ defmodule Troupe.MCPPageTest do
     assert {:ok, "fs",
             %{"command" => "npx", "args" => ["-y", "fs", "--root", "/tmp"], "url" => nil}} =
              Server.parse_server("fs npx -y fs --root /tmp")
+
+    assert {:ok, "docs", %{"returns" => "outside_text", "url" => "https://d.example.test"}} =
+             Server.parse_server("docs --outside-text https://d.example.test")
+
+    assert {:ok, "docs", %{"returns" => nil, "outside_text" => nil}} =
+             Server.parse_server("docs --no-outside-text")
 
     assert {:error, "usage: /mcp add" <> _} = Server.parse_server("fs --nope npx")
     assert {:error, "env takes K=V" <> _} = Server.parse_server("fs --env NOPE npx")
@@ -357,6 +382,8 @@ defmodule Troupe.MCPPageTest do
     {:ok, %{"servers" => servers}} = Link.call("mcp.list", %{})
     assert %{"auth" => %{"state" => "signed_out"}} = Enum.find(servers, &(&1["name"] == "notes"))
   end
+
+  defp marked?(%{"mcpServers" => %{"stub" => entry}}), do: entry["returns"] == "outside_text"
 
   defp said do
     receive do

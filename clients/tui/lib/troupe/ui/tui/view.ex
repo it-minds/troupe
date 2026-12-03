@@ -27,6 +27,7 @@ defmodule Troupe.UI.TUI.View do
     KeyLine,
     MemoryPage,
     Model,
+    NotificationsPage,
     ProfilesPage,
     Theme
   }
@@ -140,7 +141,8 @@ defmodule Troupe.UI.TUI.View do
       AgentChooser.render(chooser, area, cmd_rect.y, Agents.running(state))
   end
 
-  defp draw(%{focus: focus} = state, frame) when focus in [:artifacts, :own_memory, :profiles] do
+  defp draw(%{focus: focus} = state, frame)
+       when focus in [:artifacts, :own_memory, :profiles, :notifications] do
     area = %Rect{x: 0, y: 0, width: frame.width, height: frame.height}
     [page_rect, status_rect, cmd_rect] = Layout.split(area, :vertical, page_constraints())
 
@@ -149,6 +151,7 @@ defmodule Troupe.UI.TUI.View do
         :artifacts -> ArtifactsPage.render(state.artifacts_page, page_rect, state)
         :own_memory -> MemoryPage.render(state.memory_page, page_rect, state)
         :profiles -> ProfilesPage.render(state.profiles_page, page_rect, state)
+        :notifications -> NotificationsPage.render(state.notifications_page, page_rect, state)
       end
 
     page ++ [status(state, status_rect), command_line(state, cmd_rect)]
@@ -1321,6 +1324,14 @@ defmodule Troupe.UI.TUI.View do
   defp stores_field(%{stores: "files"}), do: field("stores files", "with every tool")
   defp stores_field(_server), do: nil
 
+  defp returns_field(%{returns: "outside_text", outside_text: [_ | _] = tools}),
+    do: field("returns", "outside text, from " <> Enum.join(tools, ", "))
+
+  defp returns_field(%{returns: "outside_text"}),
+    do: field("returns", "outside text, from every tool")
+
+  defp returns_field(_server), do: nil
+
   defp oauth_field(nil), do: nil
 
   defp oauth_field(oauth) do
@@ -1360,6 +1371,7 @@ defmodule Troupe.UI.TUI.View do
       ),
       if(Map.get(server, :permission) == "auto", do: field("permission", "auto")),
       stores_field(server),
+      returns_field(server),
       oauth_field(Map.get(server, :oauth)),
       field("state", server.state || "not started in this session"),
       if(auth, do: field("sign-in", sign_in_text(auth))),
@@ -3298,6 +3310,9 @@ defmodule Troupe.UI.TUI.View do
 
         :profiles ->
           {"", ProfilesPage.footer(state.profiles_page)}
+
+        :notifications ->
+          {"", NotificationsPage.footer(state.notifications_page)}
 
         :hq ->
           {hq_text(state), Troupe.UI.HQ.footer(state.hq)}

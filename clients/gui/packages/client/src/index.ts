@@ -195,17 +195,24 @@ export {
   utcWords,
 } from "./ownTriggers.js";
 export type { OwnTrigger, OwnTriggerAction, OwnTriggerFields, OwnTriggerPut, OwnTriggerRun, OwnTriggers } from "./ownTriggers.js";
-export { applicationServerKey, knowsWebPush, planeKnowsWebPush, runEndedWords } from "./push.js";
-export type { PushAbout, PushSubscriptionWire } from "./push.js";
+export { applicationServerKey, deviceWords, knowsPushDevices, knowsWebPush, planeKnowsWebPush, runEndedWords } from "./push.js";
+export type { PushAbout, PushDevice, PushSubscriptionWire } from "./push.js";
 export {
   DELIVERY_STATE_WORDS,
   NOTIFY_EVENTS,
   NOTIFY_EVENT_WORDS,
   SESSION_EVENTS,
+  WEBHOOK_PRESETS,
+  WEBHOOK_PRESET_WORDS,
+  channelWords,
   choicesFrom,
+  deleteOwnWebhook,
+  deliveriesByChannel,
   instanceWords,
   knowsNotifications,
+  knowsOwnWebhooks,
   knowsPlaneEvents,
+  knowsWebhooks,
   planeKnowsEvents,
   planeDeliveries,
   planeEventFrom,
@@ -213,12 +220,20 @@ export {
   planeEventWords,
   planeKnowsNotifications,
   planeNotifications,
+  ownLabel,
+  ownMostFrom,
+  planeWebhooks,
+  putOwnWebhook,
   runEvent,
+  setPlaneHandle,
   setPlaneNotification,
+  setPlaneWebhook,
+  testPlaneWebhook,
   wantsNotification,
+  webhooksFrom,
   withChoice,
 } from "./notifications.js";
-export type { Delivery, DeliveryState, NotifyChoices, NotifyEvent, NotifyKind, PlaneEvent } from "./notifications.js";
+export type { Delivery, DeliveryState, NotifyChoices, NotifyEvent, NotifyKind, OwnWebhookPut, OwnWebhookPutAnswer, PlaneEvent, PlaneWebhook } from "./notifications.js";
 export { dismissNews, knowsNews, newsFrom, newsState, nextNewsChange, planeKnowsNews, planeNews, showingNews } from "./news.js";
 export type { NewsFields, NewsItem, NewsListing, NewsNow, NewsRow, NewsState, NewsTone } from "./news.js";
 export {
@@ -263,7 +278,9 @@ export type {
   EarlierState,
   Compaction,
 } from "./transcript.js";
-export { CHECKPOINTS, CHECKPOINT_SHAPE, EARLIER_PAGE, TranscriptFeed, fromCheckpoint, isCheckpoint, withEarlier } from "./opening.js";
+export { CHECKPOINTS, CHECKPOINT_SHAPE, CHECKPOINT_SHAPES, EARLIER_PAGE, TranscriptFeed, fromCheckpoint, isCheckpoint, withEarlier } from "./opening.js";
+export { callFailed, callWords, countCall, countedWords, countsOf, mcpServerOf, noCalls, skillRows, toolGroups } from "./toolCounts.js";
+export type { ToolCount, ToolCounts, ToolGroup, ToolRow } from "./toolCounts.js";
 export type { Subscribed } from "./opening.js";
 export {
   FleetStore,
@@ -403,6 +420,9 @@ export type {
   GitHubCheck,
   GitHubDelivery,
   GitHubRepositoryTest,
+  McpCall,
+  McpCallStep,
+  McpCallTool,
   ProfileAgent,
   ProfileAgents,
   SigningKey,
@@ -430,6 +450,12 @@ export type {
   Integrations,
   LookalikePerson,
   Manifest,
+  NotificationChannel,
+  NotificationChannelChange,
+  NotificationChannelPut,
+  NotificationChannels,
+  NotificationChannelTest,
+  NotificationPreset,
   PodDrained,
   AdminArtifact,
   AdminArtifactPage,

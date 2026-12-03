@@ -117,22 +117,29 @@ defmodule Troupe.Plane.Triggers.Signature do
       else: {:error, "#{scheme} signs in #{fixed}, not #{header}"}
   end
 
-  defp secret("slack_v0", nil),
+  defp secret(scheme, secret), do: check_secret(scheme, secret, "signature.secret")
+
+  @doc """
+  Whether `secret` is one `scheme` can sign with: `{:ok, secret}`, `{:ok, nil}` where none
+  was given and one is to be minted, or the refusal, naming `field`.
+  """
+  @spec check_secret(String.t(), term(), String.t()) ::
+          {:ok, String.t() | nil} | {:error, String.t()}
+  def check_secret("slack_v0", nil, field),
     do:
       {:error,
-       "Slack issues the signing secret: paste it, from the app's Basic Information page, as signature.secret"}
+       "Slack issues the signing secret: paste it, from the app's Basic Information page, as #{field}"}
 
-  defp secret(_scheme, nil), do: {:ok, nil}
+  def check_secret(_scheme, nil, _field), do: {:ok, nil}
 
-  defp secret(scheme, secret) when is_binary(secret) do
+  def check_secret(scheme, secret, field) when is_binary(secret) do
     with {:ok, bytes} <- key_bytes(scheme, secret) do
       cond do
         byte_size(bytes) < @min_bytes ->
-          {:error,
-           "signature.secret is at least #{@min_bytes} bytes; leave it out to have one minted"}
+          {:error, "#{field} is at least #{@min_bytes} bytes; leave it out to have one minted"}
 
         byte_size(bytes) > @max_bytes ->
-          {:error, "signature.secret is at most #{@max_bytes} bytes"}
+          {:error, "#{field} is at most #{@max_bytes} bytes"}
 
         true ->
           {:ok, secret}
@@ -140,7 +147,7 @@ defmodule Troupe.Plane.Triggers.Signature do
     end
   end
 
-  defp secret(_scheme, _other), do: {:error, "signature.secret is the sender's secret, as text"}
+  def check_secret(_scheme, _other, field), do: {:error, "#{field} is the sender's secret, as text"}
 
   # Standard Webhooks' secret is `whsec_` and the key in base64; the others' is the text.
   defp key_bytes("standard_webhooks", secret) do
@@ -165,9 +172,19 @@ defmodule Troupe.Plane.Triggers.Signature do
   @doc "Import a trigger's secret into transit; answers the version transit holds it at."
   @spec store(String.t(), String.t(), String.t(), keyword()) ::
           {:ok, pos_integer()} | {:error, term()}
-  def store(trigger_id, scheme, secret, opts \\ []) do
+  def store(trigger_id, scheme, secret, opts \\ []),
+    do: store_as(transit_name(trigger_id), scheme, secret, opts)
+
+  @doc """
+  Import a secret `check_secret/3` passed into transit as the HMAC key `name`, padded as
+  transit takes it; answers the version transit holds it at. A webhook channel's signing
+  key is kept this way too (`Troupe.Plane.Notifications.Instances`).
+  """
+  @spec store_as(String.t(), String.t(), String.t(), keyword()) ::
+          {:ok, pos_integer()} | {:error, term()}
+  def store_as(name, scheme, secret, opts \\ []) do
     {:ok, bytes} = key_bytes(scheme, secret)
-    TransitHmac.import(transit_name(trigger_id), pad(bytes), opts)
+    TransitHmac.import(name, pad(bytes), opts)
   end
 
   @doc "Take a trigger's secret out of transit, every version. `:ok` where there was none."

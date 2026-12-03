@@ -26,6 +26,7 @@ defmodule Troupe.Worker.Plane.Commands do
   alias Troupe.Worker.Bundles
   alias Troupe.Worker.Drain
   alias Troupe.Worker.MCP
+  alias Troupe.Worker.MCPProbe
   alias Troupe.Worker.Plane.Link
   alias Troupe.Worker.Session.{Manager, Reader, Repositories, Restore, Workspace}
   alias Troupe.Worker.Sessions
@@ -586,6 +587,10 @@ defmodule Troupe.Worker.Plane.Commands do
         end
     end
   end
+
+  # An administrator's test call of one of the profile's MCP tools, made from here, as the
+  # profile, step by step (`admin.mcp.call`). About no session; nothing of it is kept.
+  defp dispatch("mcp.probe", params), do: MCPProbe.run(params)
 
   defp dispatch("ping", _params), do: {:ok, %{"pong" => true}}
 

@@ -2536,7 +2536,7 @@ details.advanced > summary {
 .backstage h3::before {
   content: "// ";
 }
-/* Up to five tabs in a pane 380px wide: they wrap onto a second line rather than run
+/* Up to six tabs in a pane 380px wide: they wrap onto a second line rather than run
    past the pane's edge. */
 .backstage .tabs {
   display: flex;
@@ -2879,6 +2879,44 @@ details.advanced > summary {
   letter-spacing: var(--tracking-micro);
   text-transform: uppercase;
   color: var(--text-muted);
+}
+
+/* The Tools pane (troupe #1380): a tool's name at the left, how many calls at the right
+   edge, a failed count in the error colour beside them; an MCP server's tools under its
+   name, which keeps its case. */
+.tool-counts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font: var(--t-note);
+  color: var(--text-primary);
+}
+.tool-counts li {
+  display: flex;
+  gap: var(--space-3);
+  align-items: baseline;
+}
+.tool-counts .tool-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tool-counts .tool-count {
+  margin-left: auto;
+  flex: none;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.tool-counts .tool-failed {
+  color: var(--error-fg);
+}
+.tool-group h4 {
+  margin: var(--space-2) 0 var(--space-2);
+}
+.tool-group h4 .mono {
+  text-transform: none;
 }
 
 /* -- the approval ----------------------------------------------------------- */
@@ -8230,4 +8268,69 @@ details.under-hood[open] > summary::before {
   .dialog.notice {
     padding: var(--space-4) var(--space-5);
   }
+}
+
+/* The Notifications page's chat channels (troupe #1346): one block each, its events as the
+   platform's are chosen, then the person's handle there and a test, on one line where it
+   fits. Gone is said in words, in the secondary text, never by colour alone. */
+.notify .channel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.notify .channel h3 {
+  margin: 0;
+}
+.notify .channel .where,
+.notify .channel .gone {
+  color: var(--text-secondary);
+  font-weight: normal;
+}
+.notify .channel .handle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+  max-width: var(--measure-reading);
+}
+.notify .channel .handle label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  flex: 1 1 16rem;
+}
+
+/* The person's own webhooks and their browsers (troupe #1347): each a block as a channel is,
+   with Remove beside its other buttons; the add form a line of fields that wraps; the key
+   shown once breaks anywhere so it is never clipped. The browsers are a plain list. */
+.notify .own-head {
+  margin: var(--space-3) 0 0;
+}
+.notify .own-add {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.notify .own-form label {
+  flex: 1 1 12rem;
+}
+.notify .own-add .secret {
+  overflow-wrap: anywhere;
+}
+.notify .devices {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+/* What the platform sent, by channel: the channel's name over its own lines. */
+.notify .sent-channel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.notify .sent-channel h3 {
+  margin: 0;
 }

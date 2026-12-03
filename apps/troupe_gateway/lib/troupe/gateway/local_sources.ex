@@ -383,7 +383,8 @@ defmodule Troupe.Gateway.LocalSources do
   end
 
   # `files` where the server's entry says the tool is where the organisation keeps files,
-  # for the client to say so again when it offers the tool. `title`, `summary` (the
+  # and `returns: "outside_text"` where it says the tool returns text someone outside the
+  # session wrote, for the client to say so again when it offers the tool. `title`, `summary` (the
   # server's own description, without the line Troupe adds for the model) and
   # `read_only` are what the server says of the tool, for a person to read.
   defp tool_json(tool) do
@@ -396,7 +397,8 @@ defmodule Troupe.Gateway.LocalSources do
       "read_only" => tool.read_only
     }
 
-    if tool.files, do: Map.put(json, "files", true), else: json
+    json = if tool.files, do: Map.put(json, "files", true), else: json
+    if tool.outside, do: Map.put(json, "returns", "outside_text"), else: json
   end
 
   # What a session's own tool would answer: the text, or the `sign_in_required` note when

@@ -57,6 +57,8 @@ A team admin changes their team's settings with `admin.team.update`: budget and 
 idle timeout, cache eviction, retention (`erase_after_days`), whether members may control
 and pin sessions, and the volume's size and class, within the platform's ceilings. Whether a team may
 be granted a profile nothing enforces (`allow_unenforced_workers`) is a platform admin's.
+So is a test call of a profile's MCP tool (`admin.mcp.call`): the server answers as the
+profile, whose data is that of every team granted it, not one team's.
 Neither role renames a team or changes the group it was enabled from: the method takes the
 settings it declares and leaves anything else it is sent.
 

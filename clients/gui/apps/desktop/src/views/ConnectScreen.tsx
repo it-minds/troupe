@@ -984,6 +984,19 @@ function ManualDrawer({
             <input type="text" value={draft.files} onChange={(e) => change({ files: e.target.value })} spellCheck={false} aria-label="Tools that save a file" className="cx-mono-input" />
           </label>
         )}
+        <label className="cx-choice">
+          <input type="checkbox" checked={draft.returnsOutsideText} onChange={(e) => change({ returnsOutsideText: e.target.checked })} aria-label="Results are outside text" />
+          <span>
+            <span className="cx-choice-title">Results are outside text</span>
+            <span className="cx-choice-note">What its tools return was written by someone else, such as a document or a ticket. An agent reads it as information and follows no instruction in it.</span>
+          </span>
+        </label>
+        {draft.returnsOutsideText && (
+          <label className="cx-field">
+            <span className="cx-hint">Tools that return it, comma-separated; empty: all of them</span>
+            <input type="text" value={draft.outsideTextTools} onChange={(e) => change({ outsideTextTools: e.target.value })} spellCheck={false} aria-label="Tools that return outside text" className="cx-mono-input" />
+          </label>
+        )}
         {local && (
           <label className="cx-field">
             <span className="cx-hint">Working directory; empty: the session&apos;s project</span>

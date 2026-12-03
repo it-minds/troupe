@@ -399,6 +399,20 @@ defmodule Troupe.Tools.PublishArtifactTest do
              "In a document, an image from another site (`![](https://...)`) is shown as a sentence naming that site"
   end
 
+  test "names a path from the site's root with the address to write instead", context do
+    blocked = [%{"file" => "index.html", "kind" => "root_relative", "reference" => "/assets/app.js", "line" => 6}]
+
+    Troupe.Artifacts.install(fn params, _ctx -> {:ok, Map.put(published(params), "blocked", blocked)} end)
+    File.write!(Path.join(context.workspace, "index.html"), "<h1>Weekly</h1>")
+    %{session: session} = start_session(context, steps: [])
+    args = %{"title" => "Weekly", "kind" => "html", "visibility" => "private", "files" => ["index.html"]}
+
+    assert {:ok, said, _} = PublishArtifact.run(args, ctx(session, context))
+
+    assert said =~
+             "index.html: /assets/app.js (a path from the site's root, which misses the artifact's address; write ./assets/app.js, line 6)"
+  end
+
   test "says a page reads its own files only through what loads them, never fetch", context do
     refute PublishArtifact.description() =~ "Nothing outside the artifact can be fetched"
 

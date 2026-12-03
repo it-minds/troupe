@@ -229,6 +229,17 @@ it). "No limit this session" lifts the limit it asked about for the rest of the 
 and the others still ask. Apart from the budget, a tool that fails ten times in a row
 stops the turn and asks whether to go on, even with every limit lifted.
 
+## What a session used
+
+The desktop app's backstage has a **Tools** pane: each tool the session's agents called
+(the built-ins, a client's own, and each MCP server's under the server's name) with how many
+times and, where any did, how many failed; then each skill read through the `skill` tool,
+with how many times. The counts are the whole session's, its subagents' calls too, kept by
+the harness, so a session opened from its summary or joined late says what one followed
+from the start says, and they rise as calls end. A call the harness ended itself, by a
+cancel or a restart, is a call and not a failure. A session on a server from before the
+counts says it counts from its last summary on. The terminal does not show them.
+
 ## Repositories
 
 On a profile that allows GitHub, a new session on the platform offers your team's

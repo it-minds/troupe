@@ -41,6 +41,10 @@ rules:
   - apiGroups: ["troupe.dev"]
     resources: ["githubapps"]
     verbs: ["get", "list", "watch"]
+  # The webhook notification channels a repository holds, never their URLs or keys (#1346).
+  - apiGroups: ["troupe.dev"]
+    resources: ["notificationchannels"]
+    verbs: ["get", "list", "watch"]
   # The Triggers: followed where the repository holds them, and listed for an administrator
   # to copy and nothing more where the deployment left them to the plane, as in direct mode.
   - apiGroups: ["troupe.dev"]

@@ -91,6 +91,8 @@ defmodule Troupe.Plane.Admin.Console do
     # Checking one host is a question the profile editor asks while somebody is editing a
     # profile; Integrations answers it for every host at once, which is a different question.
     mcp_check: {:area, :profiles},
+    # A test call of one of a profile's tools, on the profile's page beside its servers.
+    mcp_call: {:area, :profiles},
     bundles_list: {:area, :bundles},
     bundle_channels: {:area, :bundles},
     bundle_get: {:area, :bundles},
@@ -110,6 +112,12 @@ defmodule Troupe.Plane.Admin.Console do
     triggers_repository: {:area, :triggers},
     trigger_copy: {:area, :triggers},
     integrations: {:area, :integrations},
+    notification_channels_list: {:area, :integrations},
+    notification_channel_put: {:area, :integrations},
+    notification_channel_delete: {:area, :integrations},
+    notification_channel_test: {:area, :integrations},
+    notification_channel_key_rotate: {:area, :integrations},
+    notification_channel_presets: {:area, :integrations},
     github_get: {:area, :integrations},
     github_put: {:area, :integrations},
     github_check: {:area, :integrations},

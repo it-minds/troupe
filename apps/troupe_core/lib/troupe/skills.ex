@@ -517,14 +517,15 @@ defmodule Troupe.Skills do
 
   # A skill the profile does not list is `not_found`, not `denied`: from inside this
   # session it does not exist, the same way another team's volume does not. One listed
-  # whose file has gone since the list was read, which a turn holds to its end (Decision
-  # 876), is told so.
+  # whose file has gone since the list was read, which a turn holds to its end, is told so.
+  # One read names itself on its `tool_call_completed` as `skill`, which is what the
+  # session's count of each skill read counts.
   defp read(by_name, args) do
     with {:ok, name} <- Troupe.Tool.fetch_string(args, "name"),
          {:ok, listed} <- Map.fetch(by_name, name) |> or_unknown(name),
          :ok <- can_run(listed),
          {:ok, skill} <- read_skill(listed) do
-      {:ok, render(listed, skill)}
+      {:ok, render(listed, skill), %{fields: %{"skill" => listed.name}}}
     end
   end
 
