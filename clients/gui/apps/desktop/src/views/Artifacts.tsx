@@ -506,7 +506,7 @@ function Blocked({ artifact, versions }: { artifact: Artifact; versions: Artifac
                   {b.file}
                   {b.line ? `:${b.line}` : ""}
                 </code>{" "}
-                {b.reference} ({blockedKindWords(b.kind)})
+                {b.reference} ({blockedKindWords(b.kind, b.reference)})
               </li>
             ))}
           </ul>

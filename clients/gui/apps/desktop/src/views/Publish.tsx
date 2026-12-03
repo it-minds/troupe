@@ -143,7 +143,7 @@ export function Publish({
                 <ul>
                   {done.blocked.map((b, i) => (
                     <li key={i}>
-                      <code>{b.file}</code> {b.reference} ({blockedKindWords(b.kind)})
+                      <code>{b.file}</code> {b.reference} ({blockedKindWords(b.kind, b.reference)})
                     </li>
                   ))}
                 </ul>

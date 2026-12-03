@@ -300,7 +300,7 @@ function Blocked({ artifact: a, current }: { artifact: ArtifactDetail; current: 
                   {b.file}
                   {b.line ? `:${b.line}` : ""}
                 </code>{" "}
-                {b.reference} ({blockedKindWords(b.kind)})
+                {b.reference} ({blockedKindWords(b.kind, b.reference)})
               </li>
             ))}
           </ul>
