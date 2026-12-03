@@ -116,6 +116,32 @@ defmodule Troupe.WorkerProfileIdentityTest do
     assert WorkerProfile.identity_problems(with_one) == []
   end
 
+  test "actingFor is read off a server, and said to be a problem where it names nobody" do
+    told = Map.put(marked(), "actingFor", true)
+
+    profile =
+      WorkerProfile.from_resource(
+        resource(%{"mcpServers" => [told], "mcpIdentities" => [identity()]})
+      )
+
+    assert [%{acting_for: true}] = profile.mcp_servers
+    assert WorkerProfile.identity_problems(profile) == []
+
+    elsewhere = %{
+      "name" => "notes",
+      "url" => "https://notes.example.net/mcp",
+      "actingFor" => true
+    }
+
+    assert [problem] =
+             resource(%{"mcpServers" => [elsewhere]})
+             |> WorkerProfile.from_resource()
+             |> WorkerProfile.identity_problems()
+
+    assert problem =~
+             "mcp server notes says actingFor, which needs credentialMode client_credentials"
+  end
+
   test "an identity without its client or its key, or with a broken field, says which" do
     broken =
       identity(%{

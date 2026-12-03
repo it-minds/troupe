@@ -345,6 +345,32 @@ defmodule Troupe.Plane.BundlesTest do
       {:ok, _} = Fleet.put_profile(%{name: "dev", spec: %{"mcpIdentities" => [identity]}})
       assert Provision.identity_problems(Fleet.get_profile("dev")) == []
     end
+
+    test "a server told who a turn is for says so in the profile, and only where it is" do
+      {:ok, _} = Fleet.put_profile(%{name: "dev", spec: %{}})
+
+      content =
+        schema_1(
+          mcp_servers: [
+            %{
+              "name" => "chat",
+              "url" => "https://mcp.chat.example/mcp",
+              "credential_mode" => "client_credentials",
+              "acting_for" => true
+            },
+            %{
+              "name" => "jira",
+              "url" => "https://mcp.jira.example/mcp",
+              "credential_mode" => "client_credentials"
+            }
+          ]
+        )
+
+      assert {:ok, _} = Bundles.publish("stable", content, announce: false)
+      assert [chat, jira] = Fleet.get_profile("dev").spec["mcpServers"]
+      assert chat["actingFor"] == true
+      refute Map.has_key?(jira, "actingFor")
+    end
   end
 
   describe "what a session runs on" do

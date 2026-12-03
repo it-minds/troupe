@@ -82,6 +82,10 @@ alone (one it does not hold gets `not_found`), the owner read off the session ro
 
 - `kms.assertion {session_id}` answers a short-lived JWT for *that session owner's* key
   slots, naming the owner's name at the key manager, under which the pod reads them.
+- `mcp.acting_for {session_id, server, actor}` answers, for a server the profile marks
+  `actingFor`, a ten-minute JWT naming whom the turn is for (the turn's person where they may
+  steer the session, else the owner or the trigger's owner or team), or `{none}`; the pod
+  sends it to that server as `X-Acting-For-Assertion` (Decision 1159).
 - `git.credential {session_id}` answers a GitHub installation token the plane mints with
   its App for the repository on the session's row, narrowed to it and to `contents: read`,
   with the URL to clone it from; the pod's own git uses it for the clone on the session's

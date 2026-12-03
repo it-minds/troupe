@@ -586,6 +586,55 @@ defmodule Troupe.Protocol.BundleTest do
         assert reason =~ "client_credentials and #{field} together"
       end
     end
+
+    test "told who a turn is for, says so to the worker; unmarked, says nothing" do
+      server = %{
+        "name" => "chat",
+        "url" => "https://chat.example.net/mcp",
+        "credential_mode" => "client_credentials"
+      }
+
+      assert {:ok, parsed} =
+               Bundle.validate(%{
+                 "schema" => 1,
+                 "mcp_servers" => [
+                   Map.put(server, "acting_for", true),
+                   Map.put(server, "name", "plain")
+                 ]
+               })
+
+      assert [%{acting_for: true}, %{acting_for: false}] = parsed.mcp_servers
+      assert [told, plain] = Bundle.mcp_server_configs(parsed)
+      assert told["acting_for"] == true
+      refute Map.has_key?(plain, "acting_for")
+      assert Server.from_config(told).acting_for
+    end
+
+    test "acting_for on a server not called as the profile is refused, and so is a non-boolean" do
+      for mode <- [nil, "profile", "person"] do
+        entry =
+          %{"name" => "chat", "url" => "https://chat.example.net/mcp", "acting_for" => true}
+          |> then(&if(mode, do: Map.put(&1, "credential_mode", mode), else: &1))
+
+        assert {:error, [reason]} = Bundle.validate(%{"schema" => 1, "mcp_servers" => [entry]})
+        assert reason =~ "acting_for needs credential_mode client_credentials"
+      end
+
+      assert {:error, [reason]} =
+               Bundle.validate(%{
+                 "schema" => 1,
+                 "mcp_servers" => [
+                   %{
+                     "name" => "chat",
+                     "url" => "https://chat.example.net/mcp",
+                     "credential_mode" => "client_credentials",
+                     "acting_for" => "yes"
+                   }
+                 ]
+               })
+
+      assert reason =~ "acting_for is true or false"
+    end
   end
 
   # Issue #765: a server that is where the organisation keeps files says so, and which of

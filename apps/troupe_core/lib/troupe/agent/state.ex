@@ -137,6 +137,11 @@ defmodule Troupe.Agent.State do
     # instructions last said them (`Troupe.Session.Proposals.reruns/1`): another one makes
     # the next turn read its instructions again. Not replayed.
     reruns: [],
+    # The subject of the person whose input the agent took last, which is who its turn is
+    # for (`Troupe.Tool.Ctx`'s `turn_actor`): set by each input taken, `nil` for one no
+    # person typed, and a subagent's given by the agent that delegated to it. Folded from
+    # `user_input`, so a restarted agent names the same person.
+    turn_actor: nil,
     # The MCP servers' and the person's clients' tools as this turn's first model call
     # found them (Decision 871), offered for the rest of the turn, so a server that comes
     # back with another list, a sign-in or a person's tools leaving change the tools at the
@@ -305,6 +310,7 @@ defmodule Troupe.Agent.State do
           repositories: map() | nil,
           loop: String.t() | nil,
           cancelled_by: Troupe.Protocol.Event.Actor.t() | nil,
+          turn_actor: String.t() | nil,
           turn_tools: [Troupe.Tool.handle()] | nil,
           turn_skills: Troupe.Skills.found() | nil,
           hold_written: Troupe.Agent.Hold.json() | nil,

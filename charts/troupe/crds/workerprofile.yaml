@@ -255,6 +255,14 @@ spec:
                         type: string
                         description: The header the token is sent in. Absent means authorization.
                       timeoutMs: {type: integer, minimum: 1}
+                      actingFor:
+                        type: boolean
+                        description: >-
+                          client_credentials only: each call in a turn with a person or a
+                          team behind it also carries X-Acting-For-Assertion, a JWT the
+                          plane signs naming them (sub, email, preferred_username, groups)
+                          with act the identity's subject. A repository trigger's calls,
+                          and calls nobody can be named on, carry none.
                 mcpIdentities:
                   type: array
                   description: >-

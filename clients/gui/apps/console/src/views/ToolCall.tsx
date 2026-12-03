@@ -141,6 +141,11 @@ function StepDetail({ step }: { step: McpCallStep }): JSX.Element {
             : `Its claims: subject ${show(token["sub"])}, audience ${show(token["aud"])}, ${token["roles"] ? `roles ${show(token["roles"])}` : `scopes ${show(token["scp"] ?? token["scope"])}`}, expires ${show(token["exp"])}. The token itself is never shown.`}
         </p>
       )}
+      {typeof d["acting_for"] === "string" && (
+        <p className="hint">
+          No assertion of who the turn is for went with it: a test call has no person or team behind it, so the server answers it as the system alone. A session's call names the person whose input started its turn.
+        </p>
+      )}
       {egress && <p className="hint">{egress.allowed ? `The cluster's egress policy lets a pod reach ${egress.host}.` : `The cluster's egress policy does not let a pod reach ${egress.host}.`}</p>}
       {Array.isArray(d["addresses"]) && <p className="hint">Resolved from the pod to {show(d["addresses"])}.</p>}
       {tools.length > 0 && (

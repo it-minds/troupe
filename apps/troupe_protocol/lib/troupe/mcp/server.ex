@@ -69,7 +69,15 @@ defmodule Troupe.MCP.Server do
     # A function told of each request that goes out to the server, as it comes back: an
     # administrator's test call reads what crossed the wire from it. `nil` everywhere
     # else, and never told the credential.
-    trace: nil
+    trace: nil,
+    # A server the profile calls as itself that is told who a turn is for: each call in a
+    # turn with a person or a team behind it carries an assertion the plane signed naming
+    # them, beside the profile's own token. Only with `:client_credentials`, whose token
+    # names the system the assertion's `act` must equal.
+    acting_for: false,
+    # That assertion, set per call beside the credential and sent as
+    # `X-Acting-For-Assertion`; `nil` on a call that names nobody.
+    assertion: nil
   ]
 
   @type t :: %__MODULE__{
@@ -90,13 +98,16 @@ defmodule Troupe.MCP.Server do
           sessions: :ets.tid() | nil,
           headers: [{String.t(), String.t()}],
           pinned: boolean(),
-          trace: (map() -> term()) | nil
+          trace: (map() -> term()) | nil,
+          acting_for: boolean(),
+          assertion: String.t() | nil
         }
 
   # What the client sends on its own, per request: a header of the entry's with one of
   # these names would go out twice, or say something about the session it has no say in.
   @reserved ~w(accept content-type content-length host connection transfer-encoding
-               mcp-session-id mcp-protocol-version)
+               mcp-session-id mcp-protocol-version x-acting-for-assertion)
+  @acting_for_header "x-acting-for-assertion"
   @token ~r/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/
 
   @doc """
@@ -130,7 +141,10 @@ defmodule Troupe.MCP.Server do
       files: allowlist(config["files"]),
       returns: returns(config["returns"]),
       outside_text: allowlist(config["outside_text"]),
-      headers: header_list(config["headers"])
+      headers: header_list(config["headers"]),
+      # Said of a server the profile calls as itself, and of no other: a server called with
+      # a service account's secret or a person's own credential has no system for `act`.
+      acting_for: config["acting_for"] == true and mode == :client_credentials
     }
   end
 
@@ -243,17 +257,33 @@ defmodule Troupe.MCP.Server do
   The headers a call to this server carries: the ones its entry names (Decision 820), and
   the credential, which wins over one of the entry's with the same name — a sign-in's
   token over an `Authorization` written in the file, since the token is the one kept
-  fresh.
+  fresh. Last, the acting-for assertion where a call carries one.
   """
   @spec headers(t()) :: [{String.t(), String.t()}]
-  def headers(%__MODULE__{credential: nil, headers: headers}), do: headers
+  def headers(%__MODULE__{} = server), do: credentialed(server) ++ assertion(server)
 
-  def headers(%__MODULE__{} = server) do
+  defp credentialed(%__MODULE__{credential: nil, headers: headers}), do: headers
+
+  defp credentialed(%__MODULE__{} = server) do
     credential = String.downcase(server.header)
 
     Enum.reject(server.headers, fn {name, _value} -> String.downcase(name) == credential end) ++
       [{server.header, value_for(server)}]
   end
+
+  defp assertion(%__MODULE__{assertion: assertion}) when is_binary(assertion),
+    do: [{@acting_for_header, assertion}]
+
+  defp assertion(_server), do: []
+
+  @doc """
+  The headers an MCP session is kept under and ended with: a call's, without the acting-for
+  assertion. The assertion names whoever one call is for and is renewed within minutes; the
+  session is the system's, opened with its token, and shared by every call it makes.
+  """
+  @spec lasting([{String.t(), String.t()}]) :: [{String.t(), String.t()}]
+  def lasting(headers),
+    do: Enum.reject(headers, fn {name, _value} -> name == @acting_for_header end)
 
   # A bearer token is conventionally prefixed; anything else — an API key header — is
   # sent as it is.

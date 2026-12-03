@@ -1085,6 +1085,10 @@ interface Form {
 }
 
 const SERVER_FIELDS = ["name", "url", "credentialRef", "header", "timeoutMs"] as const;
+// What a server row has a control for: its text fields and the switch.
+const SERVER_KEYS = [...SERVER_FIELDS, "actingFor"] as const;
+const ACTING_FOR_HINT =
+  "Only on a server the profile calls as itself (credentialMode client_credentials): each call in a turn with a person or a team behind it also carries an assertion the plane signs naming them, so the server shows the profile only what they may see. A repository trigger's calls name nobody.";
 
 function formOf(detail: ProfileDetail | null): Form {
   const spec = detail?.spec ?? {};
@@ -1582,10 +1586,28 @@ export function ProfileEditor({
                 )}
               </Field>
             ))}
-            {Object.keys(s).some((k) => !(SERVER_FIELDS as readonly string[]).includes(k)) && (
+            <label className="inline">
+              <input
+                type="checkbox"
+                checked={s["actingFor"] === true}
+                disabled={s["credentialMode"] !== "client_credentials" && s["actingFor"] !== true}
+                onChange={(e) =>
+                  setServers(
+                    servers.map((row, j) => {
+                      if (j !== i) return row;
+                      const { actingFor: _was, ...rest } = row;
+                      return e.target.checked ? { ...rest, actingFor: true } : rest;
+                    }),
+                  )
+                }
+              />{" "}
+              Name the person behind the turn
+            </label>
+            <p className="hint">{ACTING_FOR_HINT}</p>
+            {Object.keys(s).some((k) => !(SERVER_KEYS as readonly string[]).includes(k)) && (
               <p className="note">
                 Kept as it is: {Object.keys(s)
-                  .filter((k) => !(SERVER_FIELDS as readonly string[]).includes(k))
+                  .filter((k) => !(SERVER_KEYS as readonly string[]).includes(k))
                   .join(", ")}
                 .
               </p>

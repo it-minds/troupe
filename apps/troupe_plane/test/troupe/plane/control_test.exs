@@ -267,6 +267,83 @@ defmodule Troupe.Plane.ControlTest do
 
   end
 
+  describe "mcp.acting_for" do
+    setup do
+      previous = Application.get_env(:troupe_plane, :issuer)
+      Application.put_env(:troupe_plane, :issuer, "https://troupe.example.net")
+      on_exit(fn -> restore_env(:issuer, previous) end)
+
+      {:ok, _} =
+        Fleet.put_profile(%{
+          name: "dev",
+          spec: %{
+            "mcpServers" => [
+              %{
+                "name" => "chat",
+                "url" => "https://chat.example.net/mcp",
+                "credentialMode" => "client_credentials",
+                "actingFor" => true
+              }
+            ],
+            "mcpIdentities" => [
+              %{
+                "server" => "chat",
+                "clientId" => "chat-client",
+                "subject" => "sys-dev",
+                "transitKey" => "troupe-w-dev.chat",
+                "certificateThumbprint" => "u9Y2ZbqDkFCLWHVUkWNrN7aQHqVZFEO3hxTXrpXDAjg"
+              }
+            ]
+          }
+        })
+
+      :ok
+    end
+
+    test "names the person a held session's turn is for, to the server", %{port: port} do
+      worker = enrolled(port, "dev-token", "troupe-w-dev-0")
+      answer_index(worker, [])
+
+      [pod] = Fleet.list_workers("dev")
+      ada = person("ada@example.test", ["engineering"])
+      {:ok, _} = Sessions.create(%{id: "s-chat", owner_subject: ada.subject, profile: "dev"})
+      {:ok, _} = started_on("s-chat", pod)
+
+      assert {:ok, %{"assertion" => assertion, "expires_at" => expires_at}} =
+               call(worker, "mcp.acting_for", %{"session_id" => "s-chat", "server" => "chat"})
+
+      assert %{
+               "iss" => "https://troupe.example.net",
+               "aud" => "https://chat.example.net/mcp",
+               "act" => "sys-dev",
+               "sub" => "ada@example.test"
+             } = payload_of(assertion)
+
+      assert is_integer(expires_at)
+      assert [%{actor: "worker:troupe-w-dev-0"}] = Audit.list(action: "mcp.acting_for")
+    end
+
+    test "refuses a session the pod is not holding and a call that names no server",
+         %{port: port} do
+      worker = enrolled(port, "dev-token", "troupe-w-dev-0")
+      answer_index(worker, [])
+
+      [pod] = Fleet.list_workers("dev")
+      {:ok, _} = Sessions.create(%{id: "s-held", owner_subject: "idp|bo", profile: "dev"})
+      {:ok, _} = started_on("s-held", pod)
+
+      assert {:error, missing} = call(worker, "mcp.acting_for", %{"session_id" => "s-held"})
+      assert missing["message"] == "invalid_params"
+
+      {:ok, _} = Sessions.create(%{id: "s-elsewhere", owner_subject: "idp|bo", profile: "dev"})
+
+      assert {:error, error} =
+               call(worker, "mcp.acting_for", %{"session_id" => "s-elsewhere", "server" => "chat"})
+
+      assert error["message"] == "not_found"
+    end
+  end
+
   # Issue #55's user level: an agent of a pod's session adds to its owner's own memory, the
   # one level an agent may write, and to no other level and nobody else's.
   describe "session.memory.put" do

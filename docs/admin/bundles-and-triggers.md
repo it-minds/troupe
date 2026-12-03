@@ -84,7 +84,7 @@ parent's bundle replaces it only with the flag
 | `name` | server name; tools appear as `mcp.<server>.<tool>` | required |
 | `url` | streamable-HTTP endpoint | required |
 | `credential_ref` | the **environment variable** holding the token, `^[A-Z][A-Z0-9_]{1,63}$` — never a value | none |
-| `credential_mode` | whose credential goes out: `profile` (the token in `credential_ref`), `person` (the session owner's, `credential_ref` naming the slot), or `client_credentials` (the profile's own identity, below; no `credential_ref`) | `profile` |
+| `credential_mode` | whose credential goes out: `profile` (the token in `credential_ref`), `person` (the session owner's, `credential_ref` naming the slot), or `client_credentials` (the profile's own identity, below; no `credential_ref`); with `client_credentials`, `acting_for: true` also tells the server whom each turn is for ([naming the person behind an MCP call](mcp-acting-for.md)) | `profile` |
 | `header` | where the token goes; `authorization` gets a `Bearer ` prefix | `authorization` |
 | `timeout_ms` | per call | 30000 |
 | `permission` | `ask` or `auto`; an agent definition may tighten it | `ask` |

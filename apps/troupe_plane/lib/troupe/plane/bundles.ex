@@ -909,6 +909,7 @@ defmodule Troupe.Plane.Bundles do
           |> put_unless_nil("header", server["header"])
           |> put_unless_nil("timeoutMs", server["timeout_ms"])
           |> put_credential(server["name"], server["credential_mode"], server["credential_ref"])
+          |> put_unless_nil("actingFor", server["acting_for"])
         end)
     end
   end

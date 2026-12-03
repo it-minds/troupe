@@ -153,6 +153,7 @@ nav:
       - "A profile's options": admin/profile-options.md
       - Sensitive sessions: admin/sensitive-sessions.md
       - "An MCP identity's key": admin/mcp-identity-keys.md
+      - "Naming the person behind an MCP call": admin/mcp-acting-for.md
       - Profiles from a repository: admin/gitops.md
       - Bundles, triggers, budgets: admin/bundles-and-triggers.md
       - Triggers from a repository: admin/triggers-from-a-repository.md
