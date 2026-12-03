@@ -114,15 +114,23 @@ afterEach(() => {
 });
 
 describe("the Notifications page, signed in to a platform that sends its own news", () => {
-  it("lists what the platform sent, each with where it went, how it ended and why it did not reach you", async () => {
+  it("lists what the platform sent by the channel it went to, each with how it ended and why it did not reach you", async () => {
     const { auth, asked } = planeAuth({ sends: true });
     show(auth);
     await waitFor(() => section("sent")?.querySelectorAll("li.delivery").length === 3, "what the platform sent");
-    const lines = [...section("sent")!.querySelectorAll<HTMLElement>("li.delivery")].map((li) => [li.dataset["state"], li.querySelector(".label")?.textContent, li.querySelector(".where")?.textContent]);
-    expect(lines).toEqual([
-      ["delivered", NOTIFY_EVENT_WORDS.waiting.label, "Told in the app"],
-      ["undelivered", `${NOTIFY_EVENT_WORDS.run_failed.label} · morning-prs`, "Not told in the app: no app was open"],
-      ["gone", NOTIFY_EVENT_WORDS.turn_ended.label, "Gone in your browser: it is no longer there to tell"],
+    const channels = [...section("sent")!.querySelectorAll<HTMLElement>("section.sent-channel")].map((c) => [
+      c.querySelector("h3")?.textContent,
+      [...c.querySelectorAll<HTMLElement>("li.delivery")].map((li) => [li.dataset["state"], li.querySelector(".label")?.textContent, li.querySelector(".where")?.textContent]),
+    ]);
+    expect(channels).toEqual([
+      [
+        "In the app",
+        [
+          ["delivered", NOTIFY_EVENT_WORDS.waiting.label, "Told"],
+          ["undelivered", `${NOTIFY_EVENT_WORDS.run_failed.label} · morning-prs`, "Not told: no app was open"],
+        ],
+      ],
+      ["In your browser", [["gone", NOTIFY_EVENT_WORDS.turn_ended.label, "Gone: it is no longer there to tell"]]],
     ]);
     await sees("Only you see this list", section("sent")!);
     expect(asked.map(([method]) => method).sort()).toEqual(["initialize", "me.notifications", "me.notifications.deliveries"]);

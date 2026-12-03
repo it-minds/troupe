@@ -702,6 +702,18 @@ defmodule Troupe.Commands do
             "runs under. What the plane does not say is shown as not said. q or Esc closes it.",
         example: "/profile code"
       ),
+      entry("notifications", "workspace", "What your platform tells you of, and where",
+        usage: "/notifications",
+        availability: "tui",
+        detail:
+          "What you chose to hear of from your Troupe plane, read from it: each event (waiting " <>
+            "for you, a turn ended, a loop stopped, a trigger's run ended or failed) on each " <>
+            "channel you may choose: an app of yours that is open, your browsers, a chat channel " <>
+            "of the organisation's or a team's, and webhooks of your own. Read-only: you change " <>
+            "it on the Notifications page of the desktop app or the web app, which keeps it " <>
+            "with your account. q or Esc closes it.",
+        example: "/notifications"
+      ),
       entry("triggers", "workspace", "List your triggers, and how each stands",
         usage: "/triggers",
         availability: "tui",

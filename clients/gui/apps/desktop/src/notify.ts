@@ -50,8 +50,11 @@
 import { useEffect, useState } from "react";
 import {
   choicesFrom,
+  deleteOwnWebhook,
   describeUnseen,
+  knowsOwnWebhooks,
   knowsWebhooks,
+  ownMostFrom,
   planeCapabilities,
   planeDeliveries,
   planeEventTitle,
@@ -59,7 +62,7 @@ import {
   planeKnowsEvents,
   planeKnowsNotifications,
   planeNotifications,
-  planeWebhooks,
+  putOwnWebhook,
   runEndedWords,
   runEvent,
   setPlaneHandle,
@@ -67,9 +70,10 @@ import {
   setPlaneWebhook,
   testPlaneWebhook,
   wantsNotification,
+  webhooksFrom,
   withChoice,
 } from "@troupe/client";
-import type { AuthSession, Delivery, DurableEvent, FleetRow, NotifyChoices, NotifyEvent, PlaneEvent, PlaneWebhook, RunEnded, TroupeEvent, Unseen } from "@troupe/client";
+import type { AuthSession, Delivery, DurableEvent, FleetRow, NotifyChoices, NotifyEvent, OwnWebhookPut, OwnWebhookPutAnswer, PlaneEvent, PlaneWebhook, RunEnded, TroupeEvent, Unseen } from "@troupe/client";
 import { onSharedChange, share } from "./shared";
 import { prefs, shell } from "./shell";
 import type { NotifyPermission } from "./shell";
@@ -419,22 +423,35 @@ export interface PlaneWebhooks {
   setHandle: (instance: string, handle: string) => Promise<void>;
   /** A sample posted to a channel now: whether it was taken, and why not. */
   test: (instance: string) => Promise<{ delivered: boolean; reason: string | null }>;
+  /** How many webhooks of their own the person may have; null where the plane takes none (troupe #1347). */
+  ownMost: number | null;
+  /** Make or change a webhook of the person's own; rejects with the plane's refusal. */
+  putOwn: (channel: OwnWebhookPut) => Promise<OwnWebhookPutAnswer>;
+  /** Remove a webhook of the person's own, with every choice for it. */
+  removeOwn: (name: string) => Promise<void>;
 }
 
 /**
- * The webhook channels an administrator made that the person may choose (troupe #1346), for
- * the Notifications page: asked where the plane's `initialize` says `notification_webhooks`.
+ * The webhook channels the person may choose, for the Notifications page: those an
+ * administrator made (troupe #1346), asked where the plane's `initialize` says
+ * `notification_webhooks`, and their own (troupe #1347), where it says
+ * `notification_own_webhooks`.
  */
 export function usePlaneWebhooks(auth: AuthSession | null): PlaneWebhooks {
   const [webhooks, setWebhooks] = useState<PlaneWebhook[] | null>(null);
+  const [ownMost, setOwnMost] = useState<number | null>(null);
   useEffect(() => {
     let live = true;
     setWebhooks(null);
+    setOwnMost(null);
     if (auth) {
       void planeCapabilities(auth)
-        .then((caps) => (knowsWebhooks(caps) ? planeWebhooks(auth) : null))
-        .then((listed) => {
-          if (live) setWebhooks(listed);
+        .then(async (caps) => {
+          if (!knowsWebhooks(caps)) return;
+          const answer = await auth.rpc<unknown>("me.notifications");
+          if (!live) return;
+          setWebhooks(webhooksFrom(answer));
+          setOwnMost(knowsOwnWebhooks(caps) ? ownMostFrom(answer) : null);
         })
         .catch(() => undefined);
     }
@@ -444,6 +461,16 @@ export function usePlaneWebhooks(auth: AuthSession | null): PlaneWebhooks {
   }, [auth]);
   return {
     webhooks,
+    ownMost,
+    putOwn: async (channel) => {
+      if (!auth) throw new Error("not signed in");
+      const answer = await putOwnWebhook(auth, channel);
+      setWebhooks(answer.webhooks);
+      return answer;
+    },
+    removeOwn: async (name) => {
+      if (auth) setWebhooks(await deleteOwnWebhook(auth, name));
+    },
     choose: async (instance, event, on) => {
       if (auth) setWebhooks(await setPlaneWebhook(auth, instance, event, on));
     },

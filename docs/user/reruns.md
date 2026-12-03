@@ -107,12 +107,10 @@ session drafted: switch it off or remove it, and put a new one of your own.
 
 Tick **Tell me when a run ends** on a trigger of your own and each run that ends is a
 notification in the desktop app and the web app while one is open, which opens the run's
-session. Where your platform has Web Push on, **Your triggers** in the web app also offers
-**Tell this browser**: the browser asks your permission once, and from then on it is told
-with the app closed, a phone with the app on its home screen among them. **Only while it is
-open** stops it. The notification says which run ended and how, never what its session said
-([web-push.md](../admin/web-push.md)). On an iPhone or iPad it works only in the app added
-to the home screen, not in a Safari tab.
+session. Where your platform has Web Push on, a browser of yours is told with the app closed
+too, once you choose **Tell this browser** under *With the app closed* on **Notifications**
+([notifications.md](notifications.md#with-the-app-closed)). The notification says which run
+ended and how, never what its session said.
 
 A trigger somebody else wrote may name you too. Whether you hear of its runs is yours to
 say: **Notifications** in the desktop app and the web app has a row for a run that ended and

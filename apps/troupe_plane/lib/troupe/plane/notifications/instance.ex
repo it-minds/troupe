@@ -4,7 +4,9 @@ defmodule Troupe.Plane.Notifications.Instance do
   in the shape a preset or a template of its own gives.
 
   `name` is unique on the plane and is what a person's choice names. `team_id` is the team
-  it belongs to, `nil` for the organisation's. `default_on` is what a person who chose
+  it belongs to, `nil` for the organisation's. `user_id` is the person it is theirs alone
+  (#1347), `nil` for an administrator's: a person's own is named `<their name>.<eight hex>`,
+  which no administrator's name can be. `default_on` is what a person who chose
   nothing gets on it: off unless the administrator said otherwise. `state` is `ok`, or
   `gone` once the URL answered 404 or 410 to every attempt, which a new URL clears.
   `key_version` is the version of its signing key in OpenBao transit, which is never in a
@@ -22,6 +24,7 @@ defmodule Troupe.Plane.Notifications.Instance do
     field(:preset, :string)
     field(:template, :string)
     belongs_to(:team, Troupe.Plane.Identity.Team)
+    belongs_to(:user, Troupe.Plane.Identity.User)
     field(:default_on, :boolean, default: false)
     field(:state, :string, default: "ok")
     field(:gone_reason, :string)

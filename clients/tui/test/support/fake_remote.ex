@@ -428,6 +428,8 @@ defmodule Troupe.FakeRemote do
       # `/rpc` then answers `initialize` and `me.client_versions` as such a plane does.
       # Unset, `/rpc` has neither, as a plane from before it.
       client_versions: Keyword.get(opts, :client_versions),
+      # What `me.notifications` answers the person (#1347); unset, the plane is from before it.
+      notifications: Keyword.get(opts, :notifications),
       # The plane's own signing key, once `sign/1` gives it one, and where its releases are.
       signing: nil,
       unsigned_refusals: false,
@@ -2188,6 +2190,9 @@ defmodule Troupe.FakeRemote do
         {{:ok, %{"trigger" => Map.delete(now, "mine")}}, %{state | own_triggers: rows}}
     end
   end
+
+  defp dispatch(%{notifications: %{} = answer} = state, _kind, "me.notifications", _params, _pid),
+    do: {{:ok, answer}, state}
 
   defp dispatch(state, _kind, _method, _params, _pid),
     do: {{:error, -32_601, "method not found"}, state}

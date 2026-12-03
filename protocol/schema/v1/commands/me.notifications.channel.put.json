@@ -1,0 +1,15 @@
+{
+  "$id": "https://troupe.dev/schema/v1/commands/me.notifications.channel.put.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "channel": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "channel"
+  ],
+  "title": "me.notifications.channel.put",
+  "type": "object"
+}

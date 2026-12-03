@@ -1023,6 +1023,21 @@ defmodule Troupe.Client.Remote do
 
   def profile_page(_origin, _name), do: {:error, :unsupported}
 
+  @doc """
+  What the person chose to be told of and where, as the plane keeps it
+  (`me.notifications`): `{:error, :unsupported}` from a plane from before it.
+  """
+  @spec notification_choices(Troupe.Client.origin()) :: {:ok, map()} | {:error, term()}
+  def notification_choices({:remote, plane}) do
+    case call(plane, "me.notifications") do
+      {:ok, %{} = answer} -> {:ok, answer}
+      {:ok, other} -> {:error, "unexpected me.notifications answer: #{inspect(other)}"}
+      {:error, reason} -> {:error, plane_refusal(reason)}
+    end
+  end
+
+  def notification_choices(_origin), do: {:error, :unsupported}
+
   defp plane_refusal(%{code: -32_005}), do: :not_found
   defp plane_refusal(%{code: -32_601}), do: :unsupported
   defp plane_refusal(%{code: _code} = error), do: RPC.describe(error)

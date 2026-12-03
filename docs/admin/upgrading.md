@@ -100,6 +100,15 @@ changes. A gitops plane reads a new kind, `NotificationChannel`, which §2 appli
 is applied the pass says once that the cluster does not serve it, and every other kind goes
 on. Rolled back, the old plane ignores the tables and posts to no channel.
 
+**A migration that adds two columns.** `own_notification_channels` (#1347) adds
+`notification_channels.user_id`, whose channel is a person's own webhook, and
+`push_subscriptions.name`, what a person calls a browser; both may be empty and nothing that
+was there changes. A person's own webhook signs with a `troupe-channel-<id>` key under the
+grant above; nothing more to do. Rolled back, the old plane takes a person's own webhooks for
+the organisation's channels: it lists them to administrators by host, offers them to everybody,
+and posts everybody's events to one its owner made on by default. Delete them first where you
+roll back: `DELETE FROM notification_channels WHERE user_id IS NOT NULL`.
+
 ## 4. What to watch
 
 1. **The rollout.** `kubectl -n troupe-system rollout status deployment/troupe-plane` and

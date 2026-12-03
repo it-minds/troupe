@@ -18,6 +18,8 @@ Each is on until you turn it off on **Notifications** in the desktop app or the 
 you choose there for your platform is kept with your account, so it is the same in every app
 you sign in to; what you choose for the sessions on this computer is kept on it. This
 computer's own switch, at the top of the page, says whether it shows notifications at all.
+The terminal's `/notifications` shows the same choices, read-only, and says where to change
+them.
 
 ## Who sends them
 
@@ -36,6 +38,18 @@ computer's own switch, at the top of the page, says whether it shows notificatio
 A platform from before it sent its own sessions' news leaves them to the app that has the
 session open, as before.
 
+## With the app closed
+
+Your browsers that take Web Push are on **Notifications**, under *With the app closed*. In the
+web app, **Tell this browser** asks the browser's permission once, and from then on it is told
+what you chose to hear of with Troupe closed, a phone with the app on its home screen among
+them; **Only while it is open** stops it. Below are all your browsers your platform pushes to,
+each by the name you give it (empty names it by its browser) and the push service it is told
+through. **Remove** forgets one: nothing more is pushed to it until you choose **Tell this
+browser** there again. On an iPhone or iPad it works only in the app added to the home screen,
+not in a Safari tab. Shown where your platform has Web Push on
+([web-push.md](../admin/web-push.md)).
+
 ## In a chat channel
 
 Where an administrator made a chat channel for your team or the organisation (Teams, Slack,
@@ -53,11 +67,32 @@ other people read, so it says what happened and never what the session said.
 - A channel marked **Gone** answered that it no longer exists; nothing is posted to it until
   an administrator gives it a new address.
 
+## A webhook of your own
+
+Under *Your own*, add up to **three** webhooks that post to you alone: in Slack, Teams or
+Rocket.Chat, an incoming webhook to a direct message with yourself, which needs no account
+of Troupe's in the chat tool. Give it a name (lower-case letters, digits and hyphens, such as
+`slack-dm`), paste the address the chat tool gave you, and say which tool it is; another
+system takes the plain event. A fourth is refused, with the limit; remove one to add another.
+
+- It is kept with your account, so every Troupe app you sign in to uses it, and it is yours
+  alone: nobody else sees it or chooses it, an administrator included. The page shows its
+  address by its host only, since the address is what posts to it.
+- Like a team's channel it is **off** for every event until you turn one on, and what is
+  posted says what happened, never what the session said.
+- Its **signing key** is shown once, when it is added. A chat tool ignores it; a relay of
+  yours that checks what Troupe sends needs it. For a new key, remove it and add it again.
+- **Send me a test** posts the sample to it now. A webhook marked **Gone** answered that it
+  no longer exists; give it a new address on the page and it is posted to again.
+- The address is held to what your platform may post to: the chat tool's host must be on its
+  egress allowlist, which your administrator keeps.
+
 ## What became of each one
 
-Your platform records every notification it sends you: what it was, where it went (**in the
-app**, **in your browser** or in a chat channel, by its name) and how it ended. **Notifications** lists your last ones under
-*What your platform sent you*:
+Your platform records every notification it sends you: what it was, where it went and how
+it ended. **Notifications** lists your last ones under *What your platform sent you*, by where
+each went: **In the app**, **In your browser**, and each chat channel or webhook of yours by
+its name.
 
 - **Told**: an app or a browser of yours took it.
 - **Not told**: it was tried three times, the second about ten seconds after the first and
@@ -76,7 +111,8 @@ session wakes is not news a second time.
 - [Reruns on a schedule](reruns.md#told-when-a-run-ends): being told when a run of your own
   trigger ends.
 - [PROTOCOL.md](../../PROTOCOL.md): `me.notifications`, `me.notifications.set`,
-  `me.notifications.deliveries`, `me.notifications.handle.set`, `me.notifications.test` and
-  the watch's `notifications.event`.
+  `me.notifications.deliveries`, `me.notifications.handle.set`, `me.notifications.test`,
+  `me.notifications.channel.put`, `.delete` and `.test`, `me.push` and its `devices`, and the
+  watch's `notifications.event`.
 - [Notification channels](../admin/notifications.md), for an administrator: making a chat
   channel, and the signature a relay checks.
