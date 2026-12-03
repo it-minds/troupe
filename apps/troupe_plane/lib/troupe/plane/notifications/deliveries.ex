@@ -137,7 +137,7 @@ defmodule Troupe.Plane.Notifications.Deliveries do
         finish(delivery, n, "delivered", nil)
 
       {:error, :gone} ->
-        finish(delivery, n, "gone", "their end of #{delivery.instance} is gone")
+        finish(delivery, n, "gone", "it is no longer there to tell")
 
       {:error, :retry} ->
         again(delivery, channel, subject, payload, n, "no answer")

@@ -874,9 +874,11 @@ defmodule Troupe.Worker.Session.Manager do
   end
 
   # The root's turn is over, and `reason` says whether the harness ended it: the failure
-  # guard's `tool_failures` (Decision 687), or `agent_failed`, a root that crashed as
-  # often as it may be restarted (727). That root says nothing more, no `agent_state` to
-  # say it is at rest, before its session stops, so the turn's end says it.
+  # guard's `tool_failures`, or `agent_failed`, a root that crashed as often as it may be
+  # restarted. That root says nothing more, no `agent_state` to say it is at rest, before
+  # its session stops, so the turn's end says it. The plane is told the turn ended, unless a
+  # loop runs, whose end is the news; a turn that failed is told in a loop too, since the
+  # loop stops with it.
   defp observe(state, %Event{type: "turn_ended", agent: ["root"], data: data} = event) do
     lifecycle = %{state.lifecycle | state: "idle", failed_reason: data["reason"]}
     state = status_changed(%{state | lifecycle: lifecycle})

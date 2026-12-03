@@ -233,7 +233,7 @@ export function noticeEvent(sessionId: string, e: TroupeEvent, live: boolean, or
   switch (d.type) {
     case "turn_ended":
       if (d.agent.length !== 1) return;
-      // A root that kept crashing ends its turn so, and its session stops (Decision 727):
+      // A root that kept crashing ends its turn so, and its session stops with it:
       // news in a loop too, since the loop stops with it and says nothing more.
       if (d.data["reason"] === "agent_failed") {
         say(sessionId, `${sessionId}:${d.seq}`, turnFailed(typeof d.data["detail"] === "string" ? d.data["detail"] : null), "turn_ended", origin);

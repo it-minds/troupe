@@ -519,7 +519,7 @@ defmodule Troupe.Plane.TriggerNotifyTest do
     end
 
     # Recorded, as every notification the plane sends is (#1345): delivered once a watch
-    # took it, and not delivered, with the reason, where no app of theirs was open.
+    # took it, and not delivered, with the reason, where no app was open.
     test "have each delivery recorded, told or not", context do
       cy = person("cy@example.test", ["engineering"])
 
@@ -537,7 +537,7 @@ defmodule Troupe.Plane.TriggerNotifyTest do
 
       cy_app = eventually(fn -> settled(cy) end)
       assert %{"state" => "undelivered", "attempts" => 3} = cy_app
-      assert cy_app["reason"] == "no app of theirs was open"
+      assert cy_app["reason"] == "no app was open"
 
       # Web Push is off on this plane, so there is no `push` delivery to record.
       assert Repo.aggregate(Delivery, :count) == 2

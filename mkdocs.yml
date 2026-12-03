@@ -115,6 +115,7 @@ nav:
       - Sharing a session by name: user/sessions-shared.md
       - Updating: user/updating.md
       - News, and what is new: user/news.md
+      - Notifications: user/notifications.md
       - Release notes: releases/README.md
       - In VS Code: user/vscode.md
       - What a task costs: user/bench.md

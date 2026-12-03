@@ -69,7 +69,7 @@ defmodule Troupe.Plane.NotificationDeliveriesTest do
                    %Delivery{
                      state: "pending",
                      attempts: 1,
-                     last_error: "no app of theirs was open"
+                     last_error: "no app was open"
                    }
                  ],
                  Repo.all(Delivery)
@@ -101,7 +101,7 @@ defmodule Troupe.Plane.NotificationDeliveriesTest do
                "instance" => "app",
                "state" => "undelivered",
                "attempts" => 3,
-               "reason" => "no app of theirs was open",
+               "reason" => "no app was open",
                "session_id" => "s-bo",
                "team" => "engineering"
              } = listed

@@ -13,9 +13,9 @@ defmodule Troupe.Plane.Notifications.App do
   `:notification_ack_ms` (five seconds), is a retry: a person who opens a client during the
   backoff is told then, and one who does not is recorded as not told, `undelivered`.
 
-  A run's ending goes out as the `trigger.run_ended` it always was (Decision 1140's frame,
-  unchanged); a session's `waiting`, `turn_ended` or `loop_stopped` as
-  `notifications.event`, the fixed payload.
+  A run's ending goes out as the `trigger.run_ended` frame it always was, unchanged; a
+  session's `waiting`, `turn_ended` or `loop_stopped` as `notifications.event`, the fixed
+  payload.
   """
 
   @behaviour Troupe.Plane.Notifications.Channel
@@ -38,7 +38,7 @@ defmodule Troupe.Plane.Notifications.App do
   def deliver(subject, _instance, event) do
     case watches(subject) do
       [] ->
-        {:error, {:retry, "no app of theirs was open"}}
+        {:error, {:retry, "no app was open"}}
 
       pids ->
         ref = make_ref()
