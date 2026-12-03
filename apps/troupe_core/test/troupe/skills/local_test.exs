@@ -281,7 +281,7 @@ defmodule Troupe.Skills.LocalTest do
 
     assert [tool] = Skills.tools(nil, plain, context.workspace)
     assert Tool.name(tool) == "skill"
-    assert {:ok, content} = Tool.invoke(tool, %{"name" => "review"}, ctx(context))
+    assert {:ok, content, %{fields: %{"skill" => "review"}}} = Tool.invoke(tool, %{"name" => "review"}, ctx(context))
     assert content =~ "Do the review thing."
     assert content =~ Path.join(dir, "checklist.md")
 

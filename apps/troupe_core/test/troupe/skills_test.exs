@@ -15,7 +15,7 @@ defmodule Troupe.SkillsTest do
 
   alias Troupe.Agent.{Definition, Definitions, Hold}
   alias Troupe.{Mounts, Skills, Tool, Tools}
-  alias Troupe.Session.Checkpoint
+  alias Troupe.Session.{Checkpoint, Log}
   alias Troupe.Tool.Ctx
   alias Troupe.Tools.{ReadFile, WriteFile}
 
@@ -470,7 +470,7 @@ defmodule Troupe.SkillsTest do
       assert refused.data["content"] =~ "no skill named deploy"
       refute Map.has_key?(refused.data, "skill")
 
-      facts = session.id |> Troupe.Session.Log.replay() |> Checkpoint.fold_all() |> Checkpoint.facts()
+      facts = session.id |> Log.replay() |> Checkpoint.fold_all() |> Checkpoint.facts()
       assert facts["skills"] == %{"review-checklist" => 1}
       assert facts["tools"]["skill"] == %{"calls" => 2, "failed" => 1}
 
