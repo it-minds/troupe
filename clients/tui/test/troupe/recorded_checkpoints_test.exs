@@ -228,9 +228,9 @@ defmodule Troupe.RecordedCheckpointsTest do
     carried = put_in(checkpoint, ["data", "compacted_at"], made)
     assert at.(carried) == millis.(made)
 
-    # One written before it carried that, as the recordings are.
-    refute Map.has_key?(checkpoint["data"], "compacted_at")
-    assert at.(checkpoint) == millis.(checkpoint["ts"])
+    # One written before it carried that.
+    before = update_in(checkpoint, ["data"], &Map.delete(&1, "compacted_at"))
+    assert at.(before) == millis.(checkpoint["ts"])
   end
 
   test "a checkpoint draws nothing in the window" do
