@@ -28,6 +28,14 @@ const OUTCOME: Record<McpCallStep["outcome"], { kind: StatusKind; glyph: string;
 type Schema = { type?: unknown; properties?: Record<string, Record<string, unknown>>; required?: unknown };
 
 /** The form's fields from a tool's input schema: each property with its type, and whether it is required. */
+/** What the list says of a tool on hover: its title or summary, and its standing. */
+export function aboutTool(t: { title?: string | null; summary?: string | null; read_only: boolean; allowed: boolean }): string | undefined {
+  const parts = [t.title || t.summary || null, t.read_only ? null : "Not marked read-only.", t.allowed ? null : "The bundle leaves it out."].filter(
+    (x): x is string => typeof x === "string" && x !== "",
+  );
+  return parts.length === 0 ? undefined : parts.join(" ");
+}
+
 export function fieldsOf(schema: Record<string, unknown>): Array<{ name: string; type: string; required: boolean; description: string | null }> {
   const s = schema as Schema;
   const required = Array.isArray(s.required) ? (s.required as string[]) : [];
@@ -270,7 +278,7 @@ export function ToolCall({ profile, servers }: { profile: string; servers: strin
       </div>
       {tools && (
         <>
-          <Field label="Tool" hint={chosen?.summary ?? (tools.length === 0 ? `${server} offers none.` : undefined)}>
+          <Field label="Tool" hint={tools.length === 0 ? `${server} offers none.` : undefined}>
             {(p) => (
               <select
                 {...p}
@@ -283,11 +291,11 @@ export function ToolCall({ profile, servers }: { profile: string; servers: strin
                 }}
               >
                 <option value="">Choose one</option>
+                {/* The name alone, so the rows line up and nothing below moves as one is chosen;
+                    what the server says of the tool, and its standing, on hover. */}
                 {tools.map((t) => (
-                  <option key={t.name} value={t.name}>
-                    {t.title ? `${t.name}: ${t.title}` : t.name}
-                    {t.read_only ? "" : " (not marked read-only)"}
-                    {t.allowed ? "" : " (the bundle leaves it out)"}
+                  <option key={t.name} value={t.name} title={aboutTool(t)}>
+                    {t.name}
                   </option>
                 ))}
               </select>
