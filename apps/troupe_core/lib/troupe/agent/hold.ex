@@ -39,6 +39,7 @@ defmodule Troupe.Agent.Hold do
   @permissions %{"auto" => :auto, "ask" => :ask, "deny" => :deny}
   @layers %{
     "bundle" => :bundle,
+    "builtin" => :builtin,
     "user_agents" => :user_agents,
     "agents" => :agents,
     "user" => :user,
