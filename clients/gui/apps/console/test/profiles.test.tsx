@@ -193,7 +193,17 @@ describe("the editor", () => {
   });
 
   // #1385: a server's switch writes actingFor: true, and turned off leaves no key at all.
-  it("names the person behind the turn on a server where the switch is on, and on no other", async () => {
+  it("names the person behind the turn only on a server the profile calls as itself", async () => {
+    // dev's server is called with a Secret: the switch would name nobody there.
+    await open("#/profiles/dev");
+    (await waitFor(() => button("Change dev"), "dev")).click();
+    const off = (await waitFor(() => field("Name the person behind the turn"), "the editor")) as HTMLInputElement;
+    expect(off.disabled).toBe(true);
+    close();
+
+    const dev = fake.admin.profiles.find((p) => p.name === "dev")!;
+    const jira = (dev.spec!["mcpServers"] as Record<string, unknown>[])[0]!;
+    jira["credentialMode"] = "client_credentials";
     await open("#/profiles/dev");
     (await waitFor(() => button("Change dev"), "dev")).click();
     const actingFor = (await waitFor(() => field("Name the person behind the turn"), "the editor")) as HTMLInputElement;

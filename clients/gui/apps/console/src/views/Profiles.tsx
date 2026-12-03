@@ -1088,7 +1088,7 @@ const SERVER_FIELDS = ["name", "url", "credentialRef", "header", "timeoutMs"] as
 // What a server row has a control for: its text fields and the switch.
 const SERVER_KEYS = [...SERVER_FIELDS, "actingFor"] as const;
 const ACTING_FOR_HINT =
-  "On a server the profile calls as itself (credentialMode client_credentials): each call in a turn with a person or a team behind it also carries an assertion the plane signs naming them, so the server shows the profile only what they may see. A repository trigger's calls name nobody.";
+  "Only on a server the profile calls as itself (credentialMode client_credentials): each call in a turn with a person or a team behind it also carries an assertion the plane signs naming them, so the server shows the profile only what they may see. A repository trigger's calls name nobody.";
 
 function formOf(detail: ProfileDetail | null): Form {
   const spec = detail?.spec ?? {};
@@ -1590,6 +1590,7 @@ export function ProfileEditor({
               <input
                 type="checkbox"
                 checked={s["actingFor"] === true}
+                disabled={s["credentialMode"] !== "client_credentials" && s["actingFor"] !== true}
                 onChange={(e) =>
                   setServers(
                     servers.map((row, j) => {
