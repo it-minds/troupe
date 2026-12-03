@@ -20,6 +20,13 @@ defmodule Troupe.Plane.Artifacts.Blocked do
   through what loads without CORS: a classic `<script src>`, a `<link rel="stylesheet">`,
   an `<img>`, `<video>`, `<audio>` or frame; a font only as a `data:` address.
 
+  **A path from the site's root** (`/assets/app.js`, as a bundler's default page writes
+  them) in what a page loads (`<script src>`, `<link href>`, `<img src>`, a `<source>`, a
+  frame, a stylesheet's `@import` and `url()`) is no policy's to block but misses all the
+  same: the artifact is served under its own path, so the host has no such file. It is a
+  finding of kind `root_relative` whose reference is the path, to be written `.` plus the
+  path (`./assets/app.js`). A Markdown page's images are not read for it.
+
   A scan, not a browser: a tokenising pass over each HTML, CSS and JavaScript file, by its
   content type. It finds what a page says literally, never what a script builds at run time,
   and it says each finding's file, kind, reference and line. At most 25 findings a file
@@ -56,11 +63,15 @@ defmodule Troupe.Plane.Artifacts.Blocked do
 
   @fonts ~w(.woff2 .woff .ttf .otf .eot)
 
+  # The kind that is no policy's: an address from the site's root, which the host answers
+  # not found because the artifact is served under its own path.
+  @root_relative "root_relative"
+
   @doc "The kinds a finding may be."
   @spec kinds() :: [String.t()]
-  def kinds, do: Map.keys(@directives)
+  def kinds, do: [@root_relative | Map.keys(@directives)]
 
-  @doc "The directive of the host's policy that decides findings of `kind`."
+  @doc "The directive of the host's policy that decides findings of `kind`, never `root_relative`'s."
   @spec directive(String.t()) :: String.t()
   def directive(kind), do: Map.fetch!(@directives, kind)
 
@@ -222,7 +233,7 @@ defmodule Troupe.Plane.Artifacts.Blocked do
       name
       |> loads(attrs)
       |> Enum.map(&if(Map.has_key?(attrs, "crossorigin"), do: cors(&1), else: &1))
-      |> Enum.flat_map(&reference(&1, at))
+      |> Enum.flat_map(&addressed(&1, at))
 
     handlers ++ styles ++ scripted ++ loads
   end
@@ -293,6 +304,23 @@ defmodule Troupe.Plane.Artifacts.Blocked do
     |> Enum.map(&{"image", &1})
   end
 
+  # What a page's tag or stylesheet loading `load` has wrong: what the policy blocks, and
+  # a path from the site's root, which the artifact's address does not hold.
+  defp addressed(load, at), do: rooted(load, at) ++ reference(load, at)
+
+  defp rooted({:cors, kind, address}, at), do: rooted({kind, address}, at)
+
+  defp rooted({kind, address}, at)
+       when is_binary(address) and kind in ~w(stylesheet script image font media frame) do
+    case String.trim(address) do
+      "//" <> _ -> []
+      "/" <> _ = path -> [{at, @root_relative, path}]
+      _other -> []
+    end
+  end
+
+  defp rooted(_load, _at), do: []
+
   defp reference({_kind, nil}, _at), do: []
   defp reference({:cors, _kind, nil}, _at), do: []
 
@@ -324,7 +352,7 @@ defmodule Troupe.Plane.Artifacts.Blocked do
 
     imported =
       Enum.flat_map(imports, fn [{at, _} | groups] ->
-        reference({"stylesheet", first(text, groups)}, offset + at)
+        addressed({"stylesheet", first(text, groups)}, offset + at)
       end)
 
     urls =
@@ -334,7 +362,7 @@ defmodule Troupe.Plane.Artifacts.Blocked do
       |> Enum.flat_map(fn [{at, _} | groups] ->
         address = first(text, groups)
         load = if font?(address), do: {:cors, "font", address}, else: {"image", address}
-        reference(load, offset + at)
+        addressed(load, offset + at)
       end)
 
     imported ++ urls

@@ -41,6 +41,55 @@ defmodule Troupe.Agent.ValidateTest do
              Enum.map(Troupe.Tools.builtins(), &elem(&1, 0))
   end
 
+  # A tool a host installs only where it can (`publish_artifact` where artifacts are
+  # reachable, `propose_rerun` where a proposal is made) is no built-in, so the list above
+  # leaves it out; the protocol's scoped list must name it, or a right bundle is flagged.
+  # Every tool a host here can install is checked against the two lists together, so one
+  # added to the harness later fails this test until the protocol's list has it.
+  test "the protocol's lists name every tool a host here can install" do
+    tools = Application.get_env(:troupe_core, :extra_tools)
+    artifacts = Application.get_env(:troupe_core, :artifacts)
+    proposals = Application.get_env(:troupe_core, :proposals)
+
+    on_exit(fn ->
+      Troupe.Artifacts.uninstall()
+      Troupe.Proposals.uninstall()
+      restore(:extra_tools, tools)
+      restore(:artifacts, artifacts)
+      restore(:proposals, proposals)
+    end)
+
+    :ok = Troupe.Artifacts.install(fn _params, _ctx -> {:error, :unused} end)
+    :ok = Troupe.Proposals.install(fn _id, _proposal -> {:error, :unused} end, fn _, _, _ -> :ok end)
+
+    # What the two installs added to the host's extra tools, whichever session sees them.
+    installed =
+      (Application.get_env(:troupe_core, :extra_tools) -- List.wrap(tools))
+      |> Enum.map(&Troupe.Tool.name/1)
+
+    assert Enum.sort(installed) == ["propose_rerun", "publish_artifact"]
+
+    # And every tool module core has that is no built-in is one of them or listed: a
+    # conditional tool added to the harness later fails here until the protocol names it.
+    {:ok, modules} = :application.get_key(:troupe_core, :modules)
+    builtin = Enum.map(Troupe.Tools.builtins(), &elem(&1, 0))
+
+    conditional =
+      for module <- modules,
+          match?("Elixir.Troupe.Tools." <> _, Atom.to_string(module)),
+          Troupe.Tool in (module.module_info(:attributes)[:behaviour] || []),
+          name = Troupe.Tool.name(module),
+          name not in builtin,
+          do: name
+
+    assert installed -- conditional == []
+    known = AgentCheck.harness_tools() ++ AgentCheck.scoped_tools()
+    assert conditional -- known == []
+  end
+
+  defp restore(key, nil), do: Application.delete_env(:troupe_core, key)
+  defp restore(key, value), do: Application.put_env(:troupe_core, key, value)
+
   # The same text answers the same findings whichever app checks it, where the harness
   # has nothing of its own to add: no model, no tool beyond its own.
   test "the daemon's check and the plane's are one" do

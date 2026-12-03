@@ -287,7 +287,10 @@ and fonts are not. A page reads its own files only through `<script src>`, `<lin
 and the like, never `fetch`: because the page belongs to no site, a `fetch`,
 `XMLHttpRequest`, `EventSource` or `import()`, a module script (`type="module"`) and a web
 font file all fail even for the page's own files. Give a script its data in a `.js` file that
-sets a global, loaded with `<script src>`, and a font as a `data:` address. The plane reads each page, stylesheet and script as it is published, and
+sets a global, loaded with `<script src>`, and a font as a `data:` address. The artifact is
+served under its own path, so a file named from the site's root (`/assets/app.js`, which a
+bundler's default page writes) is not found either: write it `./assets/app.js`, and the
+publish names each such path with the address to write. The plane reads each page, stylesheet and script as it is published, and
 the publish says what the host will block, file by file, so an agent can publish a corrected
 version straight away; it is published all the same. The artifact's page in the console and
 the desktop app then says how many references its version has that are blocked, with the list

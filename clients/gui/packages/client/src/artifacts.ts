@@ -178,6 +178,7 @@ export type ArtifactBlockedKind =
   | "object"
   | "connect"
   | "read"
+  | "root_relative"
   | "inline_script"
   | "event_handler";
 
@@ -189,9 +190,11 @@ export interface ArtifactBlocked {
   line?: number;
 }
 
-/** What a kind of blocked reference is, in words: "a stylesheet from another site". */
-export function blockedKindWords(kind: string): string {
+/** What a kind of blocked reference is, in words: "a stylesheet from another site". A path from the site's root says the address to write instead. */
+export function blockedKindWords(kind: string, reference?: string): string {
   switch (kind) {
+    case "root_relative":
+      return `a path from the site's root, which misses the artifact's address${reference ? `; write .${reference}` : ""}`;
     case "stylesheet":
       return "a stylesheet from another site";
     case "script":
