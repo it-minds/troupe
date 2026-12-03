@@ -11,7 +11,6 @@ defmodule Troupe.MCPActingForTest do
 
   import Troupe.Test.LoopbackHTTP, only: [headers: 1, read_request: 1, respond: 4]
 
-  alias Troupe.MCP
   alias Troupe.MCP.{Server, Sessions, Tool}
   alias Troupe.Tool.Ctx
   alias Troupe.Workspace

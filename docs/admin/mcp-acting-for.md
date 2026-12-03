@@ -25,7 +25,7 @@ spec:
 ```
 
 Or in a bundle, `"acting_for": true` beside `"credential_mode": "client_credentials"`. In the
-console it is the server's switch **Name the person behind the turn**. On a server called
+console it is the server's switch **Name the person behind the turn**, offered on such a server. On a server called
 any other way it names nobody: a bundle that says so is refused, and a profile that says so
 is reported in `identity_problems`. Off is the default.
 

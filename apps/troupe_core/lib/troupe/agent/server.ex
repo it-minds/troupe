@@ -399,7 +399,10 @@ defmodule Troupe.Agent.Server do
 
       _ ->
         state =
-          events |> Enum.reduce(state, &fold_event/2) |> hold_background(events) |> told(events)
+          events
+          |> Enum.reduce(state, &fold_event(&1, folded_actor(&1, &2)))
+          |> hold_background(events)
+          |> told(events)
 
         incomplete = incomplete_calls(events)
         awaiting = awaiting_person(events)
@@ -448,12 +451,13 @@ defmodule Troupe.Agent.Server do
   end
 
   defp fold_past(%Event{seq: seq} = event, state, through) when seq <= through do
-    {:ok, fold_event(event, state)}
+    {:ok, fold_event(event, folded_actor(event, state))}
   rescue
     _raised -> :unreadable
   end
 
-  defp fold_past(event, state, _through), do: {:ok, fold_event(event, state)}
+  defp fold_past(event, state, _through),
+    do: {:ok, fold_event(event, folded_actor(event, state))}
 
   defp by(%Event.Actor{display_name: name}) when is_binary(name), do: name
   defp by(%Event.Actor{subject: subject}) when is_binary(subject), do: subject
@@ -557,15 +561,11 @@ defmodule Troupe.Agent.Server do
   defp fold_event(%Event{type: "tool_call_completed", data: %{"spent" => %{} = spent}}, state),
     do: charge_child(state, Spend.from_json(spent))
 
-  defp fold_event(%Event{type: type, data: data} = event, state) do
+  defp fold_event(%Event{type: type, data: data}, state) do
     case type do
       "user_input" ->
         fold_input(
-          %{
-            state
-            | conversation: state.conversation ++ [Message.user(data["text"])],
-              turn_actor: folded_actor(state, data["source"], event.actor)
-          },
+          %{state | conversation: state.conversation ++ [Message.user(data["text"])]},
           data
         )
 
@@ -1553,12 +1553,14 @@ defmodule Troupe.Agent.Server do
 
   defp turn_actor(_state, _source, _actor), do: nil
 
-  # As the input was taken, for the inputs that start a turn; a harness note, a subagent's
-  # end or a person's command lands inside one and leaves whose it is.
-  defp folded_actor(state, source, actor) when source in ~w(user loop watch tui_todo_edit),
-    do: turn_actor(state, source, actor)
+  # Replayed, as the input was taken, for the inputs that start a turn; any other event, a
+  # harness note, a subagent's end or a person's command, lands inside one and leaves whose
+  # it is.
+  defp folded_actor(%Event{type: "user_input", data: %{"source" => source}} = event, state)
+       when source in ~w(user loop watch tui_todo_edit),
+       do: %{state | turn_actor: turn_actor(state, source, event.actor)}
 
-  defp folded_actor(state, _source, _actor), do: state.turn_actor
+  defp folded_actor(_event, state), do: state
 
   defp rendered(:watch, %Trigger{} = trigger), do: Trigger.render(trigger)
   defp rendered(:tui_todo_edit, %Todo.Edit{} = edit), do: inspect(edit)
