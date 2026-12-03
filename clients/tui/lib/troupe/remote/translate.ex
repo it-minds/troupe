@@ -92,16 +92,17 @@ defmodule Troupe.Remote.Translate do
   events that asked them. Each carries `through` as its seq, an open ask the seq it was
   asked at, so the journal's cursor is where the replay resumes and two asks are never
   taken for one. `:unknown` for a shape this client does not read, which
-  starts from seq 1 instead.
+  starts from seq 1 instead. `session/2` adds the session's tool and skill counts to
+  `session/1`'s facts, and this window shows none of them, so it reads both alike.
   """
   @spec checkpoint(String.t(), map(), memory()) :: {:ok, [Event.t()], memory()} | :unknown
   def checkpoint(
         session_id,
-        %{"data" => %{"shape" => "session/1", "through" => through, "facts" => %{} = facts} = data} =
+        %{"data" => %{"shape" => shape, "through" => through, "facts" => %{} = facts} = data} =
           event,
         memory
       )
-      when is_integer(through) do
+      when shape in ["session/1", "session/2"] and is_integer(through) do
     agent = agent_path(event)
     at = ts(event)
     started = if is_binary(facts["started_at"]), do: ts(%{"ts" => facts["started_at"]}), else: at

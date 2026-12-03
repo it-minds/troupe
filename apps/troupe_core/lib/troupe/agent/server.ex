@@ -4725,7 +4725,7 @@ defmodule Troupe.Agent.Server do
         complete_call(
           acc,
           call,
-          Result.error(call.id, call.name, "cancelled: the turn was cancelled before this finished")
+          Result.closed(call.id, call.name, "cancelled: the turn was cancelled before this finished", "cancelled")
         )
       end)
 
@@ -4987,12 +4987,13 @@ defmodule Troupe.Agent.Server do
 
     Enum.reduce(calls, state, fn {call_id, name, args}, acc ->
       result =
-        Result.error(call_id, name, "interrupted: the session stopped before this finished")
+        Result.closed(call_id, name, "interrupted: the session stopped before this finished", "interrupted")
 
       log(acc, :tool_call_completed, %{
         "call_id" => call_id,
         "name" => name,
         "ok" => false,
+        "closed" => "interrupted",
         "content" => result.content
       })
 
@@ -5047,6 +5048,7 @@ defmodule Troupe.Agent.Server do
         "call_id" => call_id,
         "name" => name,
         "ok" => false,
+        "closed" => "interrupted",
         "content" => "interrupted: the agent that delegated this restarted before it finished"
       })
     end

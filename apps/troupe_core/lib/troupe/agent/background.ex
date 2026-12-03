@@ -163,6 +163,7 @@ defmodule Troupe.Agent.Background do
           "call_id" => call_id,
           "name" => name,
           "ok" => false,
+          "closed" => reason,
           "content" => "#{reason}: the subagent was ended before this finished"
         })
       end

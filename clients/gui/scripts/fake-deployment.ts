@@ -424,9 +424,10 @@ function rehearse(text: string, live: boolean): void {
   const as = { kind: "user", subject: "ada" };
   const say = (type: string, data: Record<string, unknown>) => () => void s.log.append(type, data, type === "user_input" ? as : undefined);
   const now = (type: string, data: Record<string, unknown>) => () => void (live && daemon.ephemeral(s, type, data));
-  const call = (id: string, name: string, args: Record<string, unknown>, ok: boolean, content: string, ms: number): Array<[number, () => void]> => [
+  // `fields` are what the harness puts beside `ok`: the skill a `skill` call read.
+  const call = (id: string, name: string, args: Record<string, unknown>, ok: boolean, content: string, ms: number, fields: Record<string, unknown> = {}): Array<[number, () => void]> => [
     [0, say("tool_call_started", { call_id: id, name, args })],
-    [ms, say("tool_call_completed", { call_id: id, name, ok, content })],
+    [ms, say("tool_call_completed", { call_id: id, name, ok, content, ...fields })],
   ];
   const tag = Date.now().toString(36);
   const steps: Array<[number, () => void]> = [
@@ -448,6 +449,10 @@ function rehearse(text: string, live: boolean): void {
       }),
     ],
     [0, now("agent_state", { state: "acting" })],
+    // The skill the repository gives for Elixir, and its issue tracker's MCP server: the
+    // backstage's Tools pane counts both (troupe #1380).
+    ...call(`skill-${tag}`, "skill", { name: "elixir-style" }, true, "# Elixir style\n\nPattern-match in the head; pipe from data.", 300, { skill: "elixir-style" }),
+    ...call(`issue-${tag}`, "mcp.tracker.get_issue", { id: "PARSER-12" }, true, "PARSER-12: the parser drops the last line", 400),
     ...call(`ls-${tag}`, "list_files", { path: "lib" }, true, "lib/p.ex\nlib/q.ex\nlib/r.ex", 700),
     ...call(`nope-${tag}`, "read_file", { path: "nope.ex" }, false, "No such file: nope.ex", 300),
     ...call(`read-${tag}`, "read_file", { path: "lib/p.ex" }, true, '1\tdefmodule P do\n2\t  def parse(text), do: text |> String.split("\\n") |> Enum.drop(-1)\n3\tend', 500),
