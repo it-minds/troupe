@@ -8,6 +8,7 @@ at the launcher's foot and at the foot of the console's map opens them again
 
 | Release | Day | |
 |---|---|---|
+| [0.55.0-beta](0.55.0-beta.md) | 3 December 2026 | Chat tools reached through one webhook channel, and a webhook of your own |
 | [0.54.0-beta](0.54.0-beta.md) | 3 December 2026 | Your platform tells you itself, a rerun on request, and web apps as artifacts |
 | [0.53.0-beta](0.53.0-beta.md) | 3 December 2026 | News from your organisation, and what is new in each release |
 | [0.52.0-beta](0.52.0-beta.md) | 29 November 2026 | The backstage, triggers of your own, signed webhooks |

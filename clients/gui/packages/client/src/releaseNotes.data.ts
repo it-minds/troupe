@@ -8,6 +8,126 @@ import type { ReleaseNotes } from "./releaseNotes.js";
 
 export const RELEASES: readonly ReleaseNotes[] = [
   {
+    "version": "0.55.0-beta",
+    "date": "2026-12-03",
+    "title": "Chat tools reached through one webhook channel, and a webhook of your own",
+    "summary": "An administrator points the platform at Microsoft Teams, Slack, Rocket.Chat or a relay with a URL and a preset, nothing per tool installed; a person adds a webhook of their own and chooses a channel per event; and four defects from the release before are fixed.",
+    "entries": [
+      {
+        "tag": "new",
+        "headline": "A webhook notification channel",
+        "detail": "An administrator makes one under Integrations → Notification channels (or with `admin.notification.channel.put`) from a URL and a preset: Microsoft Teams (Workflows, an Adaptive Card), Slack, Rocket.Chat, or the plain `troupe` form for a relay. A preset is a JSON template with placeholders for the event's lifecycle fields and nothing else; a copy can be edited into a template of the channel's own, checked at save. Every post is signed with Standard Webhooks headers under a key minted for the channel and shown once. Swapping the chat tool is a change of URL and preset.",
+        "refs": [
+          1346
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "A chat channel is chosen event by event",
+        "detail": "On Notifications a person turns a channel the administrator made on for the events they want, enters the handle it names them by, and sends themselves a test; a channel whose URL answers 404 or 410 on every attempt is shown gone until it is given a new one.",
+        "refs": [
+          1346
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "A gitops plane reads notification channels",
+        "detail": "from `NotificationChannel` resources in its repository; the URL and the signing key are set on the plane, never written in the repository.",
+        "refs": [
+          1346
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "A webhook of your own",
+        "detail": "On Notifications you add up to three webhooks of your own, such as a Slack, Teams or Rocket.Chat incoming webhook to a direct message with yourself, pick a preset, and choose per event what is posted there. Its signing key is shown once, and nobody else, an administrator included, sees it or its address.",
+        "refs": [
+          1347
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "The terminal's `/notifications`",
+        "detail": "shows your choices per channel, read-only, and says where to change them.",
+        "refs": [
+          1347
+        ]
+      },
+      {
+        "tag": "improved",
+        "headline": "What your platform sent you",
+        "detail": "lists deliveries by the channel each went to.",
+        "refs": [
+          1347
+        ]
+      },
+      {
+        "tag": "changed",
+        "headline": "Web Push browsers live on Notifications,",
+        "detail": "under *With the app closed*: each can be named and removed, and a removed browser is told nothing more. Your triggers no longer has the switch.",
+        "refs": [
+          1347
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A page that references its own files from the site's root is named at publish",
+        "detail": "A bundler's default build writes `/assets/app.js`; an artifact is served under its own address, so the file was not found and the page opened blank after a clean publish. The publish now names each such path and the address to write (`./assets/app.js`), and the artifact's page lists it.",
+        "refs": [
+          1358
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A bundle agent may name `publish_artifact` or `propose_rerun`",
+        "detail": "The bundle check knows the tools a host offers only where it can, so an agent listing either is no longer flagged as naming an unknown tool.",
+        "refs": [
+          1361
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "An MCP tool's result is cut at `tool_output_limit`",
+        "detail": "like every other tool's, the rest behind `read_output`, instead of reaching the model whole; a tool a client offers to a pod's session the same.",
+        "refs": [
+          1337
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "Your own MCP server marked `returns: outside_text` is wrapped on a pod too",
+        "detail": "Its results are put behind the same line on a team's pod as on your own computer, and the desktop app's Tools and skills and the TUI's `/mcp add --outside-text` set the marking.",
+        "refs": [
+          1338
+        ]
+      },
+      {
+        "tag": "admin",
+        "headline": "One migration, `notification_channels`",
+        "detail": "(and `notification_handles`). Additive; `helm rollback` leaves them unused.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "A new CRD, `NotificationChannel`",
+        "detail": "Apply the chart's CRDs as section 2 of the upgrading page says before the plane starts, or a gitops plane does not read the kind.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "The OpenBao policy `troupe-plane-trigger-signatures` now also covers `troupe-channel-*`",
+        "detail": "Write it again from the OpenBao page before the first channel is made; the plane's role is unchanged, and the Overview says the grant is missing until then.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "One more migration, `own_notification_channels`,",
+        "detail": "additive (`user_id` on a channel, `name` on a push subscription). Before rolling back past this release, run `DELETE FROM notification_channels WHERE user_id IS NOT NULL`, or the older plane treats people's own webhooks as the organisation's and posts everybody's events to them.",
+        "refs": []
+      }
+    ]
+  },
+  {
     "version": "0.54.0-beta",
     "date": "2026-12-03",
     "title": "Your platform tells you itself, a rerun on request, and web apps as artifacts",
