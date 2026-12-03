@@ -1,7 +1,7 @@
 defmodule Troupe.UI.TUI.NotificationsPage do
   @moduledoc """
   `/notifications`: what the person chose to be told of and where, read from the plane
-  (`Troupe.Client.Notifications`), in a frame drawn as `/profiles` draws its own.
+  (`Troupe.Client.notification_choices/1`), in a frame drawn as `/profiles` draws its own.
 
   First the line that says where it is changed: the Notifications page of the desktop app
   or the web app, which keeps it with the account. Then the matrix: one row per event, one
@@ -20,7 +20,7 @@ defmodule Troupe.UI.TUI.NotificationsPage do
   alias ExRatatui.Layout.Rect
   alias ExRatatui.Text.{Line, Span}
   alias ExRatatui.Widgets.{Block, Paragraph}
-  alias Troupe.Client.Notifications
+  alias Troupe.Client
   alias Troupe.UI.TUI.Theme
 
   @pointer "Read here. You change it on the Notifications page of the Troupe desktop app or " <>
@@ -41,9 +41,9 @@ defmodule Troupe.UI.TUI.NotificationsPage do
   @doc "Reads the choices again."
   @spec load(t()) :: t()
   def load(page) do
-    case Notifications.choices() do
+    case Client.notification_choices() do
       {:ok, choices} -> %{page | choices: choices, error: nil}
-      {:error, reason} -> %{page | choices: nil, error: Notifications.refusal(reason)}
+      {:error, reason} -> %{page | choices: nil, error: Client.notification_refusal(reason)}
     end
   end
 
@@ -111,8 +111,8 @@ defmodule Troupe.UI.TUI.NotificationsPage do
   # Events by channels where every column fits; else a block per channel.
   defp matrix(%{channels: channels, on: on}, width) do
     first =
-      Notifications.events()
-      |> Enum.map(&String.length(Notifications.event_words(&1)))
+      Client.notification_events()
+      |> Enum.map(&String.length(Client.notification_event_words(&1)))
       |> Enum.max()
 
     columns = Enum.map(channels, &max(String.length(&1.label), 3))
@@ -131,9 +131,9 @@ defmodule Troupe.UI.TUI.NotificationsPage do
         ])
 
       rows =
-        for event <- Notifications.events() do
+        for event <- Client.notification_events() do
           Line.new([
-            Span.new(String.pad_trailing(Notifications.event_words(event), first))
+            Span.new(String.pad_trailing(Client.notification_event_words(event), first))
             | for {channel, w} <- Enum.zip(channels, columns) do
                 cell(Map.get(on, {event, channel.name}), w)
               end
@@ -144,9 +144,9 @@ defmodule Troupe.UI.TUI.NotificationsPage do
     else
       Enum.flat_map(channels, fn channel ->
         [Line.new([Span.new(channel.label, style: Theme.style(:accent, [:bold]))])] ++
-          for event <- Notifications.events() do
+          for event <- Client.notification_events() do
             Line.new([
-              Span.new("  " <> String.pad_trailing(Notifications.event_words(event), first)),
+              Span.new("  " <> String.pad_trailing(Client.notification_event_words(event), first)),
               cell(Map.get(on, {event, channel.name}), 3)
             ])
           end

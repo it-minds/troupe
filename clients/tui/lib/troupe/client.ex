@@ -1164,6 +1164,25 @@ defmodule Troupe.Client do
   @spec profile_refusal(term(), String.t() | nil) :: String.t()
   def profile_refusal(reason, name \\ nil), do: Troupe.Client.Profiles.refusal(reason, name)
 
+  @doc """
+  What the person chose to be told of and where, read from the plane they are signed in
+  to (`me.notifications`), for `/notifications`: `Troupe.Client.Notifications.choices/1`.
+  """
+  @spec notification_choices(origin() | nil) :: {:ok, map()} | {:error, term()}
+  def notification_choices(origin \\ nil), do: Troupe.Client.Notifications.choices(origin)
+
+  @doc "The events a person is told of, in the order every page lists them."
+  @spec notification_events() :: [String.t()]
+  def notification_events, do: Troupe.Client.Notifications.events()
+
+  @doc "An event as a row says it."
+  @spec notification_event_words(String.t()) :: String.t()
+  def notification_event_words(event), do: Troupe.Client.Notifications.event_words(event)
+
+  @doc "Why the choices could not be shown, in a sentence."
+  @spec notification_refusal(term()) :: String.t()
+  def notification_refusal(reason), do: Troupe.Client.Notifications.refusal(reason)
+
   @doc "The origin of the plane `troupe --remote` opens without an argument."
   @spec default_plane() :: origin() | nil
   def default_plane, do: Remote.default_plane()
