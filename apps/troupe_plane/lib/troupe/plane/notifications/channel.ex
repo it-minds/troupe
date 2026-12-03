@@ -29,6 +29,10 @@ defmodule Troupe.Plane.Notifications.Channel do
   **Lifecycle only.** The event a channel is handed is the fixed payload
   `Troupe.Plane.Notifications.Events` builds: event, session, team, state, reason, link, at.
   A channel sends no more than that, whatever its transport could carry.
+
+  **No public contract.** An internal seam of the plane's release: it may change in any
+  release, every implementation is in the tree, and a chat tool is reached through a
+  webhook channel rather than code written for it.
   """
 
   @typedoc "The fixed payload of one event, with string keys, as `Events` builds it."
