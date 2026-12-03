@@ -2071,6 +2071,8 @@ defmodule Troupe.Plane.Admin do
       # Whether each running pod session's last turn read the memory in force for it now.
       standing = Memory.standing(sessions)
       pods = Fleet.pod_names(Enum.map(sessions, & &1.worker_id))
+      # Whether the harness offered each a rerun, when, and what its owner answered.
+      asked = Troupe.Plane.Proposals.asked(Enum.map(sessions, & &1.id))
 
       {:ok,
        sessions
@@ -2079,7 +2081,8 @@ defmodule Troupe.Plane.Admin do
            |> Map.put(:memory, standing[&1.id])
            # The pod an active session is on, by name, and `nil` for none: an `active` row
            # on no pod is one the scaler counts and no pod runs.
-           |> Map.put(:pod, pods[&1.worker_id]))
+           |> Map.put(:pod, pods[&1.worker_id])
+           |> Map.put(:proposals, Map.get(asked, &1.id, [])))
        )
        |> Names.decorate(owner: :owner_name)}
     end

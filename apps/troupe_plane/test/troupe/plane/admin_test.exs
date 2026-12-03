@@ -1614,6 +1614,6 @@ defmodule Troupe.Plane.AdminTest do
   defp expected_session_keys do
     ~w(agent archived archived_by epoch erases_at failed_reason github has_prompt id last_active_at last_seq lifespan memory)a ++
       ~w(object_bytes owner pinned)a ++
-      ~w(pinned_by pod profile repositories repository sensitive state visibility workspace_bytes)a
+      ~w(pinned_by pod profile proposals repositories repository sensitive state visibility workspace_bytes)a
   end
 end

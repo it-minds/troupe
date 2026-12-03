@@ -176,7 +176,7 @@ export function answeredLine(p: ProposalState, mine: boolean): string {
       if (p.result?.yaml) return `${who} took the Trigger resource that would rerun ${title}, to commit to the repository this plane's triggers come from. It is not on: nothing reruns it until that file is committed and applied.`;
       return `${who} turned on a rerun of ${title}, ${scheduleWords(p.result?.cron ?? p.draft.source.cron)}.`;
     case "later":
-      return mine ? `Not now: not asked again in this session about ${title}.` : `${who} said not now to rerunning ${title}.`;
+      return mine ? `Not now: asked again when ${title} is published next, or when you ask your agent.` : `${who} said not now to rerunning ${title}.`;
     case "never":
       return mine ? `You won't be asked about rerunning ${title} again.` : `${who} said never for rerunning ${title}.`;
     default:
@@ -203,4 +203,29 @@ export function proposalRefusal(e: unknown, decision: ProposalDecision): string 
   const lead = decision === "accepted" ? "It was not turned on" : "Your answer was not kept";
   if (e instanceof TroupeRpcError && e.code === ErrorCodes.method_not_found) return `${lead}: this plane does not turn on a proposed trigger yet.`;
   return `${lead}: ${errorText(e)}.`;
+}
+
+/** What a session's owner answered to a rerun, in the console's words (troupe #1355). */
+export function askedAnswer(answer: string | null): string {
+  switch (answer) {
+    case "accepted":
+      return "turned on";
+    case "later":
+      return "not now";
+    case "never":
+      return "never";
+    default:
+      return "not answered";
+  }
+}
+
+/**
+ * The line a session's last rerun question is said in: the day it was asked, whether the
+ * person asked the agent for it, and the answer, `null` where it was never asked.
+ */
+export function askedLine(asked: Array<{ at: string; by: string | null; answer: string | null }> | undefined): string | null {
+  const last = asked?.at(-1);
+  if (!last) return null;
+  const how = last.by === "request" ? "asked for" : "asked";
+  return `${how} ${last.at.slice(0, 10)} · ${askedAnswer(last.answer)}`;
 }

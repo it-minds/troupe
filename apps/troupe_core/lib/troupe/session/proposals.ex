@@ -1,20 +1,37 @@
 defmodule Troupe.Session.Proposals do
   @moduledoc """
   What the harness offers a session's owner (#1208): `proposal_made`, written when the root
-  comes to rest, and `proposal_answered`, written once, at the first answer.
+  comes to rest or when the person asks the agent for it, and `proposal_answered`, written
+  once, at the first answer.
 
-  A proposal is not a question. Nothing waits for it: the agent is at rest when it is made,
-  it is in no `pending_*` and in no "Waiting for you", and a turn goes on while it is open.
-  Only the session's owner answers it, which the gateway and the plane check: `later` and
-  `never` here (`answer/4`), a yes on the plane, which does what the proposal drafted and
-  tells the pod (`decided/3`). The first answer wins; a second is refused, saying so.
+  A proposal is not a question. Nothing waits for it: it is in no `pending_*` and in no
+  "Waiting for you", and a turn goes on while it is open. Only the session's owner answers
+  it, which the gateway and the plane check: `later` and `never` here (`answer/4`), a yes on
+  the plane, which does what the proposal drafted and tells the pod (`decided/3`). The first
+  answer wins; a second is refused, saying so.
 
   A projection like `Session.Checkpoints`, after it in the tree: it subscribes, folds the
   log (`Proposals.TriggerRule` for the one kind there is), and at the root's rest, never
   during a turn, asks the host (`Troupe.Proposals`) whether to propose what the rule
-  drafted, which on a pod is the plane, holding the team's switch, the owner's `never`s and
-  what reruns already. Once per session per kind. Where the host installed nothing, as on
-  a person's machine, it does not start: nothing there schedules.
+  drafted, which on a pod is the plane, holding the team's switch, the owner's `never`s,
+  what reruns already and whether triggers are its own or a repository's, read each time.
+  Where the host installed nothing, as on a person's machine, it does not start: nothing
+  there schedules.
+
+  The rule asks about an artifact once, and again only where the first answer left it open:
+  never while a proposal of its kind is open; after `later`, at the next publish of the same
+  artifact; after a proposal that could make nothing (a yes that handed over a file to
+  commit), only once the plane answers that a yes would now make it. A `never`, or a yes
+  that turned a rerun on, closes it. Where a publish could have led to a proposal and did
+  not, the session gets one line saying why (`config_note`, key `proposals`), once for each
+  reason.
+
+  The person's own request is `request/2`, the tool `propose_rerun`: the same draft and the
+  same check, held to none of the rule's once, and made only where a yes would turn the
+  rerun on; otherwise the agent is told why, in the plane's words, and no card is made.
+
+  Each proposal made and each `later` or `never` is told to the host (`Troupe.Proposals.record/2`),
+  which on a pod is the plane's audit trail; a yes is the plane's own to record.
 
   A crash here restarts nothing else, and a fold that raises makes no proposal from then on
   in this tree.
@@ -31,12 +48,17 @@ defmodule Troupe.Session.Proposals do
 
   @options ~w(accepted later never)
 
+  @gitops "this plane's triggers are kept in a repository, so nothing can be turned on from " <>
+            "a session: a team admin commits a Trigger resource there"
+
   defstruct session_id: nil,
             rule: nil,
             last_seq: 0,
             n: 0,
-            made: MapSet.new(),
-            checked: MapSet.new(),
+            # By key: the last proposal's `mode`, `at`, and its `answer` with `answered_at`.
+            asked: %{},
+            # The lines already said, so each reason is said once.
+            told: MapSet.new(),
             open: %{},
             answered: %{},
             reruns: []
@@ -76,6 +98,23 @@ defmodule Troupe.Session.Proposals do
     GenServer.call(Troupe.Registry.proposals(session_id), {:decided, id, data}, 15_000)
   catch
     :exit, _ -> {:error, "this session makes no proposals"}
+  end
+
+  @doc """
+  The person's request, through the agent, for a rerun of `artifact` (one this session
+  published) on `schedule`, with `instruction` where given: `{:ok, proposal_made's data}`
+  once the card is in the session, or `{:error, sentence}` saying why none was made.
+  """
+  @spec request(String.t(), String.t(), String.t(), String.t() | nil) ::
+          {:ok, map()} | {:error, String.t()}
+  def request(session_id, artifact, schedule, instruction \\ nil) do
+    GenServer.call(
+      Troupe.Registry.proposals(session_id),
+      {:request, artifact, schedule, instruction},
+      30_000
+    )
+  catch
+    :exit, _ -> {:error, "this session makes no proposals: nothing here schedules"}
   end
 
   @doc "The open proposals, each as `proposal_made` carries it."
@@ -141,7 +180,17 @@ defmodule Troupe.Session.Proposals do
       when decision in ["later", "never"] do
     with {:ok, proposal} <- closed(state, id),
          :ok <- keep_never(state.session_id, proposal, decision) do
-      {:reply, :ok, write_answer(state, id, %{"id" => id, "decision" => decision}, actor)}
+      state = write_answer(state, id, %{"id" => id, "decision" => decision}, actor)
+
+      record(state.session_id, %{
+        "event" => "answered",
+        "id" => id,
+        "kind" => proposal["kind"],
+        "key" => proposal["key"],
+        "decision" => decision
+      })
+
+      {:reply, :ok, state}
     else
       {:error, _reason} = refused -> {:reply, refused, state}
     end
@@ -174,6 +223,13 @@ defmodule Troupe.Session.Proposals do
           |> put_present("by_name", data["by_name"])
 
         {:reply, :ok, write_answer(state, id, answer, data["actor"])}
+    end
+  end
+
+  def handle_call({:request, artifact, schedule, instruction}, _from, state) do
+    case requested(state, artifact, schedule, instruction) do
+      {:ok, state, data} -> {:reply, {:ok, data}, state}
+      {:error, reason} -> {:reply, {:error, reason}, state}
     end
   end
 
@@ -221,12 +277,13 @@ defmodule Troupe.Session.Proposals do
        when is_map_key(state.open, id) or is_map_key(state.answered, id),
        do: state
 
-  defp own(state, %Event{type: "proposal_made", data: data}) do
+  defp own(state, %Event{type: "proposal_made", data: data} = event) do
+    asked = %{"mode" => data["mode"] || "direct", "at" => day(event), "answer" => nil}
+
     %{
       state
       | n: state.n + 1,
-        made: MapSet.put(state.made, data["kind"]),
-        checked: MapSet.put(state.checked, data["key"]),
+        asked: Map.put(state.asked, data["key"], asked),
         open: Map.put(state.open, data["id"], data)
     }
   end
@@ -235,7 +292,7 @@ defmodule Troupe.Session.Proposals do
        when is_map_key(state.answered, id),
        do: state
 
-  defp own(state, %Event{type: "proposal_answered", data: %{"id" => id} = data}) do
+  defp own(state, %Event{type: "proposal_answered", data: %{"id" => id} = data} = event) do
     proposal = state.open[id]
 
     reruns =
@@ -265,13 +322,30 @@ defmodule Troupe.Session.Proposals do
           state.reruns
       end
 
+    asked =
+      case proposal && state.asked[proposal["key"]] do
+        %{} = asked ->
+          Map.put(
+            state.asked,
+            proposal["key"],
+            Map.merge(asked, %{"answer" => data["decision"], "answered_at" => day(event)})
+          )
+
+        nil ->
+          state.asked
+      end
+
     %{
       state
       | open: Map.delete(state.open, id),
         answered: Map.put(state.answered, id, data["decision"]),
-        reruns: reruns
+        reruns: reruns,
+        asked: asked
     }
   end
+
+  defp own(state, %Event{type: "config_note", data: %{"key" => "proposals", "message" => line}}),
+    do: %{state | told: MapSet.put(state.told, line)}
 
   defp own(state, _event), do: state
 
@@ -289,29 +363,65 @@ defmodule Troupe.Session.Proposals do
     state = %{state | rule: TriggerRule.rested(state.rule)}
 
     cond do
-      is_nil(draft) -> state
+      is_nil(draft) ->
+        state
+
       # A sensitive session proposes nothing: a trigger made from it would rerun what read
       # the data, and publish where it may not.
-      Sensitive.mark_of(state.session_id) -> state
-      MapSet.member?(state.made, draft["kind"]) -> state
-      MapSet.member?(state.checked, draft["key"]) -> state
-      true -> propose(%{state | checked: MapSet.put(state.checked, draft["key"])}, draft)
+      Sensitive.mark_of(state.session_id) ->
+        tell(
+          state,
+          draft,
+          "this session is sensitive, and a rerun would read the same data and publish it again"
+        )
+
+      # One card of a kind at a time: the open one is there to answer.
+      Enum.any?(state.open, fn {_id, open} -> open["kind"] == draft["kind"] end) ->
+        state
+
+      true ->
+        again(state, draft, state.asked[draft["key"]])
     end
   end
 
-  defp propose(state, draft) do
-    case Troupe.Proposals.check(state.session_id, draft) do
-      {:ok, %{"propose" => true} = answer} ->
-        data =
-          draft
-          |> Map.put("id", "proposal-#{state.n + 1}")
-          |> Map.put("options", options_for(answer["mode"]))
-          |> Map.put("mode", answer["mode"] || "direct")
-          |> Map.update!("draft", &Map.merge(&1, answer["draft"] || %{}))
-          |> put_present("reason", answer["reason"])
+  # Whether the rule asks about this artifact again, by how the last proposal was answered.
+  defp again(state, draft, nil), do: by_rule(state, draft, nil)
+  defp again(state, draft, %{"answer" => "later"}), do: by_rule(state, draft, nil)
 
-        {:ok, _seq} = Log.append(state.session_id, ["root"], :proposal_made, data)
-        own(state, %Event{type: "proposal_made", data: normal_data(data)})
+  defp again(state, draft, %{"answer" => "never"} = asked),
+    do: tell(state, draft, "it was answered never on #{asked["answered_at"]}")
+
+  defp again(state, draft, %{"answer" => "accepted", "mode" => "direct"} = asked),
+    do:
+      tell(
+        state,
+        draft,
+        "a trigger turned on from this session on #{asked["answered_at"]} reruns it"
+      )
+
+  # A yes that made nothing does not count: asked again once the plane would make it.
+  defp again(state, draft, %{"answer" => "accepted", "mode" => mode} = asked),
+    do: by_rule(state, draft, {mode, asked["answered_at"]})
+
+  defp again(state, draft, _asked), do: by_rule(state, draft, nil)
+
+  defp by_rule(state, draft, unless) do
+    case check(state, draft) do
+      {:ok, %{"propose" => true, "mode" => mode}}
+      when is_tuple(unless) and elem(unless, 0) == mode ->
+        tell(
+          state,
+          draft,
+          "the Trigger file to commit was handed over on #{elem(unless, 1)}, and this plane " <>
+            "still keeps its triggers in a repository"
+        )
+
+      {:ok, %{"propose" => true} = answer} ->
+        {state, _data} = make(state, draft, answer, "rule")
+        state
+
+      {:ok, %{"reason" => reason}} when is_binary(reason) ->
+        tell(state, draft, reason)
 
       {:ok, _not_now} ->
         state
@@ -320,10 +430,123 @@ defmodule Troupe.Session.Proposals do
         Logger.info("troupe: #{state.session_id} proposes nothing: #{inspect(reason)}")
         state
     end
+  end
+
+  # The person's request: the same draft and check, held to none of the rule's once.
+  defp requested(%{rule: nil}, _artifact, _schedule, _instruction),
+    do: {:error, "this session makes no proposals now"}
+
+  defp requested(state, artifact, schedule, instruction) do
+    with :ok <- not_sensitive(state),
+         :ok <- asked_in_turn(state),
+         {:ok, draft} <- TriggerRule.requested(state.rule, artifact, schedule, instruction),
+         :ok <- not_open(state, draft) do
+      case check(state, draft) do
+        {:ok, %{"propose" => true, "mode" => "gitops"}} ->
+          {:error, "nothing proposed: " <> @gitops}
+
+        {:ok, %{"propose" => true, "mode" => "unavailable"} = answer} ->
+          {:error, "nothing proposed: " <> (answer["reason"] || "the profile would stop a run")}
+
+        {:ok, %{"propose" => true} = answer} ->
+          {state, data} = make(state, draft, answer, "request")
+          {:ok, state, data}
+
+        {:ok, answer} ->
+          {:error, "nothing proposed: " <> (answer["reason"] || "the plane said not to")}
+
+        {:error, reason} ->
+          Logger.info("troupe: #{state.session_id} could not check a request: #{inspect(reason)}")
+          {:error, "nothing proposed: the plane could not be asked from here; try again later"}
+      end
+    end
+  end
+
+  defp not_sensitive(state) do
+    if Sensitive.mark_of(state.session_id),
+      do:
+        {:error,
+         "nothing proposed: this session is sensitive, and a rerun would read the same data and publish it again"},
+      else: :ok
+  end
+
+  # Only a turn a person's words began: the agent does not put a schedule to them unasked.
+  defp asked_in_turn(%{rule: %TriggerRule{words: [_ | _]}}), do: :ok
+
+  defp asked_in_turn(_state),
+    do:
+      {:error,
+       "nothing proposed: a rerun is proposed only when the person asks for one in this turn"}
+
+  defp not_open(state, %{"key" => key}) do
+    if Enum.any?(state.open, fn {_id, open} -> open["key"] == key end),
+      do:
+        {:error,
+         "a proposal to rerun it is already open in this session: the person answers its card"},
+      else: :ok
+  end
+
+  defp check(state, draft) do
+    Troupe.Proposals.check(state.session_id, draft)
   catch
     :exit, reason ->
       Logger.warning("troupe: #{state.session_id} could not make a proposal: #{inspect(reason)}")
+      {:error, reason}
+  end
+
+  defp make(state, draft, answer, by) do
+    data =
+      draft
+      |> Map.put("id", "proposal-#{state.n + 1}")
+      |> Map.put("options", options_for(answer["mode"]))
+      |> Map.put("mode", answer["mode"] || "direct")
+      |> Map.update!("draft", &Map.merge(&1, answer["draft"] || %{}))
+      |> put_present("reason", answer["reason"])
+
+    {:ok, _seq} = Log.append(state.session_id, ["root"], :proposal_made, data)
+    data = normal_data(data)
+
+    record(state.session_id, %{
+      "event" => "made",
+      "id" => data["id"],
+      "kind" => data["kind"],
+      "key" => data["key"],
+      "mode" => data["mode"],
+      "by" => by
+    })
+
+    {own(state, %Event{type: "proposal_made", data: data, ts: now()}), data}
+  end
+
+  # One line in the session saying why a publish led to no proposal, once for each reason.
+  defp tell(state, draft, reason) do
+    title = get_in(draft, ["draft", "artifact", "title"])
+    line = "No rerun of #{quoted(title)} is offered: #{reason}."
+
+    if MapSet.member?(state.told, line) do
       state
+    else
+      {:ok, _seq} =
+        Log.append(state.session_id, ["root"], :config_note, %{
+          "key" => "proposals",
+          "message" => line
+        })
+
+      %{state | told: MapSet.put(state.told, line)}
+    end
+  end
+
+  # Told to the host as it happens, never waited for: an audit row is not the session's.
+  defp record(session_id, data) do
+    {:ok, _pid} =
+      Task.start(fn ->
+        case Troupe.Proposals.record(session_id, data) do
+          :ok -> :ok
+          other -> Logger.info("troupe: #{session_id} proposal not recorded: #{inspect(other)}")
+        end
+      end)
+
+    :ok
   end
 
   # A proposal that cannot be carried out here is still said, with why, and only waved off.
@@ -350,8 +573,21 @@ defmodule Troupe.Session.Proposals do
 
   defp write_answer(state, id, data, actor) do
     {:ok, _seq} = Log.append(state.session_id, ["root"], :proposal_answered, data, actor)
-    own(state, %Event{type: "proposal_answered", data: normal_data(Map.put(data, "id", id))})
+
+    own(state, %Event{
+      type: "proposal_answered",
+      data: normal_data(Map.put(data, "id", id)),
+      ts: now()
+    })
   end
+
+  defp day(%Event{ts: ts}) when is_binary(ts) and byte_size(ts) >= 10, do: binary_part(ts, 0, 10)
+  defp day(_event), do: binary_part(now(), 0, 10)
+
+  defp now, do: DateTime.utc_now() |> DateTime.to_iso8601()
+
+  defp quoted(title) when is_binary(title) and title != "", do: "\"#{title}\""
+  defp quoted(_none), do: "this report"
 
   defp put_present(map, _key, nil), do: map
   defp put_present(map, key, value), do: Map.put(map, key, value)

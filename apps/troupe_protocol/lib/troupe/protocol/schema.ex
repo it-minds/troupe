@@ -426,7 +426,9 @@ defmodule Troupe.Protocol.Schema do
       # held until a prompt is under it again (#1050). Key
       # `memory_proposals`: an administrator accepted or declined what an agent of the
       # session proposed for a team's or the organisation's memory (#55); `proposal` is its
-      # id, and the message says which and why.
+      # id, and the message says which and why. Key `proposals`: a publish at the root's
+      # rest could have led to a `proposal_made` and did not, the message saying why, each
+      # sentence once (#1355).
       "config_note" => %{
         "key" => required(:string),
         "message" => required(:string),
@@ -800,7 +802,8 @@ defmodule Troupe.Protocol.Schema do
         "display_name" => optional(:string)
       },
       # Something the harness offers the session's owner, written at the root's rest and
-      # never during a turn; nothing waits for it. `kind` says what (`trigger`, a schedule
+      # never during a turn, or when the person asked the agent for it (`propose_rerun`,
+      # #1355); nothing waits for it. `kind` says what (`trigger`, a schedule
       # that reruns what the session published), `key` what "the same thing" is
       # (`artifact:<id>`), `title` the question, `why` the one sentence naming what
       # prompted it, `draft` what a yes makes, as the owner may edit it, `options` the

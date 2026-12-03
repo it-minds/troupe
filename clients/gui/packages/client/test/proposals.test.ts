@@ -8,6 +8,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
   answeredLine,
+  askedLine,
   cronOf,
   editsOf,
   emptyTranscript,
@@ -116,5 +117,21 @@ describe("the schedule and the card's words", () => {
     assert.deepEqual(editsOf(draft, draft.source.cron, draft.prompt_template, 1_000_000), {});
     assert.deepEqual(editsOf(draft, "0 7 * * 1-5", draft.prompt_template, 2_000_000), { cron: "0 7 * * 1-5", budget_micros: 2_000_000 });
     assert.equal(runsLine(draft), "Runs as you, on build, up to $1.00 a run; each run is a new version of “Weekly numbers”, and you are asked to review it.");
+  });
+});
+
+describe("whether a session was asked (troupe #1355)", () => {
+  it("says the last time, by rule or asked for, and the answer; nothing where it never was", () => {
+    assert.equal(askedLine([]), null);
+    assert.equal(askedLine(undefined), null);
+    assert.equal(
+      askedLine([
+        { at: "2026-12-01T09:00:00Z", by: "rule", answer: "later" },
+        { at: "2026-12-03T10:00:00Z", by: "request", answer: null },
+      ]),
+      "asked for 2026-12-03 · not answered",
+    );
+    assert.equal(askedLine([{ at: "2026-12-01T09:00:00Z", by: "rule", answer: "accepted" }]), "asked 2026-12-01 · turned on");
+    assert.equal(askedLine([{ at: "2026-12-01T09:00:00Z", by: "rule", answer: "never" }]), "asked 2026-12-01 · never");
   });
 });
