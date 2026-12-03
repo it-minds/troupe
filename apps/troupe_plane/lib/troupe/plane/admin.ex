@@ -56,7 +56,7 @@ defmodule Troupe.Plane.Admin do
     Signing
   }
 
-  alias Troupe.Plane.Admin.NotificationChannels
+  alias Troupe.Plane.Admin.{MCPCall, NotificationChannels}
   alias Troupe.Plane.Control.TLS
   alias Troupe.Plane.Fleet.{Bundle, Extends, Provisioner, Scaler, SizeClass, Sweeper, Worker}
   alias Troupe.Plane.GitHub.Issue, as: GitHubIssue
@@ -4369,6 +4369,25 @@ defmodule Troupe.Plane.Admin do
          {:ok, host} <- host_of(url) do
       {:ok, %{host: host, allowed: ClusterPolicy.egress_allowed?(host)}}
     end
+  end
+
+  @doc """
+  Call one of a profile's MCP tools as the profile, from a pod of it, and say each step:
+  the credential, the connection, discovery and the call (`Troupe.Plane.Admin.MCPCall`).
+  A platform admin's; a tool the server does not mark read-only wants `confirm` equal to
+  its name. Audited without the arguments or the answer, and nothing of the answer kept.
+  """
+  @spec mcp_call(
+          actor(),
+          String.t(),
+          String.t(),
+          String.t() | nil,
+          map() | nil,
+          String.t() | nil
+        ) :: result()
+  def mcp_call(actor, profile, server, tool \\ nil, arguments \\ nil, confirm \\ nil) do
+    with :ok <- require_platform_admin(actor),
+         do: MCPCall.call(actor, profile, server, tool, arguments, confirm)
   end
 
   defp host_of(url) when is_binary(url) do

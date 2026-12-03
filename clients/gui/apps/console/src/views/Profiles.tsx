@@ -59,6 +59,7 @@ import type { DiffLine, Done } from "./bits";
 import { MemberView } from "./MemberView";
 import { MemoryEditor } from "./Memory";
 import { ProfileAgentsList } from "./ProfileAgents";
+import { ToolCall } from "./ToolCall";
 import { STATES, profileState } from "./Overview";
 import { RuleListsEditor, draftInvalid, draftOfRules, listsIn, ruleSetOf, rulesIn, rulesOfDraft } from "./RuleLists";
 import type { ActionWords, RuleDraft, RuleLists } from "./RuleLists";
@@ -181,7 +182,8 @@ export function Profiles(): JSX.Element {
 // -- a profile ---------------------------------------------------------------------------
 
 export function Profile({ name }: { name: string }): JSX.Element {
-  const { admin, me, notify } = useConsole();
+  const { admin, me, notify, role } = useConsole();
+  const platform = role === "platform_admin";
   const [load, reload] = useLoad(() => Promise.all([admin.profile(name, { effective: true }), admin.teams(), admin.provisioningMode().catch(() => null)]), [admin, name]);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -289,6 +291,12 @@ export function Profile({ name }: { name: string }): JSX.Element {
                     notify(`${name} is deleted.`);
                   }}
                 />
+              )}
+              {!busy && platform && (
+                <>
+                  <Region>Call a tool</Region>
+                  <ToolCall profile={name} servers={(detail.effective?.bundle?.entries ?? []).filter((e) => e.kind === "mcp_servers").map((e) => e.name)} />
+                </>
               )}
               {!busy && (
                 <>
