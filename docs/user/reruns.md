@@ -23,9 +23,26 @@ At the end of a turn, never in the middle of one, when all of these hold:
   "never" for this report nor hold five such reruns in the team, and no trigger reruns this
   artifact already.
 
-It asks once per session. Nothing waits for your answer: the session goes on, and you may
-answer later or not at all. Only you, the session's owner, answer; anybody else in the
-session reads that you were asked.
+It asks once about each report while a card is open, and asks again only where your answer
+left it open: after **Not now**, at the next publish of the same report; after a yes that
+only gave you a file to commit, once the platform holds its triggers itself. **Never** or a
+yes that turned the rerun on closes it. Where a publish could have led to the question and
+did not, a line in the chat says why: you answered on a date, a trigger reruns it already,
+your team does not let members schedule, or what else the platform said. Nothing waits for
+your answer: the session goes on, and you may answer later or not at all. Only you, the
+session's owner, answer; anybody else in the session reads that you were asked.
+
+## Asking your agent
+
+Ask in the session, "put this report on a schedule every Monday", and the agent raises the
+same question as a card (the tool `propose_rerun`), with the same draft and the same checks,
+whenever you ask, not only once. It schedules nothing itself: the card is yours to answer.
+Where nothing could be turned on (your team does not let members schedule, you hold five,
+the profile would stop a run, or the platform keeps its triggers in a repository), the agent
+tells you why instead, and no card appears. It never offers one unasked.
+
+An administrator reads on the console's Sessions page whether a session was asked, when, and
+what was answered.
 
 ## What it proposes
 
@@ -46,7 +63,8 @@ session reads that you were asked.
 ## Answering
 
 - **Desktop app and web app**: a card in the chat, its headline the question. **Turn on**
-  makes it; **Not now** leaves it for this session; **Never for this report** stops it being
+  makes it; **Not now** leaves it until the report is published again, or you ask your agent;
+  **Never for this report** stops it being
   asked about that report again, in any session. Afterwards a line says what you did.
 - **Console**: the same card where a session opens in the console.
 - **Terminal**: a line with the question, then `/proposal yes`, `/proposal later` or

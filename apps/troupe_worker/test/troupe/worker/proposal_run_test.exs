@@ -165,4 +165,21 @@ defmodule Troupe.Worker.ProposalRunTest do
     assert answered.actor.subject == "ada@example.test"
     assert {:error, %{message: "not_found"}} = Commands.handle("session.proposal.get", asked)
   end
+
+  test "the pod offers its sessions propose_rerun and records each proposal on the plane" do
+    on_exit(fn -> Troupe.Worker.Proposals.install() end)
+    Troupe.Proposals.uninstall()
+    refute Troupe.Tools.ProposeRerun in Application.get_env(:troupe_core, :extra_tools, [])
+
+    :ok = Troupe.Worker.Proposals.install()
+    assert Troupe.Tools.ProposeRerun in Application.get_env(:troupe_core, :extra_tools, [])
+
+    # With no link to the plane, a record is refused, never raised: it is best effort.
+    assert {:error, _} =
+             Troupe.Proposals.record("s-none", %{
+               "event" => "made",
+               "id" => "proposal-1",
+               "key" => "artifact:a"
+             })
+  end
 end

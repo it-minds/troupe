@@ -145,7 +145,7 @@ describe("a proposal in a team session", () => {
     expect(asked.textContent).toContain("It cannot run here unattended: the profile dev asks before web_fetch");
     expect(button("Turn on", asked)).toBeNull();
     button("Not now", asked)!.click();
-    await waitFor(() => says("Not now: not asked again in this session about “Weekly numbers”."), "the later line");
+    await waitFor(() => says("Not now: asked again when “Weekly numbers” is published next, or when you ask your agent."), "the later line");
   });
 
   it("shows anybody but the owner that the owner was asked, with no buttons", async () => {

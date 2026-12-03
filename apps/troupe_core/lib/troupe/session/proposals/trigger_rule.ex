@@ -21,6 +21,11 @@ defmodule Troupe.Session.Proposals.TriggerRule do
       (`terms.allow`, per-tool rules), `publish_artifact` first, so a run does not stop at
       the publish it exists for.
 
+  The same draft is what the person asks the agent for (`requested/4`, the tool
+  `propose_rerun`): any artifact the session published, on the schedule they named, with
+  their instruction where they gave one; a report built from no live read is theirs to put
+  on a schedule too, since they asked.
+
   Pure: `fold/2` takes durable events oldest first, `draft/1` answers at a rest, `rested/1`
   starts the next turn.
   """
@@ -65,6 +70,9 @@ defmodule Troupe.Session.Proposals.TriggerRule do
             owner: nil,
             started: %{},
             reads: [],
+            # Every artifact the session published, by id: the latest publish of each, with
+            # what the person had said in the turn that made it.
+            published: %{},
             # This turn's: what the person said, and the publish it ended with.
             words: [],
             publish: nil
@@ -141,7 +149,13 @@ defmodule Troupe.Session.Proposals.TriggerRule do
       %{name: "publish_artifact", args: args} ->
         case data["artifact"] do
           %{"id" => artifact_id} = artifact when is_binary(artifact_id) ->
-            %{s | publish: %{artifact: artifact, args: args}}
+            publish = %{artifact: artifact, args: args}
+
+            %{
+              s
+              | publish: publish,
+                published: Map.put(s.published, artifact_id, Map.put(publish, :words, s.words))
+            }
 
           _none ->
             s
@@ -176,16 +190,77 @@ defmodule Troupe.Session.Proposals.TriggerRule do
   def draft(%__MODULE__{reads: []}), do: nil
   def draft(%__MODULE__{triggered: true}), do: nil
 
-  def draft(%__MODULE__{} = s) do
-    if started_by_a_person?(s.origin), do: propose(s), else: nil
+  def draft(%__MODULE__{publish: publish, words: words} = s) do
+    if person_started?(s) do
+      propose(s, publish, schedule(Enum.join(words, "\n")), instruction(words), why(s.reads))
+    end
+  end
+
+  @doc """
+  The proposal the person asked the agent for: a rerun of `artifact_id`, one this session
+  published, on `schedule` (their words, as `read_schedule/1` reads them, or five-field cron
+  in UTC), with `instruction` as the run's where given, else what they said in the turn that
+  published it. `{:ok, proposal}` without its `id`, or `{:error, sentence}`.
+  """
+  @spec requested(t(), String.t(), String.t(), String.t() | nil) ::
+          {:ok, map()} | {:error, String.t()}
+  def requested(%__MODULE__{} = s, artifact_id, schedule, instruction) do
+    with :ok <- person_started(s),
+         {:ok, publish} <- published(s, artifact_id),
+         {:ok, schedule} <- read_schedule(schedule) do
+      instruction =
+        case instruction do
+          text when is_binary(text) and text != "" -> instruction([text])
+          _none -> instruction(publish.words)
+        end
+
+      why =
+        if s.reads == [],
+          do: "Asked for in this session.",
+          else: "Asked for in this session. " <> why(s.reads)
+
+      {:ok, propose(s, publish, schedule, instruction, why)}
+    end
+  end
+
+  @doc "The ids of the artifacts this session published, sorted."
+  @spec published_ids(t()) :: [String.t()]
+  def published_ids(%__MODULE__{published: published}), do: published |> Map.keys() |> Enum.sort()
+
+  @doc "Whether a person started the session, which nothing reruns already."
+  @spec person_started?(t()) :: boolean()
+  def person_started?(%__MODULE__{triggered: true}), do: false
+  def person_started?(%__MODULE__{origin: origin}), do: started_by_a_person?(origin)
+
+  defp person_started(s) do
+    if person_started?(s),
+      do: :ok,
+      else: {:error, "a session something other than a person started already recurs"}
+  end
+
+  defp published(s, artifact_id) do
+    case s.published[artifact_id] do
+      %{} = publish ->
+        {:ok, publish}
+
+      nil ->
+        made =
+          case published_ids(s) do
+            [] -> "it has published none yet"
+            ids -> "it published #{Words.and_list(Enum.map(ids, &"`#{&1}`"))}"
+          end
+
+        {:error,
+         "only an artifact this session published can be put on a schedule from here, and " <>
+           "#{inspect(artifact_id)} is not one: #{made}"}
+    end
   end
 
   defp started_by_a_person?(nil), do: true
   defp started_by_a_person?(%{"kind" => "user"}), do: true
   defp started_by_a_person?(_other), do: false
 
-  defp propose(%__MODULE__{publish: %{artifact: artifact, args: args}} = s) do
-    {cron, schedule} = schedule(Enum.join(s.words, "\n"))
+  defp propose(s, %{artifact: artifact, args: args}, {cron, schedule}, instruction, why) do
     title = args["title"] || artifact["title"] || artifact["id"]
     visibility = args["visibility"]
 
@@ -193,12 +268,12 @@ defmodule Troupe.Session.Proposals.TriggerRule do
       "kind" => "trigger",
       "key" => "artifact:" <> artifact["id"],
       "title" => "Rerun this report #{schedule}?",
-      "why" => why(s.reads),
+      "why" => why,
       "draft" => %{
         "name" => name(title),
         "schedule" => schedule,
         "source" => %{"kind" => "schedule", "cron" => cron, "tz" => "UTC"},
-        "prompt_template" => prompt(s, artifact, title),
+        "prompt_template" => prompt(s, instruction, artifact, title),
         "profile" => s.profile,
         "agent" => s.agent,
         "visibility" => if(s.visibility == "team", do: "team", else: "private"),
@@ -311,20 +386,51 @@ defmodule Troupe.Session.Proposals.TriggerRule do
     end)
   end
 
+  @doc """
+  The schedule a person named when they asked for a rerun: `{:ok, {cron, words}}` from their
+  words as `schedule/1` reads them, or from five-field cron (in UTC, said as it is), or
+  `{:error, sentence}` where it is neither, rather than a week they did not ask for.
+  """
+  @spec read_schedule(String.t() | nil) :: {:ok, {String.t(), String.t()}} | {:error, String.t()}
+  def read_schedule(text) when is_binary(text) do
+    cron = String.trim(text)
+
+    cond do
+      cron =~ ~r/^[0-9*\/,\-]+( +[0-9*\/,\-]+){4}$/ ->
+        cron = String.replace(cron, ~r/ +/, " ")
+        {:ok, {cron, "on the schedule #{cron} (UTC)"}}
+
+      String.downcase(text) =~ ~r/\b(weekly|every week|each week)\b/ ->
+        {:ok, {@default_cron, "every week"}}
+
+      (read = schedule(text)) != {@default_cron, "every week"} ->
+        {:ok, read}
+
+      true ->
+        {:error,
+         "the schedule #{inspect(text)} is not one this reads: say every day, every weekday, " <>
+           "every Monday (or another day), every week or every month, or give five-field cron in UTC"}
+    end
+  end
+
+  def read_schedule(_other), do: read_schedule("")
+
   # -- the prompt -----------------------------------------------------------------
+
+  # The instruction a run starts from: the first thing the person said, cut to size.
+  defp instruction(words) do
+    case Enum.reject(words, &(String.trim(&1) == "")) do
+      [first | _] -> Text.cut(String.trim(first), @max_instruction_bytes)
+      [] -> nil
+    end
+  end
 
   # The run republishes by `id` alone: a new version keeps who reads the artifact, and one
   # that named an audience would be refused.
-  defp prompt(s, artifact, title) do
-    instruction =
-      case Enum.reject(s.words, &(String.trim(&1) == "")) do
-        [first | _] -> Text.cut(String.trim(first), @max_instruction_bytes)
-        [] -> "Make the report \"#{title}\" again."
-      end
-
+  defp prompt(s, instruction, artifact, title) do
     Enum.join(
       [
-        instruction,
+        instruction || "Make the report \"#{title}\" again.",
         sources(s.reads),
         "Publish the result with publish_artifact as the next version of \"#{title}\": `id` " <>
           "`#{artifact["id"]}`, which keeps who reads it, and a `note` naming the date of this run."

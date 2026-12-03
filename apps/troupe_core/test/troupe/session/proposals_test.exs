@@ -111,13 +111,13 @@ defmodule Troupe.Session.ProposalsTest do
     assert facts["open_questions"] == [] and facts["open_approvals"] == []
     assert [%{"id" => "proposal-1"}] = Proposals.open(session.id)
 
-    # Once per session per kind: another publishing turn asks the host nothing more.
+    # While it is open, another publishing turn asks the host nothing more.
     turn(session, "and again")
     refute_received {:checked, _, _}
     assert [_one] = events_of_type(session.id, "proposal_made")
   end
 
-  test "nothing without a live read, nor where the host says not to",
+  test "nothing without a live read; where the host says not to, a line says why, once",
        %{install: install} = context do
     install.({:ok, %{"propose" => true, "mode" => "direct"}})
     session = reporting(context, [{:tools, [@publish]}, {:text, "Published."}])
@@ -125,13 +125,113 @@ defmodule Troupe.Session.ProposalsTest do
     refute_received {:checked, _, _}
 
     install.({:ok, %{"propose" => false, "reason" => "the team does not let members schedule"}})
-    other = reporting(%{context | workspace: context.workspace}, live_then_publish())
+
+    other =
+      reporting(
+        %{context | workspace: context.workspace},
+        live_then_publish() ++ [{:tools, [@publish]}, {:text, "Again."}]
+      )
+
     turn(other, "publish it")
     assert_receive {:checked, _, _}, 1_000
-    Process.sleep(100)
+    note = await_event(other.id, "config_note", 5_000)
+
+    assert note.data == %{
+             "key" => "proposals",
+             "message" =>
+               "No rerun of \"Weekly numbers\" is offered: the team does not let members schedule."
+           }
+
+    # Asked again at the next publish, since the plane may say otherwise now; the same
+    # reason is not said twice.
+    turn(other, "publish it again")
+    assert_receive {:checked, _, _}, 1_000
+    assert [_one] = events_of_type(other.id, "config_note")
 
     assert events_of_type(session.id, "proposal_made") == []
     assert events_of_type(other.id, "proposal_made") == []
+  end
+
+  test "after not now, the next publish of the same artifact is asked about again",
+       %{install: install} = context do
+    install.({:ok, %{"propose" => true, "mode" => "direct"}})
+
+    session =
+      reporting(context, live_then_publish() ++ [{:tools, [@publish]}, {:text, "Again."}])
+
+    turn(session, "publish it")
+    await_event(session.id, "proposal_made", 5_000)
+    assert :ok = Proposals.answer(session.id, "proposal-1", "later")
+    await_event(session.id, "proposal_answered", 5_000)
+
+    turn(session, "publish it again")
+    again = await_event(session.id, "proposal_made", 5_000)
+
+    assert [%{data: %{"id" => "proposal-1"}}, %{data: %{"id" => "proposal-2"}}] =
+             events_of_type(session.id, "proposal_made")
+
+    assert again.data["key"] == "artifact:art-weekly"
+  end
+
+  test "never, or a yes that turned it on, closes it, said in a line at the next publish",
+       %{install: install} = context do
+    install.({:ok, %{"propose" => true, "mode" => "direct"}})
+
+    session =
+      reporting(context, live_then_publish() ++ [{:tools, [@publish]}, {:text, "Again."}])
+
+    turn(session, "publish it")
+    await_event(session.id, "proposal_made", 5_000)
+    assert :ok = Proposals.answer(session.id, "proposal-1", "never")
+    await_event(session.id, "proposal_answered", 5_000)
+    assert_received {:checked, _, _}
+
+    turn(session, "publish it again")
+    note = await_event(session.id, "config_note", 5_000)
+
+    assert note.data["message"] =~
+             ~r/^No rerun of "Weekly numbers" is offered: it was answered never on \d{4}-\d\d-\d\d\.$/
+
+    refute_received {:checked, _, _}
+    assert [_one] = events_of_type(session.id, "proposal_made")
+  end
+
+  test "a yes that only handed over a file does not count: asked again once a yes would make it",
+       %{install: install} = context do
+    install.({:ok, %{"propose" => true, "mode" => "gitops"}})
+
+    session =
+      reporting(
+        context,
+        live_then_publish() ++
+          [{:tools, [@publish]}, {:text, "Again."}, {:tools, [@publish]}, {:text, "Once more."}]
+      )
+
+    turn(session, "publish it")
+    await_event(session.id, "proposal_made", 5_000)
+
+    yes = %{
+      "result" => %{
+        "yaml" => "kind: Trigger\n",
+        "path" => "triggers/reports/rerun-weekly-numbers.yaml"
+      },
+      "actor" => Actor.user("ada@example.test", "Ada")
+    }
+
+    assert :ok = Proposals.decided(session.id, "proposal-1", yes)
+    await_event(session.id, "proposal_answered", 5_000)
+
+    # Still a repository's: not asked again, and a line says so.
+    turn(session, "publish it again")
+    note = await_event(session.id, "config_note", 5_000)
+    assert note.data["message"] =~ "No rerun of \"Weekly numbers\" is offered: the Trigger file"
+    assert [_one] = events_of_type(session.id, "proposal_made")
+
+    # The plane holds its triggers now, read at this rest: asked again, as a yes makes it.
+    install.({:ok, %{"propose" => true, "mode" => "direct"}})
+    turn(session, "and once more")
+    again = await_event(session.id, "proposal_made", 5_000)
+    assert %{"id" => "proposal-2", "mode" => "direct"} = again.data
   end
 
   # A pod's first turn starts with its tree and may be over before this child reads the
@@ -272,7 +372,8 @@ defmodule Troupe.Session.ProposalsTest do
     assert Enum.any?(loaded, &(Jason.encode!(&1.data) =~ ~s("reruns":["rerun-weekly-numbers"])))
   end
 
-  test "a yes the plane answered with a file to commit is kept as not on", %{install: install} = context do
+  test "a yes the plane answered with a file to commit is kept as not on",
+       %{install: install} = context do
     install.({:ok, %{"propose" => true, "mode" => "gitops"}})
     session = reporting(context, live_then_publish())
     turn(session, "publish it")
@@ -280,7 +381,10 @@ defmodule Troupe.Session.ProposalsTest do
 
     yes = %{
       "edited" => [],
-      "result" => %{"yaml" => "kind: Trigger\n", "path" => "triggers/reports/rerun-weekly-numbers.yaml"},
+      "result" => %{
+        "yaml" => "kind: Trigger\n",
+        "path" => "triggers/reports/rerun-weekly-numbers.yaml"
+      },
       "actor" => Actor.user("ada@example.test", "Ada")
     }
 

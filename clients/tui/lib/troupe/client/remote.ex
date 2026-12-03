@@ -605,7 +605,7 @@ defmodule Troupe.Client.Remote do
     said =
       if decision == "never",
         do: "not proposed again for this report",
-        else: "not now: not asked again in this session"
+        else: "not now: asked again when the report is published next, or when you ask the agent"
 
     case Worker.answer_proposal(sid, id, decision) do
       {:error, %{data: %{"reason" => reason}}} when is_binary(reason) -> {:error, reason}

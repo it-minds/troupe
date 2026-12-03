@@ -13,8 +13,16 @@ defmodule Troupe.Plane.Proposals do
   `unavailable` with a sentence where the profile asks before or denies a tool the run would
   need, so the card does not offer a run that would stop at it.
 
+  The same check answers a proposal the rule drafted at a rest and one the person asked the
+  agent for (`propose_rerun`), so both are refused in the same words; a schedule the
+  scheduler cannot read is refused too.
+
   **Never.** Kept per person per kind and key (`proposal_declines`), whichever session it
   was said in.
+
+  **Asked.** Each proposal a pod made and each `later` or `never` it heard is kept in the
+  audit trail under the session (`record/2`), a yes where it is carried out, so
+  `admin.sessions.list` says whether a session was asked and what was answered (`asked/1`).
 
   **Yes.** `accept/4`, for the session's owner with their own token: the proposal is read
   from the pod, which holds it in the session's log, so the trigger is what the harness
@@ -71,9 +79,9 @@ defmodule Troupe.Plane.Proposals do
     with {:ok, team, owner} <- schedulable(session),
          :ok <- not_declined(owner, "trigger", proposal["key"]),
          :ok <- not_rerun(artifact),
-         :ok <- under_cap(team, owner) do
-      draft = proposal["draft"] || %{}
-
+         :ok <- under_cap(team, owner),
+         draft = proposal["draft"] || %{},
+         :ok <- readable(draft) do
       added = %{
         "notify" => [owner.subject],
         "visibility" => if(session.visibility == "team", do: "team", else: "private")
@@ -97,6 +105,17 @@ defmodule Troupe.Plane.Proposals do
 
   def check(%Session{}, _proposal),
     do: %{"propose" => false, "reason" => "the plane knows no such proposal"}
+
+  # The schedule a draft runs on, read as the scheduler reads it: the person may have named
+  # cron to the agent, which nothing on the pod checks.
+  defp readable(%{"source" => %{"cron" => cron}}) when is_binary(cron) do
+    case Cron.parse(cron) do
+      {:ok, _} -> :ok
+      {:error, reason} -> {:no, "the schedule #{cron} is not readable: #{reason}"}
+    end
+  end
+
+  defp readable(_draft), do: :ok
 
   defp schedulable(%Session{kind: "private"}),
     do: {:no, "a session on a computer has no schedule here"}
@@ -265,6 +284,82 @@ defmodule Troupe.Plane.Proposals do
   def never(_session, _kind, _key),
     do: {:error, Error.new(:invalid_params, %{reason: "kind and key are text"})}
 
+  # -- the audit trail ------------------------------------------------------------
+
+  @doc """
+  What the pod holding `session` says happened to one of its proposals, kept in the audit
+  trail under the session, as its owner: `made` (`proposal.made`, with `id`, `kind`, `key`,
+  `mode` and `by`, `rule` or `request`) or `answered` `later` or `never` (`proposal.answer`).
+  A yes is recorded where it is carried out, here (`accept/4`).
+  """
+  @spec record(Session.t(), map()) :: :ok | {:error, Error.t()}
+  def record(%Session{} = session, %{"event" => event, "id" => id, "key" => key} = params)
+      when event in ["made", "answered"] and is_binary(id) and is_binary(key) do
+    detail =
+      case event do
+        "made" -> Map.take(params, ~w(id kind key mode by))
+        "answered" -> Map.take(params, ~w(id kind key decision))
+      end
+
+    if event == "answered" and params["decision"] not in ["later", "never"] do
+      {:error,
+       Error.new(:invalid_params, %{reason: "an answer recorded from a pod is later or never"})}
+    else
+      action = if event == "made", do: "proposal.made", else: "proposal.answer"
+      {:ok, _} = Audit.record(session.owner_subject, action, session.id, detail, kind: "session")
+      :ok
+    end
+  end
+
+  def record(%Session{}, _params),
+    do:
+      {:error,
+       Error.new(:invalid_params, %{
+         reason: "event is made or answered, with the proposal's id and key"
+       })}
+
+  @doc """
+  Whether each of `session_ids` was asked, from the audit trail: by session, its proposals
+  oldest first, each `%{id, key, at, mode, by, answer, answered_at}`, `answer` `accepted`,
+  `later`, `never` or `nil` for one nobody answered. A session never asked is absent.
+  """
+  @spec asked([String.t()]) :: %{String.t() => [map()]}
+  def asked([]), do: %{}
+
+  def asked(session_ids) do
+    from(e in Audit.Event,
+      where:
+        e.subject_kind == "session" and e.subject_id in ^session_ids and
+          e.action in ["proposal.made", "proposal.answer"],
+      order_by: [asc: e.occurred_at, asc: e.id],
+      select: {e.subject_id, e.action, e.detail, e.occurred_at}
+    )
+    |> Repo.all()
+    |> Enum.reduce(%{}, fn
+      {sid, "proposal.made", detail, at}, acc ->
+        made = %{
+          id: detail["id"],
+          key: detail["key"],
+          at: at,
+          mode: detail["mode"],
+          by: detail["by"],
+          answer: nil,
+          answered_at: nil
+        }
+
+        Map.update(acc, sid, [made], &(&1 ++ [made]))
+
+      {sid, "proposal.answer", detail, at}, acc ->
+        Map.update(acc, sid, [], &Enum.map(&1, fn one -> answered(one, detail, at) end))
+    end)
+  end
+
+  # The first answer to a proposal is its answer; another for the same id changes nothing.
+  defp answered(%{id: id, answer: nil} = one, %{"id" => id} = detail, at),
+    do: %{one | answer: detail["decision"], answered_at: at}
+
+  defp answered(one, _detail, _at), do: one
+
   # -- yes ------------------------------------------------------------------------
 
   @doc """
@@ -279,9 +374,29 @@ defmodule Troupe.Plane.Proposals do
          {:ok, proposal} <- held_by_pod(worker, session, id),
          {:ok, team, owner} <- yes_allowed(session, proposal, user),
          {:ok, draft, edited} <- edited(proposal["draft"], edits || %{}) do
-      if Gitops.triggers_held?(),
-        do: handed_over(worker, session, team, id, draft, edited, user),
-        else: made(worker, session, team, owner, id, draft, edited)
+      answered =
+        if Gitops.triggers_held?(),
+          do: handed_over(worker, session, team, id, draft, edited, user),
+          else: made(worker, session, team, owner, id, draft, edited)
+
+      with {:ok, result} <- answered do
+        {:ok, _} =
+          Audit.record(
+            session.owner_subject,
+            "proposal.answer",
+            session.id,
+            %{
+              "id" => id,
+              "kind" => proposal["kind"],
+              "key" => proposal["key"],
+              "decision" => "accepted",
+              "made" => if(result["yaml"], do: "file", else: "trigger")
+            },
+            kind: "session"
+          )
+
+        answered
+      end
     end
   end
 
