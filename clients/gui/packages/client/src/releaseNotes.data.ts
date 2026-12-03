@@ -56,7 +56,7 @@ export const RELEASES: readonly ReleaseNotes[] = [
       {
         "tag": "changed",
         "headline": "No public plugin boundary before 1.0",
-        "detail": "Every extension seam is an internal behaviour with a named failure policy; chat tools are reached through one webhook channel (coming in #1346), never through code written for a tool. What reopens it and what a future boundary must keep are recorded in Decision 1150.",
+        "detail": "Every extension seam is an internal behaviour with a named failure policy; chat tools are reached through one webhook channel (coming in #1346), never through code written for a tool. What reopens it and what a future boundary must keep are written down in the decision log.",
         "refs": [
           1348,
           654
