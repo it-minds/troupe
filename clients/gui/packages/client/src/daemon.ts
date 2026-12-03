@@ -181,6 +181,9 @@ export interface LocalServer {
   /** `files` for where your organisation keeps files, and which of its tools save one (all of them when absent). */
   stores?: "files" | null;
   files?: string[] | null;
+  /** `outside_text` where its tools return text someone outside your session wrote, and which of them (all when absent). */
+  returns?: "outside_text" | null;
+  outside_text?: string[] | null;
   disabled?: boolean;
   /** Why the daemon will not start it: an unset `{env:VAR}`, or no transport. */
   refused?: string | null;
@@ -259,6 +262,8 @@ export interface ServerTool {
   schema: Record<string, unknown>;
   /** Where your organisation keeps files, as the server's entry says (`stores: files`). */
   files?: boolean;
+  /** `outside_text` where the server's entry says this tool returns text someone outside your session wrote (`returns: outside_text`). */
+  returns?: "outside_text";
   /** What the server says of the tool for a person: its title, its own description, and whether it only reads. */
   title?: string | null;
   summary?: string | null;

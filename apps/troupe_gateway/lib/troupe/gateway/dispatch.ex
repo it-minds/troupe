@@ -3325,6 +3325,11 @@ defmodule Troupe.Gateway.Dispatch do
        default_permission: permission(Map.get(tool, "permission")),
        # Where the organisation keeps files, as the client's own server entry says.
        files: Map.get(tool, "files") == true,
+       # The client says the tool returns text someone outside the session wrote, as the
+       # server's own entry says (`returns: outside_text`): its results reach the model
+       # behind the same line a bundle's server's do. A client that says nothing is not
+       # wrapped.
+       outside: Map.get(tool, "returns") == "outside_text",
        run: fn args, ctx -> ClientTool.run(connection, name, args, ctx) end
      }}
   end

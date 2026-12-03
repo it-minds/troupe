@@ -152,6 +152,24 @@ describe("the person's own servers, offered to a pod session", () => {
     ]);
   });
 
+  // A server marked `returns: outside_text` (troupe #1338): the pod wraps its tools' results
+  // only when the registration says so, so the tool says it again; an unmarked one does not.
+  it("say again which tool returns outside text, and no other", async () => {
+    const notes = daemon.servers.find((s) => s.name === "notes")!;
+    notes.tools = [
+      { name: "get", description: "Get a document.", schema: { type: "object" }, returns: "outside_text" },
+      { name: "search", description: "Search my notes.", schema: { type: "object" } },
+    ];
+    await attach();
+    await until("the offer", settled("offered"));
+
+    const registration = worker.calls.filter((c) => c.method === "tools.register").at(-1)!;
+    assert.deepEqual(registration.params["tools"], [
+      { name: "notes.get", description: "Get a document.", schema: { type: "object" }, returns: "outside_text" },
+      { name: "notes.search", description: "Search my notes.", schema: { type: "object" } },
+    ]);
+  });
+
   it("are offered again on a socket that comes back, without asking twice, and a call sent again is made once", async () => {
     const a = await attach();
     await until("the offer", settled("offered"));

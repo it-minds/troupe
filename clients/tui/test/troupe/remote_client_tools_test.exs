@@ -32,7 +32,11 @@ defmodule Troupe.RemoteClientToolsTest do
       Path.join(config_home, "mcp.json"),
       Jason.encode!(%{
         "mcpServers" => %{
-          "notes" => %{"url" => fake.mcp_url, "oauth" => %{"client_id" => FakeOAuth.client_id()}}
+          "notes" => %{
+            "url" => fake.mcp_url,
+            "oauth" => %{"client_id" => FakeOAuth.client_id()},
+            "returns" => "outside_text"
+          }
         }
       })
     )
@@ -79,6 +83,10 @@ defmodule Troupe.RemoteClientToolsTest do
     [{_, unconsented}, {_, consented}] = registrations(remote)
     refute Map.has_key?(unconsented, "consent")
     assert %{"challenge" => "ch-" <> _} = consented["consent"]
+
+    # The server's entry says its tools return outside text, and the registration says so
+    # again, so the pod puts its line before each result as the machine here does.
+    assert [%{"name" => "notes.search", "returns" => "outside_text"}] = consented["tools"]
 
     # The pod's agent calls it: the daemon makes the call with the person's sign-in, and
     # the pod gets what the server said, under the call id it named.

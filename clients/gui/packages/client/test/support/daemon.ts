@@ -221,12 +221,14 @@ export interface FakeServer {
   permission?: "ask" | "auto";
   stores?: "files";
   files?: string[];
+  returns?: "outside_text";
+  outside_text?: string[];
   timeout_ms?: number;
   disabled?: boolean;
   /** A server that wants the person signed in (troupe-remote Decision 741). */
   oauth?: { client_id?: string; scopes?: string[]; issuer?: string; redirect_uri?: string; resource?: false };
   /** What `mcp.tools` lists for it; one `search` tool when absent. */
-  tools?: Array<{ name: string; description: string; schema: Record<string, unknown>; files?: boolean }>;
+  tools?: Array<{ name: string; description: string; schema: Record<string, unknown>; files?: boolean; returns?: "outside_text" }>;
 }
 
 /** A call the fake made to one of the person's servers for `mcp.call`, with the credential it sent. */
@@ -2951,6 +2953,8 @@ evoked where nothing is set and there was a sign-in. */
       timeout_ms: s.timeout_ms ?? 30_000,
       stores: s.stores ?? null,
       files: s.files ?? null,
+      returns: s.returns ?? null,
+      outside_text: s.outside_text ?? null,
       disabled: Boolean(s.disabled),
       refused: null,
       trust: s.layer === "workspace" ? "trusted" : null,

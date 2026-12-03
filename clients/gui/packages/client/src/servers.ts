@@ -52,6 +52,10 @@ export interface ServerDraft {
   storesFiles: boolean;
   /** The tools that save a file, comma-separated; empty for all of them. */
   files: string;
+  /** Its tools return text someone outside your session wrote: a pod puts a line before each result saying so. */
+  returnsOutsideText: boolean;
+  /** Which of its tools, comma-separated; empty for all of them. */
+  outsideTextTools: string;
   /** How long its tools are waited for at the start, in milliseconds; empty for the daemon's default. */
   timeoutMs: string;
 }
@@ -62,7 +66,7 @@ const DEFAULT_TIMEOUT_MS = 30_000;
 /** An empty form, or one filled from a server the daemon listed. */
 export function draftOf(server?: LocalServer): ServerDraft {
   if (!server)
-    return { name: "", transport: "stdio", command: "", args: "", cd: "", env: [], url: "", headers: [], oauth: null, permission: "ask", storesFiles: false, files: "", timeoutMs: "" };
+    return { name: "", transport: "stdio", command: "", args: "", cd: "", env: [], url: "", headers: [], oauth: null, permission: "ask", storesFiles: false, files: "", returnsOutsideText: false, outsideTextTools: "", timeoutMs: "" };
   const oauth = server.oauth;
   return {
     name: server.name,
@@ -79,6 +83,8 @@ export function draftOf(server?: LocalServer): ServerDraft {
     permission: server.permission ?? "ask",
     storesFiles: server.stores === "files",
     files: (server.files ?? []).join(", "),
+    returnsOutsideText: server.returns === "outside_text",
+    outsideTextTools: (server.outside_text ?? []).join(", "),
     timeoutMs: server.timeout_ms && server.timeout_ms !== DEFAULT_TIMEOUT_MS ? String(server.timeout_ms) : "",
   };
 }
@@ -230,6 +236,11 @@ function entryOf(draft: ServerDraft): Record<string, unknown> {
     entry["stores"] = "files";
     const files = list(draft.files);
     if (files.length) entry["files"] = files;
+  }
+  if (draft.returnsOutsideText) {
+    entry["returns"] = "outside_text";
+    const tools = list(draft.outsideTextTools);
+    if (tools.length) entry["outside_text"] = tools;
   }
   const timeout = Number(draft.timeoutMs.trim());
   if (timeout > 0) entry["timeout_ms"] = timeout;

@@ -3122,6 +3122,7 @@ defmodule Troupe.UI.TUI.Server do
 
   @add_usage "usage: /mcp add|try <name> [--env K=V] [--header K=V] [--oauth] " <>
                "[--client-id ID] [--scope S] [--auto|--ask] [--cd DIR] [--stores-files] " <>
+               "[--outside-text|--no-outside-text] " <>
                "[<url> | <command> [args…]] [--workspace]"
 
   # `/mcp secret <name> <KEY> [--header]` opens the page with the value asked for there,
@@ -3219,6 +3220,12 @@ defmodule Troupe.UI.TUI.Server do
 
   defp parse_words(["--stores-files" | rest], name, server),
     do: parse_words(rest, name, Map.put(server, "stores", "files"))
+
+  defp parse_words(["--outside-text" | rest], name, server),
+    do: parse_words(rest, name, Map.put(server, "returns", "outside_text"))
+
+  defp parse_words(["--no-outside-text" | rest], name, server),
+    do: parse_words(rest, name, Map.merge(server, %{"returns" => nil, "outside_text" => nil}))
 
   defp parse_words(["--" <> _flag | _rest], _name, _server), do: {:error, @add_usage}
 

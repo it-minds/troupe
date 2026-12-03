@@ -2731,8 +2731,9 @@ the layers do not give is `not_found` with `kind: "mcp_server"`.
 "read_only"}]}` (the last three as `about`, above): the server asked for
 its tools as a local session asks, with the person's sign-in, `state` and `error` as
 `mcp.check` reports them, so one that waits for a sign-in is `sign_in` with no tools.
-`files: true` on a tool of a server whose entry is marked `stores: files`, which the client
-says again when it registers the tool (section 8).
+`files: true` on a tool of a server whose entry is marked `stores: files`, and `returns:
+"outside_text"` on one the entry marks `returns: outside_text` (all its tools, or those
+`outside_text` names), which the client says again when it registers the tool (section 8).
 
 ```json
 {"command_id": "c-20", "name": "wiki", "tool": "search", "arguments": {"q": "the plan"}}
@@ -3365,7 +3366,12 @@ approvals as everything else. A client offering one of the person's own servers 
 `client.wiki.search`, which no profile's `mcp.wiki.search` can be. A tool may carry
 `"files": true`, where its server's entry says it is where the organisation keeps files
 (`stores: files`): the session's harness then names it to its agent as where a file the
-person asks for goes first (Decision 956), and nothing else changes.
+person asks for goes first (Decision 956), and nothing else changes. A tool may carry
+`"returns": "outside_text"`, where its server's entry says its tools return text someone
+outside the session wrote (`returns: outside_text`, naming the tools in `outside_text`, all
+of the server's when it names none): the session then puts the same fixed line before each of
+its results (Decision 1146) as for a bundle's server. A tool without the key, or with
+`"returns": "text"`, is not wrapped, so a client from before the key offers as it did.
 
 ### `tools.unregister` → `{"unregistered": [...]}`
 

@@ -108,9 +108,9 @@ the rest behind `read_output`; the line is not counted in it, and a marked tool'
 behind it too. The same two keys work in `config.yaml`'s `mcp:` and on a [bundle's
 server](../admin/bundles-and-triggers.md#1-config-bundles) (Decision 1146).
 
-The line lowers the odds that a model follows a planted sentence and does not remove them:
-what a session may do is still its [permissions](configuration/permissions.md). A server
-you offer to a pod's session from your machine does not carry this marking yet.
+The line lowers the odds that a model follows a planted sentence, and removes none: what a
+session may do is still its [permissions](configuration/permissions.md). A server you offer to a
+[pod's session](#your-servers-on-a-teams-pod) carries the marking.
 
 ### The layers, and the /mcp page
 
@@ -180,9 +180,9 @@ after it as its arguments:
 /mcp try github …      the same, run once and not kept
 ```
 
-`--env` and `--header` take `K=V` (repeat them), `--oauth`, `--client-id` and `--scope`
-the sign-in, `--auto` and `--ask` the permission, `--cd` the working directory and
-`--stores-files` [where your organisation keeps files](#where-your-organisation-keeps-files).
+`--env` and `--header` take `K=V` (repeat them), `--oauth`, `--client-id` and `--scope` the
+sign-in, `--auto` and `--ask` the permission, `--cd` the working directory, `--stores-files`
+[files](#where-your-organisation-keeps-files), `--outside-text` and `--no-outside-text` outside text.
 `/mcp add` on a name that is there with flags alone edits it, and `K=` with nothing
 after it takes `K` out. A server added is started in the session at once. A value given
 with `--env` or `--header` is written into the file as it is, so give a key with `/mcp

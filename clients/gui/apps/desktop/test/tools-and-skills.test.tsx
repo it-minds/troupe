@@ -134,6 +134,33 @@ describe("tools and skills", () => {
     expect(daemon.servers.find((x) => x.name === "t")!.env).toEqual({ A: "{secret:t/A}", C: "{secret:t/C}" });
   });
 
+  it("marks a server whose tools return outside text, writes only that, and takes it out again", async () => {
+    daemon.servers.push({ name: "docs", layer: "user", source: SETTINGS, url: "https://docs.example.test/mcp" });
+    unmount = render(<ConnectScreen client={client} />).unmount;
+    const row = await waitFor(() => rowOf("docs"), "the row");
+    (await seesButton("Details", row)).click();
+    (await seesButton("Edit", row)).click();
+    await waitFor(() => document.querySelector('[aria-label="Results are outside text"]'), "the drawer");
+    await waitFor(() => !field("Results are outside text").checked, "the box unticked");
+
+    field("Results are outside text").click();
+    type(field("Tools that return outside text"), "search, get_document");
+    (await seesButton("Save")).click();
+    await sees("Saved docs.");
+    expect(daemon.written).toEqual([{ name: "docs", scope: "user", server: { returns: "outside_text", outside_text: ["search", "get_document"] } }]);
+
+    // The entry as listed starts the form again, and unticking it takes both keys out.
+    (await seesButton("Details", await waitFor(() => rowOf("docs"), "the row"))).click();
+    (await seesButton("Edit", await waitFor(() => rowOf("docs"), "the row"))).click();
+    await waitFor(() => document.querySelector<HTMLInputElement>('[aria-label="Results are outside text"]')?.checked, "the box ticked");
+    await waitFor(() => field("Tools that return outside text").value === "search, get_document", "the tools it names");
+    field("Results are outside text").click();
+    (await seesButton("Save")).click();
+    await waitFor(() => daemon.written.length === 2, "the second write");
+    expect(daemon.written[1]).toEqual({ name: "docs", scope: "user", server: { returns: null, outside_text: null } });
+    expect(daemon.servers.find((x) => x.name === "docs")!.returns).toBeUndefined();
+  });
+
   it("brings servers in from another app's file, following it", async () => {
     daemon.importable["~/.cursor/mcp.json"] = { servers: { sentry: { url: "https://mcp.sentry.dev/mcp" } } };
     unmount = render(<ConnectScreen client={client} />).unmount;
