@@ -1625,6 +1625,44 @@ defmodule Troupe.Plane.Admin.API do
       ]
     },
     %Method{
+      name: "admin.mcp.call",
+      function: :mcp_call,
+      role: :platform_admin,
+      summary:
+        "Call one of a profile's MCP tools as the profile, from a pod of it, and say each step: credential (the server's mode; for client_credentials whether the profile's token came and its claims, never the token), connection (the URL, the cluster policy's egress word on its host, the name resolved, initialize), discovery (tools/list: each tool, whether the bundle lets it through, whether the server marks it read-only, and the chosen tool's input schema) and call (tools/call: the request, the error object, the raw result). Each step has started_at, duration_ms, outcome ok, failed or skipped, and detail, with the HTTP status and headers of each request, the credential's left out; a failure stops at its step, named in stopped_at. outcome is ok, failed, confirm, person (a person-mode server, explained and not called: the plane holds nobody's credential), no_pod (no pod of the profile is up: start a session on it and call again) or not_called. Without tool, it stops after discovery. Audited as mcp.call without the arguments or the answer; the answer is kept nowhere.",
+      risk: :write,
+      arguments: [
+        %Argument{
+          name: "profile",
+          type: :string,
+          required: true,
+          description: "The profile whose pod makes the call, as itself."
+        },
+        %Argument{
+          name: "server",
+          type: :string,
+          required: true,
+          description: "One of the MCP servers the profile's pods load, by name."
+        },
+        %Argument{
+          name: "tool",
+          type: :string,
+          description: "The server's name for the tool. Absent: discovery is the last step."
+        },
+        %Argument{
+          name: "arguments",
+          type: :object,
+          description: "The tool's arguments, as its input schema in discovery describes them."
+        },
+        %Argument{
+          name: "confirm",
+          type: :string,
+          description:
+            "The tool's name, typed back, to call a tool the server does not mark read-only. Without it such a tool is not called and the answer is outcome confirm."
+        }
+      ]
+    },
+    %Method{
       name: "admin.audit.list",
       function: :audit_list,
       summary:

@@ -863,6 +863,65 @@ const SIZE_CLASS_CHOICES = [
   { name: "heavy", sessions_per_worker: 2, summary: "Fewer sessions per worker, with more CPU, memory and disk each." },
 ];
 
+/** A tool the fake's MCP servers offer to `admin.mcp.call`, by server; `*` for any other. */
+interface FakeMcpTool {
+  name: string;
+  title: string | null;
+  summary: string | null;
+  read_only: boolean;
+  input_schema: { type: "object"; properties: Record<string, Record<string, unknown>>; required?: string[] };
+  answer: (args: Record<string, unknown>) => unknown;
+}
+
+const text = (t: string) => ({ content: [{ type: "text", text: t }] });
+
+export const FAKE_MCP_TOOLS: Record<string, FakeMcpTool[]> = {
+  jira: [
+    {
+      name: "search_issues",
+      title: "Search issues",
+      summary: "Finds issues by a JQL query.",
+      read_only: true,
+      input_schema: { type: "object", properties: { query: { type: "string", description: "A JQL query" }, limit: { type: "integer", description: "At most this many" } }, required: ["query"] },
+      answer: (args) => text(`3 issues match ${String(args["query"])}: OPS-12, OPS-14, OPS-19`),
+    },
+    {
+      name: "get_issue",
+      title: "Get an issue",
+      summary: "Reads one issue by its key.",
+      read_only: true,
+      input_schema: { type: "object", properties: { key: { type: "string" } }, required: ["key"] },
+      answer: (args) => text(`${String(args["key"])}: The nightly build is red`),
+    },
+    {
+      name: "create_issue",
+      title: "Create an issue",
+      summary: "Opens a new issue.",
+      read_only: false,
+      input_schema: { type: "object", properties: { project: { type: "string" }, summary: { type: "string" } }, required: ["project", "summary"] },
+      answer: () => text("created OPS-20"),
+    },
+  ],
+  "*": [
+    {
+      name: "whoami",
+      title: "Who am I",
+      summary: "Says who the call went out as.",
+      read_only: true,
+      input_schema: { type: "object", properties: {} },
+      answer: () => text("svc-troupe"),
+    },
+    {
+      name: "create_ticket",
+      title: "Create a ticket",
+      summary: "Opens a ticket.",
+      read_only: false,
+      input_schema: { type: "object", properties: { title: { type: "string" }, urgent: { type: "boolean" } }, required: ["title"] },
+      answer: (args) => text(`opened ticket T-301: ${String(args["title"])}`),
+    },
+  ],
+};
+
 /** A machine registered to a profile, as the fake keeps one. */
 export interface FakeHost {
   name: string;
@@ -1721,6 +1780,11 @@ export class FakeAdmin {
         const host = hostOf(params["url"]);
         if (!host) return refuse(INVALID_PARAMS, "invalid_params", { reason: "not a URL with a host", url: params["url"] });
         return { result: { host, allowed: this.egressAllowed(host) } };
+      }
+
+      case "admin.mcp.call": {
+        if (role !== "platform_admin") return notPlatform;
+        return this.mcpCall(subject, params);
       }
 
       case "admin.bundles.list": {
@@ -3485,6 +3549,100 @@ export class FakeAdmin {
     return { "allowed?": violations.length === 0, violations };
   }
 
+  /**
+   * `admin.mcp.call`, stepped as a pod answers it: each server offers the tools in
+   * `FAKE_MCP_TOOLS`, a client_credentials one fails at its token, a person one is explained,
+   * a profile with no healthy pod says so, and a tool not marked read-only waits for its name.
+   */
+  private mcpCall(subject: string, params: Record<string, unknown>): Answer {
+    const profile = this.profiles.find((x) => x.name === params["profile"]);
+    if (!profile) return refuse(NOT_FOUND, "not_found", { profile: params["profile"] });
+    const bundled = (this.current(profile.channel ?? "stable")?.content["mcp_servers"] ?? []) as Array<Record<string, unknown>>;
+    const own = (Array.isArray(profile.spec?.["mcpServers"]) ? profile.spec["mcpServers"] : []) as Array<Record<string, unknown>>;
+    const servers = [...bundled, ...own.filter((o) => !bundled.some((b) => b["name"] === o["name"]))];
+    const name = params["server"];
+    const server = servers.find((x) => x["name"] === name);
+    if (!server) return refuse(NOT_FOUND, "not_found", { profile: profile.name, server: name, servers: servers.map((x) => x["name"]), reason: `${profile.name}'s pods load no MCP server named ${String(name)}` });
+    const args = params["arguments"] ?? {};
+    if (typeof args !== "object" || args === null || Array.isArray(args)) return refuse(INVALID_PARAMS, "invalid_params", { field: "arguments", reason: "arguments is a JSON object" });
+    const tool = typeof params["tool"] === "string" ? params["tool"] : null;
+    const mode = String(server["credential_mode"] ?? server["credentialMode"] ?? "profile");
+    const url = String(server["url"]);
+    const base = { profile: profile.name, server: String(name), tool, mode, url };
+    const at = (n: number) => new Date(Date.UTC(2026, 9, 13, 9, 0, n)).toISOString();
+    const step = (n: number, stepName: string, outcome: string, detail: Record<string, unknown>, ms: number) => ({ name: stepName, started_at: at(n), duration_ms: ms, outcome, detail });
+    const done = (answer: Record<string, unknown>) => {
+      this.record(subject, "mcp.call", profile.name, { server: base.server, tool, outcome: answer["outcome"], stopped_at: answer["stopped_at"] ?? null, pod: answer["pod"] ?? null });
+      return { result: { ...base, ...answer } };
+    };
+
+    if (mode === "person") {
+      const reason = `${base.server} is called with the credential of the person who runs the session, and the plane holds nobody's, so it cannot be called from here: a session's owner connects it and calls it as themselves`;
+      return done({ outcome: "person", pod: null, stopped_at: "credential", steps: [step(0, "credential", "skipped", { mode, reason }, 0)] });
+    }
+    const pod = profile.pods.find((x) => x.healthy && !x.gone && !x.draining) ?? profile.pods.find((x) => x.healthy && !x.gone);
+    if (!pod) {
+      return done({
+        outcome: "no_pod",
+        pod: null,
+        steps: [],
+        stopped_at: null,
+        reason: `no pod of ${profile.name} is up, and the call is made from one so that it sees the network and the identity its sessions do: start a session on ${profile.name}, or keep a pod warm, and call again`,
+      });
+    }
+    const host = new URL(url).hostname;
+    const request = (method: string, status: number, ms: number) => ({ method, status, duration_ms: ms, headers: { accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-06-18" }, response_headers: { "content-type": "application/json" } });
+    const steps: Array<Record<string, unknown>> = [];
+    const stop = (stopped: string, extra: Record<string, unknown> = {}) => done({ outcome: extra["confirm"] ? "confirm" : "failed", pod: pod.pod, steps, stopped_at: stopped, ...extra });
+
+    if (mode === "client_credentials") {
+      steps.push(step(0, "credential", "failed", { mode, error: `mcp server ${base.server}: the token endpoint login.example.com refused client troupe-${profile.name} (401: invalid_client: the certificate's thumbprint is not registered)` }, 412));
+      return stop("credential");
+    }
+    steps.push(step(0, "credential", "ok", { mode, credential_ref: server["credential_ref"] ?? server["credentialRef"] ?? null, set: true }, 0));
+    const egress = { host, allowed: this.egressAllowed(host) };
+    if (!egress.allowed) {
+      // The network policy drops what it does not allow, so the pod hears nothing back.
+      steps.push(step(0, "connection", "failed", { url, host, addresses: ["10.20.0.31"], egress, error: "the MCP server could not be reached: timeout", requests: [{ ...request("initialize", 0, 30_000), status: undefined, error: "timeout" }] }, 30_004));
+      return stop("connection");
+    }
+    steps.push(
+      step(0, "connection", "ok", { url, host, addresses: ["10.20.0.14"], egress, protocol_version: "2025-06-18", server_info: { name: base.server, version: "2.4.1" }, requests: [request("initialize", 200, 38), request("notifications/initialized", 202, 6)] }, 51),
+    );
+    const listed = FAKE_MCP_TOOLS[base.server] ?? FAKE_MCP_TOOLS["*"]!;
+    const allowlist = Array.isArray(server["tools"]) ? (server["tools"] as string[]) : null;
+    const tools = listed.map((t) => ({ name: t.name, title: t.title, summary: t.summary, read_only: t.read_only, allowed: allowlist === null || allowlist.includes(t.name), input_schema: t.input_schema }));
+    const chosen = tool === null ? null : listed.find((t) => t.name === tool);
+    const discovery: Record<string, unknown> = { tools, requests: [request("tools/list", 200, 44)] };
+    if (chosen) discovery["selected"] = { name: chosen.name, title: chosen.title, summary: chosen.summary, read_only: chosen.read_only, input_schema: chosen.input_schema };
+    if (tool !== null && !chosen) {
+      steps.push(step(1, "discovery", "failed", { ...discovery, error: `${base.server} offers no tool named ${tool}` }, 47));
+      return stop("discovery");
+    }
+    if (chosen && allowlist !== null && !allowlist.includes(chosen.name)) {
+      steps.push(step(1, "discovery", "failed", { ...discovery, error: `the bundle's tools list for ${base.server} leaves ${chosen.name} out, so a session on this profile is never offered it` }, 47));
+      return stop("discovery");
+    }
+    steps.push(step(1, "discovery", "ok", discovery, 47));
+    if (!chosen) {
+      steps.push(step(1, "call", "skipped", { reason: "no tool was named: discovery lists the ones there are" }, 0));
+      return done({ outcome: "ok", pod: pod.pod, steps, stopped_at: null });
+    }
+    const call = { method: "tools/call", params: { name: chosen.name, arguments: args } };
+    if (!chosen.read_only && params["confirm"] !== chosen.name) {
+      steps.push(step(1, "call", "skipped", { request: call, reason: `${base.server} does not mark ${chosen.name} read-only, so it may change something there: type its name to call it` }, 0));
+      return stop("call", { confirm: chosen.name });
+    }
+    const missing = (chosen.input_schema.required ?? []).filter((k) => !(k in (args as Record<string, unknown>)));
+    if (missing.length) {
+      const error_object = { code: -32602, message: `${missing.join(", ")} is required` };
+      steps.push(step(1, "call", "failed", { request: call, error_object, error: `the MCP server refused: ${error_object.message}`, requests: [request("tools/call", 200, 29)] }, 31));
+      return stop("call");
+    }
+    steps.push(step(1, "call", "ok", { request: call, requests: [request("tools/call", 200, 162)] }, 165));
+    return done({ outcome: "ok", pod: pod.pod, steps, stopped_at: null, result: chosen.answer(args as Record<string, unknown>) });
+  }
+
   private egressAllowed(host: string): boolean {
     return this.policy.egress.includes(host) || host.endsWith(".svc") || host.endsWith(".svc.cluster.local");
   }
@@ -4764,7 +4922,15 @@ export function exampleAdmin(): FakeAdmin {
       channel: "canary",
       version: 1,
       hash: "sha256:c4a7e9d2",
-      content: { schema: 1, agents: [reviewer], skills: [checklist], mcp_servers: [] },
+      content: {
+        schema: 1,
+        agents: [reviewer],
+        skills: [checklist],
+        mcp_servers: [
+          { name: "tracker", url: "http://tracker.tools.svc:8080/mcp", credential_ref: "TRACKER_TOKEN" },
+          { name: "calendar", url: "https://calendar.example.com/mcp", credential_mode: "person" },
+        ],
+      },
       published_at: "2026-10-11T08:00:00Z",
       published_by: "alice@example.com",
       retired_at: null,

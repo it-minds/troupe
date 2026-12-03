@@ -79,7 +79,13 @@ defmodule Troupe.MCP do
     end
   end
 
-  defp profile_token(server, rejected) do
+  @doc """
+  The profile's token at a server it calls with client credentials, from the function the
+  host installs: the token it holds, or one other than `rejected`. What `authorized/2`
+  calls with, and what an administrator's test call reads the token's claims from.
+  """
+  @spec profile_token(Server.t(), String.t() | nil) :: {:ok, String.t()} | {:error, term()}
+  def profile_token(server, rejected) do
     case Application.get_env(:troupe_core, :profile_tokens) do
       fun when is_function(fun, 2) ->
         fun.(server, rejected)

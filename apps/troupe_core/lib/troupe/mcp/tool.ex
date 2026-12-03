@@ -247,17 +247,22 @@ defmodule Troupe.MCP.Tool do
 
   def render(result), do: Jason.encode!(result)
 
-  defp describe({:mcp_error, %{"message" => message}}), do: "the MCP server refused: #{message}"
+  @doc """
+  Why a call to a server failed, as a sentence a model can relay and an administrator can
+  act on: the server's refusal, a status, or what kept it from being reached.
+  """
+  @spec describe(term()) :: String.t()
+  def describe({:mcp_error, %{"message" => message}}), do: "the MCP server refused: #{message}"
 
-  defp describe({:unauthorized, _challenge}),
+  def describe({:unauthorized, _challenge}),
     do: "the MCP server answered 401: it wants a credential it was not given"
 
-  defp describe(reason) when is_binary(reason), do: reason
+  def describe(reason) when is_binary(reason), do: reason
 
-  defp describe({:unexpected_status, 403, _body}),
+  def describe({:unexpected_status, 403, _body}),
     do: "the MCP server answered 403: the identity this call went out as may not use this tool"
 
-  defp describe({:insufficient_scope, challenge}) do
+  def describe({:insufficient_scope, challenge}) do
     case OAuth.challenge(challenge)["scope"] do
       scope when is_binary(scope) and scope != "" ->
         "the MCP server answered 403: this tool wants the scope #{scope}, which the " <>
@@ -269,6 +274,11 @@ defmodule Troupe.MCP.Tool do
     end
   end
 
-  defp describe({:unexpected_status, status, _body}), do: "the MCP server answered #{status}"
-  defp describe(reason), do: "the MCP server could not be reached: #{inspect(reason)}"
+  def describe({:unexpected_status, status, _body}), do: "the MCP server answered #{status}"
+  # A transport's own words (a name that does not resolve, a certificate refused) say more
+  # than its struct printed.
+  def describe(%{__exception__: true} = exception),
+    do: "the MCP server could not be reached: #{Exception.message(exception)}"
+
+  def describe(reason), do: "the MCP server could not be reached: #{inspect(reason)}"
 end
