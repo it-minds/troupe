@@ -1706,6 +1706,49 @@ export interface ProfileAgent {
   offered: boolean;
 }
 
+/** One step of a test call of a profile's MCP tool, as the pod that made it says it. */
+export interface McpCallStep {
+  name: "credential" | "connection" | "discovery" | "call";
+  started_at: string;
+  duration_ms: number;
+  outcome: "ok" | "failed" | "skipped";
+  /** What the step found: `error` where it failed, `reason` where it was skipped, `requests` (each request's status and headers, the credential's left out) where it reached the server. */
+  detail: Record<string, unknown>;
+}
+
+/** A tool as discovery lists it. */
+export interface McpCallTool {
+  name: string;
+  title: string | null;
+  summary: string | null;
+  read_only: boolean;
+  /** Whether the bundle's tools list lets a session be offered it. */
+  allowed: boolean;
+  /** Its arguments, as JSON Schema: what the argument form is built from. */
+  input_schema: Record<string, unknown>;
+}
+
+/**
+ * What `admin.mcp.call` answers: the steps a pod of the profile took, as the profile, and the
+ * tool's raw result. `outcome` `confirm` is a tool the server does not mark read-only, called
+ * once `confirm` names it; `person` a server called as a person, explained; `no_pod` a profile
+ * with no pod up; `not_called` a pod that did not answer, with `reason`. Kept nowhere.
+ */
+export interface McpCall {
+  profile: string;
+  server: string;
+  tool: string | null;
+  mode: "profile" | "client_credentials" | "person";
+  url: string;
+  outcome: "ok" | "failed" | "confirm" | "person" | "no_pod" | "not_called";
+  pod: string | null;
+  steps: McpCallStep[];
+  stopped_at: string | null;
+  result?: unknown;
+  confirm?: string | null;
+  reason?: string;
+}
+
 /** What `admin.profile.agents` answers. */
 export interface ProfileAgents {
   profile: string;
@@ -1786,6 +1829,14 @@ export class AdminApi {
   /** Whether the cluster's egress policy lets a pod reach an MCP server at this URL. */
   mcpCheck(url: string): Promise<{ host: string; allowed: boolean }> {
     return this.rpc("admin.mcp.check", { url });
+  }
+
+  /**
+   * Call one of a profile's MCP tools as the profile, from a pod of it, and say each step.
+   * Without `tool` it stops after discovery, which lists the tools. A platform admin's.
+   */
+  mcpCall(params: { profile: string; server: string; tool?: string; arguments?: Record<string, unknown>; confirm?: string }): Promise<McpCall> {
+    return this.rpc<McpCall>("admin.mcp.call", { ...params });
   }
 
   /**
