@@ -11,7 +11,7 @@ export const RELEASES: readonly ReleaseNotes[] = [
     "version": "0.55.0-beta",
     "date": "2026-12-03",
     "title": "Chat tools reached through one webhook channel, and a webhook of your own",
-    "summary": "An administrator points the platform at Microsoft Teams, Slack, Rocket.Chat or a relay with a URL and a preset, nothing per tool installed; a person adds a webhook of their own and chooses a channel per event; an administrator calls one of a profile's MCP tools as the profile and sees each step; and four defects from the release before are fixed.",
+    "summary": "An administrator points the platform at Microsoft Teams, Slack, Rocket.Chat or a relay with a URL and a preset, nothing per tool installed; a person adds a webhook of their own and chooses a channel per event; an administrator calls one of a profile's MCP tools as the profile and sees each step; a session's backstage counts the tools and skills it used; and four defects from the release before are fixed.",
     "entries": [
       {
         "tag": "new",
@@ -70,11 +70,27 @@ export const RELEASES: readonly ReleaseNotes[] = [
         ]
       },
       {
+        "tag": "new",
+        "headline": "A Tools pane in a session's backstage",
+        "detail": "In the desktop app, beside Tasks and Files, it lists each tool the session's agents called and each skill they read, with how many times and how many failed, most calls first, an MCP server's tools under its name. The counts are the whole session's and its sub-agents', the same whether you followed from the first turn, opened it late or from its summary.",
+        "refs": [
+          1380
+        ]
+      },
+      {
         "tag": "improved",
         "headline": "What your platform sent you",
         "detail": "lists deliveries by the channel each went to.",
         "refs": [
           1347
+        ]
+      },
+      {
+        "tag": "improved",
+        "headline": "In *Call a tool* on a profile's page,",
+        "detail": "each tool is listed by its name, with what the server says of it on hover, so the list lines up and nothing moves as one is chosen.",
+        "refs": [
+          1381
         ]
       },
       {
@@ -147,6 +163,14 @@ export const RELEASES: readonly ReleaseNotes[] = [
         "detail": "No migration and no CRD change for it; a pod of the release before is passed over, and a profile with none up is said so.",
         "refs": [
           1378
+        ]
+      },
+      {
+        "tag": "admin",
+        "headline": "Checkpoints are written in shape `session/2`,",
+        "detail": "which carries the call counts, and the harness reads no `session/1`: a session's first wake after the upgrade reads its log from the start once, and clients open it from its first event until it next compacts. Update the desktop app with the plane: an older desktop app shows a `session/2` session's summary without its facts.",
+        "refs": [
+          1380
         ]
       }
     ]
