@@ -8,7 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { JSX } from "react";
 import { NOTIFY_EVENTS, NOTIFY_EVENT_WORDS } from "@troupe/client";
-import type { AuthSession, DurableEvent, FleetRow, NotifyEvent } from "@troupe/client";
+import type { AuthSession, Delivery, DurableEvent, FleetRow, NotifyEvent } from "@troupe/client";
 import { askPermission, noticeEvent, noticePlaneChoices, noticeRows, noticeRunEnded, resetNotifications, usePlaneNotifications } from "../src/notify";
 import type { NotifyOrigin } from "../src/notify";
 import { NotificationSettings } from "../src/views/Notifications";
@@ -27,17 +27,25 @@ class FakeNotification {
   close(): void {}
 }
 
+/** What a plane that records its notifications lists as sent to the person, newest first (troupe #1345). */
+const SENT: Delivery[] = [
+  { id: "d-2", event: "waiting", instance: "app", state: "delivered", attempts: 1, reason: null, session_id: "s-1", team: "eng", trigger: null, at: new Date(Date.now() - 60_000).toISOString() },
+  { id: "d-1", event: "run_failed", instance: "app", state: "undelivered", attempts: 3, reason: "no app was open", session_id: "s-2", team: "eng", trigger: "morning-prs", at: new Date(Date.now() - 3_600_000).toISOString() },
+  { id: "d-0", event: "turn_ended", instance: "push", state: "gone", attempts: 1, reason: "it is no longer there to tell", session_id: "s-1", team: "eng", trigger: null, at: new Date(Date.now() - 7_200_000).toISOString() },
+];
+
 /** A sign-in to a plane that keeps the choices as the plane does, or one from before it did. */
-function planeAuth(opts: { before?: boolean; refuse?: boolean } = {}): { auth: AuthSession; asked: Array<[string, unknown]>; off: Set<string> } {
+function planeAuth(opts: { before?: boolean; refuse?: boolean; sends?: boolean } = {}): { auth: AuthSession; asked: Array<[string, unknown]>; off: Set<string> } {
   const asked: Array<[string, unknown]> = [];
   const off = new Set<string>();
   const answer = (): unknown => ({ kinds: ["app", "push"], events: NOTIFY_EVENTS.map((event) => ({ event, channels: { app: !off.has(event), push: true } })) });
   const auth = {
     rpc: async (method: string, params: Record<string, unknown> = {}): Promise<unknown> => {
       asked.push([method, params]);
-      if (method === "initialize") return { capabilities: opts.before ? { web_push: true } : { web_push: true, notifications: true } };
+      if (method === "initialize") return { capabilities: opts.before ? { web_push: true } : { web_push: true, notifications: true, ...(opts.sends ? { notification_events: true } : {}) } };
       if (opts.before) throw new Error("method_not_found");
       if (method === "me.notifications") return answer();
+      if (method === "me.notifications.deliveries") return { instances: ["app", "push"], deliveries: SENT };
       if (method === "me.notifications.set") {
         if (opts.refuse) throw new Error("the plane is away");
         if (params["enabled"]) off.delete(String(params["event"]));
@@ -59,7 +67,7 @@ function Page({ auth, local = true }: { auth: AuthSession | null; local?: boolea
 let unmount: (() => void) | null = null;
 const show = (auth: AuthSession | null, local = true): void => void ({ unmount } = render(<Page auth={auth} local={local} />));
 
-const section = (which: "here" | "from-plane" | "from-here"): HTMLElement | null => document.querySelector<HTMLElement>(`.notifications section.${which}`);
+const section = (which: "here" | "from-plane" | "from-here" | "sent"): HTMLElement | null => document.querySelector<HTMLElement>(`.notifications section.${which}`);
 const rowsOf = (which: "from-plane" | "from-here"): string[] => [...(section(which)?.querySelectorAll<HTMLButtonElement>("button.option") ?? [])].map((b) => b.dataset["event"] ?? "");
 const rowOf = (which: "from-plane" | "from-here", event: NotifyEvent): HTMLButtonElement => section(which)!.querySelector<HTMLButtonElement>(`button[data-event="${event}"]`)!;
 const told = (which: "from-plane" | "from-here", event: NotifyEvent): boolean => rowOf(which, event).getAttribute("aria-pressed") === "true";
@@ -103,6 +111,33 @@ afterEach(() => {
   unmount?.();
   unmount = null;
   delete (globalThis as { Notification?: unknown }).Notification;
+});
+
+describe("the Notifications page, signed in to a platform that sends its own news", () => {
+  it("lists what the platform sent, each with where it went, how it ended and why it did not reach you", async () => {
+    const { auth, asked } = planeAuth({ sends: true });
+    show(auth);
+    await waitFor(() => section("sent")?.querySelectorAll("li.delivery").length === 3, "what the platform sent");
+    const lines = [...section("sent")!.querySelectorAll<HTMLElement>("li.delivery")].map((li) => [li.dataset["state"], li.querySelector(".label")?.textContent, li.querySelector(".where")?.textContent]);
+    expect(lines).toEqual([
+      ["delivered", NOTIFY_EVENT_WORDS.waiting.label, "Told in the app"],
+      ["undelivered", `${NOTIFY_EVENT_WORDS.run_failed.label} · morning-prs`, "Not told in the app: no app was open"],
+      ["gone", NOTIFY_EVENT_WORDS.turn_ended.label, "Gone in your browser: it is no longer there to tell"],
+    ]);
+    await sees("Only you see this list", section("sent")!);
+    expect(asked.map(([method]) => method).sort()).toEqual(["initialize", "me.notifications", "me.notifications.deliveries"]);
+    // The choices are kept as before, with the two built-in channels.
+    expect(rowsOf("from-plane")).toEqual([...NOTIFY_EVENTS]);
+  });
+
+  it("says nothing of what was sent by a platform that does not record it", async () => {
+    const { auth, asked } = planeAuth();
+    show(auth);
+    await waitFor(() => section("from-plane"), "the platform's rows");
+    await sleep(50);
+    expect(section("sent")).toBeNull();
+    expect(asked.some(([method]) => method === "me.notifications.deliveries")).toBe(false);
+  });
 });
 
 describe("the Notifications page, signed in to a platform that keeps the choices", () => {

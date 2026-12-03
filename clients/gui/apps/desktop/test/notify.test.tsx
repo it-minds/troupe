@@ -6,9 +6,9 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket as NodeWebSocket } from "ws";
-import type { DurableEvent, FleetRow } from "@troupe/client";
+import type { DurableEvent, FleetRow, PlaneEvent } from "@troupe/client";
 import { App } from "../src/App";
-import { ANSWER_MS, askPermission, noticeEvent, noticeRows, noticeRunEnded, resetNotifications } from "../src/notify";
+import { ANSWER_MS, askPermission, noticeEvent, noticePlaneEvent, noticePlaneSends, noticeRows, noticeRunEnded, resetNotifications } from "../src/notify";
 import { FakeDaemon } from "../../../packages/client/test/support/daemon.js";
 import { button, render, sessionOpener, sleep, startOnTheList, waitFor } from "./support";
 
@@ -152,6 +152,44 @@ describe("notifications", () => {
 
     // Its click opens the run's session, as any other notification's does.
     expect(FakeNotification.shown).toHaveLength(2);
+  });
+
+  // The plane says its own sessions' news itself (#1345): a pod session waiting, ending a turn
+  // or stopping a loop is told by the watch, once, and the session's own events here say
+  // nothing of it, so nobody is told one thing twice.
+  it("says a pod session's news once, from the plane, where the plane sends it, and not from its events", async () => {
+    await askPermission();
+    noticeRows([{ id: "s-pod", title: "release notes", source: "plane" } as FleetRow], null);
+    noticePlaneSends(true);
+    focused = false;
+
+    const asked: PlaneEvent = { id: "s-pod:call:c-1", event: "waiting", session_id: "s-pod", team: "eng", trigger: null, state: "waiting", reason: "question", link: null, at: "2026-12-03T10:00:00Z" };
+    noticePlaneEvent(asked);
+    noticePlaneEvent(asked);
+    // The same session's own events, as an open screen reads them: the plane's to say.
+    noticeEvent("s-pod", event("question_asked", { call_id: "c-1", question: "Formal?" }), true, "pod");
+    noticeEvent("s-pod", event("turn_ended"), true, "pod");
+    expect(FakeNotification.sent).toEqual([{ title: "release notes", body: "Waiting for you: a question" }]);
+
+    noticePlaneEvent({ ...asked, id: "s-pod:seq:9", event: "loop_stopped", state: "idle", reason: "goal_complete" });
+    // A session not in the list yet is titled by its team.
+    noticePlaneEvent({ ...asked, id: "s-new:seq:2", session_id: "s-new", event: "turn_ended", state: "idle", reason: "agent_failed" });
+    expect(FakeNotification.sent.slice(1)).toEqual([
+      { title: "release notes", body: "The loop is done: the goal is met" },
+      { title: "A session in eng", body: "The turn failed: the agent kept crashing and the session stopped" },
+    ]);
+
+    // A laptop's session relayed through the plane is still heard by its events.
+    noticeEvent("s-relayed", event("turn_ended"), true, "plane");
+    expect(FakeNotification.sent).toHaveLength(4);
+  });
+
+  it("hears a pod session by its events where the plane does not send its news", async () => {
+    await askPermission();
+    noticeRows([{ id: "s-pod", title: "release notes", source: "plane" } as FleetRow], null);
+    focused = false;
+    noticeEvent("s-pod", event("question_asked", { call_id: "c-1", question: "Formal?" }), true, "pod");
+    expect(FakeNotification.sent).toEqual([{ title: "release notes", body: "Waiting for you: Formal?" }]);
   });
 
   it("says what a session nobody here is reading did, from the list, once", async () => {

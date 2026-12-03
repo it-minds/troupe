@@ -9,14 +9,16 @@
     "event": {
       "type": "string"
     },
+    "instance": {
+      "type": "string"
+    },
     "kind": {
       "type": "string"
     }
   },
   "required": [
     "enabled",
-    "event",
-    "kind"
+    "event"
   ],
   "title": "me.notifications.set",
   "type": "object"

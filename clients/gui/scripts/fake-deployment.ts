@@ -157,6 +157,27 @@ if (process.env["RUNS"]) {
     Math.max(1, Number(process.env["RUNS"]) || 10) * 1000,
   ).unref?.();
 }
+// The plane says its own sessions' news and records each delivery (#1345): the Notifications
+// page lists what it sent Alice, one told and one that found no app open. PLANE_EVENTS=10:
+// every ten seconds one of her sessions waits, ends a turn or stops a loop, by turns.
+plane.delivered("alice@example.com", { event: "waiting", session_id: numbers.id, team: "core" }, true);
+plane.delivered("alice@example.com", { event: "run_failed", session_id: stopped.id, team: "core", trigger: "weekly" }, false);
+if (process.env["PLANE_EVENTS"]) {
+  let n = 0;
+  const said = [
+    { event: "waiting", state: "waiting", reason: "question" },
+    { event: "turn_ended", state: "idle", reason: null },
+    { event: "loop_stopped", state: "idle", reason: "goal_complete" },
+  ];
+  setInterval(
+    () => {
+      const e = said[n % said.length]!;
+      n += 1;
+      plane.sessionEvent("alice@example.com", { id: `${numbers.id}:seq:${n}`, session_id: numbers.id, team: "core", ...e });
+    },
+    Math.max(1, Number(process.env["PLANE_EVENTS"]) || 10) * 1000,
+  ).unref?.();
+}
 // Platform news: a message from the organisation shows as a card over the app, with a
 // second behind it. NEWS=0 is a plane with none; NEWS=important adds one that is answered
 // before anything else; NEWS_EVERY=20 has an administrator write another every twenty

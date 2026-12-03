@@ -21,6 +21,7 @@ import { named } from "./people.js";
 import type { PlaneClient, SessionRow, SessionsFilter } from "./plane.js";
 import { watchRemote } from "./remote.js";
 import type { RunEnded } from "./remote.js";
+import type { PlaneEvent } from "./notifications.js";
 import { repositoriesOf, repositoryName } from "./repositories.js";
 import { ErrorCodes } from "./types.js";
 import type { Unseen } from "./types.js";
@@ -398,6 +399,8 @@ export class RemoteSource implements FleetSource {
     private readonly onNotifications?: (chosen: unknown) => void,
     /** Platform news changed for the person, as the watch tells it. */
     private readonly onNews?: (news: unknown) => void,
+    /** One of the plane's own sessions waited for the person, ended a turn or stopped a loop (troupe #1345). */
+    private readonly onPlaneEvent?: (event: PlaneEvent) => void,
   ) {}
 
   watch(push: (rows: FleetRow[]) => void, live: (up: boolean) => void): () => void {
@@ -421,6 +424,7 @@ export class RemoteSource implements FleetSource {
       ...(this.onRunEnded ? { onRunEnded: this.onRunEnded } : {}),
       ...(this.onNotifications ? { onNotifications: this.onNotifications } : {}),
       ...(this.onNews ? { onNews: this.onNews } : {}),
+      ...(this.onPlaneEvent ? { onPlaneEvent: this.onPlaneEvent } : {}),
     });
     return () => w.close();
   }
