@@ -39,6 +39,21 @@ The rules are in [ARCHITECTURE.md §3](../../ARCHITECTURE.md#3-boundaries). When
 server module, the protocol is missing a method: add it to `PROTOCOL.md` and the apps in
 the same pull request as the client change that needs it.
 
+## 2a. Seams
+
+Troupe publishes no plugin boundary before 1.0 ([Decision 1150](../decisions/1150-there-is-no-public-plugin-boundary-before-1-0-every-seam-is-an-internal-behaviour-with-a-failure-policy.md)).
+What a later one would be built from is a seam written to this discipline:
+
+- A seam is an Elixir behaviour (a TypeScript interface in the clients), not a `case` on
+  a name or a call to one module.
+- Its `@moduledoc` names its **failure policy**: fails open (the caller goes on and the
+  loss is recorded) or fails closed (the caller refuses), and what the caller does in
+  each case.
+- Callers reach it only through the behaviour and name no implementation.
+- The first implementation is in the tree and reviewed like any code; a chat tool is
+  reached by the webhook channel, never by code written for that tool.
+- The moduledoc says it has no public contract: the behaviour may change in any release.
+
 ## 3. Rules the code states and tests check
 
 | Rule | Checked by |
