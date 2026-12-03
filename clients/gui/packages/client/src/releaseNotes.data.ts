@@ -11,7 +11,7 @@ export const RELEASES: readonly ReleaseNotes[] = [
     "version": "0.55.0-beta",
     "date": "2026-12-03",
     "title": "Chat tools reached through one webhook channel, and a webhook of your own",
-    "summary": "An administrator points the platform at Microsoft Teams, Slack, Rocket.Chat or a relay with a URL and a preset, nothing per tool installed; a person adds a webhook of their own and chooses a channel per event; and four defects from the release before are fixed.",
+    "summary": "An administrator points the platform at Microsoft Teams, Slack, Rocket.Chat or a relay with a URL and a preset, nothing per tool installed; a person adds a webhook of their own and chooses a channel per event; an administrator calls one of a profile's MCP tools as the profile and sees each step; and four defects from the release before are fixed.",
     "entries": [
       {
         "tag": "new",
@@ -51,6 +51,22 @@ export const RELEASES: readonly ReleaseNotes[] = [
         "detail": "shows your choices per channel, read-only, and says where to change them.",
         "refs": [
           1347
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "Call a profile's MCP tool as the profile",
+        "detail": "On a profile's page in the console, under *Call a tool*, a platform administrator picks one of the profile's servers and tools, fills the arguments from the tool's input schema, and a pod of the profile makes the call the way a session would. Each step is listed with its time and outcome: the credential (the token's claims, never the token), the connection, `tools/list` and `tools/call`; the first failure stops the list and names the step. The answer is shown and kept nowhere. The same as `admin.mcp.call`.",
+        "refs": [
+          1378
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "A test call of a tool its server does not mark read-only",
+        "detail": "waits for the tool's name to be typed. Every test call is audited as `mcp.call` with the profile, server, tool and outcome, never its arguments or answer.",
+        "refs": [
+          1378
         ]
       },
       {
@@ -124,6 +140,14 @@ export const RELEASES: readonly ReleaseNotes[] = [
         "headline": "One more migration, `own_notification_channels`,",
         "detail": "additive (`user_id` on a channel, `name` on a push subscription). Before rolling back past this release, run `DELETE FROM notification_channels WHERE user_id IS NOT NULL`, or the older plane treats people's own webhooks as the organisation's and posts everybody's events to them.",
         "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "Pods answer the test call only from this release",
+        "detail": "No migration and no CRD change for it; a pod of the release before is passed over, and a profile with none up is said so.",
+        "refs": [
+          1378
+        ]
       }
     ]
   },
