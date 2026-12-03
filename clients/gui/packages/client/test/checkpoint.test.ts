@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { emptyTranscript, fold, openApprovals, openQuestions } from "../src/index.js";
+import { CHECKPOINT_SHAPE, emptyTranscript, fold, foldMany, fromCheckpoint, openApprovals, openQuestions } from "../src/index.js";
 import type { DurableEvent, TranscriptState } from "../src/index.js";
 
 const recordings = new URL("../../../../../test/fixtures/checkpoints/", import.meta.url);
@@ -96,7 +96,23 @@ function seeded(checkpoint: DurableEvent): DurableEvent[] {
 }
 
 describe("a checkpoint in a recorded log", { skip: noRecordings }, () => {
-  for (const name of ["manual", "threshold", "overflow", "background_approval"]) {
+  for (const name of ["manual", "threshold", "overflow", "background_approval", "calls"]) {
+    // The session's tool and skill counts (troupe #1380): the harness's at each `through`
+    // are this fold's there, and a view opened from the checkpoint counts on to the whole
+    // log's, every agent's call counted once.
+    it(`${name}: counts the calls as the harness does, from the start or from a checkpoint`, () => {
+      const log = recorded(name);
+      const whole = foldAll(log).toolCounts;
+      for (const checkpoint of log.filter((e) => e.type === "checkpoint")) {
+        assert.equal(checkpoint.data["shape"], CHECKPOINT_SHAPE);
+        const through = checkpoint.data["through"] as number;
+        const facts = checkpoint.data["facts"] as { tools: unknown; skills: unknown };
+        assert.deepEqual({ tools: facts.tools, skills: facts.skills }, foldAll(log.filter((e) => e.seq <= through)).toolCounts, `the counts at ${through}`);
+        const opened = foldMany(fromCheckpoint(checkpoint), log.filter((e) => e.seq > through));
+        assert.deepEqual(opened.toolCounts, whole, `from ${checkpoint.seq}`);
+      }
+    });
+
     it(`${name}: is the fold at its through, and from it the fold of the whole`, () => {
       const log = recorded(name);
       const checkpoints = log.filter((e) => e.type === "checkpoint");

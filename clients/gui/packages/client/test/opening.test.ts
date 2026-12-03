@@ -177,10 +177,11 @@ describe("a transcript opened from a checkpoint", { skip: noRecordings }, () => 
       return e?.kind === "earlier" ? e.at : undefined;
     };
 
-    assert.equal(at(fromCheckpoint({ ...checkpoint, data: { ...checkpoint.data, compacted_at: compacted.ts } })), compacted.ts);
-    // A checkpoint written before it carried the compaction's time, as the recordings are.
-    assert.equal(checkpoint.data["compacted_at"], undefined);
-    assert.equal(at(fromCheckpoint(checkpoint)), checkpoint.ts);
+    assert.equal(checkpoint.data["compacted_at"], compacted.ts);
+    assert.equal(at(fromCheckpoint(checkpoint)), compacted.ts);
+    // A checkpoint written before it carried the compaction's time.
+    const { compacted_at: _made, ...before } = checkpoint.data;
+    assert.equal(at(fromCheckpoint({ ...checkpoint, data: before })), checkpoint.ts);
   });
 
   it("starts from the summary alone for facts in a shape it does not know", () => {

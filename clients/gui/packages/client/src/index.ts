@@ -278,7 +278,9 @@ export type {
   EarlierState,
   Compaction,
 } from "./transcript.js";
-export { CHECKPOINTS, CHECKPOINT_SHAPE, EARLIER_PAGE, TranscriptFeed, fromCheckpoint, isCheckpoint, withEarlier } from "./opening.js";
+export { CHECKPOINTS, CHECKPOINT_SHAPE, CHECKPOINT_SHAPES, EARLIER_PAGE, TranscriptFeed, fromCheckpoint, isCheckpoint, withEarlier } from "./opening.js";
+export { callFailed, callWords, countCall, countedWords, countsOf, mcpServerOf, noCalls, skillRows, toolGroups } from "./toolCounts.js";
+export type { ToolCount, ToolCounts, ToolGroup, ToolRow } from "./toolCounts.js";
 export type { Subscribed } from "./opening.js";
 export {
   FleetStore,

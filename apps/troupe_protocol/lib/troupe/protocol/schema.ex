@@ -223,7 +223,14 @@ defmodule Troupe.Protocol.Schema do
         "artifact" => optional(:object),
         # Why a call that did not run was refused, where a client shows it apart from a
         # failure: `sensitive`, a sensitive session's rule. Absent on every other result.
-        "refused" => optional(:string)
+        "refused" => optional(:string),
+        # A `skill` call's that read one: the skill's name, which the session's count of
+        # skills read counts.
+        "skill" => optional(:string),
+        # A call the harness ended before it had a result, by what ended it (`cancelled`,
+        # `interrupted`, `stopped`, `failed`, as `agent_done` says a reason): no failure of
+        # the tool's.
+        "closed" => optional(:string)
       },
       "tool_results" => %{"results" => required(:array)},
       "todo_updated" => %{"items" => required(:array), "source" => optional(:string)},

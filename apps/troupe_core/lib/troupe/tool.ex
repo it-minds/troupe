@@ -110,6 +110,15 @@ defmodule Troupe.Tool.Result do
     }
   end
 
+  @doc """
+  A call the harness ended itself before it had a result, `how` being what ended it as
+  `agent_done` says a reason (`cancelled`, `interrupted`): no result of the tool's, so no
+  failure of it, which `tool_call_completed` says as `closed`.
+  """
+  @spec closed(String.t(), String.t(), String.t(), String.t()) :: t()
+  def closed(call_id, name, reason, how),
+    do: %{error(call_id, name, reason) | meta: %{fields: %{"closed" => how}}}
+
   # A refusal a client shows apart from a failure says why in `tool_call_completed`'s
   # `refused`; every other error result carries nothing beside its words.
   defp refused({:denied_sensitive, _tool, _rule, _mark}), do: %{fields: %{"refused" => "sensitive"}}

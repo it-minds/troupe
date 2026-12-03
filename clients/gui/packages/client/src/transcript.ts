@@ -13,6 +13,8 @@ import { type ProposalDecision, type ProposalResult, type ProposalState, proposa
 import { when } from "./remote.js";
 import { foldScratch, scratchDocumentOf } from "./scratch.js";
 import { sensitiveLine, sensitiveOf } from "./sensitive.js";
+import { countCall, noCalls } from "./toolCounts.js";
+import type { ToolCounts } from "./toolCounts.js";
 import type { SensitiveMark } from "./sensitive.js";
 import type { DurableEvent, LlmDeltaData, LoopInfo, ScratchDocument, TroupeEvent } from "./types.js";
 import { isDurable } from "./types.js";
@@ -428,6 +430,12 @@ export interface TranscriptState {
    */
   scratch: ScratchDocument[];
   /**
+   * Each tool the session's agents called and each skill they read, with how many times
+   * (troupe #1380): a checkpoint's `tools` and `skills`, and every `tool_call_completed`
+   * after it, counted as the harness counts them (`countCall`).
+   */
+  toolCounts: ToolCounts;
+  /**
    * Whose a pod session is since its owner last changed it (troupe #1169), from
    * `session_visibility_changed`: `team` or `private`; undefined until the log says, when
    * the session's row is the word.
@@ -632,6 +640,7 @@ export const emptyTranscript: TranscriptState = {
   loop: undefined,
   onboarding: undefined,
   scratch: [],
+  toolCounts: noCalls,
 };
 
 /** The root agent is the one-element path; everything deeper is a subagent. */
@@ -1754,6 +1763,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
       const refused = str(d.data["refused"]) || undefined;
       return {
         ...next,
+        toolCounts: countCall(next.toolCounts, d.data),
         entries: changed(state.entries, callKey(id), (en) =>
           en.kind === "tool" && en.callId === id
             ? { ...en, ok, content: contentOf(d.data["content"]), endedAt: writtenAt(d), ...(refused ? { refused } : {}) }

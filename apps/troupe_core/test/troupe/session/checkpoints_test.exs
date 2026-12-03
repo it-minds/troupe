@@ -30,7 +30,7 @@ defmodule Troupe.Session.CheckpointsTest do
     rest = Enum.find(events, &(&1.seq == checkpoint.data["through"]))
 
     assert checkpoint.agent == ["root"]
-    assert checkpoint.data["shape"] == "session/1"
+    assert checkpoint.data["shape"] == "session/2"
     assert checkpoint.data["compacted"] == compacted.seq
     assert checkpoint.data["previous"] == nil
     assert checkpoint.data["summary"] == compacted.data["summary"]

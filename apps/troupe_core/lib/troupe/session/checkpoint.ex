@@ -6,8 +6,9 @@ defmodule Troupe.Session.Checkpoint do
   to start from the middle of the log rather than from seq 1: who and where the session
   is, its goal, loop and task list, how the root ended and the limits it was told, its last
   error, what it has used and cost, what is open for a person and what runs, its agents,
-  its scratchpad by name and version, and whose tools tainted it. Each is a fold of the
-  log and nothing else: no title, pin or archive (files or the plane's row), no presence or
+  its scratchpad by name and version, whose tools tainted it, and each tool its agents
+  called and each skill they read, with how many times. Each is a fold of the log and
+  nothing else: no title, pin or archive (files or the plane's row), no presence or
   unseen mark, nothing about who reads it or when, and no blob's, artifact's or document's
   content.
 
@@ -16,12 +17,15 @@ defmodule Troupe.Session.Checkpoint do
   whole log folds to. That equality is the contract, and the property test holds it.
 
   `shape/0` names the facts' version. A reader that does not know a checkpoint's shape
-  replays from seq 1, and a change of what a fact means raises it.
+  replays from seq 1, and a change of what a fact means raises it, as does a fact whose
+  absence a reader could not tell from none: `session/2` counts the calls (`tools`,
+  `skills`), which a `session/1` checkpoint leaves out, so a reader starting from one would
+  count only the calls after it. This build does not read `session/1`.
   """
 
   alias Troupe.Protocol.Event
 
-  @shape "session/1"
+  @shape "session/2"
 
   # The facts of a log with nothing in it.
   @empty_facts %{
@@ -52,7 +56,9 @@ defmodule Troupe.Session.Checkpoint do
     "running" => [],
     "agents" => %{},
     "scratch" => [],
-    "taint" => []
+    "taint" => [],
+    "tools" => %{},
+    "skills" => %{}
   }
 
   # A budget dimension as `budget_warning.dimension` and `budget_ask_started.dimension`
@@ -372,6 +378,7 @@ defmodule Troupe.Session.Checkpoint do
         "open_questions" => close(f["open_questions"], ids),
         "running" => Enum.reject(f["running"], &(&1["call_id"] == data["call_id"] and &1["wait"]))
     }
+    |> called(data)
   end
 
   # When it began rides along, so a reader starting after it can say how long the child
@@ -418,6 +425,34 @@ defmodule Troupe.Session.Checkpoint do
   defp facts(f, %Event{}), do: f
 
   # -- small folds ----------------------------------------------------------------
+
+  # Every agent's call counts once, when it ends, under the name it was called by: a call a
+  # restart runs again starts twice and ends once. One that did not run or did not finish
+  # failed (`ok` false, or a command its timeout killed); one the harness closed itself, a
+  # cancel or a restart taking it down, is a call and no failure. A skill counts where the
+  # `skill` tool read it, so a name it could not read is no skill's.
+  defp called(f, %{"name" => name} = data) when is_binary(name) do
+    failed = if failed?(data), do: 1, else: 0
+
+    tools =
+      Map.update(f["tools"], name, %{"calls" => 1, "failed" => failed}, fn tool ->
+        %{"calls" => tool["calls"] + 1, "failed" => tool["failed"] + failed}
+      end)
+
+    skills =
+      case data["skill"] do
+        skill when is_binary(skill) -> Map.update(f["skills"], skill, 1, &(&1 + 1))
+        _ -> f["skills"]
+      end
+
+    %{f | "tools" => tools, "skills" => skills}
+  end
+
+  defp called(f, _data), do: f
+
+  defp failed?(%{"timed_out" => true}), do: true
+  defp failed?(%{"closed" => closed}) when is_binary(closed), do: false
+  defp failed?(data), do: data["ok"] == false
 
   defp same_loop(%{"loop" => %{"loop_id" => id} = loop} = f, %{"loop_id" => id}, fun),
     do: %{f | "loop" => fun.(loop)}

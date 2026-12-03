@@ -81,7 +81,7 @@ defmodule Troupe.Skills.BuiltinTest do
     assert Skills.prompt_section(nil, plain(), nil, path: bin) =~ "- #{@name}: Build a web app"
 
     [tool] = Skills.tools(nil, plain(), nil, path: bin)
-    assert {:ok, body} = tool.run.(%{"name" => @name}, nil)
+    assert {:ok, body, %{fields: %{"skill" => @name}}} = tool.run.(%{"name" => @name}, nil)
     assert body =~ ~s("react": "19.3.1")
     assert body =~ "anything outside this set is not installed here and will not load"
     refute body =~ "Files:"
