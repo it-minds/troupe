@@ -1,6 +1,6 @@
 // What Troupe tells you while you are not looking, an event at a time (troupe #1329).
 //
-// Three questions, each its own section, in the order a person meets them:
+// Four questions, each its own section, in the order a person meets them:
 //
 //   1. Does this computer show notifications at all. The one switch there used to be,
 //      which is this computer's and stays so: the OS or the browser has a say in it, and
@@ -8,7 +8,11 @@
 //   2. What you hear of from your platform: its sessions and the triggers that name you.
 //      Kept with your account, so the choice is the same in every Troupe app you sign in
 //      to. Shown where you are signed in to a platform that keeps it.
-//   3. What you hear of from the sessions on this computer. Kept here, since they need no
+//   3. What your platform sent you, and whether it reached you (troupe #1345): its last
+//      notifications, each with where it went and how it ended, and why where it did not.
+//      Shown where the platform sends its sessions' news itself and records it; nobody
+//      else reads it.
+//   4. What you hear of from the sessions on this computer. Kept here, since they need no
 //      sign-in to be heard. With a platform from before it kept any, its news is chosen
 //      here as well, and the section says so and lists a trigger's runs too.
 //
@@ -18,9 +22,9 @@
 
 import { useState } from "react";
 import type { JSX } from "react";
-import { NOTIFY_EVENTS, NOTIFY_EVENT_WORDS, SESSION_EVENTS, errorText, wantsNotification } from "@troupe/client";
-import type { AuthSession, NotifyChoices, NotifyEvent } from "@troupe/client";
-import { useNotificationChoices, useNotificationSetting } from "../notify";
+import { DELIVERY_STATE_WORDS, NOTIFY_EVENTS, NOTIFY_EVENT_WORDS, SESSION_EVENTS, ago, errorText, instanceWords, wantsNotification } from "@troupe/client";
+import type { AuthSession, Delivery, NotifyChoices, NotifyEvent } from "@troupe/client";
+import { useNotificationChoices, useNotificationSetting, usePlaneDeliveries } from "../notify";
 import type { Permission } from "../notify";
 
 const PERMISSION_WORDS: Record<Permission, string | null> = {
@@ -48,6 +52,28 @@ function Rows({ events, choices, busy, set }: { events: readonly NotifyEvent[]; 
   );
 }
 
+/** The platform's last notifications to the person, newest first: what, where, and how each ended. */
+function Sent({ deliveries }: { deliveries: Delivery[] }): JSX.Element {
+  if (deliveries.length === 0) return <p className="note">Nothing yet. Each notification your platform sends you is listed here, with whether it reached you.</p>;
+  return (
+    <ul className="deliveries">
+      {deliveries.map((d) => (
+        <li key={d.id} className="delivery" data-state={d.state}>
+          <span className="label">
+            {NOTIFY_EVENT_WORDS[d.event]?.label ?? d.event}
+            {d.trigger ? ` · ${d.trigger}` : ""}
+          </span>
+          <span className="where">
+            {DELIVERY_STATE_WORDS[d.state] ?? d.state} {instanceWords(d.instance)}
+            {d.state !== "delivered" && d.state !== "pending" && d.reason ? `: ${d.reason}` : ""}
+          </span>
+          <span className="when">{ago(d.at)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /**
  * The page. `auth` is the sign-in, null for an install with no platform or working without
  * one; `local` is whether this install has sessions of its own, which a browser told of no
@@ -56,6 +82,7 @@ function Rows({ events, choices, busy, set }: { events: readonly NotifyEvent[]; 
 export function NotificationSettings({ auth, local }: { auth: AuthSession | null; local: boolean }): JSX.Element {
   const { on, permission, setOn } = useNotificationSetting();
   const { plane, local: here, setPlane, setLocal } = useNotificationChoices(auth);
+  const sent = usePlaneDeliveries(auth);
   const [busy, setBusy] = useState<NotifyEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
   const note = on ? PERMISSION_WORDS[permission] : null;
@@ -107,6 +134,13 @@ export function NotificationSettings({ auth, local }: { auth: AuthSession | null
                   It did not change: {error}.
                 </p>
               )}
+            </section>
+          )}
+          {plane && sent && (
+            <section className="notify sent">
+              <h2 className="screen">What your platform sent you</h2>
+              <p className="note">Your platform sends these itself and records whether each one reached you, in the app or in your browser. Only you see this list.</p>
+              <Sent deliveries={sent} />
             </section>
           )}
           {(local || hereToo) && (

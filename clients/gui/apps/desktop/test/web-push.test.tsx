@@ -7,8 +7,8 @@
 import { readFileSync, existsSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { afterEach, describe, expect, it } from "vitest";
-import { runEndedWords } from "@troupe/client";
-import type { PushAbout, PushSubscriptionWire, RunEnded } from "@troupe/client";
+import { planeEventTitle, planeEventWords, runEndedWords } from "@troupe/client";
+import type { PlaneEvent, PushAbout, PushSubscriptionWire, RunEnded } from "@troupe/client";
 import { PushHere } from "../src/views/OwnTriggers";
 import type { PushSource } from "../src/views/OwnTriggers";
 import type { BrowserPush, PushState } from "../src/push";
@@ -87,9 +87,30 @@ describe("the service worker", () => {
     expect(sw.shown.every((n) => n.options.tag === "s-run" && n.options.data.session_id === "s-run")).toBe(true);
   });
 
-  it("shows nothing for a push that is not a run that ended", async () => {
+  // The plane's own sessions' news, pushed in its fixed shape (troupe #1345).
+  it("shows a session's event in the open app's words, titled by its team, tagged with its session", async () => {
+    const sw = worker();
+    const at = "2026-12-03T10:00:00Z";
+    const base = { session_id: "s-1", team: "eng", trigger: null, state: "idle", link: null, at };
+    const events: PlaneEvent[] = [
+      { ...base, id: "s-1:call:c-1", event: "waiting", state: "waiting", reason: "question" },
+      { ...base, id: "s-1:call:c-2", event: "waiting", state: "waiting", team: null, reason: "approval" },
+      { ...base, id: "s-1:seq:4", event: "turn_ended", reason: null },
+      { ...base, id: "s-1:seq:5", event: "turn_ended", reason: "agent_failed" },
+      { ...base, id: "s-1:seq:6", event: "turn_ended", reason: "tool_failures" },
+      { ...base, id: "s-1:seq:7", event: "loop_stopped", reason: "goal_complete" },
+      { ...base, id: "s-1:seq:8", event: "loop_stopped", reason: "requested" },
+    ];
+    for (const e of events) await sw.fire("push", pushOf(e));
+    expect(sw.shown.map((n) => ({ title: n.title, body: n.options.body }))).toEqual(events.map((e) => ({ title: planeEventTitle(e), body: planeEventWords(e) })));
+    expect(sw.shown.map((n) => n.title)).toContain("A session in eng");
+    expect(sw.shown.every((n) => n.options.tag === "s-1" && n.options.data.session_id === "s-1")).toBe(true);
+  });
+
+  it("shows nothing for a push that is neither a run that ended nor a session's event", async () => {
     const sw = worker();
     await sw.fire("push", pushOf({ state: "done" }));
+    await sw.fire("push", pushOf({ id: "s-1:seq:1", event: "something_else", session_id: "s-1" }));
     await sw.fire("push", { data: { json: () => JSON.parse("not json") } });
     await sw.fire("push", { data: null });
     expect(sw.shown).toEqual([]);
