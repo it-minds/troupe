@@ -5,6 +5,13 @@
 // so they are the same in every client the person signs in to, and tells the open ones of a
 // change on their watch (`notifications.changed`). What this computer's own daemon says is
 // chosen per computer, in the same shape, since a session here needs no sign-in to be heard.
+//
+// A plane whose `initialize` says `notification_events` (troupe #1345) sends its own
+// sessions' three events itself, on the watch as `notifications.event` in one fixed shape,
+// records what became of each notification it sent, and lists a person's own
+// (`me.notifications.deliveries`). A channel is an instance by name there; the two built in,
+// `app` and `push`, are the two kinds a choice named before, so a choice is still kept as
+// `{event, kind}`, which every plane takes.
 
 import { planeCapabilities } from "./lifespan.js";
 import type { PlaneAsker } from "./lifespan.js";
@@ -87,6 +94,119 @@ export function planeKnowsNotifications(auth: PlaneAsker): Promise<boolean> {
 /** The person's choices as the plane keeps them. Only where its `initialize` says `notifications`. */
 export function planeNotifications(auth: PlaneAsker): Promise<NotifyChoices> {
   return auth.rpc<unknown>("me.notifications").then(choicesFrom);
+}
+
+/**
+ * One of a plane's own sessions waited for the person, ended a turn or stopped a loop, as the
+ * plane tells it on the watch (`notifications.event`): lifecycle only, never what was said.
+ * A run's ending, which has its own frame, has the same shape in the plane's record.
+ */
+export interface PlaneEvent {
+  /** The occurrence: the same however often the plane is told it, and each notification's key. */
+  id: string;
+  event: NotifyEvent;
+  session_id: string;
+  team: string | null;
+  trigger: string | null;
+  /** The session's status after it: `waiting`, `idle`, `done`, … */
+  state: string | null;
+  /** Why, as the harness or the loop says it: `approval`, `question`, `agent_failed`, `goal_complete`, … */
+  reason: string | null;
+  /** Where the session opens in the web app, or null on a plane without one. */
+  link: string | null;
+  at: string;
+}
+
+/** The event a watch's `notifications.event` carries, or null for one this client cannot read. */
+export function planeEventFrom(params: unknown): PlaneEvent | null {
+  const e = params as Partial<PlaneEvent> | null;
+  if (!e || typeof e.id !== "string" || typeof e.session_id !== "string" || !isEvent(e.event)) return null;
+  return {
+    id: e.id,
+    event: e.event,
+    session_id: e.session_id,
+    team: typeof e.team === "string" ? e.team : null,
+    trigger: typeof e.trigger === "string" ? e.trigger : null,
+    state: typeof e.state === "string" ? e.state : null,
+    reason: typeof e.reason === "string" ? e.reason : null,
+    link: typeof e.link === "string" ? e.link : null,
+    at: typeof e.at === "string" ? e.at : "",
+  };
+}
+
+/**
+ * What a notification says of a plane session's event, in the words this computer says its
+ * own sessions' in; titled by the caller with the session's title. A turn that failed is the
+ * news whatever else came with it; a reason is the harness's word, never the session's.
+ */
+export function planeEventWords(e: Pick<PlaneEvent, "event" | "reason">): string {
+  switch (e.event) {
+    case "waiting":
+      return e.reason === "question" ? "Waiting for you: a question" : "Waiting for you: an approval";
+    case "turn_ended":
+      // The transcript's words for the two ways the harness ends a turn.
+      if (e.reason === "agent_failed") return "The turn failed: the agent kept crashing and the session stopped";
+      if (e.reason === "tool_failures") return "The turn failed: a tool kept failing";
+      return "1 turn finished";
+    case "loop_stopped":
+      return e.reason === "goal_complete" ? "The loop is done: the goal is met" : "The loop stopped";
+    default:
+      return e.event === "run_failed" ? "The run failed" : "The run is done";
+  }
+}
+
+/** What a notification of a plane session's event is titled where the session's own title is not at hand (a pushed one carries none). */
+export function planeEventTitle(e: Pick<PlaneEvent, "team">): string {
+  return e.team ? `A session in ${e.team}` : "A session";
+}
+
+/** Whether a plane's `initialize` capabilities say it sends its own sessions' events. */
+export function knowsPlaneEvents(capabilities: Record<string, unknown> | null | undefined): boolean {
+  return capabilities?.["notification_events"] === true;
+}
+
+/** Whether the plane sends its own sessions' events, from its `initialize`, asked once a sign-in. */
+export function planeKnowsEvents(auth: PlaneAsker): Promise<boolean> {
+  return planeCapabilities(auth).then(knowsPlaneEvents);
+}
+
+/** Where a delivery ended: still being tried, told, not told after its attempts, or gone at the person's end. */
+export type DeliveryState = "pending" | "delivered" | "undelivered" | "gone";
+
+/** One notification the plane sent the person, and what became of it (`me.notifications.deliveries`). */
+export interface Delivery {
+  id: string;
+  event: NotifyEvent;
+  /** The channel instance: `app` or `push`. */
+  instance: string;
+  state: DeliveryState;
+  attempts: number;
+  /** Why it was not told, or why it took a retry. */
+  reason: string | null;
+  session_id: string | null;
+  team: string | null;
+  trigger: string | null;
+  at: string;
+}
+
+/** The person's last deliveries, newest first. Only where `initialize` says `notification_events`. */
+export function planeDeliveries(auth: PlaneAsker): Promise<Delivery[]> {
+  return auth.rpc<{ deliveries?: unknown }>("me.notifications.deliveries").then((answer) => (Array.isArray(answer?.deliveries) ? (answer.deliveries as Delivery[]) : []));
+}
+
+/** Each delivery state as a list says it. */
+export const DELIVERY_STATE_WORDS: Record<DeliveryState, string> = {
+  pending: "Being tried",
+  delivered: "Told",
+  undelivered: "Not told",
+  gone: "Gone",
+};
+
+/** Where a delivery went, as a list says it: the two built-in instances by what they are, another by its name. */
+export function instanceWords(instance: string): string {
+  if (instance === "app") return "in the app";
+  if (instance === "push") return "in your browser";
+  return instance;
 }
 
 /** Keep one choice on the plane; the whole of them, as it stands after. */

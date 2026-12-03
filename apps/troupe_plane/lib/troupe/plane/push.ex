@@ -1,7 +1,9 @@
 defmodule Troupe.Plane.Push do
   @moduledoc """
-  Web Push (#1315): a person's browser told that a trigger's run ended while the app is
-  closed, as their watch tells it while the app is open (`Troupe.Plane.Triggers.Notify`).
+  Web Push (#1315): a person's browser told what the plane tells them while the app is
+  closed, as their watch tells it while the app is open. The built-in channel instance
+  `push` (`Troupe.Plane.Notifications.Channel`), reached through
+  `Troupe.Plane.Notifications.Deliveries`, which records each delivery and retries.
 
   **Off unless an administrator turns it on** (`web_push`). Each message goes to the push
   service the browser named when it subscribed: Google's for Chrome, Mozilla's for
@@ -11,20 +13,24 @@ defmodule Troupe.Plane.Push do
   (`Notify.request/2`): on the egress allowlist, off loopback and the metadata addresses,
   checked again at send and posted to the address the check passed.
 
-  **Lifecycle, never content.** A message carries what `trigger.run_ended` does on the
+  **Lifecycle, never content.** A run's ending carries what `trigger.run_ended` does on the
   watch: which run, trigger and team, the session to open, how it ended, the reasons the
-  worker gave and the draft pull request's link. It is encrypted for the browser (RFC
-  8291, `Push.Message`), and still passes through a third party's servers, which is why
-  nothing a session said goes in it.
+  worker gave and the draft pull request's link. A session's `waiting`, `turn_ended` or
+  `loop_stopped` carries the plane's fixed payload (`Troupe.Plane.Notifications.Events`).
+  It is encrypted for the browser (RFC 8291, `Push.Message`), and still passes through a
+  third party's servers, which is why nothing a session said goes in it.
 
   **Signed by the plane's own key** (RFC 8292, `Push.Key`), in OpenBao transit and never
   exportable; a browser subscribes with its public half, which `me.push` gives.
 
-  **Off the run's path.** `tell/2` returns at once; the sends happen in a task of their
-  own, and a push service that is slow, down or refusing changes nothing about the run.
-  A subscription whose push service answers 404 or 410 is gone at the browser's end and is
-  removed here; any other refusal is logged and the row kept.
+  **One attempt per call** (`deliver/3`), to each of the person's browsers: told where one
+  push service took it; `gone` where every one answered 404 or 410, which removes those
+  subscriptions; a retry where none took it and one may yet (a 5xx, a 429, no answer); and a
+  refusal no retry changes where the egress policy or the key says no. The attempts happen
+  off the session's and the run's path, so a slow push service changes nothing about them.
   """
+
+  @behaviour Troupe.Plane.Notifications.Channel
 
   import Ecto.Query
 
@@ -36,10 +42,11 @@ defmodule Troupe.Plane.Push do
 
   require Logger
 
-  @tasks Troupe.Plane.Push.Tasks
-
   # What a run's notification carries, and nothing else: `trigger.run_ended`'s fields.
   @told ~w(run_id session_id team trigger state done_reason failed_reason pull_request ended_at)
+
+  # What a session's carries: the fixed payload.
+  @event ~w(id event session_id team trigger state reason link at)
 
   # A reason is the worker's sentence; a long one is cut, since a message has 4 KiB.
   @reason_bytes 500
@@ -112,47 +119,64 @@ defmodule Troupe.Plane.Push do
   def unsubscribe(%User{}, _params),
     do: {:error, Error.new(:invalid_params, %{field: "endpoint", reason: "is a string"})}
 
-  @doc """
-  Tell the browsers of the people `subjects` names that a run ended, where push is on.
-  Returns at once; the messages are sent by a task of their own.
-  """
-  @spec tell([String.t()], map()) :: :ok
-  def tell(subjects, ended) do
-    subjects = Enum.uniq(subjects)
-
-    if subjects != [] and enabled?() do
-      payload = Jason.encode!(payload(ended))
-      {:ok, _pid} = start(fn -> send_all(subjects, payload) end)
-    end
-
-    :ok
+  @doc "Whether a browser of the person's takes Web Push: push is on, and one is subscribed."
+  @impl Troupe.Plane.Notifications.Channel
+  def reaches?(subject) do
+    enabled?() and Repo.exists?(subscriptions(subject))
   end
 
   @doc """
-  Send `payload` to the browsers of `subjects`, one after another, and remove each one
-  whose push service says it is gone. What `tell/2`'s task runs; public for a test.
+  One attempt at telling the browsers of the person `subject` of `event`: each of them
+  once, and the answer as `Troupe.Plane.Notifications.Channel` reads it. A subscription
+  whose push service says it is gone is removed.
   """
-  @spec send_all([String.t()], binary(), keyword()) :: :ok
-  def send_all(subjects, payload, opts \\ []) do
-    subscriptions =
-      Repo.all(
-        from(s in Subscription,
-          join: u in User,
-          on: u.id == s.user_id,
-          where: u.subject in ^subjects
-        )
-      )
+  @impl Troupe.Plane.Notifications.Channel
+  def deliver(subject, _instance, event) do
+    if enabled?() do
+      payload = Jason.encode!(payload(event))
 
-    Enum.each(subscriptions, &send_one(&1, payload, opts))
+      subject
+      |> subscriptions()
+      |> Repo.all()
+      |> Enum.map(&send_one(&1, payload))
+      |> outcome()
+    else
+      {:error, "Web Push is switched off on this plane"}
+    end
+  end
+
+  defp subscriptions(subject) do
+    from(s in Subscription,
+      join: u in User,
+      on: u.id == s.user_id,
+      where: u.subject == ^subject
+    )
+  end
+
+  # Told where one browser took it; gone where every one is; else a retry where one may
+  # yet take it, and the refusal where none ever will.
+  defp outcome([]), do: {:error, :gone}
+
+  defp outcome(results) do
+    cond do
+      :ok in results -> :ok
+      Enum.all?(results, &(&1 == :gone)) -> {:error, :gone}
+      retry = Enum.find(results, &match?({:retry, _}, &1)) -> {:error, retry}
+      true -> {:error, results |> Enum.find(&match?({:refused, _}, &1)) |> elem(1)}
+    end
   end
 
   # -- what is sent -------------------------------------------------------------------
 
-  defp payload(ended) do
-    ended
-    |> Map.take(@told)
+  # A run's ending as `trigger.run_ended` says it; a session's event as the fixed payload.
+  defp payload(%{"run" => ended}) when is_map(ended), do: cut_reasons(ended, @told)
+  defp payload(event), do: cut_reasons(event, @event)
+
+  defp cut_reasons(map, keys) do
+    map
+    |> Map.take(keys)
     |> Map.new(fn
-      {key, reason} when key in ~w(done_reason failed_reason) and is_binary(reason) ->
+      {key, reason} when key in ~w(done_reason failed_reason reason) and is_binary(reason) ->
         {key, cut(reason)}
 
       pair ->
@@ -163,12 +187,12 @@ defmodule Troupe.Plane.Push do
   defp cut(text) when byte_size(text) <= @reason_bytes, do: text
   defp cut(text), do: String.slice(text, 0, @reason_bytes - 3) <> "..."
 
-  defp send_one(%Subscription{} = subscription, payload, opts) do
+  defp send_one(%Subscription{} = subscription, payload) do
     host = URI.parse(subscription.endpoint).host
 
     with {:ok, keys} <- browser_keys(subscription),
          {:ok, body} <- Message.encrypt(payload, keys),
-         {:ok, authorization} <- Key.authorization(subscription.endpoint, opts),
+         {:ok, authorization} <- Key.authorization(subscription.endpoint),
          {:ok, response} <- Notify.request(subscription.endpoint, request(body, authorization)) do
       case response.status do
         status when status in 200..299 ->
@@ -177,14 +201,24 @@ defmodule Troupe.Plane.Push do
         status when status in [404, 410] ->
           # Gone at the browser's end: it unsubscribed, or its person cleared the site.
           Repo.delete(subscription, allow_stale: true)
-          :ok
+          :gone
+
+        status when status == 429 or status >= 500 ->
+          {:retry, "the push service at #{host} answered #{status}"}
 
         status ->
           Logger.warning("troupe plane: the push service at #{host} answered #{status}")
+          {:refused, "the push service at #{host} answered #{status}"}
       end
     else
+      {:error, reason} when is_binary(reason) ->
+        # The egress checks at send, or the push service not answering: either may say
+        # otherwise at the next attempt.
+        {:retry, "no push to #{host}: #{reason}"}
+
       {:error, reason} ->
         Logger.warning("troupe plane: no push to #{host}: #{inspect(reason)}")
+        {:refused, "no push to #{host}: #{inspect(reason)}"}
     end
   end
 
@@ -271,14 +305,5 @@ defmodule Troupe.Plane.Push do
     Repo.delete_all(
       from(s in Subscription, where: s.user_id == ^user_id and s.id not in subquery(keep))
     )
-  end
-
-  # Supervised where the plane runs one; a test that starts no application gets a task of
-  # its own, which is the same work without the supervisor.
-  defp start(fun) do
-    case Process.whereis(@tasks) do
-      nil -> Task.start(fun)
-      _supervisor -> Task.Supervisor.start_child(@tasks, fun)
-    end
   end
 end

@@ -58,6 +58,7 @@ defmodule Troupe.Plane.Control.Connection do
     GitHub,
     Identity,
     Memory,
+    Notifications,
     Placement,
     Sessions,
     TeamBudget,
@@ -489,6 +490,18 @@ defmodule Troupe.Plane.Control.Connection do
 
       {:error, :stale_epoch} ->
         {:error, Error.new(:conflict, %{reason: "stale epoch"}), state}
+    end
+  end
+
+  # Lifecycle, not content: a session waited for its person, ended a turn or stopped a
+  # loop, as the pod saw it logged. The plane records a delivery for its person here and
+  # tries it off this process (`Notifications.Events`); a report from a fenced pod is
+  # dropped.
+  defp dispatch("session.lifecycle", params, state) do
+    case Notifications.Events.session(params) do
+      :ok -> {:ok, %{"ok" => true}, state}
+      {:error, :stale_epoch} -> {:error, Error.new(:conflict, %{reason: "stale epoch"}), state}
+      {:error, reason} -> {:error, Error.new(:invalid_params, %{reason: inspect(reason)}), state}
     end
   end
 

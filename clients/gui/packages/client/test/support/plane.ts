@@ -159,6 +159,12 @@ export interface PlaneOptions {
    */
   beforeNotifications?: boolean;
   /**
+   * A plane from before it sent its own sessions' news (troupe #1345): its `initialize` says
+   * no `notification_events`, it has no `me.notifications.deliveries`, and its watch says no
+   * `notifications.event`.
+   */
+  beforeNotificationEvents?: boolean;
+  /**
    * A plane from before platform news: its `initialize` says no `news`, it has no
    * `me.news`, and its watch says nothing of it.
    */
@@ -451,6 +457,8 @@ export class FakePlane {
   readonly initialized: Array<{ name?: unknown; version?: unknown; platform?: unknown }> = [];
   /** What each person turned off being told of in an open app, by subject, as `me.notifications.set` keeps it. */
   readonly notificationsOff = new Map<string, Set<string>>();
+  /** What became of each notification sent a person, by subject, newest first, as `me.notifications.deliveries` lists it. */
+  readonly deliveries = new Map<string, Array<Record<string, unknown>>>();
   /** Platform news: the admin half's store where there is one, so both read the same messages. */
   readonly news: FakeNews;
   /** The browsers people subscribed to Web Push in, as `me.push.subscribe` keeps them. */
@@ -575,9 +583,9 @@ export class FakePlane {
   }
 
   /** What `me.notifications` answers for a person: each event on each kind, on unless they turned it off. */
-  notificationsOf(subject: string): { kinds: string[]; events: Array<{ event: string; channels: Record<string, boolean> }> } {
+  notificationsOf(subject: string): { instances: string[]; kinds: string[]; events: Array<{ event: string; channels: Record<string, boolean> }> } {
     const off = this.notificationsOff.get(subject);
-    return { kinds: ["app", "push"], events: NOTIFY_EVENT_NAMES.map((event) => ({ event, channels: { app: !off?.has(`${event}:app`), push: !off?.has(`${event}:push`) } })) };
+    return { instances: ["app", "push"], kinds: ["app", "push"], events: NOTIFY_EVENT_NAMES.map((event) => ({ event, channels: { app: !off?.has(`${event}:app`), push: !off?.has(`${event}:push`) } })) };
   }
 
   /**
@@ -589,7 +597,42 @@ export class FakePlane {
   endRun(subject: string, ended: Record<string, unknown>): boolean {
     const event = ended["state"] === "failed" ? "run_failed" : "run_ended";
     if (!this.opts.beforeNotifications && this.notificationsOff.get(subject)?.has(`${event}:app`)) return false;
-    return this.tellWatches(subject, "trigger.run_ended", ended);
+    const told = this.tellWatches(subject, "trigger.run_ended", ended);
+    this.delivered(subject, { event, session_id: ended["session_id"], team: ended["team"], trigger: ended["trigger"] }, told);
+    return told;
+  }
+
+  /**
+   * One of the plane's own sessions of `subject`'s waited for them, ended a turn or stopped a
+   * loop (troupe #1345): told on their open watches as `notifications.event` in the fixed
+   * shape, unless they turned it off, and recorded as `me.notifications.deliveries` lists it.
+   * Whether anybody was told.
+   */
+  sessionEvent(subject: string, e: { id: string; event: string; session_id: string; team?: string | null; state?: string | null; reason?: string | null }): boolean {
+    if (this.opts.beforeNotificationEvents || this.notificationsOff.get(subject)?.has(`${e.event}:app`)) return false;
+    const payload = { team: null, trigger: null, state: null, reason: null, link: `/app#/session/${e.session_id}`, at: new Date().toISOString(), ...e };
+    const told = this.tellWatches(subject, "notifications.event", payload);
+    this.delivered(subject, payload, told);
+    return told;
+  }
+
+  /** Record a delivery on `app`: told where a watch was open, not told after three attempts where none was. */
+  delivered(subject: string, e: Record<string, unknown>, told: boolean, instance = "app"): void {
+    if (this.opts.beforeNotificationEvents) return;
+    const list = this.deliveries.get(subject) ?? [];
+    this.deliveries.set(subject, list);
+    list.unshift({
+      id: `d-${list.length + 1}-${instance}`,
+      event: e["event"],
+      instance,
+      state: told ? "delivered" : "undelivered",
+      attempts: told ? 1 : 3,
+      reason: told ? null : "no app was open",
+      session_id: e["session_id"] ?? null,
+      team: e["team"] ?? null,
+      trigger: e["trigger"] ?? null,
+      at: new Date().toISOString(),
+    });
   }
 
   /** Send one notification to each open watch of a person's; whether there was one. */
@@ -1729,7 +1772,7 @@ export class FakePlane {
             // What this plane takes that one before it did not (troupe #1209, #1239).
             ...(this.opts.beforeLifespans
               ? {}
-              : { capabilities: { lifespans: true, ...(this.opts.beforeSensitive ? {} : { sensitive: true }), ...(this.opts.beforeOwnTriggers ? {} : { own_triggers: true, web_push: true }), ...(this.opts.beforeNotifications ? {} : { notifications: true }), ...(this.opts.beforeNews ? {} : { news: true }) } }),
+              : { capabilities: { lifespans: true, ...(this.opts.beforeSensitive ? {} : { sensitive: true }), ...(this.opts.beforeOwnTriggers ? {} : { own_triggers: true, web_push: true }), ...(this.opts.beforeNotifications ? {} : { notifications: true }), ...(this.opts.beforeNotifications || this.opts.beforeNotificationEvents ? {} : { notification_events: true }), ...(this.opts.beforeNews ? {} : { news: true }) } }),
           },
         });
         if (!component) return hello(null);
@@ -2028,9 +2071,10 @@ export class FakePlane {
       case "me.notifications.set": {
         if (this.opts.beforeNotifications) return { error: { code: -32601, message: "method_not_found", data: { method } } };
         const event = String(params["event"] ?? "");
-        const kind = String(params["kind"] ?? "");
+        // The instance by name, or as `kind` by a client from before instances.
+        const kind = String(params["instance"] ?? params["kind"] ?? "");
         if (!NOTIFY_EVENT_NAMES.includes(event)) return { error: { code: -32602, message: "invalid_params", data: { field: "event", reason: `is one of ${NOTIFY_EVENT_NAMES.join(", ")}` } } };
-        if (kind !== "app" && kind !== "push") return { error: { code: -32602, message: "invalid_params", data: { field: "kind", reason: "is one of app, push" } } };
+        if (kind !== "app" && kind !== "push") return { error: { code: -32602, message: "invalid_params", data: { field: params["instance"] !== undefined ? "instance" : "kind", reason: "is one of app, push" } } };
         if (typeof params["enabled"] !== "boolean") return { error: { code: -32602, message: "invalid_params", data: { field: "enabled", reason: "is true or false" } } };
         const off = this.notificationsOff.get(subject) ?? new Set<string>();
         this.notificationsOff.set(subject, off);
@@ -2043,6 +2087,10 @@ export class FakePlane {
 
       // Platform news: what shows to the person now and they have not put away, and one
       // put away, kept so it stays away in each of their clients.
+      case "me.notifications.deliveries":
+        if (this.opts.beforeNotifications || this.opts.beforeNotificationEvents) return { error: { code: -32601, message: "method_not_found", data: { method } } };
+        return { result: { instances: ["app", "push"], deliveries: (this.deliveries.get(subject) ?? []).slice(0, 40) } };
+
       case "me.news":
         if (this.opts.beforeNews) return { error: { code: -32601, message: "method_not_found", data: { method } } };
         return { result: this.news.of(subject) };

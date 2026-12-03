@@ -161,6 +161,8 @@ defmodule Troupe.Plane.Harness do
     # What the person chose to be told about and where (#1329), and one choice kept.
     "me.notifications" => :observe,
     "me.notifications.set" => :control,
+    # What became of the notifications the plane sent the person (#1345), newest first.
+    "me.notifications.deliveries" => :observe,
     # Platform news: what shows now that the person has not put away, and one put away.
     "me.news" => :observe,
     "me.news.dismiss" => :control,
@@ -472,13 +474,17 @@ defmodule Troupe.Plane.Harness do
          # `own_triggers`: `trigger.own.list`, `.put`, `.disable`, `.enable` and `.delete`;
          # a list row's `kind` says whether a put may edit it. `web_push`: `me.push`,
          # `.subscribe` and `.unsubscribe`, whether or not the plane has push on.
-         # `notifications`: `me.notifications` and `.set`. `news`: `me.news` and `.dismiss`.
+         # `notifications`: `me.notifications` and `.set`. `notification_events`: the plane
+         # sends its sessions' `waiting`, `turn_ended` and `loop_stopped` itself, on the watch
+         # as `notifications.event`, so a client says them only of its own computer's; and
+         # `me.notifications.deliveries`. `news`: `me.news` and `.dismiss`.
          "capabilities" => %{
            "lifespans" => true,
            "sensitive" => true,
            "own_triggers" => true,
            "web_push" => true,
            "notifications" => true,
+           "notification_events" => true,
            "news" => true
          }
        }}
@@ -818,6 +824,9 @@ defmodule Troupe.Plane.Harness do
   defp handle("me.notifications", _params, %{user: user}), do: {:ok, Notifications.of(user)}
 
   defp handle("me.notifications.set", params, %{user: user}), do: Notifications.set(user, params)
+
+  defp handle("me.notifications.deliveries", params, %{user: user}),
+    do: Notifications.Deliveries.of(user, params)
 
   defp handle("me.news", _params, %{user: user}), do: {:ok, News.of(user)}
 

@@ -1,22 +1,25 @@
 # Web Push
 
-A person who installed the app's browser build, on a phone or a computer, can be told that a
-run of a trigger that names them ended, with the app closed. It is the same news the open app
-shows (`trigger.run_ended`, [bundles-and-triggers.md](bundles-and-triggers.md), `notify` and
-`notify_on_end`), carried by the push service the person's browser uses. It is **off** until
-an administrator turns it on, because those services are outside the deployment.
+A person who installed the app's browser build, on a phone or a computer, can be told with
+the app closed what the plane tells their open app: that a run of a trigger that names them
+ended, and that a session of theirs on the platform waits for them, ended a turn or stopped a
+loop ([notifications.md](../user/notifications.md)). It is carried by the push service the
+person's browser uses, and is **off** until an administrator turns it on, because those
+services are outside the deployment.
 
 ## What it sends, and to whom
 
-- **Only a trigger's run ending**, to each person in the run's `notify` list where the trigger
-  has `notify_on_end`: never to a service principal, and nothing for approvals or questions.
-  A person who turned a run's ending, or a failed run, off for the kind `push`
-  (`me.notifications.set`) is left out.
-- **Lifecycle, never content**: the run, trigger and team, the session to open, `done` or
-  `failed`, the reasons the worker gave (cut at 500 bytes) and the draft pull request's link.
-  Nothing a session said. The message is encrypted for the browser (RFC 8291), so the push
-  service carries bytes it cannot read; it still learns that this plane sent that browser
-  something, when, and how large.
+- **A trigger's run ending**, to each person in the run's `notify` list where the trigger has
+  `notify_on_end` (`trigger.run_ended`, [bundles-and-triggers.md](bundles-and-triggers.md));
+  and **a pod session's `waiting`, `turn_ended` or `loop_stopped`**, to the session's owner.
+  Never to a service principal. A person who turned an event off for the channel `push`
+  (`me.notifications.set`) is left out of it.
+- **Lifecycle, never content**: for a run, the run, trigger and team, the session to open,
+  `done` or `failed`, the reasons the worker gave (cut at 500 bytes) and the draft pull
+  request's link; for a session, the plane's fixed payload (event, session, team, state, the
+  harness's reason, a link, the time). Nothing a session said. The message is encrypted for
+  the browser (RFC 8291), so the push service carries bytes it cannot read; it still learns
+  that this plane sent that browser something, when, and how large.
 - **Signed by the plane** (RFC 8292) with a P-256 key in OpenBao transit,
   `troupe-plane-web-push` (`:web_push_key` in the plane's `:transit` configuration names
   another). Made on first use and never exportable; the plane asks transit to sign. It is not
@@ -24,10 +27,15 @@ an administrator turns it on, because those services are outside the deployment.
   off until each subscribed again.
 - **Kept for a day** by the push service for a browser that is offline (`TTL: 86400`).
 
-The sends happen after the run is recorded, in a task of their own: a push service that is
-slow, down or refusing changes nothing about the run. One that answers 404 or 410 has
-forgotten the browser, and the plane forgets it too; any other refusal is logged as
-`troupe plane: the push service at <host> answered <status>` and the subscription is kept.
+Each notification is recorded before it is sent (`notification_deliveries`, one row per
+person and channel) and sent in a task of its own: a push service that is slow, down or
+refusing changes nothing about the run or the session. Told where one of the person's
+browsers took it. One that answers 404 or 410 has forgotten the browser, and the plane forgets
+it too; where every one did, the delivery ends `gone`. A 429, a 5xx or no answer is tried
+again, three attempts in all, ten and then thirty seconds apart, and then ends `undelivered`;
+any other refusal ends it at once, logged as `troupe plane: the push service at <host>
+answered <status>`, and the subscription is kept. A person sees their own on
+**Notifications**; an administrator sees nothing of anybody's.
 
 ## Turning it on
 
@@ -66,5 +74,9 @@ Safari delivers only to the app added to the home screen (iOS 16.4 and later).
 
 - `push_subscriptions`: one row per browser, its endpoint and its two public keys, the
   person's `user_id`; no secret of the plane's.
+- `notification_deliveries`: one row per notification, person and channel (`app` or `push`),
+  with its attempts, its last error and how it ended; the person's own to read
+  (`me.notifications.deliveries`), and removed with them.
 - `me.push`, `me.push.subscribe` and `me.push.unsubscribe` ([PROTOCOL.md](../../PROTOCOL.md)).
-- `Troupe.Plane.Push` (sending), `Push.Message` (encryption), `Push.Key` (the transit key).
+- `Troupe.Plane.Push` (the `push` channel), `Notifications.Deliveries` (recording and
+  retries), `Push.Message` (encryption), `Push.Key` (the transit key).

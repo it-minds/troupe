@@ -19,6 +19,11 @@ Application.put_env(:troupe_plane, Troupe.Plane.Web.Endpoint,
   render_errors: [formats: [html: Troupe.Plane.Web.ErrorHTML], layout: false]
 )
 
+# A notification nobody's app takes is tried three times, ten and thirty seconds apart in
+# production; here without the wait, so its attempts are over before the test that caused
+# them is, and a test that wants the wait says so.
+Application.put_env(:troupe_plane, :notification_backoff_ms, 0)
+
 # Enrolment is a `TokenReview`, so the `:cluster` tests need a real API server. Without
 # one they are excluded rather than failed — the same bargain the database gets below,
 # and for the same reason: a suite that is red on every machine without a cluster is a
@@ -62,6 +67,8 @@ case Repo.start_link(pool: Sandbox) do
   {:ok, _pid} ->
     Sandbox.mode(Repo, :manual)
     {:ok, _} = Phoenix.PubSub.Supervisor.start_link(name: Troupe.Plane.PubSub)
+    # The open watches by person, which the application starts beside the PubSub.
+    {:ok, _} = :pg.start_link(Troupe.Plane.Notifications.App)
     {:ok, _} = Troupe.Plane.Web.Endpoint.start_link()
     ExUnit.start(capture_log: true, exclude: without_cluster)
 

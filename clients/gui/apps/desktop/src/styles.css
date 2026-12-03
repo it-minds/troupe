@@ -3839,6 +3839,26 @@ details.advanced > summary {
 .notifications .events .option:not([aria-pressed="true"]) .kicker {
   color: var(--text-secondary);
 }
+/* What the platform sent: one line each, what it was, how it ended and where, and when.
+   The state is a word, never a colour alone. */
+.appearance > .notify .deliveries {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: var(--measure-reading);
+}
+.notify .delivery {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-3);
+}
+.notify .delivery .where,
+.notify .delivery .when {
+  color: var(--text-secondary);
+}
 
 /* The cards: tiles, like every other choice in the product, the one in use edged in
    the machine's cyan. */

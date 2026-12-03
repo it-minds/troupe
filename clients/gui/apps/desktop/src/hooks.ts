@@ -37,7 +37,7 @@ import {
 import { storedLocalOnly } from "./mode";
 import { ownTriggerSource } from "./views/OwnTriggers";
 import type { OwnTriggerSource } from "./views/OwnTriggers";
-import { noticeEvent, noticePlaneChoices, noticeRunEnded } from "./notify";
+import { noticeEvent, noticePlaneChoices, noticePlaneEvent, noticeRunEnded } from "./notify";
 import { noticeNews } from "./news";
 import { adoptFragment, daemonHint, forgetDaemon, rememberDaemon, shell } from "./shell";
 import type {
@@ -99,9 +99,10 @@ export function useFleet(
             // Laptop sessions offered for steering from another device: the person's own
             // from their other computers, and those shared with them. Its watch also says when
             // a run of a trigger that names the person ends, which is a notification, and when
-            // what they chose to be told of changes in another client, and when the
-            // organisation's news changes for them.
-            new RemoteSource(auth.plane, () => auth.token(), { name: "troupe-gui", version: __TROUPE_VERSION__ }, noticeRunEnded, noticePlaneChoices, noticeNews),
+            // what they chose to be told of changes in another client, when the
+            // organisation's news changes for them, and when one of the plane's own sessions
+            // waits for them, ends a turn or stops a loop.
+            new RemoteSource(auth.plane, () => auth.token(), { name: "troupe-gui", version: __TROUPE_VERSION__ }, noticeRunEnded, noticePlaneChoices, noticeNews, noticePlaneEvent),
           ]
         : null,
     [auth],
@@ -1003,7 +1004,7 @@ export function useSessionView(
               feed.push(e);
               // Until the attachment is here, what arrives is the replay.
               const v = ref.current;
-              noticeEvent(sessionId, e, Boolean(v) && isDurable(e) && e.seq > v!.headSeq, "plane");
+              noticeEvent(sessionId, e, Boolean(v) && isDurable(e) && e.seq > v!.headSeq, relayed ? "plane" : "pod");
             },
           },
           onStatus: (s, d) => {

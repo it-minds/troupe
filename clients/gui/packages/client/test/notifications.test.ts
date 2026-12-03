@@ -9,9 +9,16 @@ import { after, before, describe, it } from "node:test";
 import { WebSocketServer, WebSocket as NodeWebSocket } from "ws";
 import type { WebSocket as ServerSocket } from "ws";
 import {
+  DELIVERY_STATE_WORDS,
   NOTIFY_EVENTS,
   choicesFrom,
+  instanceWords,
   knowsNotifications,
+  knowsPlaneEvents,
+  planeDeliveries,
+  planeEventTitle,
+  planeEventWords,
+  planeKnowsEvents,
   planeKnowsNotifications,
   planeNotifications,
   runEvent,
@@ -20,6 +27,7 @@ import {
   watchRemote,
   withChoice,
 } from "../src/index.js";
+import type { PlaneEvent } from "../src/index.js";
 
 const answer = {
   kinds: ["app", "push"],
@@ -113,5 +121,79 @@ describe("a change made in another client", () => {
     } finally {
       watch.close();
     }
+  });
+});
+
+// The plane says its own sessions' news itself and records each delivery (troupe #1345): an
+// event in one fixed shape on the watch, what a notification says of it, whether a plane
+// does so, and the person's own list of what it sent.
+describe("a plane session's event", () => {
+  const event = { id: "s-1:call:c-1", event: "waiting", session_id: "s-1", team: "eng", trigger: null, state: "waiting", reason: "question", link: "/app#/session/s-1", at: "2026-12-03T10:00:00Z" };
+  let wss: WebSocketServer;
+  let url = "";
+
+  before(async () => {
+    wss = new WebSocketServer({ port: 0, host: "127.0.0.1", path: "/v1/relay/watch" });
+    await new Promise<void>((r) => wss.once("listening", () => r()));
+    wss.on("connection", (ws: ServerSocket) => {
+      ws.on("message", (raw) => {
+        const msg = JSON.parse(String(raw)) as { id?: number; method?: string };
+        if (msg.method !== "initialize") return;
+        ws.send(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { protocol_version: "1", server_info: { name: "troupe-plane" }, scopes: [], capabilities: { notifications_event: true }, sessions: [] } }));
+        // One it cannot read, then one it can.
+        ws.send(JSON.stringify({ jsonrpc: "2.0", method: "notifications.event", params: { id: "x", event: "something_else", session_id: "s-1" } }));
+        ws.send(JSON.stringify({ jsonrpc: "2.0", method: "notifications.event", params: event }));
+      });
+    });
+    url = `http://127.0.0.1:${(wss.address() as AddressInfo).port}`;
+  });
+
+  after(async () => {
+    for (const c of wss.clients) c.terminate();
+    await new Promise<void>((r) => wss.close(() => r()));
+  });
+
+  it("is handed on by the watch in its fixed shape, and one this client cannot read is not", async () => {
+    const told: PlaneEvent[] = [];
+    const watch = watchRemote({ planeUrl: url, token: async () => "t", onSessions: () => undefined, onPlaneEvent: (e) => told.push(e), WebSocketImpl: NodeWebSocket as unknown as typeof WebSocket });
+    try {
+      for (let i = 0; i < 100 && told.length === 0; i += 1) await new Promise((r) => setTimeout(r, 10));
+      await new Promise((r) => setTimeout(r, 30));
+      assert.deepEqual(told, [event]);
+    } finally {
+      watch.close();
+    }
+  });
+
+  it("is said in the words this computer says its own sessions' in, lifecycle only", () => {
+    assert.equal(planeEventWords({ event: "waiting", reason: "question" }), "Waiting for you: a question");
+    assert.equal(planeEventWords({ event: "waiting", reason: "approval" }), "Waiting for you: an approval");
+    assert.equal(planeEventWords({ event: "turn_ended", reason: null }), "1 turn finished");
+    assert.equal(planeEventWords({ event: "turn_ended", reason: "tool_failures" }), "The turn failed: a tool kept failing");
+    assert.equal(planeEventWords({ event: "loop_stopped", reason: "goal_complete" }), "The loop is done: the goal is met");
+    assert.equal(planeEventWords({ event: "loop_stopped", reason: "requested" }), "The loop stopped");
+    assert.equal(planeEventTitle({ team: "eng" }), "A session in eng");
+    assert.equal(planeEventTitle({ team: null }), "A session");
+  });
+
+  it("is sent by a plane whose initialize says notification_events, which lists what it sent the person", async () => {
+    assert.equal(knowsPlaneEvents({ notification_events: true }), true);
+    assert.equal(knowsPlaneEvents({ notifications: true }), false);
+    assert.equal(knowsPlaneEvents(null), false);
+
+    const asked: string[] = [];
+    const sent = [{ id: "d-1", event: "waiting", instance: "app", state: "undelivered", attempts: 3, reason: "no app was open", session_id: "s-1", team: "eng", trigger: null, at: event.at }];
+    const auth = {
+      rpc: async <T>(method: string): Promise<T> => {
+        asked.push(method);
+        return (method === "initialize" ? { capabilities: { notification_events: true } } : { instances: ["app", "push"], deliveries: sent }) as T;
+      },
+    };
+    assert.equal(await planeKnowsEvents(auth), true);
+    assert.deepEqual(await planeDeliveries(auth), sent);
+    assert.deepEqual(asked, ["initialize", "me.notifications.deliveries"]);
+    assert.equal(instanceWords("push"), "in your browser");
+    assert.equal(instanceWords("team-webhook"), "team-webhook");
+    assert.equal(DELIVERY_STATE_WORDS.undelivered, "Not told");
   });
 });

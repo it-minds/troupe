@@ -44,12 +44,21 @@ defmodule Troupe.Skills do
   person learn of only halfway through a task; one listed as missing is a gap anybody can
   see and an admin can close. A `requires:` that is not a list of program names is a
   warning in the log, and the skill is loaded with the names that are.
+
+  Troupe ships skills of its own too, in `priv/skills/` (`builtin_dir/0`), each offered to
+  every agent only where what it teaches can be done: `web-app-artifact`, how to build a
+  web app in the workspace and publish it as its files, where `publish_artifact` is
+  offered. One whose `requires:` this machine does not meet is left out, never listed as
+  unable to run: that listing is for a skill somebody chose. They are the lowest layer: a
+  skill of the same name in the bundle replaces one, and so does the person's own or the
+  repository's on a laptop; on a pod they beat the working copy's as the built-in agents
+  do, and a file there of such a name is skipped.
   """
 
   require Logger
 
   alias Troupe.Agent.{Definition, Definitions}
-  alias Troupe.{Executable, Paths, Workspace, Worktree}
+  alias Troupe.{Artifacts, Executable, Paths, Workspace, Worktree}
   alias Troupe.Protocol.Bundle
   alias Troupe.Skills.Local
 
@@ -122,12 +131,13 @@ defmodule Troupe.Skills do
   bundle that was materialised by hand. The person's own skills (`Troupe.Skills.Local`)
   come from the config directory and the workspace given, every one of them, whatever
   the definition lists, but for those of a name the bundle has where the bundle wins
-  (`Troupe.Agent.Definitions.bundle_wins?/1`); `nil` reads no local layer.
+  (`Troupe.Agent.Definitions.bundle_wins?/1`); `nil` reads no local layer. The skills
+  Troupe ships that can be done here are offered to every agent too, below all of these.
   """
   @type listed :: %{
           required(:name) => String.t(),
           required(:description) => String.t(),
-          required(:layer) => :bundle | Local.layer(),
+          required(:layer) => :bundle | :builtin | Local.layer(),
           required(:dir) => Path.t(),
           optional(:agents) => :all | [String.t()] | nil,
           optional(:missing) => [String.t()]
@@ -140,8 +150,9 @@ defmodule Troupe.Skills do
 
   @typedoc """
   The skills a session's bundle and disk hold, before a profile picks among them: the
-  bundle's this session's team is entitled to, and the person's own and the
-  repository's that are read. What an agent holds for a turn (Decision 876).
+  bundle's this session's team is entitled to, and in `local` those Troupe ships that can
+  be done here, then the person's own and the repository's that are read. What an agent
+  holds for a turn, to its end.
   """
   @type found :: %{bundle: [listed()], local: [listed()]}
 
@@ -166,7 +177,45 @@ defmodule Troupe.Skills do
       end
 
     {local, _skipped} = local(bundle, workspace, opts)
-    %{bundle: check(from_bundle, opts), local: check(local, opts)}
+    %{bundle: check(from_bundle, opts), local: shipped(bundle, local, opts) ++ check(local, opts)}
+  end
+
+  @doc "Where the skills Troupe ships are kept, one directory each."
+  @spec builtin_dir() :: Path.t()
+  def builtin_dir, do: Application.app_dir(:troupe_core, "priv/skills")
+
+  # The skills Troupe ships that can be done here, as the lowest layer. One whose programs
+  # this machine lacks is left out, not listed as unable to run: nobody chose it, so it is
+  # no gap an administrator closes, and a line about it in every prompt would name a thing
+  # that is not there.
+  defp builtin(opts) do
+    {runnable, unmet} =
+      builtin_dir()
+      |> Bundle.list_skills_in()
+      |> Enum.filter(&here?(&1.name))
+      |> Enum.map(&Map.put(&1, :layer, :builtin))
+      |> check(opts)
+      |> Enum.split_with(&runnable?/1)
+
+    for skill <- unmet do
+      Logger.debug(
+        "troupe: built-in skill #{skill.name} left out: this machine has no " <>
+          Enum.join(skill.missing, ", ")
+      )
+    end
+
+    runnable
+  end
+
+  # A skill about publishing is one only where `publish_artifact` is offered.
+  defp here?("web-app-artifact"), do: Artifacts.reachable?()
+  defp here?(_name), do: true
+
+  # Troupe's own, but for those of a name the bundle has, or the disk has where the disk's
+  # was kept: a laptop's, or a pod's whose profile lets the repository's win.
+  defp shipped(bundle, local, opts) do
+    taken = MapSet.new(bundle_skills(bundle) ++ local, & &1.name)
+    Enum.reject(builtin(opts), &MapSet.member?(taken, &1.name))
   end
 
   @doc """
@@ -261,18 +310,24 @@ defmodule Troupe.Skills do
       |> Enum.map(&Map.take(&1, [:name, :description, :layer, :dir]))
       |> with_checkout(root)
 
-    # Troupe ships no skills of its own, so the bundle's are the only names that win here;
-    # one it shipped would win as a built-in agent does.
+    # The bundle's names win here, and so do those of the skills Troupe ships that can be
+    # done here, as a built-in agent's do.
     if Definitions.bundle_wins?(bundle) do
-      taken = MapSet.new(bundle_skills(bundle), & &1.name)
+      bundled = MapSet.new(bundle_skills(bundle), & &1.name)
+      shipped = MapSet.new(builtin(opts), & &1.name)
+      taken = MapSet.union(bundled, shipped)
       {lost, kept} = Enum.split_with(listed, &MapSet.member?(taken, &1.name))
 
-      {kept,
-       unread ++
-         uncommitted ++ Enum.map(lost, &skip(&1, Definitions.lost_to_bundle(:skill, &1.name)))}
+      {kept, unread ++ uncommitted ++ Enum.map(lost, &lost(&1, bundled))}
     else
       {listed, unread ++ uncommitted}
     end
+  end
+
+  # A disk's skill a pod does not read, saying whose name beat it: the bundle's or Troupe's.
+  defp lost(skill, bundled) do
+    owner = if MapSet.member?(bundled, skill.name), do: :bundle, else: :builtin
+    skip(skill, Definitions.lost_to_bundle(:skill, skill.name, owner))
   end
 
   # Above every lower layer and below the worktree's own `.troupe/skills`, as the

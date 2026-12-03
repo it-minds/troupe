@@ -198,11 +198,19 @@ export type { OwnTrigger, OwnTriggerAction, OwnTriggerFields, OwnTriggerPut, Own
 export { applicationServerKey, knowsWebPush, planeKnowsWebPush, runEndedWords } from "./push.js";
 export type { PushAbout, PushSubscriptionWire } from "./push.js";
 export {
+  DELIVERY_STATE_WORDS,
   NOTIFY_EVENTS,
   NOTIFY_EVENT_WORDS,
   SESSION_EVENTS,
   choicesFrom,
+  instanceWords,
   knowsNotifications,
+  knowsPlaneEvents,
+  planeKnowsEvents,
+  planeDeliveries,
+  planeEventFrom,
+  planeEventTitle,
+  planeEventWords,
   planeKnowsNotifications,
   planeNotifications,
   runEvent,
@@ -210,7 +218,7 @@ export {
   wantsNotification,
   withChoice,
 } from "./notifications.js";
-export type { NotifyChoices, NotifyEvent, NotifyKind } from "./notifications.js";
+export type { Delivery, DeliveryState, NotifyChoices, NotifyEvent, NotifyKind, PlaneEvent } from "./notifications.js";
 export { dismissNews, knowsNews, newsFrom, newsState, nextNewsChange, planeKnowsNews, planeNews, showingNews } from "./news.js";
 export type { NewsFields, NewsItem, NewsListing, NewsNow, NewsRow, NewsState, NewsTone } from "./news.js";
 export {

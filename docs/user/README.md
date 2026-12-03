@@ -104,6 +104,8 @@ and the others link to it.
   settings](configuration-settings.md) and the [cookbook](configuration/cookbook.md).
 - [News, and what is new](news.md): a message from your organisation in the desktop app,
   which you read and dismiss, and each release's notes, said once after an update.
+- [Notifications](notifications.md): what you are told of, who sends it, and what became of
+  each one your platform sent you.
 - [Updating Troupe](updating.md): `troupe update`, the desktop app's update, and what a
   plane recommends.
 - [Troupe in VS Code](vscode.md): the extension.

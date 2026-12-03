@@ -2,24 +2,28 @@
 // when a session finishes a turn or raises an approval or a question while this window
 // is not in front, or while the session is not the one on screen.
 //
-// News arrives three ways, and each is the only one for its case:
+// News arrives four ways, and each is the only one for its case:
 //
 //   rows     what the list polls. A session nobody is reading counts what happened since
 //            the last reader left (`unseen`, PROTOCOL.md §6), and a count that goes up is
 //            news — whether or not this window is in front, since nothing on screen shows
-//            that session. A plane's rows count nothing, so its sessions have only the
-//            second way, and only while one is open.
+//            that session. A plane's rows count nothing.
 //   events   a session this window is reading, whose `unseen` therefore stays empty: its
 //            own `turn_ended`, `approval_requested` and `question_asked` once the replay is
 //            over, and only while the window is not in front. A loop's turns are its own
 //            business; the loop ending is the news.
-//   runs     the plane's watch: a run of a trigger that names the person ended, where the
-//            trigger asks for them to hear (`trigger.run_ended`, #1312). Nobody started it
-//            here, so nothing else would say so; a run whose session is on screen is left
-//            to that session's own events.
+//   plane    the plane's watch, for a session on a pod: the plane says itself when one
+//            waits for the person, ends a turn or stops a loop (`notifications.event`,
+//            #1345), whether or not this window reads it, so a pod session's own events
+//            say nothing here and nobody is told one thing twice. A plane from before it
+//            says none, and a pod session open here is heard by its events as before.
+//   runs     the plane's watch too: a run of a trigger that names the person ended, where
+//            the trigger asks for them to hear (`trigger.run_ended`, #1312). Nobody started
+//            it here, so nothing else would say so.
 //
-// Each thing is said once: a count is remembered per session, and an approval or a
-// question by its call id, which a session that wakes asks again under.
+// A session whose news is the plane's is left to its screen while that is in front. Each
+// thing is said once: a count is remembered per session, an approval or a question by its
+// call id, which a session that wakes asks again under, and the plane's by its own id.
 //
 // Where it goes is the shell's, when it has one (WebView2 refuses the page's own), and
 // the page's `Notification` in a browser. Asked once, on the first thing the person does
@@ -44,8 +48,22 @@
 // there, is taken as the answer to it, and opens the session the last one was about.
 
 import { useEffect, useState } from "react";
-import { choicesFrom, describeUnseen, planeKnowsNotifications, planeNotifications, runEndedWords, runEvent, setPlaneNotification, wantsNotification, withChoice } from "@troupe/client";
-import type { AuthSession, DurableEvent, FleetRow, NotifyChoices, NotifyEvent, RunEnded, TroupeEvent, Unseen } from "@troupe/client";
+import {
+  choicesFrom,
+  describeUnseen,
+  planeDeliveries,
+  planeEventTitle,
+  planeEventWords,
+  planeKnowsEvents,
+  planeKnowsNotifications,
+  planeNotifications,
+  runEndedWords,
+  runEvent,
+  setPlaneNotification,
+  wantsNotification,
+  withChoice,
+} from "@troupe/client";
+import type { AuthSession, Delivery, DurableEvent, FleetRow, NotifyChoices, NotifyEvent, PlaneEvent, RunEnded, TroupeEvent, Unseen } from "@troupe/client";
 import { onSharedChange, share } from "./shared";
 import { prefs, shell } from "./shell";
 import type { NotifyPermission } from "./shell";
@@ -103,9 +121,15 @@ let unanswered: { sessionId: string; at: number } | null = null;
 let onScreenNow: string | null = null;
 /** The person's choices as the plane keeps them; null signed out, and with a plane that keeps none. */
 let planeChoices: NotifyChoices | null = null;
+/** Whether the plane signed in to says its own sessions' news itself (`notification_events`). */
+let planeSends = false;
 
-/** Where news came from: this computer's own daemon, or the plane. */
-export type NotifyOrigin = "local" | "plane";
+/**
+ * Where news came from: this computer's own daemon, the plane (a laptop's session relayed
+ * through it, a trigger's run), or a session on one of the plane's pods, whose news the
+ * plane says itself where it can.
+ */
+export type NotifyOrigin = "local" | "plane" | "pod";
 
 function changed(): void {
   for (const l of listeners) l();
@@ -133,7 +157,7 @@ function localChoices(): NotifyChoices {
 
 /** Whether the person chose to be told of `event` from there: the plane's word for the plane's, where it keeps one. */
 export function notificationWanted(event: NotifyEvent, origin: NotifyOrigin): boolean {
-  return wantsNotification(origin === "plane" && planeChoices ? planeChoices : localChoices(), event);
+  return wantsNotification(origin !== "local" && planeChoices ? planeChoices : localChoices(), event);
 }
 
 function say(sessionId: string, key: string, body: string, event: NotifyEvent, origin: NotifyOrigin): void {
@@ -160,17 +184,18 @@ function cameBack(): void {
   if (last && Date.now() - last.at <= ANSWER_MS) opener?.(last.sessionId);
 }
 
-// -- the two ways news arrives --------------------------------------------------------
+// -- the ways news arrives ------------------------------------------------------------
 
 /**
  * The list's rows, each time it is polled. The first sight of a row is what was there
- * already, which its marker says; what it counts after that is news.
+ * already, which its marker says; what it counts after that is news. A pod session's is
+ * the plane's to say, where it says it.
  */
 export function noticeRows(rows: FleetRow[], onScreen: string | null): void {
   for (const row of rows) {
     if (row.title) titles.set(row.id, row.title);
     const now = row.unseen;
-    if (!now) continue;
+    if (!now || (row.source === "plane" && planeSends)) continue;
     const before = counts.get(row.id);
     counts.set(row.id, now);
     if (!before || row.id === onScreen || now.since === null) continue;
@@ -195,19 +220,20 @@ export function noticeRows(rows: FleetRow[], onScreen: string | null): void {
 /**
  * One event of a session this window is reading. `live` is false for the replay, which
  * is only read for whether a loop is running. `origin` is where the session is read from,
- * which says whose choices its news goes by.
+ * which says whose choices its news goes by; a pod session's news is the plane's to say,
+ * where it says it (`noticePlaneEvent`), and its events here say nothing.
  */
 export function noticeEvent(sessionId: string, e: TroupeEvent, live: boolean, origin: NotifyOrigin = "local"): void {
   if (e.ephemeral) return;
   const d = e as DurableEvent;
   if (d.type === "loop_started") looping.add(sessionId);
   if (d.type === "loop_stopped") looping.delete(sessionId);
-  if (!live || focused()) return;
+  if (!live || focused() || (origin === "pod" && planeSends)) return;
   const callId = typeof d.data["call_id"] === "string" ? d.data["call_id"] : String(d.seq);
   switch (d.type) {
     case "turn_ended":
       if (d.agent.length !== 1) return;
-      // A root that kept crashing ends its turn so, and its session stops (Decision 727):
+      // A root that kept crashing ends its turn so, and its session stops with it:
       // news in a loop too, since the loop stops with it and says nothing more.
       if (d.data["reason"] === "agent_failed") {
         say(sessionId, `${sessionId}:${d.seq}`, turnFailed(typeof d.data["detail"] === "string" ? d.data["detail"] : null), "turn_ended", origin);
@@ -241,6 +267,23 @@ export function noticeRunEnded(e: RunEnded): void {
   const { title, body } = runEndedWords(e);
   titles.set(e.session_id, title);
   say(e.session_id, `run:${e.run_id}:${e.ended_at ?? e.state}`, body, runEvent(e), "plane");
+}
+
+/**
+ * One of the plane's own sessions waited for the person, ended a turn or stopped a loop, as
+ * the plane tells it on their watch. Said once per occurrence, as the plane keys it, and not
+ * while that session is on screen and the window in front, where it is seen.
+ */
+export function noticePlaneEvent(e: PlaneEvent): void {
+  if (e.session_id === onScreenNow && focused()) return;
+  // Titled as the list titles the session; one not listed here yet, by its team.
+  if (!titles.has(e.session_id)) titles.set(e.session_id, planeEventTitle(e));
+  say(e.session_id, e.id, planeEventWords(e), e.event, "pod");
+}
+
+/** Whether the plane signed in to says its own sessions' news itself, as its `initialize` answered. */
+export function noticePlaneSends(sends: boolean): void {
+  planeSends = sends;
 }
 
 /** What the plane says the person chose: its answer, or a change told on their watch. */
@@ -306,14 +349,21 @@ export function useNotifications(rows: FleetRow[], onScreen: string | null, open
 /**
  * The app's half of the plane's choices: asked at each sign-in from a plane that keeps them,
  * and dropped at sign-out. With a plane from before them there are none, and its news goes
- * by this computer's.
+ * by this computer's. And whether the plane says its own sessions' news itself, asked at the
+ * same time; until it has answered, a pod session open here is heard by its events.
  */
 export function usePlaneNotifications(auth: AuthSession | null): void {
   useEffect(() => {
     let live = true;
     planeChoices = null;
+    planeSends = false;
     changed();
     if (auth) {
+      void planeKnowsEvents(auth)
+        .then((sends) => {
+          if (live) noticePlaneSends(sends);
+        })
+        .catch(() => undefined);
       void planeKnowsNotifications(auth)
         .then((known) => (known ? planeNotifications(auth) : null))
         .then((choices) => {
@@ -327,6 +377,31 @@ export function usePlaneNotifications(auth: AuthSession | null): void {
       live = false;
     };
   }, [auth]);
+}
+
+/**
+ * What became of the notifications the plane sent the person, newest first, for the
+ * Notifications page: asked once a sign-in, from a plane that says its own sessions' news
+ * and records it; null otherwise, and while it is being asked.
+ */
+export function usePlaneDeliveries(auth: AuthSession | null): Delivery[] | null {
+  const [deliveries, setDeliveries] = useState<Delivery[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    setDeliveries(null);
+    if (auth) {
+      void planeKnowsEvents(auth)
+        .then((sends) => (sends ? planeDeliveries(auth) : null))
+        .then((listed) => {
+          if (live) setDeliveries(listed);
+        })
+        .catch(() => undefined);
+    }
+    return () => {
+      live = false;
+    };
+  }, [auth]);
+  return deliveries;
 }
 
 export interface NotificationChoices {
@@ -398,4 +473,5 @@ export function resetNotifications(): void {
   unanswered = null;
   onScreenNow = null;
   planeChoices = null;
+  planeSends = false;
 }

@@ -322,6 +322,42 @@ only* the gallery asks the plane nothing.
 on the plane, so the desktop app shows it there on every computer you sign in on, and nobody
 else, its owner included, sees what you keep.
 
+## A web app as an artifact
+
+An interactive page with several components, a stylesheet and a font, written in React, is
+built in the session's workspace and published as the files the build writes. Nothing is
+built in your browser, and the page fetches no package when it opens. Troupe ships a skill
+for it, `web-app-artifact`, which every agent is offered where `publish_artifact` is: a
+project layout, a `package.json` pinned to `react`, `react-dom` and `esbuild` and nothing
+else, and the build settings the artifacts host lets through (one classic script, relative
+paths, the stylesheet as a file, fonts as `data:` addresses, no source maps). Ask for an
+app, a dashboard or a small tool and the agent reads it, runs `npm install` and
+`npm run build`, and publishes `dist/`; the publish names anything the host would block.
+
+What works is what a page of its own files can do: components, state, events, charts drawn
+in the page, data the build put into the script (`import rows from "./data.json"`), links
+out in a new tab. The limits:
+
+- **No server behind it.** It is static files: no API, no database, no dev server, no
+  preview of a running app. It reads nothing at run time, not even its own files, and
+  `localStorage` and cookies throw, so what it shows is what it was built with.
+- **No package at run time.** A script, stylesheet or font from a CDN, or an `import` from
+  an address, is blocked like any other site's.
+- **The fixed set.** The skill tells the agent that a package outside the three will not
+  load; a skill of the same name in your bundle, or of your own, replaces Troupe's.
+
+The build needs `node` and `npm` where the session runs, and the npm registry or a mirror:
+on your machine whatever your npm is set to; on a pod, an image of the profile's own with
+`node` and `npm`, and `registry.npmjs.org`, or your mirror, in the profile's egress
+([profiles-and-policy.md](../admin/profiles-and-policy.md#a-worker-image-of-the-profiles-own)).
+Where `node` or `npm` is missing, the skill is not offered there and the agent is told
+nothing of it: install both on your machine, or ask your administrator for an image of the
+profile's own as that page says, and it is offered from the next turn. An air-gapped
+installation points npm at its mirror (`npm config set registry <url>`, or
+`registry=` in an `.npmrc`). The three packages are MIT-licensed, as is Vite, which the
+template does not use (each package's registry metadata, read on 2026-12-03). They are
+dependencies of the agent's workspace, not of Troupe.
+
 ## Where a file goes
 
 When you ask for a file (a document, a report, a spreadsheet, a page), the agent puts it
