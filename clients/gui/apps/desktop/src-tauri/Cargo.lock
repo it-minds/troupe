@@ -5240,7 +5240,7 @@ dependencies = [
 
 [[package]]
 name = "troupe-desktop"
-version = "0.53.0"
+version = "0.54.0"
 dependencies = [
  "base64 0.23.1",
  "flate2",
