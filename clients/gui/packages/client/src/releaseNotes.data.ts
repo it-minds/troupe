@@ -8,6 +8,174 @@ import type { ReleaseNotes } from "./releaseNotes.js";
 
 export const RELEASES: readonly ReleaseNotes[] = [
   {
+    "version": "0.55.0-beta",
+    "date": "2026-12-03",
+    "title": "Chat tools reached through one webhook channel, and a webhook of your own",
+    "summary": "An administrator points the platform at Microsoft Teams, Slack, Rocket.Chat or a relay with a URL and a preset, nothing per tool installed; a person adds a webhook of their own and chooses a channel per event; an administrator calls one of a profile's MCP tools as the profile and sees each step; a session's backstage counts the tools and skills it used; and four defects from the release before are fixed.",
+    "entries": [
+      {
+        "tag": "new",
+        "headline": "A webhook notification channel",
+        "detail": "An administrator makes one under Integrations → Notification channels (or with `admin.notification.channel.put`) from a URL and a preset: Microsoft Teams (Workflows, an Adaptive Card), Slack, Rocket.Chat, or the plain `troupe` form for a relay. A preset is a JSON template with placeholders for the event's lifecycle fields and nothing else; a copy can be edited into a template of the channel's own, checked at save. Every post is signed with Standard Webhooks headers under a key minted for the channel and shown once. Swapping the chat tool is a change of URL and preset.",
+        "refs": [
+          1346
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "A chat channel is chosen event by event",
+        "detail": "On Notifications a person turns a channel the administrator made on for the events they want, enters the handle it names them by, and sends themselves a test; a channel whose URL answers 404 or 410 on every attempt is shown gone until it is given a new one.",
+        "refs": [
+          1346
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "A gitops plane reads notification channels",
+        "detail": "from `NotificationChannel` resources in its repository; the URL and the signing key are set on the plane, never written in the repository.",
+        "refs": [
+          1346
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "A webhook of your own",
+        "detail": "On Notifications you add up to three webhooks of your own, such as a Slack, Teams or Rocket.Chat incoming webhook to a direct message with yourself, pick a preset, and choose per event what is posted there. Its signing key is shown once, and nobody else, an administrator included, sees it or its address.",
+        "refs": [
+          1347
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "The terminal's `/notifications`",
+        "detail": "shows your choices per channel, read-only, and says where to change them.",
+        "refs": [
+          1347
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "Call a profile's MCP tool as the profile",
+        "detail": "On a profile's page in the console, under *Call a tool*, a platform administrator picks one of the profile's servers and tools, fills the arguments from the tool's input schema, and a pod of the profile makes the call the way a session would. Each step is listed with its time and outcome: the credential (the token's claims, never the token), the connection, `tools/list` and `tools/call`; the first failure stops the list and names the step. The answer is shown and kept nowhere. The same as `admin.mcp.call`.",
+        "refs": [
+          1378
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "A test call of a tool its server does not mark read-only",
+        "detail": "waits for the tool's name to be typed. Every test call is audited as `mcp.call` with the profile, server, tool and outcome, never its arguments or answer.",
+        "refs": [
+          1378
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "A Tools pane in a session's backstage",
+        "detail": "In the desktop app, beside Tasks and Files, it lists each tool the session's agents called and each skill they read, with how many times and how many failed, most calls first, an MCP server's tools under its name. The counts are the whole session's and its sub-agents', the same whether you followed from the first turn, opened it late or from its summary.",
+        "refs": [
+          1380
+        ]
+      },
+      {
+        "tag": "improved",
+        "headline": "What your platform sent you",
+        "detail": "lists deliveries by the channel each went to.",
+        "refs": [
+          1347
+        ]
+      },
+      {
+        "tag": "improved",
+        "headline": "In *Call a tool* on a profile's page,",
+        "detail": "each tool is listed by its name, with what the server says of it on hover, so the list lines up and nothing moves as one is chosen.",
+        "refs": [
+          1381
+        ]
+      },
+      {
+        "tag": "changed",
+        "headline": "Web Push browsers live on Notifications,",
+        "detail": "under *With the app closed*: each can be named and removed, and a removed browser is told nothing more. Your triggers no longer has the switch.",
+        "refs": [
+          1347
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A page that references its own files from the site's root is named at publish",
+        "detail": "A bundler's default build writes `/assets/app.js`; an artifact is served under its own address, so the file was not found and the page opened blank after a clean publish. The publish now names each such path and the address to write (`./assets/app.js`), and the artifact's page lists it.",
+        "refs": [
+          1358
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A bundle agent may name `publish_artifact` or `propose_rerun`",
+        "detail": "The bundle check knows the tools a host offers only where it can, so an agent listing either is no longer flagged as naming an unknown tool.",
+        "refs": [
+          1361
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "An MCP tool's result is cut at `tool_output_limit`",
+        "detail": "like every other tool's, the rest behind `read_output`, instead of reaching the model whole; a tool a client offers to a pod's session the same.",
+        "refs": [
+          1337
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "Your own MCP server marked `returns: outside_text` is wrapped on a pod too",
+        "detail": "Its results are put behind the same line on a team's pod as on your own computer, and the desktop app's Tools and skills and the TUI's `/mcp add --outside-text` set the marking.",
+        "refs": [
+          1338
+        ]
+      },
+      {
+        "tag": "admin",
+        "headline": "One migration, `notification_channels`",
+        "detail": "(and `notification_handles`). Additive; `helm rollback` leaves them unused.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "A new CRD, `NotificationChannel`",
+        "detail": "Apply the chart's CRDs as section 2 of the upgrading page says before the plane starts, or a gitops plane does not read the kind.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "The OpenBao policy `troupe-plane-trigger-signatures` now also covers `troupe-channel-*`",
+        "detail": "Write it again from the OpenBao page before the first channel is made; the plane's role is unchanged, and the Overview says the grant is missing until then.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "One more migration, `own_notification_channels`,",
+        "detail": "additive (`user_id` on a channel, `name` on a push subscription). Before rolling back past this release, run `DELETE FROM notification_channels WHERE user_id IS NOT NULL`, or the older plane treats people's own webhooks as the organisation's and posts everybody's events to them.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "Pods answer the test call only from this release",
+        "detail": "No migration and no CRD change for it; a pod of the release before is passed over, and a profile with none up is said so.",
+        "refs": [
+          1378
+        ]
+      },
+      {
+        "tag": "admin",
+        "headline": "Checkpoints are written in shape `session/2`,",
+        "detail": "which carries the call counts, and the harness reads no `session/1`: a session's first wake after the upgrade reads its log from the start once, and clients open it from its first event until it next compacts. Update the desktop app with the plane: an older desktop app shows a `session/2` session's summary without its facts.",
+        "refs": [
+          1380
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.54.0-beta",
     "date": "2026-12-03",
     "title": "Your platform tells you itself, a rerun on request, and web apps as artifacts",
