@@ -6,7 +6,7 @@
 // with no pod up says so.
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { argumentsOf, fieldsOf } from "../src/views/ToolCall";
+import { aboutTool, argumentsOf, fieldsOf } from "../src/views/ToolCall";
 import { freshBrowser, opener, sees, seesButton, seesEnabled, seesField, startFake, type, waitFor } from "./support";
 import type { FakeDeployment } from "./support";
 
@@ -101,6 +101,14 @@ describe("calling a profile's tool as the profile", () => {
     await sees("the plane holds nobody's");
   });
 
+  it("lists each tool by its name alone, what the server says of it on hover (troupe #1381)", async () => {
+    await listTools("heavy", "tracker");
+    const options = [...(await seesField("Tool")).querySelectorAll("option")].filter((o) => o.value !== "");
+    expect(options.map((o) => o.textContent)).toEqual(["whoami", "create_ticket"]);
+    expect(options.map((o) => o.title)).toEqual(["Who am I", "Create a ticket Not marked read-only."]);
+    expect(section()!.textContent).not.toContain("Opens a ticket");
+  });
+
   it("says when no pod of the profile is up", async () => {
     await open("#/profiles/build-box");
     await waitFor(section, "Call a tool");
@@ -120,6 +128,12 @@ describe("the argument form", () => {
       ["on", "boolean", false],
       ["tags", "array", false],
     ]);
+  });
+
+  it("says of a tool on hover its title, else its summary, then its standing", () => {
+    expect(aboutTool({ title: "Who am I", summary: "Says who.", read_only: true, allowed: true })).toBe("Who am I");
+    expect(aboutTool({ title: null, summary: "Says who.", read_only: false, allowed: false })).toBe("Says who. Not marked read-only. The bundle leaves it out.");
+    expect(aboutTool({ title: null, summary: null, read_only: true, allowed: true })).toBeUndefined();
   });
 
   it("makes the arguments of their types, leaving out what is empty", () => {
