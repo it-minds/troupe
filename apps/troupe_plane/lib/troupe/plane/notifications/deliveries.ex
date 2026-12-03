@@ -7,8 +7,8 @@ defmodule Troupe.Plane.Notifications.Deliveries do
   it off, and the webhook instances an administrator configured (#1346), each off until
   the person turns it on unless the administrator made it on by default
   (`Troupe.Plane.Notifications.Instances`). A webhook instance of a team is told the
-  events of that team's sessions and runs; the organisation's, everybody's; one that is
-  gone, or has no URL yet, nothing.
+  events of that team's sessions and runs; the organisation's, everybody's; a person's own
+  (#1347), that person's alone; one that is gone, or has no URL yet, nothing.
 
   **Recorded before it is tried.** A row in `notification_deliveries` per occurrence of an
   event, person and instance, keyed by the occurrence's `id`, which stays the same across
@@ -65,8 +65,8 @@ defmodule Troupe.Plane.Notifications.Deliveries do
     people = subjects |> Enum.uniq() |> Enum.reject(&principal?/1)
     ids = user_ids(people)
 
-    for {instance, channel, default} <- instances(payload["team"]),
-        subject <- Notifications.wanting(people, event, instance, default),
+    for {instance, channel, default, owner} <- instances(payload["team"], Map.values(ids)),
+        subject <- Notifications.wanting(owned(people, owner, ids), event, instance, default),
         user_id <- [Map.get(ids, subject)],
         user_id != nil,
         channel.reaches?(subject),
@@ -77,12 +77,18 @@ defmodule Troupe.Plane.Notifications.Deliveries do
     :ok
   end
 
-  # The built-in two, on unless turned off, and the webhook instances an event of `team`
-  # reaches, each with its administrator's default.
-  defp instances(team) do
-    Enum.map(built_in(), fn {name, channel} -> {name, channel, true} end) ++
-      Enum.map(Instances.reaching(team), &{&1.name, Webhook, &1.default_on})
+  # The built-in two, on unless turned off; the webhook instances an event of `team`
+  # reaches, each with its administrator's default; and the own instances of the people
+  # told, each for its owner alone.
+  defp instances(team, user_ids) do
+    Enum.map(built_in(), fn {name, channel} -> {name, channel, true, nil} end) ++
+      Enum.map(Instances.reaching(team), &{&1.name, Webhook, &1.default_on, nil}) ++
+      Enum.map(Instances.own_reaching(user_ids), &{&1.name, Webhook, &1.default_on, &1.user_id})
   end
+
+  # Those of `people` an instance may tell: all of them, or its owner alone.
+  defp owned(people, nil, _ids), do: people
+  defp owned(people, owner, ids), do: Enum.filter(people, &(Map.get(ids, &1) == owner))
 
   @doc """
   What `me.notifications.deliveries` answers: the person's last deliveries on each

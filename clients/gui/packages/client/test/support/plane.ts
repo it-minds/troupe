@@ -5,6 +5,7 @@
 // from "sign in" to "watch an answer stream" without anything but Node.
 
 import { createServer, type Server } from "node:http";
+import { FakeChannels, OWN_MOST } from "./channels.js";
 import type { AddressInfo } from "node:net";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { FakeAdmin, FakeTrigger } from "./admin.js";
@@ -461,8 +462,27 @@ export class FakePlane {
   readonly deliveries = new Map<string, Array<Record<string, unknown>>>();
   /** Platform news: the admin half's store where there is one, so both read the same messages. */
   readonly news: FakeNews;
-  /** The browsers people subscribed to Web Push in, as `me.push.subscribe` keeps them. */
-  readonly pushSubscriptions: Array<{ subject: string; endpoint: string; p256dh: string; auth: string }> = [];
+  /** The browsers people subscribed to Web Push in, as `me.push.subscribe` keeps them, each with its id and the name its person gave it. */
+  readonly pushSubscriptions: Array<{ id?: string; subject: string; endpoint: string; p256dh: string; auth: string; name?: string | null; added_at?: string }> = [];
+  /** Webhook channels where there is no admin half: a person's own (troupe #1347) are kept here. */
+  private readonly ownChannels = new FakeChannels();
+
+  /** The webhook channels: the admin half's store where there is one, so both read the same. */
+  get channels(): FakeChannels {
+    return this.opts.admin?.channels ?? this.ownChannels;
+  }
+
+  /** A person's browsers that take Web Push, newest first, as `me.push` lists them: never the endpoint. */
+  devicesOf(subject: string): Array<{ id: string; name: string | null; service: string; added_at: string }> {
+    return this.pushSubscriptions
+      .filter((s) => s.subject === subject)
+      .map((s) => {
+        s.id ??= `dev-${Math.random().toString(16).slice(2, 10)}`;
+        s.added_at ??= new Date().toISOString();
+        return { id: s.id, name: s.name ?? null, service: new URL(s.endpoint).hostname, added_at: s.added_at };
+      })
+      .reverse();
+  }
   /** Every `/rpc` method asked, in order: what a test counts to tell a push from a poll. */
   readonly asked: string[] = [];
   /** Each person's own memory document, by subject. */
@@ -583,11 +603,12 @@ export class FakePlane {
   }
 
   /** What `me.notifications` answers for a person: each event on each kind, on unless they turned it off. */
-  notificationsOf(subject: string): { instances: string[]; kinds: string[]; events: Array<{ event: string; channels: Record<string, boolean> }>; webhooks: Array<Record<string, unknown>> } {
+  notificationsOf(subject: string): { instances: string[]; kinds: string[]; events: Array<{ event: string; channels: Record<string, boolean> }>; webhooks: Array<Record<string, unknown>>; own_most: number } {
     const off = this.notificationsOff.get(subject);
-    // The webhook channels an administrator made (troupe #1346): the organisation's and the person's teams'.
-    const store = this.opts.admin?.channels;
-    const hooks = store ? store.forPerson(this.teamsOf(subject)) : [];
+    // The webhook channels an administrator made (troupe #1346): the organisation's and the
+    // person's teams'; then the person's own (troupe #1347).
+    const store = this.channels;
+    const hooks = store.forPerson(this.teamsOf(subject), subject);
     const instances = ["app", "push", ...hooks.map((c) => c.name)];
     return {
       instances,
@@ -596,7 +617,18 @@ export class FakePlane {
         event,
         channels: { app: !off?.has(`${event}:app`), push: !off?.has(`${event}:push`), ...Object.fromEntries(hooks.map((c) => [c.name, store!.wants(subject, event, c)])) },
       })),
-      webhooks: hooks.map((c) => ({ name: c.name, scope: c.team ? "team" : "organisation", team: c.team, state: c.state, default_on: c.default_on, handle: store!.handleOf(subject, c.name) })),
+      webhooks: hooks.map((c) => ({
+        name: c.name,
+        scope: c.owner ? "person" : c.team ? "team" : "organisation",
+        team: c.team,
+        state: c.state,
+        default_on: c.default_on,
+        handle: store.handleOf(subject, c.name),
+        ...(c.owner
+          ? { label: c.name.split(".")[0], host: c.url ? new URL(c.url).hostname : null, preset: c.preset, template: c.template, gone_reason: c.gone_reason, key_version: c.key.version }
+          : {}),
+      })),
+      own_most: OWN_MOST,
     };
   }
 
@@ -625,11 +657,18 @@ export class FakePlane {
     const payload = { team: null, trigger: null, state: null, reason: null, link: `/app#/session/${e.session_id}`, at: new Date().toISOString(), ...e };
     const told = this.tellWatches(subject, "notifications.event", payload);
     this.delivered(subject, payload, told);
+    // Each webhook channel the person chose for it, theirs or a team's, as the plane posts it.
+    const store = this.channels;
+    for (const c of store.forPerson(this.teamsOf(subject), subject)) {
+      if (!store.wants(subject, e.event, c) || (c.team && c.team !== (e.team ?? null))) continue;
+      const ended = store.deliver(c);
+      this.delivered(subject, payload, ended.state === "delivered", c.name, ended);
+    }
     return told;
   }
 
-  /** Record a delivery on `app`: told where a watch was open, not told after three attempts where none was. */
-  delivered(subject: string, e: Record<string, unknown>, told: boolean, instance = "app"): void {
+  /** Record a delivery on `app`: told where a watch was open, not told after three attempts where none was; on another instance, as it `ended`. */
+  delivered(subject: string, e: Record<string, unknown>, told: boolean, instance = "app", ended?: { state: string; reason: string | null }): void {
     if (this.opts.beforeNotificationEvents) return;
     const list = this.deliveries.get(subject) ?? [];
     this.deliveries.set(subject, list);
@@ -637,9 +676,9 @@ export class FakePlane {
       id: `d-${list.length + 1}-${instance}`,
       event: e["event"],
       instance,
-      state: told ? "delivered" : "undelivered",
-      attempts: told ? 1 : 3,
-      reason: told ? null : "no app was open",
+      state: ended?.state ?? (told ? "delivered" : "undelivered"),
+      attempts: told || ended?.state === "gone" ? 1 : 3,
+      reason: ended ? ended.reason : told ? null : "no app was open",
       session_id: e["session_id"] ?? null,
       team: e["team"] ?? null,
       trigger: e["trigger"] ?? null,
@@ -1784,7 +1823,7 @@ export class FakePlane {
             // What this plane takes that one before it did not (troupe #1209, #1239).
             ...(this.opts.beforeLifespans
               ? {}
-              : { capabilities: { lifespans: true, ...(this.opts.beforeSensitive ? {} : { sensitive: true }), ...(this.opts.beforeOwnTriggers ? {} : { own_triggers: true, web_push: true }), ...(this.opts.beforeNotifications ? {} : { notifications: true }), ...(this.opts.beforeNotifications || this.opts.beforeNotificationEvents ? {} : { notification_events: true }), ...(this.opts.beforeNotifications ? {} : { notification_webhooks: true }), ...(this.opts.beforeNews ? {} : { news: true }) } }),
+              : { capabilities: { lifespans: true, ...(this.opts.beforeSensitive ? {} : { sensitive: true }), ...(this.opts.beforeOwnTriggers ? {} : { own_triggers: true, web_push: true }), ...(this.opts.beforeNotifications ? {} : { notifications: true }), ...(this.opts.beforeNotifications || this.opts.beforeNotificationEvents ? {} : { notification_events: true }), ...(this.opts.beforeNotifications ? {} : { notification_webhooks: true, notification_own_webhooks: true }), ...(this.opts.beforeOwnTriggers ? {} : { push_devices: true }), ...(this.opts.beforeNews ? {} : { news: true }) } }),
           },
         });
         if (!component) return hello(null);
@@ -2058,21 +2097,33 @@ export class FakePlane {
       // a browser kept (one endpoint, whoever subscribed it last) or forgotten.
       case "me.push":
         if (this.opts.beforeOwnTriggers) return { error: { code: -32601, message: "method_not_found", data: { method } } };
-        return { result: { enabled: !!this.opts.webPush, public_key: this.opts.webPush?.publicKey ?? null } };
+        return { result: { enabled: !!this.opts.webPush, public_key: this.opts.webPush?.publicKey ?? null, devices: this.devicesOf(subject) } };
       case "me.push.subscribe": {
         if (!this.opts.webPush) return { error: { code: -32004, message: "forbidden", data: { reason: "Web Push is switched off on this plane" } } };
         const endpoint = String(params["endpoint"] ?? "");
         const keys = (params["keys"] ?? {}) as { p256dh?: unknown; auth?: unknown };
         if (!endpoint.startsWith("https://")) return { error: { code: -32602, message: "invalid_params", data: { field: "endpoint", reason: "is an https URL" } } };
         const at = this.pushSubscriptions.findIndex((s) => s.endpoint === endpoint);
-        if (at >= 0) this.pushSubscriptions.splice(at, 1);
-        this.pushSubscriptions.push({ subject, endpoint, p256dh: String(keys.p256dh ?? ""), auth: String(keys.auth ?? "") });
-        return { result: { subscribed: true } };
+        const before = at >= 0 ? this.pushSubscriptions.splice(at, 1)[0] : undefined;
+        const name = typeof params["name"] === "string" && params["name"].trim() !== "" ? params["name"].trim() : (before?.name ?? null);
+        const id = before?.id ?? `dev-${Math.random().toString(16).slice(2, 10)}`;
+        this.pushSubscriptions.push({ id, subject, endpoint, p256dh: String(keys.p256dh ?? ""), auth: String(keys.auth ?? ""), name, added_at: before?.added_at ?? new Date().toISOString() });
+        return { result: { subscribed: true, id } };
       }
       case "me.push.unsubscribe": {
-        const at = this.pushSubscriptions.findIndex((s) => s.endpoint === params["endpoint"] && s.subject === subject);
+        this.devicesOf(subject);
+        const at = this.pushSubscriptions.findIndex((s) => (s.endpoint === params["endpoint"] || (params["id"] !== undefined && s.id === params["id"])) && s.subject === subject);
         if (at >= 0) this.pushSubscriptions.splice(at, 1);
         return { result: { removed: at >= 0 } };
+      }
+      // One of the person's browsers named (troupe #1347).
+      case "me.push.device.set": {
+        const device = this.devicesOf(subject).find((d) => d.id === params["id"]);
+        if (!device) return { error: { code: -32005, message: "not_found", data: { device: params["id"] } } };
+        const name = typeof params["name"] === "string" ? params["name"].trim() : "";
+        if (/[\r\n]/.test(name) || name.length > 60) return { error: { code: -32602, message: "invalid_params", data: { field: "name", reason: "is one line of at most 60 bytes" } } };
+        this.pushSubscriptions.find((s) => s.id === device.id)!.name = name || null;
+        return { result: { devices: this.devicesOf(subject) } };
       }
 
       // What the person chose to be told of (troupe #1329): every event on every kind of
@@ -2090,7 +2141,7 @@ export class FakePlane {
         if (kind !== "app" && kind !== "push" && !hooks.includes(kind)) return { error: { code: -32602, message: "invalid_params", data: { field: params["instance"] !== undefined ? "instance" : "kind", reason: `is one of ${["app", "push", ...hooks].join(", ")}` } } };
         if (typeof params["enabled"] !== "boolean") return { error: { code: -32602, message: "invalid_params", data: { field: "enabled", reason: "is true or false" } } };
         if (hooks.includes(kind)) {
-          this.opts.admin!.channels.choose(subject, event, kind, params["enabled"]);
+          this.channels.choose(subject, event, kind, params["enabled"]);
           const chosen = this.notificationsOf(subject);
           this.tellWatches(subject, "notifications.changed", chosen);
           return { result: chosen };
@@ -2108,9 +2159,9 @@ export class FakePlane {
       case "me.notifications.handle.set":
       case "me.notifications.test": {
         if (this.opts.beforeNotifications) return { error: { code: -32601, message: "method_not_found", data: { method } } };
-        const store = this.opts.admin?.channels;
-        const channel = store?.forPerson(this.teamsOf(subject)).find((c) => c.name === params["instance"]);
-        if (!store || !channel) return { error: { code: -32602, message: "invalid_params", data: { field: "instance", reason: "names a webhook channel you may choose" } } };
+        const store = this.channels;
+        const channel = store.forPerson(this.teamsOf(subject), subject).find((c) => c.name === params["instance"]);
+        if (!channel) return { error: { code: -32602, message: "invalid_params", data: { field: "instance", reason: "names a webhook channel you may choose" } } };
         if (method === "me.notifications.test") return { result: store.test(channel, this.opts.admin?.names[subject] ?? subject, store.handleOf(subject, channel.name), subject) };
         const handle = typeof params["handle"] === "string" ? params["handle"] : "";
         if (/[\r\n]/.test(handle) || handle.length > 200) return { error: { code: -32602, message: "invalid_params", data: { field: "handle", reason: "is one line of at most 200 bytes" } } };
@@ -2120,11 +2171,38 @@ export class FakePlane {
         return { result: chosen };
       }
 
+      // A webhook of the person's own (troupe #1347): made or changed, removed, and a sample.
+      case "me.notifications.channel.put": {
+        if (this.opts.beforeNotifications) return { error: { code: -32601, message: "method_not_found", data: { method } } };
+        const attrs = params["channel"];
+        if (typeof attrs !== "object" || attrs === null) return { error: { code: -32602, message: "invalid_params", data: { field: "channel", reason: "is {name, url, preset or template, default_on, secret}" } } };
+        const put = this.channels.putOwn(subject, attrs as Record<string, unknown>);
+        if ("refused" in put) return { error: { code: -32602, message: "invalid_params", data: put.refused } };
+        const chosen = this.notificationsOf(subject);
+        this.tellWatches(subject, "notifications.changed", chosen);
+        return { result: { ...chosen, channel: put.channel.name, created: put.created, ...(put.secret ? { secret: put.secret } : {}) } };
+      }
+      case "me.notifications.channel.delete": {
+        if (this.opts.beforeNotifications) return { error: { code: -32601, message: "method_not_found", data: { method } } };
+        const channel = this.channels.ownNamed(subject, params["name"]);
+        if (!channel) return { error: { code: -32005, message: "not_found", data: { channel: params["name"] } } };
+        this.channels.delete(channel);
+        const chosen = this.notificationsOf(subject);
+        this.tellWatches(subject, "notifications.changed", chosen);
+        return { result: chosen };
+      }
+      case "me.notifications.channel.test": {
+        if (this.opts.beforeNotifications) return { error: { code: -32601, message: "method_not_found", data: { method } } };
+        const channel = this.channels.ownNamed(subject, params["name"]);
+        if (!channel) return { error: { code: -32005, message: "not_found", data: { channel: params["name"] } } };
+        return { result: this.channels.test(channel, this.opts.admin?.names[subject] ?? subject, this.channels.handleOf(subject, channel.name), subject) };
+      }
+
       // Platform news: what shows to the person now and they have not put away, and one
       // put away, kept so it stays away in each of their clients.
       case "me.notifications.deliveries":
         if (this.opts.beforeNotifications || this.opts.beforeNotificationEvents) return { error: { code: -32601, message: "method_not_found", data: { method } } };
-        return { result: { instances: ["app", "push"], deliveries: (this.deliveries.get(subject) ?? []).slice(0, 40) } };
+        return { result: { instances: this.notificationsOf(subject).instances, deliveries: (this.deliveries.get(subject) ?? []).slice(0, 40) } };
 
       case "me.news":
         if (this.opts.beforeNews) return { error: { code: -32601, message: "method_not_found", data: { method } } };

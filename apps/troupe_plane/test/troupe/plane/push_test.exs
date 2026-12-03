@@ -68,10 +68,14 @@ defmodule Troupe.Plane.PushTest do
       as_private = b64("yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw")
 
       as_public =
-        b64("BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8")
+        b64(
+          "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8"
+        )
 
       ua_public =
-        b64("BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4")
+        b64(
+          "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4"
+        )
 
       expected =
         b64(
@@ -159,6 +163,44 @@ defmodule Troupe.Plane.PushTest do
                rpc(context.bo, "me.push.unsubscribe", %{"endpoint" => params["endpoint"]})
 
       assert Repo.aggregate(Subscription, :count) == 0
+    end
+
+    test "lists a person's browsers by name and push service, never the endpoint; names and removes one by id",
+         context do
+      params = Map.put(subscription_params(browser()), "name", "  Laptop  ")
+
+      assert %{"result" => %{"subscribed" => true, "id" => id}} =
+               rpc(context.ada, "me.push.subscribe", params)
+
+      assert %{"result" => %{"devices" => [device]}} = rpc(context.ada, "me.push", %{})
+      assert %{"id" => ^id, "name" => "Laptop", "service" => "push.example.test"} = device
+      refute inspect(device) =~ params["endpoint"]
+
+      # Subscribing again without a name keeps the one it had.
+      rpc(context.ada, "me.push.subscribe", Map.delete(params, "name"))
+
+      assert %{"result" => %{"devices" => [%{"name" => "Laptop"}]}} =
+               rpc(context.ada, "me.push", %{})
+
+      assert %{"result" => %{"devices" => [%{"name" => "Phone"}]}} =
+               rpc(context.ada, "me.push.device.set", %{"id" => id, "name" => "Phone"})
+
+      assert %{"error" => %{"data" => %{"field" => "name"}}} =
+               rpc(context.ada, "me.push.device.set", %{"id" => id, "name" => "two\nlines"})
+
+      # Somebody else's is not theirs to name or forget.
+      assert %{"error" => %{"message" => "not_found"}} =
+               rpc(context.bo, "me.push.device.set", %{"id" => id, "name" => "Mine"})
+
+      assert %{"result" => %{"removed" => false}} =
+               rpc(context.bo, "me.push.unsubscribe", %{"id" => id})
+
+      assert %{"result" => %{"devices" => []}} = rpc(context.bo, "me.push", %{})
+
+      assert %{"result" => %{"removed" => true}} =
+               rpc(context.ada, "me.push.unsubscribe", %{"id" => id})
+
+      assert %{"result" => %{"devices" => []}} = rpc(context.ada, "me.push", %{})
     end
 
     test "refuses an endpoint the plane would not send to, and keys that are not a browser's",
@@ -282,6 +324,21 @@ defmodule Troupe.Plane.PushTest do
       refute_receive {:pushed, _path, _headers, _body}, 300
     end
 
+    test "is pushed no more to a browser its person removed by its id", context do
+      {:ok, trigger} =
+        put_trigger(context, %{"notify" => [context.bo.subject], "notify_on_end" => true})
+
+      assert %{"result" => %{"devices" => [%{"id" => id, "service" => "push.example.test"}]}} =
+               rpc(context.bo, "me.push", %{})
+
+      assert %{"result" => %{"removed" => true}} =
+               rpc(context.bo, "me.push.unsubscribe", %{"id" => id})
+
+      refute Push.reaches?(context.bo.subject)
+      assert Triggers.announce(ended_run(trigger, "done")) == :ok
+      refute_receive {:pushed, _path, _headers, _body}, 300
+    end
+
     test "is pushed to nobody while it is off, or where the trigger does not ask", context do
       {:ok, trigger} = put_trigger(context, %{"notify" => [context.bo.subject]})
       assert Triggers.announce(ended_run(trigger, "done")) == :ok
@@ -366,8 +423,8 @@ defmodule Troupe.Plane.PushTest do
 
   # What a browser does with a message: RFC 8291 from the receiving end.
   defp decrypt(body, browser) do
-    <<salt::binary-size(16), _rs::32, length::8, as_public::binary-size(length),
-      sealed::binary>> = body
+    <<salt::binary-size(16), _rs::32, length::8, as_public::binary-size(length), sealed::binary>> =
+      body
 
     secret = :crypto.compute_key(:ecdh, as_public, browser.private, :prime256v1)
     prk_key = hmac(browser.auth, secret)

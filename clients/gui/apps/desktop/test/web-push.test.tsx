@@ -1,18 +1,14 @@
 // Web Push in the browser build (troupe #1315): a phone or a computer that installed the app
 // is told a trigger's run ended with the app closed. The manifest it installs from; the
 // service worker that shows the push in the open app's words and opens the run's session
-// when it is tapped; and the switch on Your triggers, offered only where the plane sends
-// Web Push and the browser takes it.
+// when it is tapped. The switch and the person's browsers are on the Notifications page
+// (notifications-devices.test.tsx).
 
 import { readFileSync, existsSync } from "node:fs";
 import { runInNewContext } from "node:vm";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { planeEventTitle, planeEventWords, runEndedWords } from "@troupe/client";
-import type { PlaneEvent, PushAbout, PushSubscriptionWire, RunEnded } from "@troupe/client";
-import { PushHere } from "../src/views/OwnTriggers";
-import type { PushSource } from "../src/views/OwnTriggers";
-import type { BrowserPush, PushState } from "../src/push";
-import { render, says, sees, seesButton, sleep, waitFor } from "./support";
+import type { PlaneEvent, RunEnded } from "@troupe/client";
 
 // Names in variables, so the bundler reads each as a file to open and not as an asset.
 const publicDir = "../public/";
@@ -128,83 +124,5 @@ describe("the service worker", () => {
     await already.fire("notificationclick", tapped);
     expect(led).toEqual(["https://plane.example.test/app/#/session/s-run"]);
     expect(already.opened).toEqual([]);
-  });
-});
-
-describe("the switch on Your triggers", () => {
-  let unmount: (() => void) | null = null;
-  afterEach(() => {
-    unmount?.();
-    unmount = null;
-  });
-
-  const subscription: PushSubscriptionWire = { endpoint: "https://fcm.googleapis.com/fcm/send/abc", keys: { p256dh: "BCVx", auth: "BTBZ" } };
-
-  function plane(about: PushAbout) {
-    const kept: string[] = [];
-    const forgotten: string[] = [];
-    const source: PushSource = {
-      about: async () => about,
-      subscribe: async (s) => void kept.push(s.endpoint),
-      unsubscribe: async (endpoint) => void forgotten.push(endpoint),
-    };
-    return { source, kept, forgotten };
-  }
-
-  function browser(start: PushState, answer: PushSubscriptionWire | "denied" = subscription) {
-    const asked: string[] = [];
-    let state = start;
-    const push: BrowserPush = {
-      state: async () => state,
-      subscribe: async (key) => {
-        asked.push(key);
-        if (answer !== "denied") state = "on";
-        return answer;
-      },
-      unsubscribe: async () => {
-        state = "off";
-        return subscription.endpoint;
-      },
-    };
-    return { push, asked };
-  }
-
-  it("is not offered while the plane has Web Push off, or where the browser has no push", async () => {
-    const off = plane({ enabled: false, public_key: null });
-    ({ unmount } = render(<PushHere source={off.source} browser={browser("off").push} />));
-    await sleep(50);
-    expect(says("With the app closed")).toBe(false);
-    unmount();
-
-    const on = plane({ enabled: true, public_key: "BKey" });
-    ({ unmount } = render(<PushHere source={on.source} browser={null} />));
-    await sleep(50);
-    expect(says("With the app closed")).toBe(false);
-  });
-
-  it("subscribes this browser with the plane's key, and forgets it again", async () => {
-    const on = plane({ enabled: true, public_key: "BKey" });
-    const here = browser("off");
-    ({ unmount } = render(<PushHere source={on.source} browser={here.push} />));
-    await sees("With the app closed");
-
-    (await seesButton("Tell this browser")).click();
-    await waitFor(() => on.kept.length === 1, "the plane to keep the subscription");
-    expect(here.asked).toEqual(["BKey"]);
-    expect(on.kept).toEqual([subscription.endpoint]);
-    await waitFor(() => (document.querySelector('button[aria-pressed="true"]')?.textContent ?? "").startsWith("Tell this browser"), "it to say it is on");
-
-    (await seesButton("Only while it is open")).click();
-    await waitFor(() => on.forgotten.length === 1, "the plane to forget it");
-    expect(on.forgotten).toEqual([subscription.endpoint]);
-  });
-
-  it("says where the browser's settings refuse it, and keeps nothing", async () => {
-    const on = plane({ enabled: true, public_key: "BKey" });
-    const here = browser("off", "denied");
-    ({ unmount } = render(<PushHere source={on.source} browser={here.push} />));
-    (await seesButton("Tell this browser")).click();
-    await sees("will not ask again");
-    expect(on.kept).toEqual([]);
   });
 });

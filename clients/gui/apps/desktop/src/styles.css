@@ -8261,3 +8261,38 @@ details.under-hood[open] > summary::before {
   gap: var(--space-1);
   flex: 1 1 16rem;
 }
+
+/* The person's own webhooks and their browsers (troupe #1347): each a block as a channel is,
+   with Remove beside its other buttons; the add form a line of fields that wraps; the key
+   shown once breaks anywhere so it is never clipped. The browsers are a plain list. */
+.notify .own-head {
+  margin: var(--space-3) 0 0;
+}
+.notify .own-add {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.notify .own-form label {
+  flex: 1 1 12rem;
+}
+.notify .own-add .secret {
+  overflow-wrap: anywhere;
+}
+.notify .devices {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+/* What the platform sent, by channel: the channel's name over its own lines. */
+.notify .sent-channel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.notify .sent-channel h3 {
+  margin: 0;
+}

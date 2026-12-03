@@ -74,9 +74,11 @@ defmodule Troupe.Worker.Auth do
                     session.title.set session.lifespan.set session.sensitive.set session.share_requests
                     session.share_request.decide trigger.own.list trigger.own.put
                     trigger.own.disable trigger.own.enable trigger.own.delete
-                    me.push me.push.subscribe me.push.unsubscribe
+                    me.push me.push.subscribe me.push.unsubscribe me.push.device.set
                     me.notifications me.notifications.set me.notifications.deliveries
                     me.notifications.handle.set me.notifications.test
+                    me.notifications.channel.put me.notifications.channel.delete
+                    me.notifications.channel.test
                     me.news me.news.dismiss)
 
   @enforce_keys [:worker_id]

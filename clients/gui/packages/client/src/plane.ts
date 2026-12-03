@@ -12,7 +12,7 @@ import type { ProposalResult } from "./proposals.js";
 import type { RemoteListRow } from "./remote.js";
 import type { ShareRequest, ShareWaiting } from "./sensitive.js";
 import type { OwnTrigger, OwnTriggerPut, OwnTriggers } from "./ownTriggers.js";
-import type { PushAbout, PushSubscriptionWire } from "./push.js";
+import type { PushAbout, PushDevice, PushSubscriptionWire } from "./push.js";
 import type { JsonRpcError, JsonRpcResponse } from "./types.js";
 
 export interface Discovery {
@@ -682,14 +682,24 @@ export class PlaneClient {
     return this.rpc<PushAbout>(planeToken, "me.push");
   }
 
-  /** Keep this browser's push subscription for the person; refused `forbidden` while the plane has push off. */
-  pushSubscribe(planeToken: string, subscription: PushSubscriptionWire): Promise<{ subscribed: boolean }> {
-    return this.rpc<{ subscribed: boolean }>(planeToken, "me.push.subscribe", { endpoint: subscription.endpoint, keys: subscription.keys });
+  /** Keep this browser's push subscription for the person, with the name they give it; refused `forbidden` while the plane has push off. */
+  pushSubscribe(planeToken: string, subscription: PushSubscriptionWire, name?: string): Promise<{ subscribed: boolean; id?: string }> {
+    return this.rpc<{ subscribed: boolean; id?: string }>(planeToken, "me.push.subscribe", { endpoint: subscription.endpoint, keys: subscription.keys, ...(name ? { name } : {}) });
   }
 
   /** Forget this browser's push subscription, by its endpoint. */
   pushUnsubscribe(planeToken: string, endpoint: string): Promise<{ removed: boolean }> {
     return this.rpc<{ removed: boolean }>(planeToken, "me.push.unsubscribe", { endpoint });
+  }
+
+  /** Forget one of the person's browsers by its id (troupe #1347): nothing more is pushed to it. Where `initialize` says `push_devices`. */
+  pushRemove(planeToken: string, id: string): Promise<{ removed: boolean }> {
+    return this.rpc<{ removed: boolean }>(planeToken, "me.push.unsubscribe", { id });
+  }
+
+  /** Name one of the person's browsers; empty clears it. The browsers as they stand after. */
+  pushName(planeToken: string, id: string, name: string): Promise<{ devices: PushDevice[] }> {
+    return this.rpc<{ devices: PushDevice[] }>(planeToken, "me.push.device.set", { id, name });
   }
 
   /** Remove one of the person's own triggers, for good; its runs' sessions stay. */

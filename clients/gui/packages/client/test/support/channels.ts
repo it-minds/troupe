@@ -9,6 +9,10 @@
 // ending in `/broken` answers 500, any other 200. Since nothing here tells a channel of a real
 // event, a channel given a URL that answers 410 stands for one the plane tried three times:
 // it is gone at once, as the plane marks it after its attempts, and a new URL clears it.
+//
+// A person's own (troupe #1347) is a channel with an `owner`: at most three each, named
+// `<their name>.<eight hex>`, told and listed to its owner alone, never in an administrator's
+// listing.
 
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -29,7 +33,12 @@ export interface FakeChannel {
   updated_at: string;
   /** On a gitops plane, the generation of the `NotificationChannel` resource it was read at. */
   resource_generation?: number | null;
+  /** The person it is theirs alone, by subject; absent for an administrator's. */
+  owner?: string | null;
 }
+
+/** How many webhooks of their own a person may have, as the plane says it. */
+export const OWN_MOST = 3;
 
 type Refused = { refused: { field: string; reason: string } };
 
@@ -159,18 +168,61 @@ export class FakeChannels {
 
   /** A channel as a listing says it: the URL's host and never the rest, the key's version and never the key. */
   row(c: FakeChannel): Record<string, unknown> {
-    const { url, resource_generation: _generation, ...rest } = c;
+    const { url, resource_generation: _generation, owner: _owner, ...rest } = c;
     return { ...rest, scope: c.team ? "team" : "organisation", host: url ? new URL(url).hostname : null, has_url: url !== null };
   }
 
   /** Those of `teams` and the organisation's, or every one where `teams` is null. */
   visible(teams: string[] | null): FakeChannel[] {
-    return this.channels.filter((c) => teams === null || (c.team !== null && teams.includes(c.team))).sort((a, b) => a.name.localeCompare(b.name));
+    return this.channels.filter((c) => !c.owner && (teams === null || (c.team !== null && teams.includes(c.team)))).sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  /** The channels a person in `teams` may choose: the organisation's and their teams'. */
-  forPerson(teams: string[]): FakeChannel[] {
-    return this.channels.filter((c) => c.team === null || teams.includes(c.team)).sort((a, b) => a.name.localeCompare(b.name));
+  /** The channels a person in `teams` may choose: the organisation's and their teams', then their own. */
+  forPerson(teams: string[], subject?: string): FakeChannel[] {
+    const admins = this.channels.filter((c) => !c.owner && (c.team === null || teams.includes(c.team))).sort((a, b) => a.name.localeCompare(b.name));
+    return subject === undefined ? admins : [...admins, ...this.own(subject)];
+  }
+
+  /** A person's own, by name. */
+  own(subject: string): FakeChannel[] {
+    return this.channels.filter((c) => c.owner === subject).sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /** One of a person's own by its name or the name they gave it. */
+  ownNamed(subject: string, name: unknown): FakeChannel | undefined {
+    return this.own(subject).find((c) => c.name === name || c.name.split(".")[0] === name);
+  }
+
+  /** `me.notifications.channel.put`: one of the person's own made or changed, as the plane's checks say. */
+  putOwn(subject: string, attrs: Record<string, unknown>): Refused | { channel: FakeChannel; created: boolean; secret?: string } {
+    if ("team" in attrs) return { refused: { field: "team", reason: "a webhook of your own is yours alone and has no team" } };
+    const existing = this.ownNamed(subject, attrs["name"]);
+    if (existing) {
+      if (attrs["secret"] != null) return { refused: { field: "secret", reason: "is set when a channel is made; remove it and add it again for a new key" } };
+      const { name: _name, ...rest } = attrs;
+      const changed = this.put(subject, { ...rest, name: existing.name });
+      return "refused" in changed ? changed : { channel: changed.channel, created: false };
+    }
+    if (this.own(subject).length >= OWN_MOST) return { refused: { field: "channel", reason: `you have ${OWN_MOST} webhooks of your own, the most a person may have: remove one to add another` } };
+    const label = attrs["name"];
+    if (typeof label !== "string" || !/^[a-z][a-z0-9-]{0,39}$/.test(label)) return { refused: { field: "name", reason: "is lower-case letters, digits and hyphens, a letter first, at most 40" } };
+    const bytes = new Uint8Array(4);
+    globalThis.crypto.getRandomValues(bytes);
+    const name = `${label}.${Buffer.from(bytes).toString("hex")}`;
+    // Made under a name nobody has, so an administrator's of the same name is left alone.
+    const made = this.put(subject, { ...attrs, name: `own-${Buffer.from(bytes).toString("hex")}` });
+    if ("refused" in made) return made;
+    made.channel.name = name;
+    made.channel.owner = subject;
+    return { channel: made.channel, created: true, ...(made.secret ? { secret: made.secret } : {}) };
+  }
+
+  /** A post of a real event to the channel, as the plane's delivery ends: delivered, or why not. */
+  deliver(c: FakeChannel): { state: "delivered" | "undelivered" | "gone"; reason: string | null } {
+    if (c.state === "gone" || !c.url) return { state: "gone", reason: "it is no longer there to tell" };
+    const status = answers(c.url);
+    if (status === 200) return { state: "delivered", reason: null };
+    return { state: status === 410 ? "gone" : "undelivered", reason: `${new URL(c.url).hostname} answered ${status}` };
   }
 
   /** `admin.notification.channel.put`'s checks and write, for whoever may make it: the channel, a minted key, and what changed. */

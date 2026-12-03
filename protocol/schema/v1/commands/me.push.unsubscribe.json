@@ -5,11 +5,12 @@
   "properties": {
     "endpoint": {
       "type": "string"
+    },
+    "id": {
+      "type": "string"
     }
   },
-  "required": [
-    "endpoint"
-  ],
+  "required": [],
   "title": "me.push.unsubscribe",
   "type": "object"
 }

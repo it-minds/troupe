@@ -11,12 +11,14 @@ defmodule Troupe.Plane.Notifications do
   with the app closed (`Troupe.Plane.Push`); they are the two kinds of channel a choice
   named before, so every choice kept then means what it meant. Beside them are the webhook
   instances an administrator configured (#1346), the organisation's and those of the
-  person's teams (`Troupe.Plane.Notifications.Instances`).
+  person's teams (`Troupe.Plane.Notifications.Instances`), and the person's own, at most
+  three (#1347, `Troupe.Plane.Notifications.Own`).
 
   **A pair the person chose nothing for is the instance's default**: on for the two built
   in, so a person who chose nothing is told as before, and so is everybody on a plane
   rolled back to before the table; off for a webhook instance unless its administrator
-  made it on, since a chat channel is somewhere other people read.
+  made it on, since a chat channel is somewhere other people read, and off for one of the
+  person's own unless they made it on.
 
   **A choice only ever takes away from what may tell a person.** What may is decided
   elsewhere: a trigger's author names them in `notify` and sets `notify_on_end`; a pod
@@ -37,7 +39,7 @@ defmodule Troupe.Plane.Notifications do
   import Ecto.Query
 
   alias Troupe.Plane.Identity.User
-  alias Troupe.Plane.Notifications.{Deliveries, Instances, Preference, Webhook}
+  alias Troupe.Plane.Notifications.{Deliveries, Instance, Instances, Own, Preference, Webhook}
   alias Troupe.Plane.Repo
   alias Troupe.Protocol.Error
 
@@ -49,11 +51,12 @@ defmodule Troupe.Plane.Notifications do
   def events, do: @events
 
   @doc """
-  The channel instances `user` may choose, by name: the two built in, `app` and `push`, and
-  the webhook instances of the organisation and of their teams.
+  The channel instances `user` may choose, by name: the two built in, `app` and `push`, the
+  webhook instances of the organisation and of their teams, and their own.
   """
   @spec instances(User.t()) :: [String.t()]
-  def instances(%User{} = user), do: Enum.map(Deliveries.built_in(), &elem(&1, 0)) ++ webhook_names(user)
+  def instances(%User{} = user),
+    do: Enum.map(Deliveries.built_in(), &elem(&1, 0)) ++ webhook_names(user)
 
   defp webhook_names(user), do: Enum.map(Instances.for_person(user), & &1.name)
 
@@ -62,7 +65,9 @@ defmodule Troupe.Plane.Notifications do
   each on or off, the instance's default where the person chose nothing. `instances` names
   them; `kinds`, the same list, is the name a client from before instances reads.
   `webhooks` says each webhook instance: its name, its scope and team, whether it is gone,
-  whether it is on by default, and the person's handle there.
+  whether it is on by default, and the person's handle there; one of the person's own
+  (`scope: person`) says too the name they gave it, its URL's host, its preset or template,
+  why it is gone and its key's version. `own_most` is how many of their own they may have.
   """
   @spec of(User.t()) :: map()
   def of(%User{id: user_id} = user) do
@@ -91,15 +96,37 @@ defmodule Troupe.Plane.Notifications do
         end,
       "webhooks" =>
         Enum.map(webhooks, fn instance ->
-          %{
-            "name" => instance.name,
-            "scope" => if(instance.team_id, do: "team", else: "organisation"),
-            "team" => instance.team && instance.team.name,
-            "state" => instance.state,
-            "default_on" => instance.default_on,
-            "handle" => Map.get(handles, instance.name)
-          }
-        end)
+          Map.merge(
+            %{
+              "name" => instance.name,
+              "scope" => scope(instance),
+              "team" => instance.team && instance.team.name,
+              "state" => instance.state,
+              "default_on" => instance.default_on,
+              "handle" => Map.get(handles, instance.name)
+            },
+            own_fields(instance)
+          )
+        end),
+      "own_most" => Own.most()
+    }
+  end
+
+  defp scope(%Instance{user_id: owner}) when is_binary(owner), do: "person"
+  defp scope(%Instance{team_id: team}) when is_binary(team), do: "team"
+  defp scope(%Instance{}), do: "organisation"
+
+  # What the owner alone reads of their own: never the URL beyond its host.
+  defp own_fields(%Instance{user_id: nil}), do: %{}
+
+  defp own_fields(%Instance{} = i) do
+    %{
+      "label" => Own.label(i.name),
+      "host" => Instances.host(i.url),
+      "preset" => i.preset,
+      "template" => i.template,
+      "gone_reason" => i.gone_reason,
+      "key_version" => i.key_version
     }
   end
 
@@ -149,6 +176,38 @@ defmodule Troupe.Plane.Notifications do
        Webhook.test(Instances.get(name), Webhook.person(user), Instances.handle(user.id, name))}
     end
   end
+
+  @doc """
+  Make or change one of `user`'s own webhook channels (`me.notifications.channel.put`):
+  `{channel: {name, url, preset | template, default_on, secret}}`. Answers as `of/1` does,
+  with `channel`, the row's name, `created`, and `secret` where a key was minted, which
+  nothing shows again; and tells the person's open clients.
+  """
+  @spec put_channel(User.t(), map()) :: {:ok, map()} | {:error, Error.t()}
+  def put_channel(%User{} = user, params) do
+    with {:ok, instance, minted, created} <- Own.put(user, params["channel"]),
+         {:ok, answer} <- changed(user) do
+      # The key goes to the caller alone, never to the person's other clients.
+      answer = Map.merge(answer, %{"channel" => instance.name, "created" => created})
+      {:ok, if(minted, do: Map.put(answer, "secret", minted), else: answer)}
+    end
+  end
+
+  @doc """
+  Remove one of `user`'s own webhook channels (`me.notifications.channel.delete {name}`),
+  with every choice and handle for it. Answers as `of/1` does.
+  """
+  @spec delete_channel(User.t(), map()) :: {:ok, map()} | {:error, Error.t()}
+  def delete_channel(%User{} = user, params) do
+    with {:ok, _instance} <- Own.delete(user, params["name"]), do: changed(user)
+  end
+
+  @doc """
+  A sample on one of `user`'s own webhook channels (`me.notifications.channel.test`): sent
+  to it, by `name`; or a `preset`'s or a `template`'s body alone, before it is saved.
+  """
+  @spec test_channel(User.t(), map()) :: {:ok, map()} | {:error, Error.t()}
+  def test_channel(%User{} = user, params), do: Own.test(user, params)
 
   defp changed(user) do
     answer = of(user)

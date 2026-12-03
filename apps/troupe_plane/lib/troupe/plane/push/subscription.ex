@@ -1,7 +1,8 @@
 defmodule Troupe.Plane.Push.Subscription do
   @moduledoc """
   One browser of a person's that takes Web Push: the push service's endpoint, and the
-  browser's public key and authentication secret, base64url as the browser gave them.
+  browser's public key and authentication secret, base64url as the browser gave them;
+  and what the person calls it (#1347), `nil` until they name it.
   """
 
   use Ecto.Schema
@@ -14,6 +15,7 @@ defmodule Troupe.Plane.Push.Subscription do
     field(:endpoint, :string)
     field(:p256dh, :string)
     field(:auth, :string)
+    field(:name, :string)
 
     timestamps(type: :utc_datetime_usec)
   end

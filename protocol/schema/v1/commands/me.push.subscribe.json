@@ -8,6 +8,9 @@
     },
     "keys": {
       "type": "object"
+    },
+    "name": {
+      "type": "string"
     }
   },
   "required": [

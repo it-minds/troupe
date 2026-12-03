@@ -9,7 +9,7 @@
 // rules; a refusal in the plane's words under it. The same controls stand on the proposal's
 // record line in the session whose yes made it.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { JSX } from "react";
 import {
   OWN_TRIGGER_ACTIONS,
@@ -27,12 +27,9 @@ import {
   ownTriggerRefusal,
   ownTriggerState,
   ownTriggerYaml,
-  planeKnowsWebPush,
   removeConfirm,
 } from "@troupe/client";
-import type { AuthSession, OwnTrigger, OwnTriggerAction, OwnTriggerFields, OwnTriggerPut, PushAbout, PushSubscriptionWire } from "@troupe/client";
-import { browserPush } from "../push";
-import type { BrowserPush, PushState } from "../push";
+import type { AuthSession, OwnTrigger, OwnTriggerAction, OwnTriggerFields, OwnTriggerPut } from "@troupe/client";
 import { Loading } from "./bits";
 import { ScheduleChooser } from "./Schedule";
 
@@ -52,15 +49,6 @@ export interface OwnTriggerSource {
   /** What a run on the profile may do unasked: its own allow rules. */
   rules: (profile: string) => Promise<string[]>;
   put: (put: OwnTriggerPut) => Promise<OwnTrigger>;
-  /** Web Push for this browser (troupe #1315), where the plane has the methods. */
-  push?: PushSource;
-}
-
-/** Asking the plane about Web Push, as the person: whether it is on, and keeping or forgetting this browser. */
-export interface PushSource {
-  about: () => Promise<PushAbout>;
-  subscribe: (subscription: PushSubscriptionWire) => Promise<void>;
-  unsubscribe: (endpoint: string) => Promise<void>;
 }
 
 /** The person's own triggers through their sign-in. */
@@ -75,12 +63,6 @@ export function ownTriggerSource(auth: AuthSession): OwnTriggerSource {
     profiles: async () => (await auth.plane.listProfiles(await auth.token())).profiles.map((p) => ({ name: p.name, teams: p.teams ?? [], agents: p.agents })),
     rules: async (profile) => autoRules((await auth.plane.profile(await auth.token(), profile)).tools.rules),
     put: async (put) => (await auth.plane.putOwnTrigger(await auth.token(), put)).trigger,
-    push: {
-      // A plane from before it says it is off rather than answering method_not_found.
-      about: async () => ((await planeKnowsWebPush(auth)) ? auth.plane.pushAbout(await auth.token()) : { enabled: false, public_key: null }),
-      subscribe: async (subscription) => void (await auth.plane.pushSubscribe(await auth.token(), subscription)),
-      unsubscribe: async (endpoint) => void (await auth.plane.pushUnsubscribe(await auth.token(), endpoint)),
-    },
   };
 }
 
@@ -389,92 +371,7 @@ export function OwnTriggers({ source, known, onOpen }: { source: OwnTriggerSourc
             ))}
           </ul>
         )}
-        {known && source.push && <PushHere source={source.push} />}
       </div>
     </>
-  );
-}
-
-const PUSH_NOTES: Partial<Record<PushState, string>> = {
-  denied: "This browser's settings turn notifications off for Troupe, and it will not ask again. Turn them on there to have them here.",
-};
-
-/**
- * Whether this browser is told a run of a trigger that names you ended while the app is
- * closed (troupe #1315): a phone that installed the app among them. Shown only where the
- * plane sends Web Push and this browser takes it; On asks the browser's permission.
- */
-export function PushHere({ source, browser }: { source: PushSource; browser?: BrowserPush | null }): JSX.Element | null {
-  // This browser's own unless a test hands it one; asked once.
-  const push = useMemo(() => (browser === undefined ? browserPush() : browser), [browser]);
-  const [key, setKey] = useState<string | null>(null);
-  const [state, setState] = useState<PushState | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    if (!push) return;
-    void source
-      .about()
-      .then(async (about) => {
-        if (!about.enabled || !about.public_key) return;
-        const now = await push.state();
-        if (!alive) return;
-        setKey(about.public_key);
-        setState(now);
-      })
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
-  }, [push, source]);
-
-  if (!push || !key || !state || state === "unsupported") return null;
-
-  const turn = async (on: boolean): Promise<void> => {
-    setBusy(true);
-    setError(null);
-    try {
-      if (on) {
-        const subscription = await push.subscribe(key);
-        if (subscription === "denied") setState("denied");
-        else {
-          await source.subscribe(subscription);
-          setState("on");
-        }
-      } else {
-        const endpoint = await push.unsubscribe();
-        if (endpoint) await source.unsubscribe(endpoint);
-        setState("off");
-      }
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const note = PUSH_NOTES[state];
-  return (
-    <section className="notify push-here">
-      <h2 className="screen">With the app closed</h2>
-      <div className="options">
-        <button type="button" className="option" aria-pressed={state === "on"} disabled={busy} onClick={() => void turn(true)}>
-          <span className="label">Tell this browser</span>
-          <span className="consequence">A notification here when a run of a trigger that names you ends, even with Troupe closed. It says which run and how it ended, never what its session said.</span>
-        </button>
-        <button type="button" className="option" aria-pressed={state !== "on"} disabled={busy} onClick={() => void turn(false)}>
-          <span className="label">Only while it is open</span>
-          <span className="consequence">You hear of a run while Troupe is open, and find it in your list when you come back.</span>
-        </button>
-      </div>
-      {note && <p className="note">{note}</p>}
-      {error && (
-        <p className="note error" role="alert">
-          It did not change: {error}.
-        </p>
-      )}
-    </section>
   );
 }

@@ -1,0 +1,18 @@
+{
+  "$id": "https://troupe.dev/schema/v1/commands/me.push.device.set.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "me.push.device.set",
+  "type": "object"
+}

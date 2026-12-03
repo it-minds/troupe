@@ -111,6 +111,15 @@ which clears it. Any other answer ends the delivery `undelivered` at once, with 
 Each person sees their own deliveries on their **Notifications** page; an administrator sees
 nobody's.
 
+**A person's own webhooks** (up to three each, made on their **Notifications** page with
+`me.notifications.channel.put`) are channels like these, scoped to that person: told their
+events alone, held to the same URL rules and egress allowlist, signed the same way with a
+transit key `troupe-channel-<id>` under the same grant. They are in no listing of yours, the
+console, `admin.notification.channels.list`, the export or the egress report, and nothing
+shows their URLs: a person's direct message is theirs. Their names are the person's name for
+one, a dot and eight hex characters, which no channel of yours can be. A person who is
+removed takes theirs with them; their transit keys stay in OpenBao, signing nothing.
+
 The URL is held to what a trigger's `notify_url` is
 ([bundles-and-triggers.md](bundles-and-triggers.md)): absolute http or https, not loopback,
 link-local or a cloud's metadata address, and on the deployment's egress allowlist, checked

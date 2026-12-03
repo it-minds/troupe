@@ -4,7 +4,7 @@ defmodule Troupe.Plane.NotificationWebhooksTest do
   a URL, in a preset's or a template's shape, signed with Standard Webhooks headers under a
   key in OpenBao transit; a team's instance is told its sessions' events, for the people
   who chose it; a URL that answers 410 to every attempt marks it gone, and a new one clears
-  it.
+  it. A person's own (#1347): at most three, told their events alone, read by nobody else.
 
   Against the development OpenBao's transit engine, which holds each instance's key, and a
   receiver on one of this machine's own addresses that the URL checks allow.
@@ -15,7 +15,18 @@ defmodule Troupe.Plane.NotificationWebhooksTest do
   import Phoenix.ConnTest
 
   alias Troupe.Plane.{Admin, Audit, OIDC, Sessions, Tokens, TransitHmac}
-  alias Troupe.Plane.Notifications.{Delivery, Events, Instance, Instances, Template}
+  alias Troupe.Plane.Notifications
+
+  alias Troupe.Plane.Notifications.{
+    Deliveries,
+    Delivery,
+    Events,
+    Instance,
+    Instances,
+    Preference,
+    Template
+  }
+
   alias Troupe.Plane.Triggers.Notify
   alias Troupe.Protocol.Token
 
@@ -426,6 +437,173 @@ defmodule Troupe.Plane.NotificationWebhooksTest do
     end
   end
 
+  describe "a person's own webhook" do
+    test "is made with its key answered once, told its owner's events alone once chosen",
+         context do
+      assert %{"result" => %{"secret" => "whsec_" <> _ = secret} = made} =
+               own(context.bo, %{
+                 "name" => "dm",
+                 "url" => context.url <> "/dm",
+                 "preset" => "slack"
+               })
+
+      assert %{"created" => true, "channel" => "dm." <> _ = name, "own_most" => 3} = made
+
+      assert [%{"scope" => "person", "label" => "dm", "preset" => "slack", "team" => nil} = row] =
+               made["webhooks"]
+
+      assert row["host"] == URI.parse(context.url).host
+      refute Map.has_key?(row, "url")
+
+      # The key is the caller's alone: the answer the person's other clients hear has none.
+      refute inspect(Notifications.of(context.bo)) =~ secret
+
+      # Opt-in, as an administrator's is.
+      assert :ok = Events.session(report("s-bo", "waiting", "call:c-0", "question"))
+      refute_receive {:posted, "/dm", _, _, _}, 500
+
+      assert %{"result" => %{"events" => [%{"channels" => %{^name => true}} | _]}} =
+               rpc(context.bo, "me.notifications.set", %{
+                 "event" => "waiting",
+                 "instance" => name,
+                 "enabled" => true
+               })
+
+      assert :ok = Events.session(report("s-bo", "waiting", "call:c-1", "question"))
+      assert_receive {:posted, "/dm", headers, body, _at}, 5_000
+      assert signed?(secret, headers, body)
+      assert inspect(Jason.decode!(body)) =~ "Waiting for you"
+
+      # Another person's session is never told on it, whatever they chose.
+      assert :ok = Events.session(report("s-di", "waiting", "call:c-2", "question"))
+      refute_receive {:posted, "/dm", _, _, _}, 500
+
+      assert eventually(fn ->
+               match?([%Delivery{instance: ^name, state: "delivered"}], webhook_deliveries())
+             end)
+
+      assert {:ok, %{"deliveries" => [%{"instance" => ^name, "state" => "delivered"} | _]}} =
+               Deliveries.of(context.bo)
+    end
+
+    test "is nobody else's: not listed, chosen, tested or removed by another, an administrator included",
+         context do
+      %{"result" => %{"channel" => name}} =
+        own(context.bo, %{"name" => "dm", "url" => context.url, "preset" => "slack"})
+
+      assert %{"result" => %{"webhooks" => [], "instances" => ["app", "push"]}} =
+               rpc(context.di, "me.notifications", %{})
+
+      assert %{"error" => %{"data" => %{"field" => "instance"}}} =
+               rpc(context.di, "me.notifications.set", %{
+                 "event" => "waiting",
+                 "instance" => name,
+                 "enabled" => true
+               })
+
+      assert %{"error" => %{"data" => %{"channel" => "dm"}}} =
+               rpc(context.di, "me.notifications.channel.delete", %{"name" => "dm"})
+
+      assert %{"error" => %{"data" => %{"channel" => ^name}}} =
+               rpc(context.di, "me.notifications.channel.test", %{"name" => name})
+
+      # The administrator's listing holds none, and naming it finds nothing.
+      assert {:ok, %{"channels" => []}} = Admin.notification_channels_list(context.root)
+
+      assert {:error, %{data: %{channel: ^name}}} =
+               Admin.notification_channel_delete(context.root, name)
+
+      assert {:error, %{data: %{channel: ^name}}} =
+               Admin.notification_channel_put(context.root, %{
+                 "name" => name,
+                 "url" => context.url
+               })
+    end
+
+    test "is at most three, the fourth refused with the limit; a name already theirs is changed",
+         context do
+      for label <- ~w(one two three) do
+        assert %{"result" => %{"created" => true}} =
+                 own(context.bo, %{"name" => label, "url" => context.url})
+      end
+
+      assert %{"error" => %{"data" => %{"field" => "channel", "reason" => reason}}} =
+               own(context.bo, %{"name" => "four", "url" => context.url})
+
+      assert reason =~ "you have 3 webhooks of your own, the most a person may have"
+
+      # The same name again is the one they have, changed, and no fourth.
+      assert %{"result" => %{"created" => false, "webhooks" => rows}} =
+               own(context.bo, %{
+                 "name" => "two",
+                 "url" => context.url <> "/two",
+                 "default_on" => true
+               })
+
+      assert [%{"default_on" => true}] = Enum.filter(rows, &(&1["label"] == "two"))
+      assert length(Instances.own(context.bo)) == 3
+
+      # Somebody else has three of their own.
+      assert %{"result" => %{"created" => true}} =
+               own(context.di, %{"name" => "one", "url" => context.url})
+    end
+
+    test "is held to the template rule and has no team, a key only when it is made", context do
+      assert %{"error" => %{"data" => %{"field" => "template", "reason" => reason}}} =
+               own(context.bo, %{
+                 "name" => "dm",
+                 "url" => context.url,
+                 "template" => ~s({"text": "{{title}} {{session_text}}"})
+               })
+
+      assert reason =~ "{{session_text}} on line 1 is not a placeholder"
+
+      assert %{"error" => %{"data" => %{"field" => "team"}}} =
+               own(context.bo, %{"name" => "dm", "url" => context.url, "team" => "engineering"})
+
+      assert %{"error" => %{"data" => %{"field" => "url"}}} =
+               own(context.bo, %{"name" => "dm", "url" => "http://127.0.0.1/hook"})
+
+      assert %{"result" => %{"created" => true}} =
+               own(context.bo, %{"name" => "dm", "url" => context.url})
+
+      assert %{"error" => %{"data" => %{"field" => "secret"}}} =
+               own(context.bo, %{
+                 "name" => "dm",
+                 "secret" => "whsec_" <> Base.encode64(:crypto.strong_rand_bytes(32))
+               })
+
+      assert %{"result" => %{"preview" => preview, "delivered" => false}} =
+               rpc(context.bo, "me.notifications.channel.test", %{"preset" => "rocketchat"})
+
+      assert preview =~ "bo@example.test"
+    end
+
+    test "is tested by its name and removed with every choice and its key", context do
+      %{"result" => %{"channel" => name}} =
+        own(context.bo, %{"name" => "dm", "url" => context.url <> "/dm", "preset" => "slack"})
+
+      rpc(context.bo, "me.notifications.set", %{
+        "event" => "waiting",
+        "instance" => name,
+        "enabled" => true
+      })
+
+      assert %{"result" => %{"delivered" => true}} =
+               rpc(context.bo, "me.notifications.channel.test", %{"name" => "dm"})
+
+      assert_receive {:posted, "/dm", _, _, _}, 5_000
+      instance = Instances.get(name)
+      assert {:ok, _} = TransitHmac.hmac(Instances.transit_name(instance), "x")
+
+      assert %{"result" => %{"webhooks" => [], "instances" => ["app", "push"]}} =
+               rpc(context.bo, "me.notifications.channel.delete", %{"name" => "dm"})
+
+      assert Repo.all(from(p in Preference, where: p.instance == ^name)) == []
+      assert {:error, _} = TransitHmac.hmac(Instances.transit_name(instance), "x")
+    end
+  end
+
   describe "a person" do
     test "sees the instances they may choose, and sends themselves a test with their handle",
          context do
@@ -470,6 +648,18 @@ defmodule Troupe.Plane.NotificationWebhooksTest do
 
     with {:ok, %{"created" => true}} <- answer,
          %Instance{id: id} <- Instances.get(attrs["name"]) do
+      on_exit(fn -> TransitHmac.destroy(Instances.transit_name(id)) end)
+    end
+
+    answer
+  end
+
+  # A person's own, its transit key destroyed after the test as an administrator's is.
+  defp own(user, attrs) do
+    answer = rpc(user, "me.notifications.channel.put", %{"channel" => attrs})
+
+    with %{"result" => %{"created" => true, "channel" => name}} <- answer,
+         %Instance{id: id} <- Instances.get(name) do
       on_exit(fn -> TransitHmac.destroy(Instances.transit_name(id)) end)
     end
 

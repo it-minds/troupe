@@ -54,6 +54,9 @@ defmodule Troupe.Plane.Push do
   # How many browsers one person keeps subscribed; the oldest goes past it.
   @most 10
 
+  # What a person may call one.
+  @name_bytes 60
+
   # How long a push service keeps a message for a browser that is offline: a day, after
   # which a run's ending is old news the list says better.
   @ttl_seconds 86_400
@@ -83,29 +86,90 @@ defmodule Troupe.Plane.Push do
   end
 
   @doc """
+  What `me.push` answers for `user`: `about/1`, and the browsers of theirs that take it
+  (#1347), each `{id, name, service, added_at}`: what they called it, `null` until they
+  did, and the host of its push service, never its endpoint.
+  """
+  @spec about_for(User.t(), keyword()) :: {:ok, map()} | {:error, Error.t()}
+  def about_for(%User{} = user, opts \\ []) do
+    with {:ok, about} <- about(opts), do: {:ok, Map.put(about, "devices", devices(user))}
+  end
+
+  @doc "The browsers of `user`'s that take Web Push, the newest first."
+  @spec devices(User.t()) :: [map()]
+  def devices(%User{id: user_id}) do
+    from(s in Subscription, where: s.user_id == ^user_id, order_by: [desc: s.inserted_at])
+    |> Repo.all()
+    |> Enum.map(&device/1)
+  end
+
+  defp device(%Subscription{} = s) do
+    %{
+      "id" => s.id,
+      "name" => s.name,
+      "service" => URI.parse(s.endpoint).host,
+      "added_at" => DateTime.to_iso8601(s.inserted_at)
+    }
+  end
+
+  @doc """
   Keep a browser's subscription for `user`: `endpoint` and `keys: {p256dh, auth}`, as the
-  browser's `PushSubscription.toJSON()` gives them. The endpoint is a browser's, so one
-  another person subscribed with is theirs no longer.
+  browser's `PushSubscription.toJSON()` gives them, and the `name` the person gives it, if
+  any. The endpoint is a browser's, so one another person subscribed with is theirs no
+  longer. Answers its `id`.
   """
   @spec subscribe(User.t(), map()) :: {:ok, map()} | {:error, Error.t()}
   def subscribe(%User{} = user, params) do
     with :ok <- switched_on(),
          {:ok, endpoint} <- endpoint(params["endpoint"]),
-         {:ok, p256dh, auth} <- keys(params["keys"]) do
+         {:ok, p256dh, auth} <- keys(params["keys"]),
+         {:ok, name} <- name(params["name"]) do
       now = DateTime.utc_now()
+      named = if name, do: [name: name], else: []
 
-      Repo.insert!(
-        %Subscription{user_id: user.id, endpoint: endpoint, p256dh: p256dh, auth: auth},
-        on_conflict: [set: [user_id: user.id, p256dh: p256dh, auth: auth, updated_at: now]],
-        conflict_target: :endpoint
-      )
+      kept =
+        Repo.insert!(
+          %Subscription{
+            user_id: user.id,
+            endpoint: endpoint,
+            p256dh: p256dh,
+            auth: auth,
+            name: name
+          },
+          on_conflict: [
+            set: [user_id: user.id, p256dh: p256dh, auth: auth, updated_at: now] ++ named
+          ],
+          conflict_target: :endpoint,
+          returning: [:id]
+        )
 
       prune(user)
-      {:ok, %{"subscribed" => true}}
+      {:ok, %{"subscribed" => true, "id" => kept.id}}
     end
   end
 
-  @doc "Forget one of `user`'s browsers, by its endpoint. Another person's is left alone."
+  @doc """
+  Name one of `user`'s browsers (`me.push.device.set {id, name}`): one line of at most
+  #{@name_bytes} bytes, an empty one clearing it. Answers the browsers as `devices/1` lists them.
+  """
+  @spec name_device(User.t(), map()) :: {:ok, map()} | {:error, Error.t()}
+  def name_device(%User{} = user, params) do
+    with {:ok, id} <- device_id(params["id"]),
+         {:ok, name} <- name(params["name"]) do
+      case Repo.update_all(
+             from(s in Subscription, where: s.user_id == ^user.id and s.id == ^id),
+             set: [name: name, updated_at: DateTime.utc_now()]
+           ) do
+        {0, _} -> {:error, Error.new(:not_found, %{device: id})}
+        {_one, _} -> {:ok, %{"devices" => devices(user)}}
+      end
+    end
+  end
+
+  @doc """
+  Forget one of `user`'s browsers, by its `endpoint` or by its `id`: nothing more is pushed
+  to it. Another person's is left alone.
+  """
   @spec unsubscribe(User.t(), map()) :: {:ok, map()} | {:error, Error.t()}
   def unsubscribe(%User{} = user, %{"endpoint" => endpoint}) when is_binary(endpoint) do
     {removed, _} =
@@ -116,8 +180,47 @@ defmodule Troupe.Plane.Push do
     {:ok, %{"removed" => removed > 0}}
   end
 
+  def unsubscribe(%User{} = user, %{"id" => id}) do
+    with {:ok, id} <- device_id(id) do
+      {removed, _} =
+        Repo.delete_all(from(s in Subscription, where: s.user_id == ^user.id and s.id == ^id))
+
+      {:ok, %{"removed" => removed > 0}}
+    end
+  end
+
   def unsubscribe(%User{}, _params),
-    do: {:error, Error.new(:invalid_params, %{field: "endpoint", reason: "is a string"})}
+    do:
+      {:error,
+       Error.new(:invalid_params, %{
+         field: "endpoint",
+         reason: "is a string, or give the browser's id instead"
+       })}
+
+  defp device_id(id) when is_binary(id) do
+    case Ecto.UUID.cast(id) do
+      {:ok, id} -> {:ok, id}
+      :error -> refused("id", "is a browser's id, as me.push lists it")
+    end
+  end
+
+  defp device_id(_id), do: refused("id", "is a browser's id, as me.push lists it")
+
+  # What a person calls a browser: one line of at most `@name_bytes`; empty is no name.
+  defp name(nil), do: {:ok, nil}
+
+  defp name(name) when is_binary(name) do
+    name = String.trim(name)
+
+    cond do
+      name == "" -> {:ok, nil}
+      byte_size(name) > @name_bytes -> refused("name", "is at most #{@name_bytes} bytes")
+      String.contains?(name, ["\n", "\r"]) -> refused("name", "is one line")
+      true -> {:ok, name}
+    end
+  end
+
+  defp name(_name), do: refused("name", "is text, or null for none")
 
   @doc "Whether a browser of the person's takes Web Push: push is on, and one is subscribed."
   @impl Troupe.Plane.Notifications.Channel

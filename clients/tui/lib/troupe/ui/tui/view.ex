@@ -27,6 +27,7 @@ defmodule Troupe.UI.TUI.View do
     KeyLine,
     MemoryPage,
     Model,
+    NotificationsPage,
     ProfilesPage,
     Theme
   }
@@ -140,7 +141,8 @@ defmodule Troupe.UI.TUI.View do
       AgentChooser.render(chooser, area, cmd_rect.y, Agents.running(state))
   end
 
-  defp draw(%{focus: focus} = state, frame) when focus in [:artifacts, :own_memory, :profiles] do
+  defp draw(%{focus: focus} = state, frame)
+       when focus in [:artifacts, :own_memory, :profiles, :notifications] do
     area = %Rect{x: 0, y: 0, width: frame.width, height: frame.height}
     [page_rect, status_rect, cmd_rect] = Layout.split(area, :vertical, page_constraints())
 
@@ -149,6 +151,7 @@ defmodule Troupe.UI.TUI.View do
         :artifacts -> ArtifactsPage.render(state.artifacts_page, page_rect, state)
         :own_memory -> MemoryPage.render(state.memory_page, page_rect, state)
         :profiles -> ProfilesPage.render(state.profiles_page, page_rect, state)
+        :notifications -> NotificationsPage.render(state.notifications_page, page_rect, state)
       end
 
     page ++ [status(state, status_rect), command_line(state, cmd_rect)]
@@ -3307,6 +3310,9 @@ defmodule Troupe.UI.TUI.View do
 
         :profiles ->
           {"", ProfilesPage.footer(state.profiles_page)}
+
+        :notifications ->
+          {"", NotificationsPage.footer(state.notifications_page)}
 
         :hq ->
           {hq_text(state), Troupe.UI.HQ.footer(state.hq)}

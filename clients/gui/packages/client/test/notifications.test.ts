@@ -11,11 +11,15 @@ import type { WebSocket as ServerSocket } from "ws";
 import {
   DELIVERY_STATE_WORDS,
   NOTIFY_EVENTS,
+  channelWords,
   choicesFrom,
+  deliveriesByChannel,
   instanceWords,
   knowsWebhooks,
   knowsNotifications,
+  knowsOwnWebhooks,
   knowsPlaneEvents,
+  ownMostFrom,
   planeDeliveries,
   planeEventTitle,
   planeEventWords,
@@ -29,7 +33,7 @@ import {
   watchRemote,
   withChoice,
 } from "../src/index.js";
-import type { PlaneEvent } from "../src/index.js";
+import type { Delivery, PlaneEvent } from "../src/index.js";
 
 const answer = {
   kinds: ["app", "push"],
@@ -195,7 +199,8 @@ describe("a plane session's event", () => {
     assert.deepEqual(await planeDeliveries(auth), sent);
     assert.deepEqual(asked, ["initialize", "me.notifications.deliveries"]);
     assert.equal(instanceWords("push"), "in your browser");
-    assert.equal(instanceWords("team-webhook"), "team-webhook");
+    assert.equal(instanceWords("team-webhook"), "on team-webhook");
+    assert.equal(instanceWords("slack-dm.0a1b2c3d"), "on slack-dm");
     assert.equal(DELIVERY_STATE_WORDS.undelivered, "Not told");
   });
 });
@@ -220,5 +225,35 @@ describe("a plane's webhook channels (troupe #1346)", () => {
     assert.deepEqual(webhooksFrom({ instances: ["app", "push"], events: [] }), []);
     assert.equal(knowsWebhooks({ notification_webhooks: true }), true);
     assert.equal(knowsWebhooks({ notifications: true }), false);
+  });
+});
+
+describe("a person's own webhooks and deliveries by channel (troupe #1347)", () => {
+  it("reads one of the person's own with the name they gave it and its host, never its URL", () => {
+    const [own] = webhooksFrom({
+      events: [{ event: "waiting", channels: { "slack-dm.0a1b2c3d": true } }],
+      webhooks: [{ name: "slack-dm.0a1b2c3d", scope: "person", team: null, state: "ok", default_on: false, handle: null, label: "slack-dm", host: "hooks.slack.com", preset: "slack", template: null, gone_reason: null }],
+      own_most: 3,
+    });
+    assert.equal(own?.scope, "person");
+    assert.deepEqual(own?.own, { label: "slack-dm", host: "hooks.slack.com", preset: "slack", template: null, gone_reason: null });
+    assert.equal(own?.events.waiting, true);
+    assert.equal(own?.events.turn_ended, false);
+    assert.equal(ownMostFrom({ own_most: 3 }), 3);
+    assert.equal(ownMostFrom({ webhooks: [] }), null);
+    assert.equal(knowsOwnWebhooks({ notification_own_webhooks: true }), true);
+    assert.equal(knowsOwnWebhooks({ notification_webhooks: true }), false);
+  });
+
+  it("groups deliveries by the channel each went to, the channel last told first", () => {
+    const d = (id: string, instance: string): Delivery => ({ id, event: "waiting", instance, state: "delivered", attempts: 1, reason: null, session_id: null, team: null, trigger: null, at: "" });
+    const grouped = deliveriesByChannel([d("3", "slack-dm.0a1b2c3d"), d("2", "app"), d("1", "slack-dm.0a1b2c3d")]);
+    assert.deepEqual(
+      grouped.map((g) => [channelWords(g.instance), g.deliveries.map((x) => x.id)]),
+      [
+        ["slack-dm", ["3", "1"]],
+        ["In the app", ["2"]],
+      ],
+    );
   });
 });

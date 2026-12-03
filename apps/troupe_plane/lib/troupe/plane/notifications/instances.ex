@@ -22,6 +22,10 @@ defmodule Troupe.Plane.Notifications.Instances do
 
   **Gone.** A URL that answered 404 or 410 to every attempt of a delivery is gone: the
   instance is marked so, nothing more is tried on it, and a new URL clears it.
+
+  **A person's own** (#1347) is a row like any other with `user_id` set: told only its
+  owner's events, chosen only by them, and kept with `Troupe.Plane.Notifications.Own`. The
+  administrator's listings here (`list/0`, `list_for/1`, `reaching/1`) never hold one.
   """
 
   import Ecto.Query
@@ -42,9 +46,10 @@ defmodule Troupe.Plane.Notifications.Instances do
   def transit_name(%Instance{id: id}), do: transit_name(id)
   def transit_name(id) when is_binary(id), do: "troupe-channel-" <> id
 
-  @doc "Every instance, by name, each with its team."
+  @doc "Every administrator's instance, by name, each with its team; no person's own."
   @spec list() :: [Instance.t()]
-  def list, do: Repo.all(from(i in Instance, order_by: i.name, preload: :team))
+  def list,
+    do: Repo.all(from(i in Instance, where: is_nil(i.user_id), order_by: i.name, preload: :team))
 
   @doc "Those of `teams` and the organisation's, by name: what a team admin administers."
   @spec list_for([Team.t()]) :: [Instance.t()]
@@ -53,7 +58,7 @@ defmodule Troupe.Plane.Notifications.Instances do
 
     Repo.all(
       from(i in Instance,
-        where: is_nil(i.team_id) or i.team_id in ^ids,
+        where: is_nil(i.user_id) and (is_nil(i.team_id) or i.team_id in ^ids),
         order_by: i.name,
         preload: :team
       )
@@ -72,11 +77,34 @@ defmodule Troupe.Plane.Notifications.Instances do
   def any?, do: Repo.exists?(Instance)
 
   @doc """
-  The instances a person may choose: the organisation's, and those of the teams they are
-  in, by name.
+  The instances a person may choose: the organisation's and those of the teams they are
+  in, by name, then their own, by name.
   """
   @spec for_person(User.t()) :: [Instance.t()]
-  def for_person(%User{} = user), do: list_for(Identity.teams_for(user))
+  def for_person(%User{} = user), do: list_for(Identity.teams_for(user)) ++ own(user)
+
+  @doc "A person's own instances, by name."
+  @spec own(User.t()) :: [Instance.t()]
+  def own(%User{id: user_id}) do
+    Repo.all(from(i in Instance, where: i.user_id == ^user_id, order_by: i.name, preload: :team))
+  end
+
+  @doc """
+  The own instances of the people `user_ids` that may be posted to: with a URL and not
+  gone. Each is told its owner's events alone.
+  """
+  @spec own_reaching([String.t()]) :: [Instance.t()]
+  def own_reaching([]), do: []
+
+  def own_reaching(user_ids) do
+    Repo.all(
+      from(i in Instance,
+        where: i.user_id in ^user_ids and i.state == "ok" and not is_nil(i.url),
+        order_by: i.name,
+        preload: :team
+      )
+    )
+  end
 
   @doc """
   The instances an event of `team` (its name, or `nil`) is told on: the organisation's and
@@ -87,7 +115,7 @@ defmodule Troupe.Plane.Notifications.Instances do
     query =
       from(i in Instance,
         left_join: t in assoc(i, :team),
-        where: i.state == "ok" and not is_nil(i.url),
+        where: is_nil(i.user_id) and i.state == "ok" and not is_nil(i.url),
         order_by: i.name,
         preload: [team: t]
       )
