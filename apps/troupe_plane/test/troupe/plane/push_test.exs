@@ -103,7 +103,11 @@ defmodule Troupe.Plane.PushTest do
       assert %{"error" => %{"message" => "forbidden"}} =
                rpc(context.ada, "me.push.subscribe", subscription_params(browser()))
 
-      assert Push.tell([context.ada.subject], %{"session_id" => "s-1"}) == :ok
+      refute Push.reaches?(context.ada.subject)
+
+      assert Push.deliver(context.ada.subject, "push", %{"session_id" => "s-1"}) ==
+               {:error, "Web Push is switched off on this plane"}
+
       assert Repo.aggregate(Subscription, :count) == 0
 
       # It says what it takes, so a client offers the switch only to a plane that has it.
@@ -293,22 +297,50 @@ defmodule Troupe.Plane.PushTest do
 
     test "forgets a browser whose push service says it is gone, and keeps one that failed",
          context do
+      ended = %{"run" => %{"state" => "done"}}
+
+      # A push service that failed may take it next time: a retry, and the browser kept.
       :atomics.put(context.status, 1, 500)
-      assert Push.send_all([context.bo.subject], ~s({"state":"done"})) == :ok
+      assert {:error, {:retry, reason}} = Push.deliver(context.bo.subject, "push", ended)
+      assert reason =~ "answered 500"
       assert_receive {:pushed, _path, _headers, _body}, 5_000
       assert Repo.aggregate(Subscription, :count) == 1
 
+      # One that says the browser is gone: gone, and forgotten.
       :atomics.put(context.status, 1, 410)
-      assert Push.send_all([context.bo.subject], ~s({"state":"done"})) == :ok
+      assert Push.deliver(context.bo.subject, "push", ended) == {:error, :gone}
       assert_receive {:pushed, _path, _headers, _body}, 5_000
       assert Repo.aggregate(Subscription, :count) == 0
+      refute Push.reaches?(context.bo.subject)
     end
 
     test "is held to the egress allowlist, as a trigger's target is", context do
       Application.put_env(:troupe_plane, :egress_allowed, fn _host -> false end)
-      assert Push.send_all([context.bo.subject], ~s({"state":"done"})) == :ok
+
+      assert {:error, {:retry, _reason}} =
+               Push.deliver(context.bo.subject, "push", %{"run" => %{"state" => "done"}})
+
       refute_receive {:pushed, _path, _headers, _body}, 300
       assert Repo.aggregate(Subscription, :count) == 1
+    end
+
+    # A pod session's events are pushed too, as the plane's fixed payload (#1345).
+    test "is the fixed payload for a session's event, lifecycle only", context do
+      event = %{
+        "id" => "s-1:call:c-1",
+        "event" => "waiting",
+        "session_id" => "s-1",
+        "team" => "engineering",
+        "trigger" => nil,
+        "state" => "waiting",
+        "reason" => "question",
+        "link" => "/app#/session/s-1",
+        "at" => "2026-12-03T10:00:00Z"
+      }
+
+      assert Push.deliver(context.bo.subject, "push", event) == :ok
+      assert_receive {:pushed, "/send/bo", _headers, body}, 5_000
+      assert body |> decrypt(context.browser) |> Jason.decode!() == event
     end
   end
 

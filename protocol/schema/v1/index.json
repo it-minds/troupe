@@ -68,6 +68,7 @@
     "commands/me.memory.status.json",
     "commands/me.news.dismiss.json",
     "commands/me.news.json",
+    "commands/me.notifications.deliveries.json",
     "commands/me.notifications.json",
     "commands/me.notifications.set.json",
     "commands/me.push.json",

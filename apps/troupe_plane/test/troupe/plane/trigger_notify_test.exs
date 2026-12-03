@@ -17,7 +17,8 @@ defmodule Troupe.Plane.TriggerNotifyTest do
 
   use Troupe.Plane.DataCase, async: false
 
-  alias Troupe.Plane.Notifications
+  alias Troupe.Plane.{FakeWatch, Notifications}
+  alias Troupe.Plane.Notifications.{Deliveries, Delivery}
   alias Troupe.Plane.Remote.Watch
   alias Troupe.Plane.{Sessions, Triggers}
   alias Troupe.Plane.Triggers.Notify
@@ -387,7 +388,7 @@ defmodule Troupe.Plane.TriggerNotifyTest do
   describe "the people it names" do
     setup context do
       bo = person("bo@example.test", ["engineering"])
-      :ok = Notify.subscribe()
+      FakeWatch.open(bo.subject)
       Map.put(context, :bo, bo)
     end
 
@@ -404,12 +405,12 @@ defmodule Troupe.Plane.TriggerNotifyTest do
       id = ended_run(trigger, "done")
       assert Triggers.announce(id) == :ok
 
-      assert_receive {:trigger_run_ended, "bo@example.test", told}
+      assert_receive {:told, "bo@example.test", "trigger.run_ended", told}
       assert told["session_id"] == id
       assert told["trigger"] == "triage"
       assert told["team"] == "engineering"
       assert told["state"] == "done"
-      refute_receive {:trigger_run_ended, "svc:" <> _rest, _told}
+      refute_receive {:told, "svc:" <> _rest, _method, _told}
     end
 
     test "are told it failed, and why", context do
@@ -419,7 +420,7 @@ defmodule Troupe.Plane.TriggerNotifyTest do
       id = ended_run(trigger, "idle", "the budget ran out")
       assert Triggers.announce(id) == :ok
 
-      assert_receive {:trigger_run_ended, "bo@example.test",
+      assert_receive {:told, "bo@example.test", "trigger.run_ended",
                       %{"state" => "failed", "failed_reason" => "the budget ran out"}}
     end
 
@@ -429,13 +430,14 @@ defmodule Troupe.Plane.TriggerNotifyTest do
 
       id = ended_run(trigger, "done")
       assert Triggers.announce(id) == :ok
-      refute_receive {:trigger_run_ended, _subject, _told}
+      refute_receive {:told, _subject, _method, _told}
     end
 
     # The trigger's author offers and the person decides (#1329): a choice of theirs takes
     # them out, for themselves alone, and never puts anybody in.
     test "who turned a run's ending off are not told, and the others still are", context do
       cy = person("cy@example.test", ["engineering"])
+      FakeWatch.open(cy.subject)
 
       {:ok, trigger} =
         put(context, %{"notify" => [context.bo.subject, cy.subject], "notify_on_end" => true})
@@ -448,13 +450,13 @@ defmodule Troupe.Plane.TriggerNotifyTest do
         })
 
       assert Triggers.announce(ended_run(trigger, "done")) == :ok
-      assert_receive {:trigger_run_ended, "cy@example.test", %{"state" => "done"}}
-      refute_receive {:trigger_run_ended, "bo@example.test", _told}
+      assert_receive {:told, "cy@example.test", "trigger.run_ended", %{"state" => "done"}}
+      refute_receive {:told, "bo@example.test", _method, _told}
 
       # A run that failed is a row of its own: off for the one says nothing of the other.
       assert Triggers.announce(ended_run(trigger, "idle", "the budget ran out")) == :ok
-      assert_receive {:trigger_run_ended, "bo@example.test", %{"state" => "failed"}}
-      assert_receive {:trigger_run_ended, "cy@example.test", %{"state" => "failed"}}
+      assert_receive {:told, "bo@example.test", "trigger.run_ended", %{"state" => "failed"}}
+      assert_receive {:told, "cy@example.test", "trigger.run_ended", %{"state" => "failed"}}
 
       {:ok, _chosen} =
         Notifications.set(context.bo, %{
@@ -464,12 +466,13 @@ defmodule Troupe.Plane.TriggerNotifyTest do
         })
 
       assert Triggers.announce(ended_run(trigger, "done")) == :ok
-      assert_receive {:trigger_run_ended, "bo@example.test", %{"state" => "done"}}
+      assert_receive {:told, "bo@example.test", "trigger.run_ended", %{"state" => "done"}}
     end
 
     test "who chose to be told are still told nothing by a trigger that does not ask them",
          context do
       dee = person("dee@example.test", ["engineering"])
+      FakeWatch.open(dee.subject)
 
       for person <- [context.bo, dee], event <- ~w(run_ended run_failed) do
         {:ok, _chosen} =
@@ -479,36 +482,80 @@ defmodule Troupe.Plane.TriggerNotifyTest do
       # Named, by a trigger that does not ask: nobody hears.
       {:ok, quiet} = put(context, %{"notify" => [context.bo.subject]})
       assert Triggers.announce(ended_run(quiet, "done")) == :ok
-      refute_receive {:trigger_run_ended, _subject, _told}
+      refute_receive {:told, _subject, _method, _told}
 
       # Asked for, and naming only one of them: the other's choice does not add them.
       {:ok, asking} = put(context, %{"notify" => [context.bo.subject], "notify_on_end" => true})
       assert Triggers.announce(ended_run(asking, "done")) == :ok
-      assert_receive {:trigger_run_ended, "bo@example.test", _told}
-      refute_receive {:trigger_run_ended, "dee@example.test", _told}
+      assert_receive {:told, "bo@example.test", "trigger.run_ended", _told}
+      refute_receive {:told, "dee@example.test", _method, _told}
     end
 
     test "hear it on their watch, and only theirs", context do
       told = %{"session_id" => "s-1", "trigger" => "triage", "state" => "done"}
       state = %{user: context.bo}
+      ref = make_ref()
 
+      # A watch writes the run's ending as the frame it always was, and acknowledges it.
       assert {:push, {:text, frame}, ^state} =
                Watch.handle_info(
-                 {:trigger_run_ended, "bo@example.test", told},
+                 {:notification_event, %{"event" => "run_ended", "run" => told}, {self(), ref}},
                  state
                )
 
       assert %{"method" => "trigger.run_ended", "params" => ^told} = Jason.decode!(frame)
+      assert_receive {:notification_told, ^ref}
 
-      assert {:ok, ^state} =
-               Watch.handle_info(
-                 {:trigger_run_ended, "ada@example.test", told},
-                 state
-               )
+      # And it is handed only to the watches of the people told.
+      ada = person("ada-watching@example.test", ["engineering"])
+      FakeWatch.open(ada.subject)
+
+      {:ok, trigger} =
+        put(context, %{"notify" => [context.bo.subject], "notify_on_end" => true})
+
+      assert Triggers.announce(ended_run(trigger, "done")) == :ok
+      assert_receive {:told, "bo@example.test", "trigger.run_ended", _told}
+      refute_receive {:told, "ada-watching@example.test", _method, _told}
+    end
+
+    # Recorded, as every notification the plane sends is (#1345): delivered once a watch
+    # took it, and not delivered, with the reason, where no app of theirs was open.
+    test "have each delivery recorded, told or not", context do
+      cy = person("cy@example.test", ["engineering"])
+
+      {:ok, trigger} =
+        put(context, %{"notify" => [context.bo.subject, cy.subject], "notify_on_end" => true})
+
+      id = ended_run(trigger, "done")
+      assert Triggers.announce(id) == :ok
+      assert_receive {:told, "bo@example.test", "trigger.run_ended", _told}
+
+      bo_app = eventually(fn -> settled(context.bo) end)
+      assert %{"event" => "run_ended", "instance" => "app", "state" => "delivered"} = bo_app
+      assert bo_app["session_id"] == id
+      assert bo_app["trigger"] == "triage"
+
+      cy_app = eventually(fn -> settled(cy) end)
+      assert %{"state" => "undelivered", "attempts" => 3} = cy_app
+      assert cy_app["reason"] == "no app of theirs was open"
+
+      # Web Push is off on this plane, so there is no `push` delivery to record.
+      assert Repo.aggregate(Delivery, :count) == 2
     end
   end
 
   # -- helpers ----------------------------------------------------------------
+
+  # A person's one delivery once it has ended, or nil while it is still being tried.
+  defp settled(user) do
+    case Deliveries.of(user) do
+      {:ok, %{"deliveries" => [%{"state" => state} = delivery]}} when state != "pending" ->
+        delivery
+
+      _pending ->
+        nil
+    end
+  end
 
   # A run of `trigger` whose session has ended as `status`, as the report that ended it
   # leaves the row.

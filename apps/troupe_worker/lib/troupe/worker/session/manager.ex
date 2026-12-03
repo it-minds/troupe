@@ -35,6 +35,16 @@ defmodule Troupe.Worker.Session.Manager do
   again in the dormancy report — which is what lets the plane list a review
   queue without ever reading a log. Nothing about *what* the agent is doing crosses: not
   the tool, not the todo, not a word of any message.
+
+  Three moments go out as they happen, one `session.lifecycle` report each, for the plane
+  to tell the session's person (#1345): `waiting` when an approval or a question is asked
+  (`reason` `approval` or `question`), `turn_ended` when the root's turn ends (`reason` the
+  harness's, or none), and `loop_stopped` (`reason` the loop's). Not debounced, since a
+  status report can fold a turn that ended and began again into none. Each carries a `key`
+  naming the occurrence, the call's id or the event's sequence, so an ask asked again under
+  the same id when the session wakes is one occurrence to the plane. A turn the root ends
+  inside a loop is not reported, the loop's end is; one that failed is, since the loop
+  stops with it.
   """
 
   use GenServer, restart: :temporary
@@ -110,7 +120,9 @@ defmodule Troupe.Worker.Session.Manager do
       questions: %{},
       agent: nil,
       # The session's mark once it is sensitive, `session_marked_sensitive`'s data.
-      sensitive: nil
+      sensitive: nil,
+      # Whether a loop runs, whose turns are its own business: its end is the news.
+      looping: false
     }
   ]
 
@@ -744,7 +756,8 @@ defmodule Troupe.Worker.Session.Manager do
     summary = Summary.snapshot(state.session_id)
     approvals = open_asks(summary, "approvals", "approval_agents")
     questions = open_asks(summary, "questions", "question_agents")
-    root = root_events(state.session_id)
+    events = logged_events(state.session_id)
+    root = Enum.filter(events, &(&1.agent == ["root"]))
 
     %{
       state
@@ -755,9 +768,20 @@ defmodule Troupe.Worker.Session.Manager do
             interrupted: interrupted_on_restore?(root),
             failed_reason: failed_on_restore(root),
             agent: switched_on_restore(root, snapshot),
-            sensitive: Sensitive.mark_of(state.session_id)
+            sensitive: Sensitive.mark_of(state.session_id),
+            looping: looping_on_restore?(events)
         }
     }
+  end
+
+  # Whether a loop was running when the session slept: its last start has no stop after it.
+  defp looping_on_restore?(events) do
+    last =
+      events
+      |> Enum.filter(&(&1.type in ["loop_started", "loop_stopped"]))
+      |> List.last()
+
+    match?(%Event{type: "loop_started"}, last)
   end
 
   # Each open approval or question with the path of the agent that asked, which is what a
@@ -768,10 +792,10 @@ defmodule Troupe.Worker.Session.Manager do
     Map.new(Map.get(summary, key, []), &{&1, Map.get(asked, &1, "root")})
   end
 
-  # The root agent's events, for the two facts below. Read from the log rather than
-  # remembered, because they were written before this process was listening.
-  defp root_events(session_id) do
-    session_id |> Troupe.replay_from(0) |> Enum.filter(&(&1.agent == ["root"]))
+  # The session's events, for the facts below. Read from the log rather than remembered,
+  # because they were written before this process was listening.
+  defp logged_events(session_id) do
+    session_id |> Troupe.replay_from(0) |> Enum.to_list()
   catch
     :exit, _ -> []
   end
@@ -853,9 +877,21 @@ defmodule Troupe.Worker.Session.Manager do
   # guard's `tool_failures` (Decision 687), or `agent_failed`, a root that crashed as
   # often as it may be restarted (727). That root says nothing more, no `agent_state` to
   # say it is at rest, before its session stops, so the turn's end says it.
-  defp observe(state, %Event{type: "turn_ended", agent: ["root"], data: data}) do
+  defp observe(state, %Event{type: "turn_ended", agent: ["root"], data: data} = event) do
     lifecycle = %{state.lifecycle | state: "idle", failed_reason: data["reason"]}
-    status_changed(%{state | lifecycle: lifecycle})
+    state = status_changed(%{state | lifecycle: lifecycle})
+
+    if state.lifecycle.looping and data["reason"] != "agent_failed",
+      do: state,
+      else: moment(state, "turn_ended", data["reason"], "seq:#{event.seq}")
+  end
+
+  defp observe(state, %Event{type: "loop_started"}), do: put_in(state.lifecycle.looping, true)
+
+  defp observe(state, %Event{type: "loop_stopped", data: data} = event) do
+    state
+    |> put_in([Access.key(:lifecycle), :looping], false)
+    |> moment("loop_stopped", data["reason"], "seq:#{event.seq}")
   end
 
   # Sensitive from now on, which the row says and the plane audits; the first mark holds.
@@ -863,13 +899,17 @@ defmodule Troupe.Worker.Session.Manager do
     do: status_changed(put_in(state.lifecycle.sensitive, data))
 
   defp observe(state, %Event{type: "approval_requested", agent: path, data: %{"call_id" => id}}) do
-    open_ask(state, :approvals, id, path)
+    state
+    |> open_ask(:approvals, id, path)
+    |> moment("waiting", "approval", "call:#{id}")
   end
 
   # The agent's `ask_user`, or the budget's or the failure guard's question at the gate,
   # which is asked again under the same id when a cancel ended it and it is still owed.
   defp observe(state, %Event{type: "question_asked", agent: path, data: %{"call_id" => id}}) do
-    open_ask(state, :questions, id, path)
+    state
+    |> open_ask(:questions, id, path)
+    |> moment("waiting", "question", "call:#{id}")
   end
 
   # An approval ends with its decision, a question with its answer, which for the gate's
@@ -917,6 +957,24 @@ defmodule Troupe.Worker.Session.Manager do
     do: %{state | cost_timer: Process.send_after(self(), :cost_tick, @cost_report_ms)}
 
   defp cost_moved(state), do: state
+
+  # One of the three moments the plane tells the session's person of, said at once: the
+  # status after it, why, and the occurrence's key.
+  defp moment(%__MODULE__{status: :active} = state, event, reason, key) do
+    state.report.(%{
+      "type" => "session.lifecycle",
+      "session_id" => state.session_id,
+      "epoch" => state.context && state.context.epoch,
+      "event" => event,
+      "key" => key,
+      "state" => lifecycle_status(state.lifecycle),
+      "reason" => reason
+    })
+
+    state
+  end
+
+  defp moment(state, _event, _reason, _key), do: state
 
   defp open_ask(state, key, id, path) do
     status_changed(update_in(state.lifecycle[key], &Map.put(&1, id, Enum.join(path, "/"))))
