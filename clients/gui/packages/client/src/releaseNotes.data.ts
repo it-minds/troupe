@@ -16,7 +16,7 @@ export const RELEASES: readonly ReleaseNotes[] = [
       {
         "tag": "new",
         "headline": "A webhook notification channel",
-        "detail": "An administrator makes one under Integrations → Notification channels (or with `admin.notification.channel.put`) from a URL and a preset: Microsoft Teams (Workflows, an Adaptive Card), Slack, Rocket.Chat, or the plain `troupe` form for a relay. A preset is a JSON template with placeholders for the event's lifecycle fields and nothing else; a copy can be edited into a template of the channel's own, checked at save. Every post is signed with Standard Webhooks headers under a key minted for the channel and shown once. Swapping the chat tool is a change of URL and preset.",
+        "detail": "An administrator makes one under Configure → Integrations (or with `admin.notification.channel.put`) from a URL and a preset: Microsoft Teams (Workflows, an Adaptive Card), Slack, Rocket.Chat, or the plain `troupe` form for a relay. A preset is a JSON template with placeholders for the event's lifecycle fields and nothing else; a copy can be edited into a template of the channel's own, checked at save. Every post is signed with Standard Webhooks headers under a key minted for the channel and shown once. Swapping the chat tool is a change of URL and preset.",
         "refs": [
           1346
         ]
