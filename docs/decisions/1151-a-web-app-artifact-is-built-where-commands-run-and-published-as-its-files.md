@@ -29,7 +29,7 @@ gist: Multi-file web artifacts are built in the session (esbuild, iife, fonts as
 - **A fixed set.** `react`, `react-dom` and `esbuild`, pinned. The skill says anything else
   will not load. They come from the npm registry or the mirror npm is set to; on a pod the
   registry must be in the profile's egress, and the release's worker image has no `node`,
-  so there the skill is listed as unable to run until an image of the profile's own has it.
+  so there the skill is not offered until an image of the profile's own has node and npm.
 - **Troupe ships skills, in `priv/skills/`, as the lowest layer.** Shipped with the harness
   so it reaches a laptop and a pod alike, where a default bundle would reach only pods.
   Each is offered to every agent where it can be done (`web-app-artifact` where

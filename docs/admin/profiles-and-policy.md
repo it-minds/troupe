@@ -124,7 +124,8 @@ lacks as one that cannot run there, in the agent's prompt and the session's log.
 (`apt-get install nodejs npm` in the image above) and the npm registry: add
 `registry.npmjs.org` to the profile's `egress.fqdns` and to `policy.allowedEgress`, or the
 host of your mirror. An air-gapped installation points npm at that mirror with
-`registry=<url>` in an `.npmrc` in the repository the profile's sessions work in.
+`registry=<url>` in an `.npmrc` in the repository the profile's sessions work in. Until the
+image has `node` and `npm`, the profile's sessions are not offered the skill at all.
 
 ## 2. What the operator creates
 

@@ -350,8 +350,10 @@ The build needs `node` and `npm` where the session runs, and the npm registry or
 on your machine whatever your npm is set to; on a pod, an image of the profile's own with
 `node` and `npm`, and `registry.npmjs.org`, or your mirror, in the profile's egress
 ([profiles-and-policy.md](../admin/profiles-and-policy.md#a-worker-image-of-the-profiles-own)).
-Where either is missing, the agent's prompt lists the skill as one that cannot run here. An
-air-gapped installation points npm at its mirror (`npm config set registry <url>`, or
+Where `node` or `npm` is missing, the skill is not offered there and the agent is told
+nothing of it: install both on your machine, or ask your administrator for an image of the
+profile's own as that page says, and it is offered from the next turn. An air-gapped
+installation points npm at its mirror (`npm config set registry <url>`, or
 `registry=` in an `.npmrc`). The three packages are MIT-licensed, as is Vite, which the
 template does not use (each package's registry metadata, read on 2026-12-03). They are
 dependencies of the agent's workspace, not of Troupe.

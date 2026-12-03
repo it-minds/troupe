@@ -40,7 +40,7 @@ defmodule Troupe.Skills.BuiltinTest do
 
   # A directory standing in for `PATH` that holds `programs`, each a file that runs.
   defp path_with(context, programs) do
-    dir = Path.join(context.base, "bin")
+    dir = Path.join(context.base, Enum.join(["bin" | programs], "-"))
     File.mkdir_p!(dir)
 
     for program <- programs do
@@ -87,17 +87,33 @@ defmodule Troupe.Skills.BuiltinTest do
     refute body =~ "Files:"
   end
 
-  test "without node and npm it is listed as one that cannot run here", context do
+  test "without node and npm it is left out, not listed as one that cannot run here", context do
     publishing!()
     empty = path_with(context, [])
 
-    assert [%{name: @name, missing: ["node", "npm"]}] =
-             Skills.available(nil, plain(), nil, path: empty)
-
-    assert Skills.prompt_section(nil, plain(), nil, path: empty) =~
-             "- #{@name}: cannot run here: needs node, npm"
-
+    assert Skills.found(nil, nil, path: empty).local == []
+    assert Skills.prompt_section(nil, plain(), nil, path: empty) == ""
     assert Skills.tools(nil, plain(), nil, path: empty) == []
+
+    bin = path_with(context, ["node", "npm"])
+
+    assert [%{name: @name, layer: :builtin, missing: []}] =
+             Skills.found(nil, nil, path: bin).local
+  end
+
+  test "a skill of the person's own that cannot run is still listed so", context do
+    publishing!()
+
+    write(
+      context.workspace,
+      ".troupe/skills/deck/SKILL.md",
+      "---\nname: deck\ndescription: A deck\nrequires: [node]\n---\nBuild it."
+    )
+
+    empty = path_with(context, [])
+
+    assert [%{name: "deck", layer: :workspace, missing: ["node"]}] =
+             Skills.found(nil, context.workspace, path: empty).local
   end
 
   test "on a laptop the person's own skill of its name replaces it", context do
@@ -144,20 +160,33 @@ defmodule Troupe.Skills.BuiltinTest do
       "---\nname: #{@name}\ndescription: The repository's\n---\nMine."
     )
 
-    assert [{@name, :builtin}] = names(Skills.available(bundle, plain(), context.workspace))
+    bin = path_with(context, ["node", "npm"])
+
+    assert [{@name, :builtin}] =
+             names(Skills.available(bundle, plain(), context.workspace, path: bin))
 
     assert [%{kind: :skill, name: @name, reason: reason}] =
-             Skills.skipped(bundle, context.workspace)
+             Skills.skipped(bundle, context.workspace, path: bin)
 
     assert reason =~ "#{@name} is a skill Troupe ships"
 
     allowed = Map.put(bundle, :repository_overrides, true)
-    assert [{@name, :workspace}] = names(Skills.available(allowed, plain(), context.workspace))
+
+    assert [{@name, :workspace}] =
+             names(Skills.available(allowed, plain(), context.workspace, path: bin))
+
+    # Left out for want of node, it takes nothing from the working copy's.
+    empty = path_with(context, [])
+
+    assert [{@name, :workspace}] =
+             names(Skills.available(bundle, plain(), context.workspace, path: empty))
+
+    assert Skills.skipped(bundle, context.workspace, path: empty) == []
   end
 
-  test "a turn's hold writes it as one Troupe ships and restores it so" do
+  test "a turn's hold writes it as one Troupe ships and restores it so", context do
     publishing!()
-    found = Skills.found(nil)
+    found = Skills.found(nil, nil, path: path_with(context, ["node", "npm"]))
     assert [%{name: @name, layer: :builtin}] = found.local
 
     hold = Hold.to_json([], found)
