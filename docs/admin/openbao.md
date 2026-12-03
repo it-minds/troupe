@@ -46,7 +46,7 @@ ServiceAccount token says so at start, and on the Overview, with the role line a
 | `erasure` | `troupe-plane` | destroy an erased session's key, a team's or a person's, and see which credentials a person has connected | erasing a session cannot destroy its key, and the console cannot say who has connected what |
 | `invites` (only for inviting people into private sessions) | `troupe-plane-invites` | destroy the copy of a private session's key its owner's daemon put in an invitee's own slot, when the invitation is taken back or the session erased | an erasure of a private session somebody was invited into stays pending, and taking an invitation back leaves the copy it gave in the invitee's slot |
 | `github-app` (only with a GitHub App) | `troupe-plane-github` | import, sign with and delete the GitHub App's key and webhook secret | a GitHub App cannot be set up, and one set up before stops signing |
-| `trigger-signatures` (only for webhook triggers that check a sender's signature) | `troupe-plane-trigger-signatures` | import, check deliveries against and delete the secrets webhook triggers check a sender's signature with | a webhook trigger cannot be given a sender's signature, and one given one before is fired only by its key |
+| `trigger-signatures` (only for webhook triggers that check a sender's signature, and webhook notification channels) | `troupe-plane-trigger-signatures` | import, compute with and delete the secrets webhook triggers check a sender's signature with and the keys webhook notification channels sign their posts with | a webhook trigger cannot be given a sender's signature, and one given one before is fired only by its key; no webhook notification channel can be made, and one made before posts nothing |
 | `web-push` (only where Web Push is on) | `troupe-plane-web-push` | make and sign with the plane's Web Push key, which a person's browser checks a push message came from this plane with | no browser can subscribe to Web Push, and none is sent a message |
 
 `token_policies` replaces the role's whole list, so each section below ends with the
@@ -182,7 +182,7 @@ bao write auth/kubernetes/role/troupe-plane token_policies=troupe-plane-session-
 
 ### `troupe-plane-trigger-signatures`
 
-To import, check deliveries against and delete the secrets webhook triggers check a sender's signature with. Only where a webhook trigger checks a sender's signature.
+To import, compute with and delete the secrets webhook triggers check a sender's signature with and the keys webhook notification channels sign their posts with. Only where a webhook trigger checks a sender's signature, or a webhook notification channel signs its posts.
 
 ```sh
 bao policy write troupe-plane-trigger-signatures - <<'POLICY'
@@ -195,6 +195,14 @@ path "transit/keys/troupe-trigger-*" {
 }
 
 path "transit/hmac/troupe-trigger-*" {
+  capabilities = ["create", "update"]
+}
+
+path "transit/keys/troupe-channel-*" {
+  capabilities = ["create", "read", "update", "delete"]
+}
+
+path "transit/hmac/troupe-channel-*" {
   capabilities = ["create", "update"]
 }
 POLICY

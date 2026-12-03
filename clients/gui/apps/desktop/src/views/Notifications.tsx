@@ -8,6 +8,9 @@
 //   2. What you hear of from your platform: its sessions and the triggers that name you.
 //      Kept with your account, so the choice is the same in every Troupe app you sign in
 //      to. Shown where you are signed in to a platform that keeps it.
+//   2b. Its chat channels (troupe #1346): each webhook channel an administrator made for
+//      the organisation or one of your teams, off until you turn an event on there unless
+//      it was made on for everybody, with your handle there and a test sent to it.
 //   3. What your platform sent you, and whether it reached you (troupe #1345): its last
 //      notifications, each with where it went and how it ended, and why where it did not.
 //      Shown where the platform sends its sessions' news itself and records it; nobody
@@ -23,9 +26,9 @@
 import { useState } from "react";
 import type { JSX } from "react";
 import { DELIVERY_STATE_WORDS, NOTIFY_EVENTS, NOTIFY_EVENT_WORDS, SESSION_EVENTS, ago, errorText, instanceWords, wantsNotification } from "@troupe/client";
-import type { AuthSession, Delivery, NotifyChoices, NotifyEvent } from "@troupe/client";
-import { useNotificationChoices, useNotificationSetting, usePlaneDeliveries } from "../notify";
-import type { Permission } from "../notify";
+import type { AuthSession, Delivery, NotifyChoices, NotifyEvent, PlaneWebhook } from "@troupe/client";
+import { useNotificationChoices, useNotificationSetting, usePlaneDeliveries, usePlaneWebhooks } from "../notify";
+import type { Permission, PlaneWebhooks } from "../notify";
 
 const PERMISSION_WORDS: Record<Permission, string | null> = {
   granted: null,
@@ -49,6 +52,90 @@ function Rows({ events, choices, busy, set }: { events: readonly NotifyEvent[]; 
         );
       })}
     </div>
+  );
+}
+
+/**
+ * One chat channel: its events, each posted there while pressed; what it names the person
+ * by; and a sample sent to it now. A channel that is gone says so, and takes no test.
+ */
+function Channel({ webhook, hooks }: { webhook: PlaneWebhook; hooks: PlaneWebhooks }): JSX.Element {
+  const [busy, setBusy] = useState<NotifyEvent | null>(null);
+  const [handle, setHandle] = useState(webhook.handle ?? "");
+  const [said, setSaid] = useState<{ tone: "note" | "error"; text: string } | null>(null);
+  const [testing, setTesting] = useState(false);
+  const fail = (e: unknown) => setSaid({ tone: "error", text: `It did not change: ${errorText(e)}.` });
+  const where = webhook.scope === "team" ? `the team ${webhook.team ?? ""}'s channel` : "the organisation's channel";
+  return (
+    <section className="channel" aria-label={`The channel ${webhook.name}`}>
+      <h3>
+        {webhook.name} <span className="where">{where}</span>
+        {webhook.state === "gone" && <span className="gone"> · Gone: it answered that it no longer exists, and nothing is posted to it until an administrator gives it a new address.</span>}
+      </h3>
+      <div className="options">
+        {NOTIFY_EVENTS.map((event) => {
+          const on = webhook.events[event];
+          return (
+            <button
+              key={event}
+              type="button"
+              className="option"
+              data-event={event}
+              aria-pressed={on}
+              disabled={busy === event}
+              onClick={() => {
+                setBusy(event);
+                setSaid(null);
+                hooks
+                  .choose(webhook.name, event, !on)
+                  .catch(fail)
+                  .finally(() => setBusy(null));
+              }}
+            >
+              <span className="kicker">{on ? "On" : "Off"}</span>
+              <span className="label">{NOTIFY_EVENT_WORDS[event].label}</span>
+              <span className="consequence">Posted to {webhook.name}, which others in it read.</span>
+            </button>
+          );
+        })}
+      </div>
+      <form
+        className="handle"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setSaid(null);
+          hooks.setHandle(webhook.name, handle).then(() => setSaid({ tone: "note", text: handle.trim() ? `${webhook.name} names you as ${handle.trim()}.` : `${webhook.name} names you by your name alone.` }), fail);
+        }}
+      >
+        <label>
+          Your handle there <small>on Slack your member ID as {"<@U0123ABC>"}, on Teams your sign-in address; empty names you by your name alone</small>
+          <input value={handle} onChange={(e) => setHandle(e.target.value)} spellCheck={false} autoComplete="off" aria-label={`Your handle on ${webhook.name}`} />
+        </label>
+        <button type="submit">Keep it</button>
+        <button
+          type="button"
+          disabled={testing || webhook.state === "gone"}
+          onClick={() => {
+            setTesting(true);
+            setSaid(null);
+            hooks
+              .test(webhook.name)
+              .then(
+                (r) => setSaid(r.delivered ? { tone: "note", text: `${webhook.name} took a sample, naming you.` } : { tone: "error", text: `${webhook.name} did not take the sample: ${r.reason ?? "no reason given"}.` }),
+                (e: unknown) => setSaid({ tone: "error", text: `No sample was sent: ${errorText(e)}.` }),
+              )
+              .finally(() => setTesting(false));
+          }}
+        >
+          {testing ? "Sending…" : "Send me a test"}
+        </button>
+      </form>
+      {said && (
+        <p className={said.tone === "error" ? "note error" : "note"} role={said.tone === "error" ? "alert" : "status"}>
+          {said.text}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -83,6 +170,7 @@ export function NotificationSettings({ auth, local }: { auth: AuthSession | null
   const { on, permission, setOn } = useNotificationSetting();
   const { plane, local: here, setPlane, setLocal } = useNotificationChoices(auth);
   const sent = usePlaneDeliveries(auth);
+  const hooks = usePlaneWebhooks(auth);
   const [busy, setBusy] = useState<NotifyEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
   const note = on ? PERMISSION_WORDS[permission] : null;
@@ -136,10 +224,22 @@ export function NotificationSettings({ auth, local }: { auth: AuthSession | null
               )}
             </section>
           )}
+          {plane && hooks.webhooks && hooks.webhooks.length > 0 && (
+            <section className="notify events chat">
+              <h2 className="screen">In a chat channel</h2>
+              <p className="note">
+                Channels an administrator made for the organisation or a team of yours. Each is off until you turn an event on, unless it was made on for everybody who has not
+                chosen; what is posted there says what happened, never what the session said.
+              </p>
+              {hooks.webhooks.map((w) => (
+                <Channel key={w.name} webhook={w} hooks={hooks} />
+              ))}
+            </section>
+          )}
           {plane && sent && (
             <section className="notify sent">
               <h2 className="screen">What your platform sent you</h2>
-              <p className="note">Your platform sends these itself and records whether each one reached you, in the app or in your browser. Only you see this list.</p>
+              <p className="note">Your platform sends these itself and records whether each one reached you, in the app, in your browser or in a chat channel. Only you see this list.</p>
               <Sent deliveries={sent} />
             </section>
           )}

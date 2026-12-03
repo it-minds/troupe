@@ -1,0 +1,562 @@
+defmodule Troupe.Plane.NotificationWebhooksTest do
+  @moduledoc """
+  A webhook channel (#1346): an administrator's instance posts a person's notifications to
+  a URL, in a preset's or a template's shape, signed with Standard Webhooks headers under a
+  key in OpenBao transit; a team's instance is told its sessions' events, for the people
+  who chose it; a URL that answers 410 to every attempt marks it gone, and a new one clears
+  it.
+
+  Against the development OpenBao's transit engine, which holds each instance's key, and a
+  receiver on one of this machine's own addresses that the URL checks allow.
+  """
+
+  use Troupe.Plane.DataCase, async: false
+
+  import Phoenix.ConnTest
+
+  alias Troupe.Plane.{Admin, Audit, OIDC, Sessions, Tokens, TransitHmac}
+  alias Troupe.Plane.Notifications.{Delivery, Events, Instance, Instances, Template}
+  alias Troupe.Plane.Triggers.Notify
+  alias Troupe.Protocol.Token
+
+  @endpoint Troupe.Plane.Web.Endpoint
+  @moduletag timeout: 120_000
+
+  defmodule Receiver do
+    @moduledoc false
+    @behaviour Plug
+
+    @impl Plug
+    def init(test), do: test
+
+    # Answers each post with the next status the test queued, 200 once none is left.
+    @impl Plug
+    def call(conn, test) do
+      {:ok, body, conn} = Plug.Conn.read_body(conn)
+      headers = Map.new(conn.req_headers)
+      send(test, {:posted, conn.request_path, headers, body, System.monotonic_time(:millisecond)})
+
+      {status, extra} =
+        Agent.get_and_update(__MODULE__, fn
+          [next | rest] -> {next, rest}
+          [] -> {{200, []}, []}
+        end)
+
+      conn
+      |> then(
+        &Enum.reduce(extra, &1, fn {k, v}, conn -> Plug.Conn.put_resp_header(conn, k, v) end)
+      )
+      |> Plug.Conn.send_resp(status, "")
+    end
+  end
+
+  setup do
+    unless bao_reachable?(), do: flunk("no OpenBao; bring it up with `scripts/dev-up`")
+
+    Application.put_env(:troupe_plane, :egress_allowed, fn _host -> true end)
+    on_exit(fn -> Application.delete_env(:troupe_plane, :egress_allowed) end)
+
+    start_supervised!(%{
+      id: Receiver,
+      start: {Agent, :start_link, [fn -> [] end, [name: Receiver]]}
+    })
+
+    address = own_address()
+
+    {:ok, listener} =
+      start_supervised(
+        {Bandit,
+         plug: {Receiver, self()}, scheme: :http, ip: address, port: 0, startup_log: false}
+      )
+
+    {:ok, {_address, port}} = ThousandIsland.listener_info(listener)
+
+    engineering = team_with_grant("engineering", "dev", name: "engineering")
+    _docs = team_with_grant("docs", "dev", name: "docs")
+    bo = person("bo@example.test", ["engineering"])
+    di = person("di@example.test", ["docs"])
+
+    {:ok, _} =
+      Sessions.create(%{
+        id: "s-bo",
+        owner_subject: bo.subject,
+        profile: "dev",
+        team_id: engineering.id
+      })
+
+    Repo.update_all(from(s in Troupe.Plane.Sessions.Session, where: s.id == "s-bo"),
+      set: [title: "Fix the \"login\" page"]
+    )
+
+    {:ok, _} =
+      Sessions.create(%{id: "s-di", owner_subject: di.subject, profile: "dev", team_id: nil})
+
+    %{
+      url: "http://#{:inet.ntoa(address)}:#{port}",
+      bo: bo,
+      di: di,
+      root: %{subject: "root@example.test", role: :platform_admin, teams: []},
+      lead: %{subject: "lead@example.test", role: :team_admin, teams: ["engineering"]}
+    }
+  end
+
+  describe "a template" do
+    test "is refused a placeholder outside a string, naming it and its line" do
+      assert {:error, reason} = Template.check(~s({\n  "text": "{{title}}",\n  "n": {{event}}\n}))
+      assert reason =~ "{{event}} on line 3 stands outside a JSON string"
+    end
+
+    test "is refused a placeholder that is not one, naming it" do
+      assert {:error, reason} = Template.check(~s({"text": "{{title}} {{secret}}"}))
+      assert reason =~ "{{secret}} on line 1 is not a placeholder"
+      assert reason =~ "{{session_title}}"
+    end
+
+    test "is refused one in a key, anything that is not JSON, and anything but an object" do
+      assert {:error, reason} = Template.check(~s({"{{team}}": "x"}))
+      assert reason =~ "holds a placeholder; one stands in a value, not a key"
+      assert {:error, reason} = Template.check(~s({"text": "x",\n}))
+      assert reason =~ "stops being JSON on line"
+      assert {:error, reason} = Template.check(~s(["{{title}}"]))
+      assert reason =~ "a JSON object"
+    end
+
+    test "fills each value JSON-escaped, so none can end its string or add a field" do
+      values = %{"title" => ~s(a "quoted" title\n", "admin": true, "x": "), "team" => nil}
+      {:ok, body} = Template.render(~s({"text": "*{{title}}* {{team}}"}), values)
+
+      assert Jason.decode!(body) == %{
+               "text" => ~s(*a "quoted" title\n", "admin": true, "x": "* )
+             }
+    end
+  end
+
+  describe "the presets" do
+    test "each says the vendor format it follows, as of a date, and passes the rule" do
+      for preset <- Template.presets() do
+        assert preset["as_of"] =~ ~r/^\d{4}-\d{2}-\d{2}$/
+        assert String.starts_with?(preset["documentation"], "https://")
+        assert Template.check(preset["template"]) == :ok, preset["name"]
+      end
+
+      assert Enum.map(Template.presets(), & &1["name"]) == ~w(troupe slack teams rocketchat)
+    end
+
+    test "teams is a Workflows message whose one attachment is an Adaptive Card" do
+      body = filled("teams")
+
+      assert %{"type" => "message", "attachments" => [attachment]} = body
+      assert attachment["contentType"] == "application/vnd.microsoft.card.adaptive"
+      card = attachment["content"]
+      assert card["type"] == "AdaptiveCard"
+      assert card["version"] == "1.4"
+      assert card["$schema"] == "http://adaptivecards.io/schemas/adaptive-card.json"
+      assert Enum.all?(card["body"], &(&1["type"] in ~w(TextBlock FactSet)))
+      assert [%{"type" => "Action.OpenUrl", "url" => "/app#/session/s-sample"}] = card["actions"]
+    end
+
+    test "slack is text and blocks of sections and contexts in mrkdwn" do
+      body = filled("slack")
+
+      assert is_binary(body["text"]) and body["text"] != ""
+      assert [%{"type" => "section", "text" => %{"type" => "mrkdwn"}}, context] = body["blocks"]
+      assert %{"type" => "context", "elements" => [%{"type" => "mrkdwn"}]} = context
+      assert Map.keys(body) -- ~w(text blocks) == []
+    end
+
+    test "rocketchat is text and attachments with a title link and short fields" do
+      body = filled("rocketchat")
+
+      assert is_binary(body["text"])
+
+      assert [%{"title_link" => "/app#/session/s-sample", "fields" => fields}] =
+               body["attachments"]
+
+      assert Enum.all?(fields, &match?(%{"short" => true, "title" => _, "value" => _}, &1))
+    end
+
+    test "troupe carries every placeholder under its own name" do
+      assert Map.keys(filled("troupe")) |> Enum.sort() == Enum.sort(Template.placeholders())
+    end
+  end
+
+  describe "an administrator" do
+    test "makes one with its key answered once, and a listing says only the URL's host",
+         context do
+      assert {:ok, %{"channel" => channel, "secret" => "whsec_" <> _, "created" => true}} =
+               keep(context.root, %{
+                 "name" => "everyone",
+                 "url" => context.url <> "/hook?token=sekrit"
+               })
+
+      assert channel["scope"] == "organisation"
+      assert channel["preset"] == "troupe"
+      assert channel["default_on"] == false
+      assert channel["key"]["version"] == 1
+
+      {:ok, %{"channels" => [listed]}} = Admin.notification_channels_list(context.root)
+      refute inspect(listed) =~ "sekrit"
+      assert listed["host"] == URI.parse(context.url).host
+
+      refute Enum.any?(Audit.list(), &(inspect(&1.detail) =~ "sekrit"))
+    end
+
+    test "is refused a template that breaks the rule, with the line that says which", context do
+      assert {:error, %{data: %{field: "template", reason: reason}}} =
+               keep(context.root, %{
+                 "name" => "relay",
+                 "url" => context.url,
+                 "template" => ~s({"text": "{{who}}"})
+               })
+
+      assert reason =~ "{{who}} on line 1 is not a placeholder"
+      assert Instances.get("relay") == nil
+    end
+
+    test "of a team makes its instances and not the organisation's, and sees no other's",
+         context do
+      assert {:error, %{message: "forbidden"}} =
+               keep(context.lead, %{
+                 "name" => "everyone",
+                 "url" => context.url
+               })
+
+      assert {:error, %{message: "not_found"}} =
+               keep(context.lead, %{
+                 "name" => "docs-chat",
+                 "url" => context.url,
+                 "team" => "docs"
+               })
+
+      assert {:ok, _} =
+               keep(context.lead, %{
+                 "name" => "eng-teams",
+                 "url" => context.url,
+                 "team" => "engineering",
+                 "preset" => "teams"
+               })
+
+      {:ok, _} =
+        keep(context.root, %{"name" => "everyone", "url" => context.url})
+
+      {:ok, %{"channels" => listed}} = Admin.notification_channels_list(context.lead)
+      assert Enum.map(listed, & &1["name"]) == ["eng-teams"]
+
+      assert {:error, %{message: "not_found"}} =
+               Admin.notification_channel_delete(context.lead, "everyone")
+    end
+
+    test "previews a preset and sends a test, signed, naming themselves", context do
+      {:ok, %{"preview" => preview}} = Admin.notification_channel_test(context.root, nil, "slack")
+      assert %{"blocks" => _} = Jason.decode!(preview)
+
+      {:ok, %{"secret" => secret}} =
+        keep(context.root, %{
+          "name" => "relay",
+          "url" => context.url <> "/r"
+        })
+
+      assert {:ok, %{"delivered" => true, "preview" => sent}} =
+               Admin.notification_channel_test(context.root, "relay")
+
+      assert_receive {:posted, "/r", headers, ^sent, _at}, 5_000
+      assert signed?(secret, headers, sent)
+      assert Jason.decode!(sent)["event"] == "waiting"
+    end
+
+    test "deletes one, with everybody's choices and handles for it and its key", context do
+      {:ok, _} =
+        keep(context.root, %{"name" => "everyone", "url" => context.url})
+
+      instance = Instances.get("everyone")
+
+      rpc(context.bo, "me.notifications.set", %{
+        "event" => "waiting",
+        "instance" => "everyone",
+        "enabled" => true
+      })
+
+      rpc(context.bo, "me.notifications.handle.set", %{
+        "instance" => "everyone",
+        "handle" => "@bo"
+      })
+
+      assert {:ok, %{"deleted" => true}} =
+               Admin.notification_channel_delete(context.root, "everyone")
+
+      assert Repo.all(Troupe.Plane.Notifications.Preference) == []
+      assert Repo.all(Troupe.Plane.Notifications.Handle) == []
+      assert {:error, _} = TransitHmac.hmac(Instances.transit_name(instance), "x")
+    end
+  end
+
+  describe "a delivery" do
+    test "reaches the person who chose a team's instance, in its shape, naming them by handle",
+         context do
+      {:ok, %{"secret" => secret}} =
+        keep(context.root, %{
+          "name" => "eng-teams",
+          "url" => context.url <> "/teams",
+          "team" => "engineering",
+          "preset" => "teams"
+        })
+
+      # Opt-in: nobody who chose nothing is told on it.
+      assert :ok = Events.session(report("s-bo", "waiting", "call:c-0", "question"))
+      refute_receive {:posted, "/teams", _, _, _}, 500
+
+      assert %{"result" => %{"webhooks" => [%{"name" => "eng-teams", "scope" => "team"}]}} =
+               rpc(context.bo, "me.notifications.set", %{
+                 "event" => "waiting",
+                 "instance" => "eng-teams",
+                 "enabled" => true
+               })
+
+      rpc(context.bo, "me.notifications.handle.set", %{
+        "instance" => "eng-teams",
+        "handle" => "bo@example.test"
+      })
+
+      assert :ok = Events.session(report("s-bo", "waiting", "call:c-1", "question"))
+      assert_receive {:posted, "/teams", headers, body, _at}, 5_000
+
+      assert signed?(secret, headers, body)
+      card = hd(Jason.decode!(body)["attachments"])["content"]
+      text = inspect(card)
+      assert text =~ "Waiting for you"
+      assert text =~ "waiting for an answer"
+      assert text =~ "bo@example.test"
+      assert text =~ ~s(Fix the \\"login\\" page)
+      assert [%{"url" => "/app#/session/s-bo"}] = card["actions"]
+
+      assert eventually(fn ->
+               match?(
+                 [%Delivery{instance: "eng-teams", state: "delivered"}],
+                 webhook_deliveries()
+               )
+             end)
+    end
+
+    test "of another team's session is not told on a team's instance", context do
+      {:ok, _} =
+        keep(context.root, %{
+          "name" => "eng-teams",
+          "url" => context.url,
+          "team" => "engineering",
+          "default_on" => true
+        })
+
+      assert :ok = Events.session(report("s-di", "waiting", "call:c-1", "approval"))
+      refute_receive {:posted, _, _, _, _}, 500
+      assert webhook_deliveries() == []
+    end
+
+    test "is told everybody on an organisation's instance its administrator made on", context do
+      {:ok, _} =
+        keep(context.root, %{
+          "name" => "everyone",
+          "url" => context.url <> "/all",
+          "default_on" => true
+        })
+
+      assert :ok = Events.session(report("s-di", "turn_ended", "seq:1", nil))
+      assert_receive {:posted, "/all", _headers, body, _at}, 5_000
+
+      assert %{"event" => "turn_ended", "person" => "di@example.test", "handle" => ""} =
+               Jason.decode!(body)
+    end
+
+    test "is retried on a 5xx and after what a 429 asks, the same webhook-id each time",
+         context do
+      {:ok, _} =
+        keep(context.root, %{
+          "name" => "everyone",
+          "url" => context.url,
+          "default_on" => true
+        })
+
+      Agent.update(Receiver, fn _ -> [{503, []}, {429, [{"retry-after", "1"}]}] end)
+      assert :ok = Events.session(report("s-bo", "waiting", "call:c-1", "approval"))
+
+      assert_receive {:posted, _, %{"webhook-id" => id}, _, _}, 5_000
+      assert_receive {:posted, _, %{"webhook-id" => ^id}, _, asked}, 5_000
+      assert_receive {:posted, _, %{"webhook-id" => ^id}, _, again}, 5_000
+      assert again - asked >= 1_000
+
+      assert eventually(fn ->
+               match?([%Delivery{state: "delivered", attempts: 3}], webhook_deliveries())
+             end)
+    end
+
+    test "answered 410 every time marks the instance gone, and a new URL clears it", context do
+      {:ok, _} =
+        keep(context.root, %{
+          "name" => "everyone",
+          "url" => context.url,
+          "default_on" => true
+        })
+
+      Agent.update(Receiver, fn _ -> [{410, []}, {410, []}, {410, []}] end)
+      assert :ok = Events.session(report("s-bo", "waiting", "call:c-1", "approval"))
+
+      assert eventually(fn ->
+               match?([%Delivery{state: "gone", attempts: 3}], webhook_deliveries())
+             end)
+
+      assert %Instance{state: "gone", gone_reason: reason} = Instances.get("everyone")
+      assert reason =~ "answered 410"
+
+      {:ok, %{"channels" => [%{"state" => "gone"}]}} =
+        Admin.notification_channels_list(context.root)
+
+      for _attempt <- 1..3, do: assert_receive({:posted, _, _, _, _}, 5_000)
+
+      # Nothing more is tried on it.
+      assert :ok = Events.session(report("s-bo", "waiting", "call:c-2", "approval"))
+      refute_receive {:posted, _, _, _, _}, 500
+
+      {:ok, %{"channel" => %{"state" => "ok"}}} =
+        keep(context.root, %{
+          "name" => "everyone",
+          "url" => context.url <> "/new"
+        })
+
+      assert :ok = Events.session(report("s-bo", "waiting", "call:c-3", "approval"))
+      assert_receive {:posted, "/new", _, _, _}, 5_000
+    end
+  end
+
+  describe "a person" do
+    test "sees the instances they may choose, and sends themselves a test with their handle",
+         context do
+      {:ok, _} =
+        keep(context.root, %{
+          "name" => "eng-slack",
+          "url" => context.url,
+          "team" => "engineering",
+          "preset" => "slack"
+        })
+
+      assert %{"result" => %{"webhooks" => [], "instances" => ["app", "push"]}} =
+               rpc(context.di, "me.notifications", %{})
+
+      assert %{"result" => %{"instances" => ["app", "push", "eng-slack"], "events" => events}} =
+               rpc(context.bo, "me.notifications", %{})
+
+      assert Enum.all?(events, &(&1["channels"]["eng-slack"] == false))
+
+      rpc(context.bo, "me.notifications.handle.set", %{
+        "instance" => "eng-slack",
+        "handle" => "<@U0BO>"
+      })
+
+      assert %{"result" => %{"delivered" => true}} =
+               rpc(context.bo, "me.notifications.test", %{"instance" => "eng-slack"})
+
+      assert_receive {:posted, _, _, body, _}, 5_000
+      assert inspect(Jason.decode!(body)) =~ "<@U0BO>"
+
+      # Another team's is nobody else's to choose or test.
+      assert %{"error" => %{"data" => %{"field" => "instance"}}} =
+               rpc(context.di, "me.notifications.test", %{"instance" => "eng-slack"})
+    end
+  end
+
+  # -- helpers ------------------------------------------------------------------------------
+
+  # Each instance's key is a transit key of its own; none outlives the test.
+  defp keep(actor, attrs) do
+    answer = Admin.notification_channel_put(actor, attrs)
+
+    with {:ok, %{"created" => true}} <- answer,
+         %Instance{id: id} <- Instances.get(attrs["name"]) do
+      on_exit(fn -> TransitHmac.destroy(Instances.transit_name(id)) end)
+    end
+
+    answer
+  end
+
+  defp filled(preset) do
+    {:ok, body} =
+      Template.render(Template.preset_text(preset), Template.sample("engineering", "Sam", "@sam"))
+
+    Jason.decode!(body)
+  end
+
+  defp webhook_deliveries,
+    do: Repo.all(from(d in Delivery, where: d.instance not in ["app", "push"]))
+
+  defp report(session, event, key, reason) do
+    %{
+      "session_id" => session,
+      "epoch" => 1,
+      "event" => event,
+      "key" => key,
+      "state" => "waiting",
+      "reason" => reason
+    }
+  end
+
+  # What a relay checks: the HMAC of `id.timestamp.body` under the secret, as Standard
+  # Webhooks says, with the secret the administrator was answered.
+  defp signed?("whsec_" <> encoded, headers, body) do
+    key = Base.decode64!(encoded)
+
+    mac =
+      :crypto.mac(
+        :hmac,
+        :sha256,
+        key,
+        "#{headers["webhook-id"]}.#{headers["webhook-timestamp"]}.#{body}"
+      )
+
+    headers["webhook-signature"] == "v1," <> Base.encode64(mac)
+  end
+
+  defp rpc(user, method, params) do
+    {:ok, token, _payload} =
+      Tokens.mint(
+        %{
+          "sub" => user.subject,
+          "name" => user.display_name,
+          "scopes" => Enum.map(Token.scopes_for("owner"), &Atom.to_string/1)
+        },
+        audience: OIDC.audience()
+      )
+
+    build_conn()
+    |> Plug.Conn.put_req_header("content-type", "application/json")
+    |> Plug.Conn.put_req_header("authorization", "Bearer " <> token)
+    |> post(
+      "/rpc",
+      Jason.encode!(%{"jsonrpc" => "2.0", "id" => 1, "method" => method, "params" => params})
+    )
+    |> json_response(200)
+  end
+
+  defp own_address do
+    {:ok, interfaces} = :inet.getifaddrs()
+
+    allowed =
+      for {_name, options} <- interfaces,
+          {:addr, {_a, _b, _c, _d} = address} <- options,
+          Notify.allowed?("http://#{:inet.ntoa(address)}/") == :ok,
+          do: address
+
+    case allowed do
+      [address | _rest] -> address
+      [] -> flunk("needs an interface with an IPv4 address the check allows, not loopback")
+    end
+  end
+
+  defp bao_reachable? do
+    address = Application.get_env(:troupe_plane, :transit, [])[:address]
+
+    match?(
+      {:ok, %{status: 200}},
+      Req.request(method: :get, url: address <> "/v1/sys/health", retry: false)
+    )
+  rescue
+    _ -> false
+  end
+end

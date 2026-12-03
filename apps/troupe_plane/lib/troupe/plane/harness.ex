@@ -163,6 +163,9 @@ defmodule Troupe.Plane.Harness do
     "me.notifications.set" => :control,
     # What became of the notifications the plane sent the person (#1345), newest first.
     "me.notifications.deliveries" => :observe,
+    # The person's handle on a webhook channel, and a sample sent to it (#1346).
+    "me.notifications.handle.set" => :control,
+    "me.notifications.test" => :control,
     # Platform news: what shows now that the person has not put away, and one put away.
     "me.news" => :observe,
     "me.news.dismiss" => :control,
@@ -477,7 +480,9 @@ defmodule Troupe.Plane.Harness do
          # `notifications`: `me.notifications` and `.set`. `notification_events`: the plane
          # sends its sessions' `waiting`, `turn_ended` and `loop_stopped` itself, on the watch
          # as `notifications.event`, so a client says them only of its own computer's; and
-         # `me.notifications.deliveries`. `news`: `me.news` and `.dismiss`.
+         # `me.notifications.deliveries`. `notification_webhooks`: `me.notifications`'s
+         # `webhooks`, `me.notifications.handle.set` and `me.notifications.test`. `news`:
+         # `me.news` and `.dismiss`.
          "capabilities" => %{
            "lifespans" => true,
            "sensitive" => true,
@@ -485,6 +490,7 @@ defmodule Troupe.Plane.Harness do
            "web_push" => true,
            "notifications" => true,
            "notification_events" => true,
+           "notification_webhooks" => true,
            "news" => true
          }
        }}
@@ -827,6 +833,12 @@ defmodule Troupe.Plane.Harness do
 
   defp handle("me.notifications.deliveries", params, %{user: user}),
     do: Notifications.Deliveries.of(user, params)
+
+  defp handle("me.notifications.handle.set", params, %{user: user}),
+    do: Notifications.set_handle(user, params)
+
+  defp handle("me.notifications.test", params, %{user: user}),
+    do: Notifications.test(user, params)
 
   defp handle("me.news", _params, %{user: user}), do: {:ok, News.of(user)}
 

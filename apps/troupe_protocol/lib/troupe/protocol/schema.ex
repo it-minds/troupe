@@ -1057,6 +1057,13 @@ defmodule Troupe.Protocol.Schema do
         "enabled" => required(:boolean)
       },
       "me.notifications.deliveries" => %{"limit" => optional(:integer)},
+      # The person's handle on one webhook channel, an empty one clearing it, and a sample
+      # sent there now (#1346): the plane's, which the clients ask directly.
+      "me.notifications.handle.set" => %{
+        "instance" => required(:string),
+        "handle" => optional(:string)
+      },
+      "me.notifications.test" => %{"instance" => required(:string)},
       # Platform news: the messages an administrator wrote that show now and the person has
       # not put away, and one put away: the plane's, which the clients ask directly.
       "me.news" => %{},

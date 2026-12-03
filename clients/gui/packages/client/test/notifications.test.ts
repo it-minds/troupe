@@ -13,6 +13,7 @@ import {
   NOTIFY_EVENTS,
   choicesFrom,
   instanceWords,
+  knowsWebhooks,
   knowsNotifications,
   knowsPlaneEvents,
   planeDeliveries,
@@ -23,6 +24,7 @@ import {
   planeNotifications,
   runEvent,
   setPlaneNotification,
+  webhooksFrom,
   wantsNotification,
   watchRemote,
   withChoice,
@@ -195,5 +197,28 @@ describe("a plane session's event", () => {
     assert.equal(instanceWords("push"), "in your browser");
     assert.equal(instanceWords("team-webhook"), "team-webhook");
     assert.equal(DELIVERY_STATE_WORDS.undelivered, "Not told");
+  });
+});
+
+describe("a plane's webhook channels (troupe #1346)", () => {
+  it("reads each channel with its events, its default where the person chose nothing, and their handle", () => {
+    const answer = {
+      instances: ["app", "push", "core-teams", "everyone"],
+      events: NOTIFY_EVENTS.map((event) => ({ event, channels: { app: true, push: true, "core-teams": event === "waiting", everyone: true } })),
+      webhooks: [
+        { name: "core-teams", scope: "team", team: "core", state: "ok", default_on: false, handle: "ada@example.com" },
+        { name: "everyone", scope: "organisation", team: null, state: "gone", default_on: true, handle: null },
+        { scope: "team" },
+      ],
+    };
+    const [core, everyone, ...rest] = webhooksFrom(answer);
+    assert.equal(rest.length, 0);
+    assert.deepEqual(core, { name: "core-teams", scope: "team", team: "core", state: "ok", default_on: false, handle: "ada@example.com", events: { waiting: true, turn_ended: false, loop_stopped: false, run_ended: false, run_failed: false } });
+    assert.equal(everyone?.state, "gone");
+    assert.equal(everyone?.events.run_failed, true);
+    // A plane from before them answers none, and says it has none.
+    assert.deepEqual(webhooksFrom({ instances: ["app", "push"], events: [] }), []);
+    assert.equal(knowsWebhooks({ notification_webhooks: true }), true);
+    assert.equal(knowsWebhooks({ notifications: true }), false);
   });
 });

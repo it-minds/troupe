@@ -1,0 +1,28 @@
+{
+  "name": "slack",
+  "title": "Slack",
+  "follows": "Slack's incoming webhook: text, the line a notification shows, and blocks, a section and a context",
+  "as_of": "2026-12-03",
+  "documentation": "https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks",
+  "template": {
+    "text": "{{title}}: {{summary}}",
+    "blocks": [
+      {
+        "type": "section",
+        "text": {
+          "type": "mrkdwn",
+          "text": "*{{title}}* {{handle}}\n{{summary}}"
+        }
+      },
+      {
+        "type": "context",
+        "elements": [
+          {
+            "type": "mrkdwn",
+            "text": "{{team}} {{session_title}} {{link}}"
+          }
+        ]
+      }
+    ]
+  }
+}

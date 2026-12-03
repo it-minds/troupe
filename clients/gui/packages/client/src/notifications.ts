@@ -213,3 +213,75 @@ export function instanceWords(instance: string): string {
 export function setPlaneNotification(auth: PlaneAsker, event: NotifyEvent, kind: NotifyKind, enabled: boolean): Promise<NotifyChoices> {
   return auth.rpc<unknown>("me.notifications.set", { event, kind, enabled }).then(choicesFrom);
 }
+
+/**
+ * A webhook channel an administrator made (troupe #1346): a chat channel in Teams, Slack or
+ * Rocket.Chat, or a relay, which the person may choose to be told on, event by event. Off
+ * where they chose nothing, unless the administrator made it on for everybody who has not
+ * chosen. `handle` is what the channel's message names them by there.
+ */
+export interface PlaneWebhook {
+  name: string;
+  scope: "organisation" | "team";
+  team: string | null;
+  /** `gone` where its URL answered that it no longer exists; nothing is posted to it then. */
+  state: "ok" | "gone";
+  default_on: boolean;
+  handle: string | null;
+  /** Each event, told on it or not. */
+  events: Record<NotifyEvent, boolean>;
+}
+
+/** Whether a plane's `initialize` capabilities say it has webhook channels a person chooses. */
+export function knowsWebhooks(capabilities: Record<string, unknown> | null | undefined): boolean {
+  return capabilities?.["notification_webhooks"] === true;
+}
+
+/** The webhook channels in what `me.notifications` answered, each with its events as chosen. */
+export function webhooksFrom(answer: unknown): PlaneWebhook[] {
+  const a = answer as { webhooks?: unknown; events?: unknown } | null;
+  if (!Array.isArray(a?.webhooks)) return [];
+  const rows = Array.isArray(a?.events) ? (a.events as Array<{ event?: unknown; channels?: Record<string, unknown> | null } | null>) : [];
+  return (a.webhooks as Array<Record<string, unknown> | null>).flatMap((w) => {
+    if (!w || typeof w["name"] !== "string") return [];
+    const name = w["name"];
+    const fallback = w["default_on"] === true;
+    const events = Object.fromEntries(
+      NOTIFY_EVENTS.map((event) => {
+        const on = rows.find((r) => r?.event === event)?.channels?.[name];
+        return [event, typeof on === "boolean" ? on : fallback];
+      }),
+    ) as Record<NotifyEvent, boolean>;
+    return [
+      {
+        name,
+        scope: w["scope"] === "team" ? "team" : "organisation",
+        team: typeof w["team"] === "string" ? w["team"] : null,
+        state: w["state"] === "gone" ? "gone" : "ok",
+        default_on: fallback,
+        handle: typeof w["handle"] === "string" ? w["handle"] : null,
+        events,
+      },
+    ];
+  });
+}
+
+/** The webhook channels the person may choose. Only where `initialize` says `notification_webhooks`. */
+export function planeWebhooks(auth: PlaneAsker): Promise<PlaneWebhook[]> {
+  return auth.rpc<unknown>("me.notifications").then(webhooksFrom);
+}
+
+/** Be told of `event` on the webhook channel `instance`, or not; the channels as they stand after. */
+export function setPlaneWebhook(auth: PlaneAsker, instance: string, event: NotifyEvent, enabled: boolean): Promise<PlaneWebhook[]> {
+  return auth.rpc<unknown>("me.notifications.set", { event, instance, enabled }).then(webhooksFrom);
+}
+
+/** What the channel `instance` names the person by; empty clears it. The channels as they stand after. */
+export function setPlaneHandle(auth: PlaneAsker, instance: string, handle: string): Promise<PlaneWebhook[]> {
+  return auth.rpc<unknown>("me.notifications.handle.set", { instance, handle }).then(webhooksFrom);
+}
+
+/** Post the person a sample on the channel `instance` now: whether it was taken, and why not. */
+export function testPlaneWebhook(auth: PlaneAsker, instance: string): Promise<{ delivered: boolean; reason: string | null }> {
+  return auth.rpc<{ delivered?: unknown; reason?: unknown }>("me.notifications.test", { instance }).then((a) => ({ delivered: a?.delivered === true, reason: typeof a?.reason === "string" ? a.reason : null }));
+}

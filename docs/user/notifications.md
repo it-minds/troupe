@@ -36,10 +36,27 @@ computer's own switch, at the top of the page, says whether it shows notificatio
 A platform from before it sent its own sessions' news leaves them to the app that has the
 session open, as before.
 
+## In a chat channel
+
+Where an administrator made a chat channel for your team or the organisation (Teams, Slack,
+Rocket.Chat, or another system), **Notifications** lists it under *In a chat channel*, each
+with its events. Each is **off** until you turn an event on, unless the administrator made it
+on for everybody who has not chosen; whatever you turn on is posted to that channel, which
+other people read, so it says what happened and never what the session said.
+
+- **Your handle there** is what the channel's message uses to name you: on Slack your member
+  ID as `<@U0123ABC>` (the only form that notifies you), on Teams your sign-in address.
+  Leave it empty and the message names you by your name alone. It is yours, per channel, and
+  nobody else sets it.
+- **Send me a test** posts a sample, a session waiting for an answer, to the channel now,
+  with your name and handle, and says whether the channel took it.
+- A channel marked **Gone** answered that it no longer exists; nothing is posted to it until
+  an administrator gives it a new address.
+
 ## What became of each one
 
 Your platform records every notification it sends you: what it was, where it went (**in the
-app** or **in your browser**) and how it ended. **Notifications** lists your last ones under
+app**, **in your browser** or in a chat channel, by its name) and how it ended. **Notifications** lists your last ones under
 *What your platform sent you*:
 
 - **Told**: an app or a browser of yours took it.
@@ -47,7 +64,7 @@ app** or **in your browser**) and how it ended. **Notifications** lists your las
   the third about thirty seconds after that, and nothing took it. The reason is beside it,
   most often that no app of yours was open then. The session's list still says what happened.
 - **Gone**: the browser it was for no longer takes Web Push, and the platform has forgotten
-  that browser.
+  that browser; or the chat channel answered that it no longer exists.
 - **Being tried**: it is between two attempts.
 
 Nobody else reads this list, an administrator included. A notification is told once on each
@@ -59,4 +76,7 @@ session wakes is not news a second time.
 - [Reruns on a schedule](reruns.md#told-when-a-run-ends): being told when a run of your own
   trigger ends.
 - [PROTOCOL.md](../../PROTOCOL.md): `me.notifications`, `me.notifications.set`,
-  `me.notifications.deliveries` and the watch's `notifications.event`.
+  `me.notifications.deliveries`, `me.notifications.handle.set`, `me.notifications.test` and
+  the watch's `notifications.event`.
+- [Notification channels](../admin/notifications.md), for an administrator: making a chat
+  channel, and the signature a relay checks.

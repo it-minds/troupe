@@ -90,6 +90,16 @@ Job's retry would take as there: find it with
 `SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid`, drop it with
 `DROP INDEX CONCURRENTLY <name>`, and upgrade again.
 
+**A migration that adds tables, a new kind and a wider grant.** `notification_channels`
+(#1346) adds the webhook notification channels and each person's handle on one, and changes
+nothing that was there. Their signing keys are transit keys named `troupe-channel-<id>`,
+which the grant `troupe-plane-trigger-signatures` now covers beside `troupe-trigger-*`:
+an OpenBao administrator writes that policy again from [openbao.md](openbao.md) before the
+first channel is made, and the console's Overview says it is missing until then; no role
+changes. A gitops plane reads a new kind, `NotificationChannel`, which §2 applies; until it
+is applied the pass says once that the cluster does not serve it, and every other kind goes
+on. Rolled back, the old plane ignores the tables and posts to no channel.
+
 ## 4. What to watch
 
 1. **The rollout.** `kubectl -n troupe-system rollout status deployment/troupe-plane` and

@@ -51,19 +51,25 @@ import { useEffect, useState } from "react";
 import {
   choicesFrom,
   describeUnseen,
+  knowsWebhooks,
+  planeCapabilities,
   planeDeliveries,
   planeEventTitle,
   planeEventWords,
   planeKnowsEvents,
   planeKnowsNotifications,
   planeNotifications,
+  planeWebhooks,
   runEndedWords,
   runEvent,
+  setPlaneHandle,
   setPlaneNotification,
+  setPlaneWebhook,
+  testPlaneWebhook,
   wantsNotification,
   withChoice,
 } from "@troupe/client";
-import type { AuthSession, Delivery, DurableEvent, FleetRow, NotifyChoices, NotifyEvent, PlaneEvent, RunEnded, TroupeEvent, Unseen } from "@troupe/client";
+import type { AuthSession, Delivery, DurableEvent, FleetRow, NotifyChoices, NotifyEvent, PlaneEvent, PlaneWebhook, RunEnded, TroupeEvent, Unseen } from "@troupe/client";
 import { onSharedChange, share } from "./shared";
 import { prefs, shell } from "./shell";
 import type { NotifyPermission } from "./shell";
@@ -402,6 +408,50 @@ export function usePlaneDeliveries(auth: AuthSession | null): Delivery[] | null 
     };
   }, [auth]);
   return deliveries;
+}
+
+export interface PlaneWebhooks {
+  /** The chat channels the person may choose, or null where the plane has none to offer or is not asked. */
+  webhooks: PlaneWebhook[] | null;
+  /** Be told of an event on a channel, or not; rejects, and changes nothing, where the plane refuses. */
+  choose: (instance: string, event: NotifyEvent, on: boolean) => Promise<void>;
+  /** What a channel names the person by; empty clears it. */
+  setHandle: (instance: string, handle: string) => Promise<void>;
+  /** A sample posted to a channel now: whether it was taken, and why not. */
+  test: (instance: string) => Promise<{ delivered: boolean; reason: string | null }>;
+}
+
+/**
+ * The webhook channels an administrator made that the person may choose (troupe #1346), for
+ * the Notifications page: asked where the plane's `initialize` says `notification_webhooks`.
+ */
+export function usePlaneWebhooks(auth: AuthSession | null): PlaneWebhooks {
+  const [webhooks, setWebhooks] = useState<PlaneWebhook[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    setWebhooks(null);
+    if (auth) {
+      void planeCapabilities(auth)
+        .then((caps) => (knowsWebhooks(caps) ? planeWebhooks(auth) : null))
+        .then((listed) => {
+          if (live) setWebhooks(listed);
+        })
+        .catch(() => undefined);
+    }
+    return () => {
+      live = false;
+    };
+  }, [auth]);
+  return {
+    webhooks,
+    choose: async (instance, event, on) => {
+      if (auth) setWebhooks(await setPlaneWebhook(auth, instance, event, on));
+    },
+    setHandle: async (instance, handle) => {
+      if (auth) setWebhooks(await setPlaneHandle(auth, instance, handle));
+    },
+    test: (instance) => (auth ? testPlaneWebhook(auth, instance) : Promise.resolve({ delivered: false, reason: "not signed in" })),
+  };
 }
 
 export interface NotificationChoices {

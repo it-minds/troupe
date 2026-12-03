@@ -24,6 +24,7 @@ defmodule Troupe.Plane.KMSCheck do
   alias Troupe.KMS.Policy
   alias Troupe.Plane.{GitHub, Push, Signing, Tokens, Triggers}
   alias Troupe.Plane.GitHub.{Key, WebhookSecret}
+  alias Troupe.Plane.Notifications.Instances
 
   require Logger
 
@@ -108,9 +109,10 @@ defmodule Troupe.Plane.KMSCheck do
 
   # The App's grant is needed only for an App, and needed once there is one.
   defp required_now(%{id: "github-app"} = grant), do: %{grant | required: GitHub.configured?()}
-  # The trigger signatures' grant is needed once a trigger checks one.
+  # The webhook keys' grant is needed once a trigger checks a signature or a notification
+  # channel signs its posts.
   defp required_now(%{id: "trigger-signatures"} = grant),
-    do: %{grant | required: Triggers.signatures?()}
+    do: %{grant | required: Triggers.signatures?() or Instances.any?()}
 
   # The Web Push key's is needed once push is on.
   defp required_now(%{id: "web-push"} = grant), do: %{grant | required: Push.enabled?()}

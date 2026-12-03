@@ -129,6 +129,12 @@ path "transit/keys/troupe-trigger-*" {
 path "transit/hmac/troupe-trigger-*" {
   capabilities = ["create", "update"]
 }
+path "transit/keys/troupe-channel-*" {
+  capabilities = ["create", "read", "update", "delete"]
+}
+path "transit/hmac/troupe-channel-*" {
+  capabilities = ["create", "update"]
+}
 POLICY
 
   bao policy write troupe-plane-web-push - <<'POLICY'

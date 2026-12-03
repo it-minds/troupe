@@ -1,0 +1,65 @@
+# A webhook notification channel, as a repository holds it. Read by the plane in gitops mode
+# (#1346), which makes its channels follow these; in direct mode the plane keeps them in its
+# database, set through the console or admin.notification.channel.put, and nothing reads
+# this kind.
+#
+# One per channel, in the plane's namespace, named as the channel is. Nothing here is a
+# secret: the URL the channel posts to is the credential that posts to a chat channel, so it
+# is set on the plane with admin.notification.channel.put, and the signing key is in
+# OpenBao's transit engine. The spec keeps what it is not told about, so that a misspelt
+# field reaches the plane and is reported instead of being dropped on the way.
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: notificationchannels.troupe.dev
+  labels:
+    app.kubernetes.io/name: troupe
+spec:
+  group: troupe.dev
+  scope: Namespaced
+  names:
+    kind: NotificationChannel
+    plural: notificationchannels
+    singular: notificationchannel
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              x-kubernetes-preserve-unknown-fields: true
+              properties:
+                team:
+                  type: string
+                  description: >-
+                    The team whose sessions' and runs' events the channel is told. Absent,
+                    the organisation's, told everybody's who chose it.
+                preset:
+                  type: string
+                  description: >-
+                    The shape it posts: troupe (the default), slack, teams or rocketchat.
+                template:
+                  type: string
+                  maxLength: 16384
+                  description: >-
+                    A shape of its own instead of a preset: a JSON object, as text, whose
+                    placeholders ({{title}}, {{summary}}, {{link}}, ...) stand only inside
+                    JSON strings.
+                defaultOn:
+                  type: boolean
+                  description: >-
+                    Whether a person who chose nothing is told on it. False where absent.
+      additionalPrinterColumns:
+        - name: Team
+          type: string
+          jsonPath: .spec.team
+        - name: Preset
+          type: string
+          jsonPath: .spec.preset
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
