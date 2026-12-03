@@ -9,6 +9,7 @@
 // spend, the goal, the tasks) is the checkpoint's and the tail's.
 
 import { sensitiveOf } from "./sensitive.js";
+import { countsOf, noCalls } from "./toolCounts.js";
 import { emptyTranscript, fold, foldHeld, foldMany } from "./transcript.js";
 import type { EarlierState, Entry, LoopState, TodoItem, TokenUsage, TranscriptState } from "./transcript.js";
 import type { DurableEvent, ScratchDocument, TroupeEvent } from "./types.js";
@@ -17,8 +18,14 @@ import { isDurable } from "./types.js";
 /** The capability a server names at `initialize` when `subscribe` takes `from: "checkpoint"` and it answers `session.events`. */
 export const CHECKPOINTS = "checkpoints";
 
-/** The shape of a checkpoint's facts this client reads. One it does not know gives no facts, only the summary. */
-export const CHECKPOINT_SHAPE = "session/1";
+/** The shape of a checkpoint's facts the harness writes now: `session/1`'s and the session's tool and skill counts. */
+export const CHECKPOINT_SHAPE = "session/2";
+
+/**
+ * The shapes of a checkpoint's facts this client reads: `session/1`, from a server before the
+ * counts, has every fact but them. One it does not know gives no facts, only the summary.
+ */
+export const CHECKPOINT_SHAPES: readonly string[] = ["session/1", CHECKPOINT_SHAPE];
 
 /** How many events a page of history asks for: the most `session.events` gives. */
 export const EARLIER_PAGE = 500;
@@ -86,7 +93,7 @@ export function isCheckpoint(e: unknown): e is DurableEvent {
 export function fromCheckpoint(checkpoint: DurableEvent, base: TranscriptState = emptyTranscript): TranscriptState {
   const data = checkpoint.data;
   const through = count(data["through"]);
-  const facts: Facts = data["shape"] === CHECKPOINT_SHAPE ? (obj(data["facts"]) ?? {}) : {};
+  const facts: Facts = CHECKPOINT_SHAPES.includes(String(data["shape"])) ? (obj(data["facts"]) ?? {}) : {};
   const done = obj(facts["done"]);
   const startedAt = text(facts["started_at"]);
   const started = startedAt === undefined ? NaN : Date.parse(startedAt);
@@ -130,6 +137,8 @@ export function fromCheckpoint(checkpoint: DurableEvent, base: TranscriptState =
     goal: text(facts["goal"]),
     loop: loopOf(facts["loop"]),
     scratch: scratchOf(facts["scratch"], checkpoint.ts),
+    // A checkpoint that counted no calls leaves them counted from its `through` on, and says so.
+    toolCounts: countsOf(facts) ?? { ...noCalls, after: through },
     ...(text(facts["visibility"]) ? { visibility: text(facts["visibility"]) } : {}),
     ...(text(facts["lifespan"]) ? { lifespan: text(facts["lifespan"]) } : {}),
     ...(sensitiveOf(facts["sensitive"]) ? { sensitive: sensitiveOf(facts["sensitive"])! } : {}),

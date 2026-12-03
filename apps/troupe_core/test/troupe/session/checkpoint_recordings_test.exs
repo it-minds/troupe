@@ -135,6 +135,39 @@ defmodule Troupe.Session.CheckpointRecordingsTest do
       record(sid, "background_approval")
     end
 
+    test "calls: tool calls, one failing and a subagent's, on both sides of a checkpoint",
+         context do
+      write_file(context, "a.txt", "alpha")
+
+      %{session: session} =
+        start_session(context,
+          routes: %{
+            "root" => [
+              {:tools, [{"read_file", %{"path" => "a.txt"}}, {"read_file", %{"path" => "missing.txt"}}]},
+              {:text, "read them"},
+              {:tools, [{"delegate", brief("general", "read a.txt")}]},
+              {:text, "it read it"},
+              {:text, "nothing else"},
+              {:text, "the summary"},
+              {:tools, [{"read_file", %{"path" => "a.txt"}}]},
+              {:text, "again"}
+            ],
+            "general" => [
+              {:tools, [{"read_file", %{"path" => "a.txt"}}]},
+              {:tools, [{"finish", finished("read")}]}
+            ]
+          }
+        )
+
+      sid = session.id
+      Troupe.subscribe(sid)
+      Enum.each(["read both", "have it read", "anything else"], &turn(sid, &1))
+      :ok = Troupe.compact(sid, nil, command_id: "c-1")
+      await_event(sid, "checkpoint", 10_000)
+      turn(sid, "read it again")
+      record(sid, "calls")
+    end
+
     # A turn from what is sent now: what came before it is let go first.
     defp turn(sid, text) do
       flush()

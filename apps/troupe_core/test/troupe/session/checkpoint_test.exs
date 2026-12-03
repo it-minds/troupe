@@ -24,6 +24,7 @@ defmodule Troupe.Session.CheckpointTest do
     ["root", "general#1", "explore#1"]
   ]
   @calls ["c1", "c2", "c3", "c4"]
+  @tools ["read_file", "shell", "mcp.jira.search_issues", "pick_colour", "skill"]
 
   # A step of a session, and a number to pick its details by.
   @ops [
@@ -167,7 +168,7 @@ defmodule Troupe.Session.CheckpointTest do
 
   test "one written before it carried that is read as it is, and the next carries its own" do
     [old | _] = "manual" |> recorded() |> Enum.filter(&(&1.type == "checkpoint"))
-    refute Map.has_key?(old.data, "compacted_at")
+    old = %{old | data: Map.delete(old.data, "compacted_at")}
     assert {:ok, start} = Checkpoint.from_checkpoint(old)
     refute Map.has_key?(Checkpoint.data(start), "compacted_at")
 
@@ -187,8 +188,102 @@ defmodule Troupe.Session.CheckpointTest do
     assert {:error, :unknown_shape} = Checkpoint.from_checkpoint(event)
   end
 
+  describe "the session's calls" do
+    test "a log with no call counts no tool and no skill" do
+      facts = [] |> render() |> Checkpoint.fold_all() |> Checkpoint.facts()
+      assert {facts["tools"], facts["skills"]} == {%{}, %{}}
+    end
+
+    test "each tool by the name it was called by, every agent's, with how many failed" do
+      facts =
+        fold_calls([
+          call(["root"], "c1", "read_file", %{"ok" => true}),
+          call(["root"], "c2", "read_file", %{"ok" => false}),
+          call(["root"], "c3", "mcp.jira.search_issues", %{"ok" => true}),
+          # A client's own tool, offered with `tools_registered`, by the name it offered.
+          call(["root"], "c4", "pick_colour", %{"ok" => true}),
+          call(["root", "general#1"], "c5", "read_file", %{"ok" => true}),
+          call(["root", "general#1", "explore#1"], "c6", "mcp.jira.search_issues", %{"ok" => false}),
+          # A command that ran and exited non-zero is a call that ran; one its timeout
+          # killed did not finish.
+          call(["root"], "c7", "shell", %{"ok" => true, "exit_status" => 1}),
+          call(["root"], "c8", "shell", %{"ok" => true, "timed_out" => true})
+        ])
+
+      assert facts["tools"] == %{
+               "read_file" => %{"calls" => 3, "failed" => 1},
+               "mcp.jira.search_issues" => %{"calls" => 2, "failed" => 1},
+               "pick_colour" => %{"calls" => 1, "failed" => 0},
+               "shell" => %{"calls" => 2, "failed" => 1}
+             }
+
+      assert facts["skills"] == %{}
+    end
+
+    test "a call the harness closed is a call and no failure, and one run again counts once" do
+      facts =
+        fold_calls([
+          ev("tool_call_started", ["root"], %{"call_id" => "c1", "name" => "shell"}),
+          ev("agent_restarted", ["root"], %{"interrupted" => true, "incomplete_calls" => ["c1"]}),
+          ev("tool_call_completed", ["root"], %{
+            "call_id" => "c1",
+            "name" => "shell",
+            "ok" => false,
+            "closed" => "interrupted"
+          }),
+          ev("tool_call_started", ["root"], %{"call_id" => "c2", "name" => "read_file"}),
+          ev("agent_restarted", ["root"], %{"interrupted" => false, "incomplete_calls" => ["c2"]}),
+          call(["root"], "c2", "read_file", %{"ok" => true}),
+          call(["root"], "c3", "read_file", %{"ok" => false, "closed" => "cancelled"})
+        ])
+
+      assert facts["tools"] == %{
+               "shell" => %{"calls" => 1, "failed" => 0},
+               "read_file" => %{"calls" => 2, "failed" => 0}
+             }
+    end
+
+    test "a skill read twice counts 2, and a name the skill tool could not read counts none" do
+      facts =
+        fold_calls([
+          call(["root"], "c1", "skill", %{"ok" => true, "skill" => "deploy"}),
+          call(["root", "general#1"], "c2", "skill", %{"ok" => true, "skill" => "deploy"}),
+          call(["root"], "c3", "skill", %{"ok" => true, "skill" => "release-notes"}),
+          call(["root"], "c4", "skill", %{"ok" => false})
+        ])
+
+      assert facts["skills"] == %{"deploy" => 2, "release-notes" => 1}
+      assert facts["tools"] == %{"skill" => %{"calls" => 4, "failed" => 1}}
+    end
+
+    test "a checkpoint of the shape before the counts is not started from, and the log is" do
+      old = Checkpoint.data(Checkpoint.new())
+
+      old = %{
+        old
+        | "shape" => "session/1",
+          "facts" => Map.drop(old["facts"], ["tools", "skills"])
+      }
+
+      log =
+        [{:input, 0}, {:tool, 1}, {:tool, 2}, {:rest, 3}]
+        |> render()
+        |> Enum.with_index(1)
+        |> Enum.map(fn {event, seq} -> %{event | seq: seq} end)
+
+      at = length(log) + 1
+      checkpoint = %Event{type: "checkpoint", agent: ["root"], seq: at, data: %{old | "through" => at - 1}}
+      tail = [%{events(:input, 4, nil, nil) |> hd() | seq: at + 1}]
+
+      assert {:error, :unknown_shape} = Checkpoint.from_checkpoint(checkpoint)
+
+      facts = Checkpoint.fold_all(log ++ [checkpoint] ++ tail) |> Checkpoint.facts()
+      assert facts["tools"] == %{"shell" => %{"calls" => 1, "failed" => 0}, "mcp.jira.search_issues" => %{"calls" => 1, "failed" => 0}}
+    end
+  end
+
   describe "a recorded log" do
-    for name <- ["manual", "threshold", "overflow", "background_approval"] do
+    for name <- ["manual", "threshold", "overflow", "background_approval", "calls"] do
       test "#{name}: from each checkpoint plus the tail is the whole, and each is the fold at through" do
         log = recorded(unquote(name))
         checkpoints = Enum.filter(log, &(&1.type == "checkpoint"))
@@ -240,6 +335,21 @@ defmodule Troupe.Session.CheckpointTest do
   end
 
   defp sealed(seq, type, data), do: %Event{type: type, agent: ["root"], seq: seq, data: data}
+
+  # One call, started and ended by `agent`, what it ended with in `done`.
+  defp call(agent, id, name, done),
+    do: [
+      ev("tool_call_started", agent, %{"call_id" => id, "name" => name}),
+      ev("tool_call_completed", agent, Map.merge(%{"call_id" => id, "name" => name}, done))
+    ]
+
+  # A log of calls after a session's opening, folded from seq 1, as written and read.
+  defp fold_calls(calls) do
+    [] |> render() |> Kernel.++(List.flatten(calls)) |> Enum.with_index(1)
+    |> Enum.map(fn {event, seq} -> disk(%{event | seq: seq}) end)
+    |> Checkpoint.fold_all()
+    |> Checkpoint.facts()
+  end
 
   defp json(event), do: event |> Event.to_json() |> Jason.encode!() |> Jason.decode!() |> Event.from_json()
 
@@ -344,11 +454,25 @@ defmodule Troupe.Session.CheckpointTest do
     ]
   end
 
-  defp events(:tool, _n, agent, call),
-    do: [
-      ev("tool_call_started", agent, %{"call_id" => call, "name" => "read_file"}),
-      ev("tool_call_completed", agent, %{"call_id" => call, "ok" => true})
+  # A built-in, a command, an MCP server's, a client's own and a skill read, some failing,
+  # some closed by the harness.
+  defp events(:tool, n, agent, call) do
+    name = pick(@tools, n)
+    done = %{"call_id" => call, "name" => name, "ok" => rem(n, 5) != 0}
+
+    done =
+      cond do
+        rem(n, 11) == 0 -> Map.merge(done, %{"ok" => false, "closed" => "interrupted"})
+        name == "shell" and rem(n, 7) == 0 -> Map.put(done, "timed_out", true)
+        name == "skill" and done["ok"] -> Map.put(done, "skill", pick(["deploy", "review"], div(n, 5)))
+        true -> done
+      end
+
+    [
+      ev("tool_call_started", agent, %{"call_id" => call, "name" => name}),
+      ev("tool_call_completed", agent, done)
     ]
+  end
 
   defp events(:approval, n, agent, call),
     do:

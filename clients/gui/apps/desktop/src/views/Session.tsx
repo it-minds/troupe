@@ -128,13 +128,15 @@ import { archiveItem, Cost, Dialog, initials, Loading, personColour, Pill, Sync,
 import { Mask } from "./brand";
 import { RenameField } from "./Rename";
 import { Tasks } from "./Tasks";
+import { Tools } from "./Tools";
 import type { TodoEdit } from "./Tasks";
 
 /**
- * A backstage pane: the running order, the files, what the instructions are read from, the
- * repository's memory, or for a team session what is in force in it on its pod.
+ * A backstage pane: the running order, the files, the tools and skills the session used, what
+ * the instructions are read from, the repository's memory, or for a team session what is in
+ * force in it on its pod.
  */
-type Pane = "tasks" | "files" | "instructions" | "memory" | "settings";
+type Pane = "tasks" | "files" | "tools" | "instructions" | "memory" | "settings";
 
 /** A line this app says in the transcript, after the event it was said at. */
 interface Note {
@@ -2742,6 +2744,9 @@ function Backstage(p: BackstageProps): JSX.Element {
               <button className="tab" aria-selected={shown === "files"} onClick={() => onPane("files")}>
                 Files
               </button>
+              <button className="tab" aria-selected={shown === "tools"} onClick={() => onPane("tools")}>
+                Tools
+              </button>
               <button className="tab" aria-selected={shown === "instructions"} onClick={() => onPane("instructions")}>
                 Instructions
               </button>
@@ -2789,6 +2794,11 @@ function Backstage(p: BackstageProps): JSX.Element {
                 ask={p.memory.ask}
                 onAsked={p.memory.onAsked}
               />
+            </section>
+          ) : shown === "tools" ? (
+            <section>
+              <h3>Tools</h3>
+              <Tools counts={view.state.toolCounts} />
             </section>
           ) : shown === "tasks" ? (
             <section>

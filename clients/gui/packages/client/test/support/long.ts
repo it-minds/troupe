@@ -13,7 +13,7 @@ export function longTurn(log: SessionLog, n: number, subject = "local:ada"): voi
   for (let k = 0; k < 3; k++) {
     const id = `c-${n}-${k}`;
     log.append("tool_call_started", { call_id: id, name: "read_file", args: { path: `lib/f${k}.ex` } });
-    log.append("tool_call_completed", { call_id: id, ok: true, content: BODY });
+    log.append("tool_call_completed", { call_id: id, name: "read_file", ok: true, content: BODY });
   }
   log.append("llm_response", { message: { role: "assistant", content: [{ type: "text", text: `answer ${n}` }] } });
   log.append("turn_ended", {});
@@ -35,7 +35,7 @@ export function longSession(log: SessionLog, turns: number, opts: { compactAt?: 
     if (compacted !== null && opts.compactAt === n) {
       const through = log.headSeq;
       log.append("checkpoint", {
-        shape: "session/1",
+        shape: "session/2",
         through,
         compacted: compacted.seq,
         previous: null,
@@ -64,6 +64,8 @@ export function longSession(log: SessionLog, turns: number, opts: { compactAt?: 
           agents: { root: { profile: "build", done: null } },
           scratch: [],
           taint: [],
+          tools: { read_file: { calls: 3 * (n + 1), failed: 0 } },
+          skills: {},
         },
       });
     }

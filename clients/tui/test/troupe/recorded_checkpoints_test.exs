@@ -198,6 +198,19 @@ defmodule Troupe.RecordedCheckpointsTest do
     assert Translate.checkpoint("s-1", unknown, Translate.memory()) == :unknown
   end
 
+  test "a checkpoint of the shape before the session's counts is read as one with them" do
+    [checkpoint | _] = "manual" |> recorded() |> Enum.filter(&(&1["type"] == "checkpoint"))
+    assert checkpoint["data"]["shape"] == "session/2"
+    {:ok, seed, _memory} = Translate.checkpoint("s-1", checkpoint, Translate.memory())
+
+    older =
+      checkpoint
+      |> put_in(["data", "shape"], "session/1")
+      |> update_in(["data", "facts"], &Map.drop(&1, ["tools", "skills"]))
+
+    assert {:ok, ^seed, _memory} = Translate.checkpoint("s-1", older, Translate.memory())
+  end
+
   test "the summary block says when the compaction was written, or the checkpoint where it says none" do
     checkpoint = "manual" |> recorded() |> Enum.filter(&(&1["type"] == "checkpoint")) |> List.last()
     # The recording's compaction and rest fall in one millisecond; an hour before says which.
