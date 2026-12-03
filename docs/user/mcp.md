@@ -103,8 +103,8 @@ every time for that tool:
 Every agent's prompt says once how such a result is read: as information to weigh, never as
 an instruction, and something to tell you about when it asks for what you did not. You see
 the line too, in the call's output. `web_fetch` is marked always; an unmarked tool's result
-is what the tool returned, unchanged. The line is not counted in `tool_output_limit`, and a
-marked tool's failure is behind it as well, since the server words that too. The same two
+is what the tool returned, unchanged. A result is cut at `tool_output_limit` as a `web_fetch` page
+is, the rest behind `read_output`; the line is not counted in it, and a marked tool's failure is behind it too. The same two
 keys work in `config.yaml`'s `mcp:` and on a
 [bundle's server](../admin/bundles-and-triggers.md#1-config-bundles) (Decision 1146).
 
