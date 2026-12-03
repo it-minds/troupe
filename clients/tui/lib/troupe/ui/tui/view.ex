@@ -1321,6 +1321,14 @@ defmodule Troupe.UI.TUI.View do
   defp stores_field(%{stores: "files"}), do: field("stores files", "with every tool")
   defp stores_field(_server), do: nil
 
+  defp returns_field(%{returns: "outside_text", outside_text: [_ | _] = tools}),
+    do: field("returns", "outside text, from " <> Enum.join(tools, ", "))
+
+  defp returns_field(%{returns: "outside_text"}),
+    do: field("returns", "outside text, from every tool")
+
+  defp returns_field(_server), do: nil
+
   defp oauth_field(nil), do: nil
 
   defp oauth_field(oauth) do
@@ -1360,6 +1368,7 @@ defmodule Troupe.UI.TUI.View do
       ),
       if(Map.get(server, :permission) == "auto", do: field("permission", "auto")),
       stores_field(server),
+      returns_field(server),
       oauth_field(Map.get(server, :oauth)),
       field("state", server.state || "not started in this session"),
       if(auth, do: field("sign-in", sign_in_text(auth))),

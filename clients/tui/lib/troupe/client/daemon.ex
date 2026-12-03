@@ -730,6 +730,8 @@ defmodule Troupe.Client.Daemon do
       permission: server["permission"],
       stores: server["stores"],
       files: server["files"],
+      returns: server["returns"],
+      outside_text: server["outside_text"],
       oauth: server["oauth"],
       disabled?: server["disabled"] == true,
       trust: server["trust"],
