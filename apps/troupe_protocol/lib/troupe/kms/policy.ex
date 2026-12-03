@@ -235,9 +235,13 @@ defmodule Troupe.KMS.Policy do
   end
 
   @doc """
-  The policy for the secrets webhook triggers check a sender's signature with: one HMAC key
-  per trigger, `troupe-trigger-<id>`, imported as the App's webhook secret is, asked for the
-  HMAC of each delivery, and deleted with the trigger; never exported.
+  The policy for the HMAC keys the plane keeps in transit for webhooks: the secret a webhook
+  trigger checks a sender's signature with, one per trigger, `troupe-trigger-<id>`, and the
+  key a webhook notification channel signs its posts with, one per channel,
+  `troupe-channel-<id>`. Each imported as the App's webhook secret is, asked for HMACs, and
+  deleted with what it belongs to; never exported. One grant for both, widened to the
+  channels' prefix rather than a second grant, since they are the same capability on keys of
+  the same kind.
   """
   @spec trigger_signatures(String.t()) :: String.t()
   def trigger_signatures(mount \\ "transit"), do: render(trigger_signature_rules(mount))
@@ -246,7 +250,9 @@ defmodule Troupe.KMS.Policy do
     [
       {"#{mount}/wrapping_key", ["read"]},
       {"#{mount}/keys/troupe-trigger-*", ["create", "read", "update", "delete"]},
-      {"#{mount}/hmac/troupe-trigger-*", ["create", "update"]}
+      {"#{mount}/hmac/troupe-trigger-*", ["create", "update"]},
+      {"#{mount}/keys/troupe-channel-*", ["create", "read", "update", "delete"]},
+      {"#{mount}/hmac/troupe-channel-*", ["create", "update"]}
     ]
   end
 
@@ -396,11 +402,12 @@ defmodule Troupe.KMS.Policy do
         id: "trigger-signatures",
         policy: "troupe-plane-trigger-signatures",
         required: false,
-        only: "only for webhook triggers that check a sender's signature",
+        only:
+          "only for webhook triggers that check a sender's signature, and webhook notification channels",
         for:
-          "import, check deliveries against and delete the secrets webhook triggers check a sender's signature with",
+          "import, compute with and delete the secrets webhook triggers check a sender's signature with and the keys webhook notification channels sign their posts with",
         without:
-          "a webhook trigger cannot be given a sender's signature, and one given one before is fired only by its key",
+          "a webhook trigger cannot be given a sender's signature, and one given one before is fired only by its key; no webhook notification channel can be made, and one made before posts nothing",
         rules: trigger_signature_rules(transit)
       },
       %{

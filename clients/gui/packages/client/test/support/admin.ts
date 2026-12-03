@@ -15,6 +15,7 @@ import { checkRuleSet } from "../../src/rules.js";
 import { BUILTIN_AGENTS, checkAgent } from "./agents.js";
 import { parse as parseEntries } from "./entries.js";
 import { older } from "./plane.js";
+import { FakeChannels, PLACEHOLDERS, PRESETS, preset, render, sample, templateProblem } from "./channels.js";
 import { FakeNews, newsAudited } from "./news.js";
 import { monthStart } from "./profiles.js";
 import { PROVIDER_TYPES } from "./provider-types.js";
@@ -1174,6 +1175,8 @@ export class FakeAdmin {
   readonly audit: AuditEntry[] = [];
   /** Platform news: the messages written for everybody, which the fake plane's `me.news` reads too. */
   readonly news = new FakeNews();
+  /** The webhook notification channels, which the fake plane's `me.notifications` reads too. */
+  readonly channels = new FakeChannels();
   /** Answer this method with this error instead: how a test sees a screen's error state. */
   readonly failing = new Map<string, { code: number; message: string; data?: unknown }>();
   /** Hold every answer this long: how a test, or a person, sees a screen's loading state. */
@@ -2019,6 +2022,74 @@ export class FakeAdmin {
         this.record(subject, "scim.update", "connector", changes);
         return { result: { ...this.scimJson(), changes } };
       }
+
+      // The webhook notification channels (troupe #1346): an organisation's a platform
+      // admin's, a team's its admins' too; on a gitops plane a repository holds them but for
+      // their URL and key.
+      case "admin.notification.channels.list": {
+        if (!admin) return notAdmin;
+        const teams = role === "platform_admin" ? null : this.visible(subject).map((t) => t.name);
+        return { result: { channels: this.channels.visible(teams).map((c) => this.channels.row(c)), presets: PRESETS, placeholders: PLACEHOLDERS, managed_by_gitops: this.mode === "gitops" } };
+      }
+
+      case "admin.notification.channel.put": {
+        if (!admin) return notAdmin;
+        const attrs = (params["channel"] ?? {}) as Record<string, unknown>;
+        const existing = this.channels.get(attrs["name"]);
+        const mine = (team: string | null) => role === "platform_admin" || (team !== null && this.visible(subject).some((t) => t.name === team));
+        if (existing && !mine(existing.team)) return refuse(NOT_FOUND, "not_found", { channel: attrs["name"] });
+        if (this.mode === "gitops" && !(existing && Object.keys(attrs).every((k) => k === "name" || k === "url"))) {
+          this.record(subject, "notification.channel.put", String(attrs["name"] ?? ""), { outcome: "refused", reason: "managed_by_gitops" });
+          return refuse(MANAGED_BY_GITOPS, "managed_by_gitops", { kind: "NotificationChannel", name: attrs["name"], source: this.gitopsSource, reason: "this plane is in gitops mode: a notification channel is a NotificationChannel resource a repository holds, and a change to one is a commit there; its url and its signing key, which no repository holds, are set here" });
+        }
+        if (!existing) {
+          const team = (attrs["team"] as string | null | undefined) ?? null;
+          if (team === null && role !== "platform_admin") return refuse(FORBIDDEN, "forbidden", { required_role: "platform_admin", reason: "an instance of the organisation is a platform admin's; name your team" });
+          if (team !== null && (!this.teams.has(team) || !mine(team))) return refuse(NOT_FOUND, "not_found", { team });
+        }
+        const put = this.channels.put(subject, attrs);
+        if ("refused" in put) return refuse(INVALID_PARAMS, "invalid_params", put.refused);
+        if (Object.keys(put.changes).length > 0) this.record(subject, "notification.channel.put", put.channel.name, { ...put.changes, ...(put.created ? { __key_minted__: put.secret !== undefined } : {}) });
+        return { result: { channel: this.channels.row(put.channel), created: put.created, changes: put.changes, ...(put.secret ? { secret: put.secret } : {}) } };
+      }
+
+      case "admin.notification.channel.delete": {
+        if (!admin) return notAdmin;
+        const channel = this.channels.get(params["name"]);
+        if (!channel || !(role === "platform_admin" || (channel.team !== null && this.visible(subject).some((t) => t.name === channel.team)))) return refuse(NOT_FOUND, "not_found", { channel: params["name"] });
+        if (this.mode === "gitops" && channel.resource_generation != null) return refuse(MANAGED_BY_GITOPS, "managed_by_gitops", { kind: "NotificationChannel", name: channel.name, source: this.gitopsSource });
+        this.channels.delete(channel);
+        this.record(subject, "notification.channel.delete", channel.name, { team: channel.team });
+        return { result: { name: channel.name, deleted: true } };
+      }
+
+      case "admin.notification.channel.test": {
+        if (!admin) return notAdmin;
+        const person = this.names[subject] ?? subject;
+        if (typeof params["name"] === "string") {
+          const channel = this.channels.get(params["name"]);
+          if (!channel || !(role === "platform_admin" || (channel.team !== null && this.visible(subject).some((t) => t.name === channel.team)))) return refuse(NOT_FOUND, "not_found", { channel: params["name"] });
+          if (params["send"] === false) return { result: { preview: render(this.channels.template(channel), sample(channel.team, person, null)), delivered: false, reason: null } };
+          return { result: this.channels.test(channel, person, null, subject) };
+        }
+        const text = typeof params["preset"] === "string" ? (PRESETS.includes(params["preset"]) ? preset(params["preset"]).template : null) : typeof params["template"] === "string" ? params["template"] : null;
+        if (text === null) return refuse(INVALID_PARAMS, "invalid_params", { field: "name", reason: "names the instance to test, or give a preset or a template instead" });
+        const problem = templateProblem(text);
+        if (problem) return refuse(INVALID_PARAMS, "invalid_params", { field: "template", reason: problem });
+        return { result: { preview: render(text, sample(null, person, null)), delivered: false, reason: null } };
+      }
+
+      case "admin.notification.channel.key.rotate": {
+        if (!admin) return notAdmin;
+        const channel = this.channels.get(params["name"]);
+        if (!channel || !(role === "platform_admin" || (channel.team !== null && this.visible(subject).some((t) => t.name === channel.team)))) return refuse(NOT_FOUND, "not_found", { channel: params["name"] });
+        const rotated = this.channels.rotate(subject, channel, params["secret"]);
+        this.record(subject, "notification.channel.key.rotate", channel.name, { minted: rotated.secret !== undefined });
+        return { result: { channel: this.channels.row(channel), ...rotated } };
+      }
+
+      case "admin.notification.channel.presets":
+        return admin ? { result: { presets: PRESETS.map(preset), placeholders: PLACEHOLDERS } } : notAdmin;
 
       case "admin.integrations.list": {
         if (!admin) return notAdmin;
@@ -4900,5 +4971,16 @@ export function exampleAdmin(): FakeAdmin {
   // session, and one for the whole organisation, from a person's machine.
   admin.propose({ id: "p-core-1", scope: "team", team: "core", topic: "Releases", entry: "Releases go out on Tuesdays after the freeze lifts.", by: "erin@example.com", session_id: "s-7f3a9c21", agent: "build", at: "2026-10-14T12:02:00Z" });
   admin.propose({ id: "p-org-1", scope: "organisation", team: null, topic: "Tone", entry: "Write commit messages in the present tense.", by: "dan@example.com", session_id: "laptop-9b1d", agent: "root", where: "machine", at: "2026-10-14T12:30:00Z" });
+  // Two webhook notification channels (troupe #1346): core's in Teams, and the organisation's
+  // in Rocket.Chat, whose URL stopped answering, so it is gone until it is given a new one.
+  admin.channels.seed({ name: "core-teams", team: "core", preset: "teams", url: "https://example.webhook.office.com/workflows/core" });
+  admin.channels.seed({
+    name: "everyone-chat",
+    preset: "rocketchat",
+    url: "https://chat.example.com/hooks/abc/gone",
+    state: "gone",
+    gone_reason: "chat.example.com answered 410",
+    gone_at: "2026-10-14T09:00:00Z",
+  });
   return admin;
 }

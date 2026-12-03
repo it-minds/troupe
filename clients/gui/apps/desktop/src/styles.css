@@ -8231,3 +8231,33 @@ details.under-hood[open] > summary::before {
     padding: var(--space-4) var(--space-5);
   }
 }
+
+/* The Notifications page's chat channels (troupe #1346): one block each, its events as the
+   platform's are chosen, then the person's handle there and a test, on one line where it
+   fits. Gone is said in words, in the secondary text, never by colour alone. */
+.notify .channel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.notify .channel h3 {
+  margin: 0;
+}
+.notify .channel .where,
+.notify .channel .gone {
+  color: var(--text-secondary);
+  font-weight: normal;
+}
+.notify .channel .handle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+  max-width: var(--measure-reading);
+}
+.notify .channel .handle label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  flex: 1 1 16rem;
+}

@@ -1,7 +1,7 @@
 defmodule Troupe.Plane.FakeCluster do
   @moduledoc """
   An API server in memory that knows `WorkerProfile`, `TroupePolicy`, `Trigger`,
-  `GitHubApp` and `ConfigBundle`, and who wrote which field of them.
+  `GitHubApp`, `NotificationChannel` and `ConfigBundle`, and who wrote which field of them.
 
   For the GitOps tests (Decision 736), where the subject is two writers sharing one
   resource: a repository's applier and the plane. The plane talks to it through its own
@@ -158,6 +158,7 @@ defmodule Troupe.Plane.FakeCluster do
       %{"name" => "troupepolicies", "kind" => "TroupePolicy", "namespaced" => false},
       %{"name" => "triggers", "kind" => "Trigger", "namespaced" => true},
       %{"name" => "githubapps", "kind" => "GitHubApp", "namespaced" => true},
+      %{"name" => "notificationchannels", "kind" => "NotificationChannel", "namespaced" => true},
       %{"name" => "configbundles", "kind" => "ConfigBundle", "namespaced" => true}
     ]
 
@@ -195,6 +196,7 @@ defmodule Troupe.Plane.FakeCluster do
     "workerprofiles" => "WorkerProfile",
     "triggers" => "Trigger",
     "githubapps" => "GitHubApp",
+    "notificationchannels" => "NotificationChannel",
     "configbundles" => "ConfigBundle"
   }
 
@@ -475,7 +477,13 @@ defmodule Troupe.Plane.FakeCluster do
       )
     )
     |> then(fn resource ->
-      if resource["kind"] in ["WorkerProfile", "Trigger", "GitHubApp", "ConfigBundle"],
+      if resource["kind"] in [
+           "WorkerProfile",
+           "Trigger",
+           "GitHubApp",
+           "NotificationChannel",
+           "ConfigBundle"
+         ],
         do: update_in(resource, ["metadata"], &Map.put_new(&1, "namespace", @namespace)),
         else: resource
     end)

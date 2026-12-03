@@ -2,9 +2,11 @@ defmodule Troupe.Plane.Notifications.Channel do
   @moduledoc """
   A way the plane tells a person something (#1345): one implementation per kind of
   channel, reached through this behaviour by `Troupe.Plane.Notifications.Deliveries` and by
-  nothing else. The two there are, `Troupe.Plane.Notifications.App` (a client of the
-  person's that is open, over their watch) and `Troupe.Plane.Push` (a browser of theirs
-  with the app closed), are the two built-in instances, `app` and `push`.
+  nothing else. `Troupe.Plane.Notifications.App` (a client of the person's that is open,
+  over their watch) and `Troupe.Plane.Push` (a browser of theirs with the app closed) are
+  the two built-in instances, `app` and `push`; `Troupe.Plane.Notifications.Webhook`
+  delivers on every webhook instance an administrator configured (#1346), each a row by
+  its own name.
 
   ## Failure policy
 
@@ -19,6 +21,11 @@ defmodule Troupe.Plane.Notifications.Channel do
     * `{:error, :retry}` or `{:error, {:retry, reason}}`: not this time, maybe the next.
       The plane tries again after a backoff, three attempts in all, and then the delivery
       ends `undelivered` with the last reason.
+    * `{:error, {:retry, reason, opts}}`: the same, where `after_ms:` is how long the far
+      end asked to be left (a 429's `Retry-After`), which the plane waits where it is longer
+      than its backoff, and `gone: true` says that if the attempts run out on this answer
+      the far end no longer exists: the delivery ends `gone` and the plane calls the
+      channel's `c:gone/2`.
     * `{:error, :gone}`: the person's end of the channel no longer exists (Web Push's 404
       or 410). The delivery ends `gone` at once; the channel has already dropped whatever it
       held for that end.
@@ -39,7 +46,14 @@ defmodule Troupe.Plane.Notifications.Channel do
   @type event :: %{required(String.t()) => term()}
 
   @typedoc "How one attempt went."
-  @type result :: :ok | {:error, :retry | {:retry, String.t()} | :gone | term()}
+  @type result ::
+          :ok
+          | {:error,
+             :retry
+             | {:retry, String.t()}
+             | {:retry, String.t(), [after_ms: non_neg_integer(), gone: boolean()]}
+             | :gone
+             | term()}
 
   @doc """
   Whether the instance has anywhere to tell the person at all. A delivery is recorded only
@@ -50,4 +64,12 @@ defmodule Troupe.Plane.Notifications.Channel do
 
   @doc "One attempt at telling the person `subject` of `event` on `instance`."
   @callback deliver(subject :: String.t(), instance :: String.t(), event()) :: result()
+
+  @doc """
+  The far end of `instance` answered `gone: true` to every attempt of a delivery, the last
+  time with `reason`: drop it, so nothing more is tried there.
+  """
+  @callback gone(instance :: String.t(), reason :: String.t()) :: :ok
+
+  @optional_callbacks gone: 2
 end

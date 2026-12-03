@@ -206,6 +206,7 @@ export {
   instanceWords,
   knowsNotifications,
   knowsPlaneEvents,
+  knowsWebhooks,
   planeKnowsEvents,
   planeDeliveries,
   planeEventFrom,
@@ -213,12 +214,17 @@ export {
   planeEventWords,
   planeKnowsNotifications,
   planeNotifications,
+  planeWebhooks,
   runEvent,
+  setPlaneHandle,
   setPlaneNotification,
+  setPlaneWebhook,
+  testPlaneWebhook,
   wantsNotification,
+  webhooksFrom,
   withChoice,
 } from "./notifications.js";
-export type { Delivery, DeliveryState, NotifyChoices, NotifyEvent, NotifyKind, PlaneEvent } from "./notifications.js";
+export type { Delivery, DeliveryState, NotifyChoices, NotifyEvent, NotifyKind, PlaneEvent, PlaneWebhook } from "./notifications.js";
 export { dismissNews, knowsNews, newsFrom, newsState, nextNewsChange, planeKnowsNews, planeNews, showingNews } from "./news.js";
 export type { NewsFields, NewsItem, NewsListing, NewsNow, NewsRow, NewsState, NewsTone } from "./news.js";
 export {
@@ -430,6 +436,12 @@ export type {
   Integrations,
   LookalikePerson,
   Manifest,
+  NotificationChannel,
+  NotificationChannelChange,
+  NotificationChannelPut,
+  NotificationChannels,
+  NotificationChannelTest,
+  NotificationPreset,
   PodDrained,
   AdminArtifact,
   AdminArtifactPage,

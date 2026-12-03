@@ -19,6 +19,7 @@ and backups on top.
 | [bundles-and-triggers.md](bundles-and-triggers.md) | Config bundles and MCP servers, triggers and the scheduler, unattended terms, budgets |
 | [trigger-signatures.md](trigger-signatures.md) | A webhook trigger fired by a sender's HMAC signature (Linear, Slack, Standard Webhooks) beside its key, and where the secret is |
 | [web-push.md](web-push.md) | A person's browser, a phone's included, told that a trigger's run ended with the app closed: the setting, the push services the plane must reach, the key, and what is sent |
+| [notifications.md](notifications.md) | Webhook notification channels: Teams, Slack and Rocket.Chat by a preset each, a relay by the plain form, a template of your own, the signature, delivery and gone, and channels from a repository |
 | [news.md](news.md) | Platform news: a message a platform admin writes for everybody, with a time it shows from and a time it is retired at, which each person puts away for themselves |
 | [integrations.md](integrations.md) | What the identity provider, OpenBao, PostgreSQL, object storage, the LLM gateway, Kubernetes, MCP, SCIM and the GUI require |
 | [openbao.md](openbao.md) | What OpenBao must grant the plane, generated from the code that checks it at start and on the Overview, and the lines an OpenBao administrator runs |

@@ -1137,7 +1137,8 @@ textarea.source {
 .edit.grid .screen,
 .edit.grid .servers,
 .edit.grid .note,
-.edit.grid .field-error {
+.edit.grid .field-error,
+.edit.grid .check {
   grid-column: 1 / -1;
 }
 .edit.grid .screen {

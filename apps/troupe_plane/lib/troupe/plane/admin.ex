@@ -56,6 +56,7 @@ defmodule Troupe.Plane.Admin do
     Signing
   }
 
+  alias Troupe.Plane.Admin.NotificationChannels
   alias Troupe.Plane.Control.TLS
   alias Troupe.Plane.Fleet.{Bundle, Extends, Provisioner, Scaler, SizeClass, Sweeper, Worker}
   alias Troupe.Plane.GitHub.Issue, as: GitHubIssue
@@ -67,6 +68,7 @@ defmodule Troupe.Plane.Admin do
   alias Troupe.Plane.Gitops.Triggers, as: GitopsTriggers
   alias Troupe.Plane.Identity.ServicePrincipal
   alias Troupe.Plane.{KMSCheck, Names, OIDC, Principals, Provision, Reach, Sessions, Settings, Triggers}
+  alias Troupe.Plane.Notifications.Instances
   alias Troupe.Plane.SCIM.Connector
   alias Troupe.Plane.Sessions.{AgentMove, Session}
   alias Troupe.Plane.Settings.Ladder
@@ -5543,7 +5545,14 @@ defmodule Troupe.Plane.Admin do
           host <- get_in(profile.spec || %{}, ["egress", "fqdns"]) || [],
           do: %{host: host, from: profile.name}
 
-    (from_servers ++ from_profiles)
+    # A webhook channel instance posts from the plane, by the same allowlist.
+    from_channels =
+      for instance <- Instances.list(),
+          host = Instances.host(instance.url),
+          is_binary(host),
+          do: %{host: host, from: "notification channel " <> instance.name}
+
+    (from_servers ++ from_profiles ++ from_channels)
     |> Enum.uniq_by(& &1.host)
     |> Enum.sort_by(& &1.host)
     |> Enum.map(&Map.put(&1, :allowed, ClusterPolicy.egress_allowed?(&1.host)))
@@ -5571,6 +5580,63 @@ defmodule Troupe.Plane.Admin do
       :ok -> nil
       {:error, reason} -> reason
     end
+  end
+
+  # -- notification channels --------------------------------------------------
+
+  @doc """
+  The webhook channel instances the actor administers (#1346): every one for a platform
+  admin, their teams' for a team admin, each with its scope, its URL's host and never the
+  rest of it, its preset or template, its default, whether it is gone and its key's
+  version (`Troupe.Plane.Admin.NotificationChannels`).
+  """
+  @spec notification_channels_list(actor()) :: result()
+  def notification_channels_list(actor) do
+    with :ok <- require_admin(actor), do: NotificationChannels.list(actor)
+  end
+
+  @doc """
+  Make a webhook channel instance, with its signing key minted and answered once or
+  pasted, or change one. Refused on a gitops plane but for its URL.
+  """
+  @spec notification_channel_put(actor(), map()) :: result()
+  def notification_channel_put(actor, channel) do
+    with :ok <- require_admin(actor), do: NotificationChannels.put(actor, channel)
+  end
+
+  @doc "Forget a webhook channel instance, everybody's choices for it and its key."
+  @spec notification_channel_delete(actor(), String.t()) :: result()
+  def notification_channel_delete(actor, name) do
+    with :ok <- require_admin(actor), do: NotificationChannels.delete(actor, name)
+  end
+
+  @doc """
+  The sample event in a webhook channel instance's shape, sent once to its URL unless
+  `send` is false; or, given a preset or a template instead, its preview alone.
+  """
+  @spec notification_channel_test(
+          actor(),
+          String.t() | nil,
+          String.t() | nil,
+          String.t() | nil,
+          boolean() | nil
+        ) :: result()
+  def notification_channel_test(actor, name, preset \\ nil, template \\ nil, send \\ nil) do
+    with :ok <- require_admin(actor),
+         do: NotificationChannels.test(actor, name, preset, template, send)
+  end
+
+  @doc "A new signing key for a webhook channel instance, minted and answered once or pasted."
+  @spec notification_channel_key_rotate(actor(), String.t(), String.t() | nil) :: result()
+  def notification_channel_key_rotate(actor, name, secret \\ nil) do
+    with :ok <- require_admin(actor),
+         do: NotificationChannels.rotate_key(actor, name, secret)
+  end
+
+  @doc "The presets a webhook channel instance may name, with their templates."
+  @spec notification_channel_presets(actor()) :: result()
+  def notification_channel_presets(actor) do
+    with :ok <- require_admin(actor), do: NotificationChannels.presets(actor)
   end
 
   # -- audit ------------------------------------------------------------------

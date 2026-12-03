@@ -26,11 +26,15 @@
 // every host anything dials against the same policy the pods' NetworkPolicy is made from,
 // with where it was declared, which is where it is changed, and every trigger's
 // notification target checked again rather than trusted.
+//
+// Last the webhook notification channels the plane posts people's notifications to
+// (`NotificationChannels`, troupe #1346).
 
 import { useState } from "react";
 import type { JSX } from "react";
 import type { GitHubApp, GitHubAppChange, GitHubCheck, GitHubDelivery, GitHubRepositoryTest, IntegrationServer, Integrations as IntegrationsAnswer, PlaneReleases, SigningKey } from "@troupe/client";
 import { describeError, show, useConsole, useLoad } from "../console";
+import { NotificationChannels } from "./NotificationChannels";
 import { AuditNote, Checks, Empty, Field, Fields, GitopsProblem, Loaded, Locked, Preview, Region, Status, changed, useChange, when } from "./bits";
 import type { DiffLine } from "./bits";
 
@@ -50,6 +54,7 @@ export function Integrations(): JSX.Element {
             <Servers answer={answer} />
             <Egress answer={answer} />
             <Notify answer={answer} />
+            <NotificationChannels />
           </>
         )}
       </Loaded>

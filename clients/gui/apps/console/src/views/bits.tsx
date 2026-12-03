@@ -532,3 +532,37 @@ export function when(iso: string | null | undefined): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? iso : `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`;
 }
+
+/** A secret the plane answers once, with a button that copies it, kept on screen until the person says they have it. */
+export function SecretOnce({ className, title, secret, copy: label, onDone, children }: { className: string; title: string; secret: string; copy: string; onDone: () => void; children: ReactNode }): JSX.Element {
+  const [copied, setCopied] = useState<"yes" | "no" | null>(null);
+  const copy = async () => {
+    try {
+      await globalThis.navigator.clipboard.writeText(secret);
+      setCopied("yes");
+    } catch {
+      setCopied("no");
+    }
+  };
+  return (
+    <section className={className} aria-label={title}>
+      <header>
+        <span>{title}</span>
+      </header>
+      <p>{children}</p>
+      <p>
+        <code className="mono secret">{secret}</code>
+      </p>
+      <div className="actions">
+        <button type="button" className="primary" onClick={() => void copy()}>
+          {label}
+        </button>
+        <button type="button" onClick={onDone}>
+          I have copied it
+        </button>
+      </div>
+      {copied === "yes" && <p className="note" role="status">Copied.</p>}
+      {copied === "no" && <p className="note" role="status">This browser would not copy it; select it above and copy it by hand.</p>}
+    </section>
+  );
+}

@@ -195,3 +195,12 @@ signed in follows the version the plane recommends for `desktop`
 ([routine-tasks.md](routine-tasks.md#client-versions)). The plane
 answers CORS on `/.well-known/<doc>` paths, not on
 `/.well-known/oauth-protected-resource/mcp`.
+
+## 10. Chat tools and other webhooks
+
+The plane posts people's notifications to a chat channel, or to any system that takes JSON,
+through a webhook channel an administrator makes: Microsoft Teams (Workflows), Slack and
+Rocket.Chat by a preset each, and a relay by the plain form, every post signed with Standard
+Webhooks headers. Nothing per tool is installed or held but the URL the tool gives and the
+signing key. Setting each up, the template rule and the signature a relay checks are in
+[notifications.md](notifications.md).

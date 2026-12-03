@@ -583,9 +583,21 @@ export class FakePlane {
   }
 
   /** What `me.notifications` answers for a person: each event on each kind, on unless they turned it off. */
-  notificationsOf(subject: string): { instances: string[]; kinds: string[]; events: Array<{ event: string; channels: Record<string, boolean> }> } {
+  notificationsOf(subject: string): { instances: string[]; kinds: string[]; events: Array<{ event: string; channels: Record<string, boolean> }>; webhooks: Array<Record<string, unknown>> } {
     const off = this.notificationsOff.get(subject);
-    return { instances: ["app", "push"], kinds: ["app", "push"], events: NOTIFY_EVENT_NAMES.map((event) => ({ event, channels: { app: !off?.has(`${event}:app`), push: !off?.has(`${event}:push`) } })) };
+    // The webhook channels an administrator made (troupe #1346): the organisation's and the person's teams'.
+    const store = this.opts.admin?.channels;
+    const hooks = store ? store.forPerson(this.teamsOf(subject)) : [];
+    const instances = ["app", "push", ...hooks.map((c) => c.name)];
+    return {
+      instances,
+      kinds: instances,
+      events: NOTIFY_EVENT_NAMES.map((event) => ({
+        event,
+        channels: { app: !off?.has(`${event}:app`), push: !off?.has(`${event}:push`), ...Object.fromEntries(hooks.map((c) => [c.name, store!.wants(subject, event, c)])) },
+      })),
+      webhooks: hooks.map((c) => ({ name: c.name, scope: c.team ? "team" : "organisation", team: c.team, state: c.state, default_on: c.default_on, handle: store!.handleOf(subject, c.name) })),
+    };
   }
 
   /**
@@ -1772,7 +1784,7 @@ export class FakePlane {
             // What this plane takes that one before it did not (troupe #1209, #1239).
             ...(this.opts.beforeLifespans
               ? {}
-              : { capabilities: { lifespans: true, ...(this.opts.beforeSensitive ? {} : { sensitive: true }), ...(this.opts.beforeOwnTriggers ? {} : { own_triggers: true, web_push: true }), ...(this.opts.beforeNotifications ? {} : { notifications: true }), ...(this.opts.beforeNotifications || this.opts.beforeNotificationEvents ? {} : { notification_events: true }), ...(this.opts.beforeNews ? {} : { news: true }) } }),
+              : { capabilities: { lifespans: true, ...(this.opts.beforeSensitive ? {} : { sensitive: true }), ...(this.opts.beforeOwnTriggers ? {} : { own_triggers: true, web_push: true }), ...(this.opts.beforeNotifications ? {} : { notifications: true }), ...(this.opts.beforeNotifications || this.opts.beforeNotificationEvents ? {} : { notification_events: true }), ...(this.opts.beforeNotifications ? {} : { notification_webhooks: true }), ...(this.opts.beforeNews ? {} : { news: true }) } }),
           },
         });
         if (!component) return hello(null);
@@ -2074,12 +2086,35 @@ export class FakePlane {
         // The instance by name, or as `kind` by a client from before instances.
         const kind = String(params["instance"] ?? params["kind"] ?? "");
         if (!NOTIFY_EVENT_NAMES.includes(event)) return { error: { code: -32602, message: "invalid_params", data: { field: "event", reason: `is one of ${NOTIFY_EVENT_NAMES.join(", ")}` } } };
-        if (kind !== "app" && kind !== "push") return { error: { code: -32602, message: "invalid_params", data: { field: params["instance"] !== undefined ? "instance" : "kind", reason: "is one of app, push" } } };
+        const hooks = this.notificationsOf(subject).webhooks.map((w) => String(w["name"]));
+        if (kind !== "app" && kind !== "push" && !hooks.includes(kind)) return { error: { code: -32602, message: "invalid_params", data: { field: params["instance"] !== undefined ? "instance" : "kind", reason: `is one of ${["app", "push", ...hooks].join(", ")}` } } };
         if (typeof params["enabled"] !== "boolean") return { error: { code: -32602, message: "invalid_params", data: { field: "enabled", reason: "is true or false" } } };
+        if (hooks.includes(kind)) {
+          this.opts.admin!.channels.choose(subject, event, kind, params["enabled"]);
+          const chosen = this.notificationsOf(subject);
+          this.tellWatches(subject, "notifications.changed", chosen);
+          return { result: chosen };
+        }
         const off = this.notificationsOff.get(subject) ?? new Set<string>();
         this.notificationsOff.set(subject, off);
         if (params["enabled"]) off.delete(`${event}:${kind}`);
         else off.add(`${event}:${kind}`);
+        const chosen = this.notificationsOf(subject);
+        this.tellWatches(subject, "notifications.changed", chosen);
+        return { result: chosen };
+      }
+
+      // A person's handle on a webhook channel, and a sample sent to it (troupe #1346).
+      case "me.notifications.handle.set":
+      case "me.notifications.test": {
+        if (this.opts.beforeNotifications) return { error: { code: -32601, message: "method_not_found", data: { method } } };
+        const store = this.opts.admin?.channels;
+        const channel = store?.forPerson(this.teamsOf(subject)).find((c) => c.name === params["instance"]);
+        if (!store || !channel) return { error: { code: -32602, message: "invalid_params", data: { field: "instance", reason: "names a webhook channel you may choose" } } };
+        if (method === "me.notifications.test") return { result: store.test(channel, this.opts.admin?.names[subject] ?? subject, store.handleOf(subject, channel.name), subject) };
+        const handle = typeof params["handle"] === "string" ? params["handle"] : "";
+        if (/[\r\n]/.test(handle) || handle.length > 200) return { error: { code: -32602, message: "invalid_params", data: { field: "handle", reason: "is one line of at most 200 bytes" } } };
+        store.setHandle(subject, channel.name, handle);
         const chosen = this.notificationsOf(subject);
         this.tellWatches(subject, "notifications.changed", chosen);
         return { result: chosen };

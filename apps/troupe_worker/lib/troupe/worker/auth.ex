@@ -76,6 +76,7 @@ defmodule Troupe.Worker.Auth do
                     trigger.own.disable trigger.own.enable trigger.own.delete
                     me.push me.push.subscribe me.push.unsubscribe
                     me.notifications me.notifications.set me.notifications.deliveries
+                    me.notifications.handle.set me.notifications.test
                     me.news me.news.dismiss)
 
   @enforce_keys [:worker_id]

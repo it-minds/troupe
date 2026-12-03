@@ -1,7 +1,14 @@
 defmodule Troupe.Plane.Notifications.Deliveries do
   @moduledoc """
   Every notification the plane sends goes through here (#1345): to each person named, on
-  each channel instance they did not turn the event off on, one recorded delivery each.
+  each channel instance they are told on, one recorded delivery each.
+
+  **The instances** are the two built in, `app` and `push`, each on until the person turns
+  it off, and the webhook instances an administrator configured (#1346), each off until
+  the person turns it on unless the administrator made it on by default
+  (`Troupe.Plane.Notifications.Instances`). A webhook instance of a team is told the
+  events of that team's sessions and runs; the organisation's, everybody's; one that is
+  gone, or has no URL yet, nothing.
 
   **Recorded before it is tried.** A row in `notification_deliveries` per occurrence of an
   event, person and instance, keyed by the occurrence's `id`, which stays the same across
@@ -14,8 +21,9 @@ defmodule Troupe.Plane.Notifications.Deliveries do
   told of never waits on a channel. Each channel is reached through
   `Troupe.Plane.Notifications.Channel`, and the plane owns what its answer means: three
   attempts for a retry, a backoff between them (`:notification_backoff_ms`, ten seconds,
-  then three times that), and the terminal state, `delivered`, `undelivered` with the last
-  reason, or `gone`. A channel that raises is a retry, never the caller's failure.
+  then three times that, or longer where the far end asked for longer), and the terminal
+  state, `delivered`, `undelivered` with the last reason, or `gone`. A channel that raises
+  is a retry, never the caller's failure.
 
   A delivery whose plane stopped between two attempts stays `pending`, which is what a
   person's list then says of it: the plane does not know.
@@ -29,7 +37,7 @@ defmodule Troupe.Plane.Notifications.Deliveries do
 
   alias Troupe.Plane.Identity.User
   alias Troupe.Plane.Notifications
-  alias Troupe.Plane.Notifications.{App, Delivery}
+  alias Troupe.Plane.Notifications.{App, Delivery, Instances, Webhook}
   alias Troupe.Plane.{Push, Repo}
   alias Troupe.Protocol.Error
 
@@ -43,22 +51,22 @@ defmodule Troupe.Plane.Notifications.Deliveries do
   @listed 20
   @listed_most 50
 
-  @doc "The channel instances there are, by name, each with the module that delivers on it."
-  @spec channels() :: [{String.t(), module()}]
-  def channels, do: [{"app", App}, {"push", Push}]
+  @doc "The two built-in channel instances, by name, each with the module that delivers on it."
+  @spec built_in() :: [{String.t(), module()}]
+  def built_in, do: [{"app", App}, {"push", Push}]
 
   @doc """
   Tell `subjects` of the event `payload` is (`Troupe.Plane.Notifications.Events` builds
-  it): on each instance, those who did not turn it off there, never a principal. Records a
-  delivery for each and returns at once; the attempts happen in tasks of their own.
+  it): on each instance, those who are told there, never a principal. Records a delivery
+  for each and returns at once; the attempts happen in tasks of their own.
   """
   @spec tell(map(), [String.t()]) :: :ok
   def tell(%{"id" => key, "event" => event} = payload, subjects) do
     people = subjects |> Enum.uniq() |> Enum.reject(&principal?/1)
     ids = user_ids(people)
 
-    for {instance, channel} <- channels(),
-        subject <- Notifications.wanting(people, event, instance),
+    for {instance, channel, default} <- instances(payload["team"]),
+        subject <- Notifications.wanting(people, event, instance, default),
         user_id <- [Map.get(ids, subject)],
         user_id != nil,
         channel.reaches?(subject),
@@ -69,15 +77,29 @@ defmodule Troupe.Plane.Notifications.Deliveries do
     :ok
   end
 
+  # The built-in two, on unless turned off, and the webhook instances an event of `team`
+  # reaches, each with its administrator's default.
+  defp instances(team) do
+    Enum.map(built_in(), fn {name, channel} -> {name, channel, true} end) ++
+      Enum.map(Instances.reaching(team), &{&1.name, Webhook, &1.default_on})
+  end
+
   @doc """
   What `me.notifications.deliveries` answers: the person's last deliveries on each
   instance, newest first, `limit` per instance (twenty, at most fifty).
   """
   @spec of(User.t(), map()) :: {:ok, map()} | {:error, Error.t()}
-  def of(%User{id: user_id}, params \\ %{}) do
+  def of(%User{id: user_id} = user, params \\ %{}) do
     with {:ok, limit} <- limit(params["limit"]) do
+      instances = Notifications.instances(user)
+
+      told =
+        Repo.all(
+          from(d in Delivery, where: d.user_id == ^user_id, distinct: true, select: d.instance)
+        )
+
       rows =
-        for {instance, _channel} <- channels(),
+        for instance <- Enum.uniq(instances ++ told),
             delivery <-
               Repo.all(
                 from(d in Delivery,
@@ -93,7 +115,7 @@ defmodule Troupe.Plane.Notifications.Deliveries do
         |> Enum.sort_by(& &1.inserted_at, {:desc, DateTime})
         |> Enum.map(&json/1)
 
-      {:ok, %{"instances" => Enum.map(channels(), &elem(&1, 0)), "deliveries" => listed}}
+      {:ok, %{"instances" => instances, "deliveries" => listed}}
     end
   end
 
@@ -131,7 +153,8 @@ defmodule Troupe.Plane.Notifications.Deliveries do
 
   # -- attempting -----------------------------------------------------------------------
 
-  defp attempt(delivery, channel, subject, payload, n) do
+  # `gone_each` is whether every attempt before this one said the far end is gone.
+  defp attempt(delivery, channel, subject, payload, n, gone_each \\ true) do
     case try_once(channel, subject, delivery.instance, payload) do
       :ok ->
         finish(delivery, n, "delivered", nil)
@@ -140,26 +163,39 @@ defmodule Troupe.Plane.Notifications.Deliveries do
         finish(delivery, n, "gone", "it is no longer there to tell")
 
       {:error, :retry} ->
-        again(delivery, channel, subject, payload, n, "no answer")
+        again(delivery, {channel, subject, payload}, n, "no answer", false, nil)
 
       {:error, {:retry, reason}} ->
-        again(delivery, channel, subject, payload, n, said(reason))
+        again(delivery, {channel, subject, payload}, n, said(reason), false, nil)
+
+      {:error, {:retry, reason, opts}} when is_list(opts) ->
+        gone = gone_each and opts[:gone] == true
+        again(delivery, {channel, subject, payload}, n, said(reason), gone, opts[:after_ms])
 
       {:error, reason} ->
         finish(delivery, n, "undelivered", said(reason))
     end
   end
 
-  defp again(delivery, _channel, _subject, _payload, n, reason) when n >= @attempts,
-    do: finish(delivery, n, "undelivered", reason)
+  # The last attempt: undelivered, or gone where the far end said on every attempt that it
+  # no longer exists, which the channel is told so it tries there no more.
+  defp again(delivery, {channel, _subject, _payload}, n, reason, gone, _after_ms)
+       when n >= @attempts do
+    if gone do
+      if function_exported?(channel, :gone, 2), do: channel.gone(delivery.instance, reason)
+      finish(delivery, n, "gone", "#{reason} to every attempt: the channel is marked gone")
+    else
+      finish(delivery, n, "undelivered", reason)
+    end
+  end
 
-  defp again(delivery, channel, subject, payload, n, reason) do
+  defp again(delivery, {channel, subject, payload}, n, reason, gone, after_ms) do
     Repo.update_all(from(d in Delivery, where: d.id == ^delivery.id),
       set: [attempts: n, last_error: reason, updated_at: DateTime.utc_now()]
     )
 
-    Process.sleep(backoff(n))
-    attempt(delivery, channel, subject, payload, n + 1)
+    Process.sleep(max(backoff(n), after_ms || 0))
+    attempt(delivery, channel, subject, payload, n + 1, gone)
   end
 
   # A channel fails open: one that raises or exits is a retry, never the caller's failure.

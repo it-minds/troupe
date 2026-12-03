@@ -40,12 +40,12 @@
 // the repository after a console edit, or gone from the repository and still running).
 
 import { useState } from "react";
-import type { JSX, ReactNode } from "react";
+import type { JSX } from "react";
 import { ownByLine } from "@troupe/client";
 import type { AdminTeam, SignatureSet, Trigger, TriggerCopied, TriggerCopyState, TriggerFired, TriggerKey, TriggerPut, TriggerRepository, TriggerResource, TriggerSignature } from "@troupe/client";
 import { go, href } from "../route";
 import { recorded, show, useConsole, useLoad } from "../console";
-import { AuditNote, DetailList, Empty, Field, Fields, GitopsProblem, Loaded, Locked, Preview, Region, Status, linesOf, triggersHeld, useChange, when } from "./bits";
+import { AuditNote, DetailList, Empty, Field, Fields, GitopsProblem, Loaded, Locked, Preview, Region, SecretOnce, Status, linesOf, triggersHeld, useChange, when } from "./bits";
 import type { DiffLine, Done } from "./bits";
 
 /** The teams this person may see triggers for: every one for a platform admin, their own for a team admin. */
@@ -458,40 +458,6 @@ function KeyOnce({ name, secret, url, onDone }: { name: string; secret: string; 
 function useAddress(url: string): string {
   const { plane } = useConsole();
   return `${plane.url.replace(/\/$/, "")}${url}`;
-}
-
-/** A secret the plane answers once, with a button that copies it, kept on screen until the person says they have it. */
-function SecretOnce({ className, title, secret, copy: label, onDone, children }: { className: string; title: string; secret: string; copy: string; onDone: () => void; children: ReactNode }): JSX.Element {
-  const [copied, setCopied] = useState<"yes" | "no" | null>(null);
-  const copy = async () => {
-    try {
-      await globalThis.navigator.clipboard.writeText(secret);
-      setCopied("yes");
-    } catch {
-      setCopied("no");
-    }
-  };
-  return (
-    <section className={className} aria-label={title}>
-      <header>
-        <span>{title}</span>
-      </header>
-      <p>{children}</p>
-      <p>
-        <code className="mono secret">{secret}</code>
-      </p>
-      <div className="actions">
-        <button type="button" className="primary" onClick={() => void copy()}>
-          {label}
-        </button>
-        <button type="button" onClick={onDone}>
-          I have copied it
-        </button>
-      </div>
-      {copied === "yes" && <p className="note" role="status">Copied.</p>}
-      {copied === "no" && <p className="note" role="status">This browser would not copy it; select it above and copy it by hand.</p>}
-    </section>
-  );
 }
 
 /**
