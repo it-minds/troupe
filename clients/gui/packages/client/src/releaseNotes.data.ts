@@ -8,6 +8,95 @@ import type { ReleaseNotes } from "./releaseNotes.js";
 
 export const RELEASES: readonly ReleaseNotes[] = [
   {
+    "version": "0.54.0-beta",
+    "date": "2026-12-03",
+    "title": "Your platform tells you itself, a rerun on request, and web apps as artifacts",
+    "summary": "The platform sends every notification itself and records whether it reached you, the agent raises a rerun card when you ask, a React app can be an artifact, and the question of a plugin system is decided.",
+    "entries": [
+      {
+        "tag": "new",
+        "headline": "Your platform tells you itself",
+        "detail": "When a session of yours on the platform waits for you, finishes a turn or stops a loop, the platform says so, in every app you have open and, where Web Push is on, in your browser with the app closed. An app that happens to be reading the session no longer says it a second time.",
+        "refs": [
+          1345
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "Notifications lists what your platform sent you",
+        "detail": "and whether it reached you: told, not told and why, or gone where a browser stopped taking push. Nobody else reads the list, an administrator included.",
+        "refs": [
+          1345
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "Ask the agent to put a report on a schedule",
+        "detail": "In a session on the platform, \"run this every Monday\" raises the rerun card for you to turn on, edit or decline; the agent schedules nothing itself. Where nothing could be turned on, it tells you why.",
+        "refs": [
+          1355
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "A web app as an artifact",
+        "detail": "An agent can build a React app (components, styles, fonts) in its session and publish it as an artifact: Troupe ships the skill `web-app-artifact`, a pinned template with `react`, `react-dom` and `esbuild` and the build settings the artifacts host lets through. Nothing is built in your browser and the page fetches no package when it opens.",
+        "refs": [
+          1352
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "The console says whether a session was offered a rerun",
+        "detail": "When, and what was answered, on its Sessions page and in `admin.sessions.list`.",
+        "refs": [
+          1355
+        ]
+      },
+      {
+        "tag": "changed",
+        "headline": "No public plugin boundary before 1.0",
+        "detail": "Every extension seam is an internal behaviour with a named failure policy; chat tools are reached through one webhook channel (coming in #1346), never through code written for a tool. What reopens it and what a future boundary must keep are recorded in Decision 1150.",
+        "refs": [
+          1348,
+          654
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A session asked once about a rerun is asked again where its answer left it open",
+        "detail": "After \"Not now\", when the report is published next; after a yes that only handed over a file to commit, once the platform holds its own triggers. Where a publish leads to no card, a line in the chat says why.",
+        "refs": [
+          1355
+        ]
+      },
+      {
+        "tag": "admin",
+        "headline": "One migration, `notification_deliveries`",
+        "detail": "Additive, a new table; `helm rollback` leaves it unused. No CRD change, no new grant.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "Upgrade the pods with the plane",
+        "detail": "A pod from the release before sends the plane no session events, while this release's clients leave a platform session's news to the plane: until the worker pods are on this release, nobody is told that such a session waits.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "The `web-app-artifact` skill on a pod",
+        "detail": "is offered once the profile runs an image of its own with `node` and `npm` and has `registry.npmjs.org` (or your mirror) in its egress; until then sessions there are not offered it and their prompt says nothing of it.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "The schema gains",
+        "detail": "`me.notifications.deliveries`, `instance` on `me.notifications.set`, the watch's `notifications.event`, the control channel's `session.lifecycle` and `session.proposal.record`, the tool `propose_rerun`, and `proposals` on `admin.sessions.list` rows.",
+        "refs": []
+      }
+    ]
+  },
+  {
     "version": "0.53.0-beta",
     "date": "2026-12-03",
     "title": "News from your organisation, and what is new in each release",
