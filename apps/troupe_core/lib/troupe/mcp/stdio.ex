@@ -17,6 +17,7 @@ defmodule Troupe.MCP.Stdio do
 
   alias Troupe.{Config, Executable, MCP, Reaper}
   alias Troupe.MCP.Tool
+  alias Troupe.Tools.Output
 
   require Logger
 
@@ -299,7 +300,7 @@ defmodule Troupe.MCP.Stdio do
       default_permission: Map.get(state.config, :permission, :ask),
       files: stores_files?(state.config, remote),
       outside: outside_text?(state.config, remote),
-      run: fn args, _ctx -> call_tool(session_id, name, remote, args) end
+      run: fn args, ctx -> session_id |> call_tool(name, remote, args) |> Output.cap_result(ctx) end
     }
     |> Map.merge(Tool.said(listed))
   end

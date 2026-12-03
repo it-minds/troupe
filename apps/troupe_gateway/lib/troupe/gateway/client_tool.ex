@@ -29,6 +29,7 @@ defmodule Troupe.Gateway.ClientTool do
   alias Troupe.Protocol.Words
   alias Troupe.Session.ClientTools
   alias Troupe.Tool.Ctx
+  alias Troupe.Tools.Output
 
   @doc "Invoke one client-hosted tool and turn whatever happens into a tool result."
   @spec run(pid(), String.t(), map(), Ctx.t()) :: {:ok, String.t()} | {:error, term()}
@@ -36,7 +37,7 @@ defmodule Troupe.Gateway.ClientTool do
     started = now()
 
     case Connection.invoke_tool(connection, ctx.call_id, prefixed(name), args, ctx.timeout_ms) do
-      {:ok, result} -> {:ok, content(result)}
+      {:ok, result} -> Output.cap_result({:ok, content(result)}, ctx)
       {:error, :disconnected} -> park(connection, name, args, ctx, started)
       {:error, :timeout} -> {:error, {:timeout, ctx.timeout_ms}}
       {:error, %{message: _message} = error} -> {:error, "#{name} failed on the client: #{why(error)}"}

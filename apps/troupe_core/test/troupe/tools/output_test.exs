@@ -16,6 +16,33 @@ defmodule Troupe.Tools.OutputTest do
   @marker ~r/\[truncated: (\d+) more bytes\./
   @tail_marker ~r/\A\[truncated: (\d+) earlier bytes omitted\]\n\n/
 
+  describe "cap_result/2" do
+    test "cuts a success's and a failure's text at the session's limit, and leaves the rest" do
+      ctx = %{config: %Troupe.Config{tool_output_limit: 40}}
+      text = Enum.map_join(0..9, "
+", &"line #{pad(&1)}...")
+
+      for tag <- [:ok, :error] do
+        assert {^tag, capped} = Output.cap_result({tag, text}, ctx)
+        assert String.starts_with?(capped, "line 00...
+line 01...
+line 02...")
+        assert capped =~ @marker
+      end
+
+      assert {:ok, "short"} = Output.cap_result({:ok, "short"}, ctx)
+      assert {:defer, :x} = Output.cap_result({:defer, :x}, ctx)
+      assert {:error, {:timeout, 5}} = Output.cap_result({:error, {:timeout, 5}}, ctx)
+    end
+
+    test "a session with no config is cut at the default limit" do
+      text = String.duplicate("x
+", 20_000)
+      assert {:ok, capped} = Output.cap_result({:ok, text}, %{config: nil})
+      assert byte_size(capped) < Troupe.Config.__struct__().tool_output_limit + 400
+    end
+  end
+
   describe "cap/2" do
     test "counts the part of a line it cut back over as dropped" do
       # Ten lines of 11 bytes ("line 00...\n"); a limit of 25 lands in the third.

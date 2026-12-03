@@ -21,6 +21,7 @@ defmodule Troupe.Gateway.ClientToolsTest do
   use Troupe.Gateway.HarnessCase, async: false
 
   alias Troupe.Instructions.Harness
+  alias Troupe.LLM.{Fake, Message, ToolResult}
   alias Troupe.Protocol.Error
   alias Troupe.Session.{ClientTools, Log}
 
@@ -232,6 +233,42 @@ defmodule Troupe.Gateway.ClientToolsTest do
       types = session.id |> Log.replay() |> Enum.map(& &1.type)
       assert "tools_registered" in types
       assert "session_tainted" in types
+    end
+
+    test "a client's result is cut at tool_output_limit, the rest behind read_output", context do
+      %{session: session, fake: fake} =
+        start_session(context,
+          steps: [{:tools, [{"client.notes.search", %{"q" => "the thing"}}]}],
+          default: {:text, "found it"}
+        )
+
+      ada = attach(context, @ada)
+      assert {:ok, _result} = register(ada, session.id)
+      {:ok, _} = Client.subscribe(ada, "session:#{session.id}", from_seq: 0)
+      {:ok, _} = input(ada, session.id, "search my notes", Client.command_id())
+
+      assert_receive {:troupe_request, id, "tool.invoke", _params}, 15_000
+      big = Enum.map_join(1..11_112, "
+", &"note #{String.pad_leading(Integer.to_string(&1), 5, "0")}")
+      :ok = Client.respond(ada, id, %{"content" => big})
+
+      # What the model was sent on its next turn: the head, the sentence, the way back.
+      sent =
+        eventually(fn ->
+          with [_first, second | _] <- Fake.requests(fake),
+               %Message{content: blocks} <- List.last(second.messages),
+               [%ToolResult{content: content}] <- Enum.filter(blocks, &match?(%ToolResult{}, &1)),
+               do: content,
+               else: (_none -> nil)
+        end)
+
+      limit = %Troupe.Config{}.tool_output_limit
+      assert byte_size(sent) < limit + 400
+      assert String.starts_with?(sent, "note 00001
+note 00002")
+      assert sent =~ ~r/\[truncated: \d+ more bytes\./
+      assert sent =~ ~r/read_output\(id: "sha256:[0-9a-f]{64}"/
+      refute sent =~ "note 11112"
     end
 
     test "a failure on the client reaches the model with why, not the error's word alone",
