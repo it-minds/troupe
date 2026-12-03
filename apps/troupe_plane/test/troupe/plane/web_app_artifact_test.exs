@@ -79,7 +79,7 @@ defmodule Troupe.Plane.WebAppArtifactTest do
   end
 
   describe "a bundler's default output" do
-    test "Vite's page loads its script as a module and both files in CORS mode, which the sandbox refuses" do
+    test "Vite's page loads its script as a module and both files in CORS mode, which the sandbox refuses, from the site's root, which misses the artifact" do
       page = """
       <!doctype html>
       <html lang="en">
@@ -93,7 +93,9 @@ defmodule Troupe.Plane.WebAppArtifactTest do
 
       assert page |> scan("index.html", "text/html") |> Enum.sort() == [
                {"read", "/assets/index-BDaM5tbp.js"},
-               {"read", "/assets/index-BKyGvWyT.css"}
+               {"read", "/assets/index-BKyGvWyT.css"},
+               {"root_relative", "/assets/index-BDaM5tbp.js"},
+               {"root_relative", "/assets/index-BKyGvWyT.css"}
              ]
     end
 
@@ -104,7 +106,11 @@ defmodule Troupe.Plane.WebAppArtifactTest do
       esbuild =
         ~s|@font-face { font-family: "Figtree"; src: url("./figtree-PORFSHKN.woff2") format("woff2"); }|
 
-      assert scan(vite, "index.css", "text/css") == [{"read", "/assets/figtree-g7Dtegnw.woff2"}]
+      assert scan(vite, "index.css", "text/css") == [
+               {"root_relative", "/assets/figtree-g7Dtegnw.woff2"},
+               {"read", "/assets/figtree-g7Dtegnw.woff2"}
+             ]
+
       assert scan(esbuild, "main.css", "text/css") == [{"read", "./figtree-PORFSHKN.woff2"}]
     end
 

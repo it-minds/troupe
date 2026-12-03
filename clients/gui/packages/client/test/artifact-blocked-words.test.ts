@@ -18,4 +18,12 @@ describe("a blocked reference's kind, in words", () => {
   it("keeps a connection to another site as one", () => {
     assert.equal(blockedKindWords("connect"), "a connection to another site");
   });
+
+  it("says a path from the site's root misses the artifact's address, and what to write", () => {
+    assert.equal(
+      blockedKindWords("root_relative", "/assets/app.js"),
+      "a path from the site's root, which misses the artifact's address; write ./assets/app.js",
+    );
+    assert.equal(blockedKindWords("root_relative"), "a path from the site's root, which misses the artifact's address");
+  });
 });

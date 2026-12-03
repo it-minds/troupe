@@ -15,6 +15,7 @@ defmodule Troupe.MCP.Tool do
 
   alias Troupe.MCP
   alias Troupe.MCP.{Client, OAuth, Server}
+  alias Troupe.Tools.Output
 
   @enforce_keys [:name, :description, :schema, :run]
   # `files`: the server's config says this tool is where the organisation keeps files
@@ -69,7 +70,7 @@ defmodule Troupe.MCP.Tool do
       default_permission: server.permission,
       files: Server.stores_files?(server, remote_name),
       outside: Server.outside_text?(server, remote_name),
-      run: fn args, ctx -> call(server, remote_name, args, ctx) end
+      run: fn args, ctx -> server |> call(remote_name, args, ctx) |> Output.cap_result(ctx) end
     }
     |> Map.merge(said(listed))
   end

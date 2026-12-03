@@ -38,7 +38,8 @@ unless Code.ensure_loaded?(Troupe.Test.FakeMCP) do
     `:slow` to say `{:fake_mcp_slow_delete, id}` and answer nothing for #{@slow_ms} ms),
     `calls` (`:ok`, `:trickle` to answer a `tools/call` as a stream in pieces 300 ms apart, or
     `:slow` to say `{:fake_mcp_slow_call, id}` and answer no `tools/call`
-    for the same time), `forgotten` (`404`, or `400`) and `bad_calls` (false).
+    for the same time, or `{:text, text}` to answer it with `text` as its one text block),
+    `forgotten` (`404`, or `400`) and `bad_calls` (false).
     """
     def start(test, opts \\ []) do
       {:ok, listener} =
@@ -205,6 +206,11 @@ unless Code.ensure_loaded?(Troupe.Test.FakeMCP) do
     end
 
     defp scripted(:trickle, _state, rpc, _id), do: trickle(rpc)
+
+    defp scripted({:text, text}, _state, %{"id" => id}, _id) do
+      result = %{"content" => [%{"type" => "text", "text" => text}]}
+      {200, json(200, %{"jsonrpc" => "2.0", "id" => id, "result" => result}, [])}
+    end
 
     # Says it was asked, and sits on the connection until it is dropped unanswered.
     defp scripted(:slow, state, _rpc, id) do
