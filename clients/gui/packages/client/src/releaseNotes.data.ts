@@ -8,6 +8,100 @@ import type { ReleaseNotes } from "./releaseNotes.js";
 
 export const RELEASES: readonly ReleaseNotes[] = [
   {
+    "version": "0.57.0-beta",
+    "date": "2026-12-04",
+    "title": "Troupe in your pocket",
+    "summary": "The app's browser build installs on a phone as an app, with its own icons, an install card, an offline page and a badge of what waits for you, and a push for a waiting session opens the ask. A session can run on a schedule on your own computer, under its own allow list, budget and turn cap, with a record of its runs. Opening a long dormant pod session restores from its latest checkpoint and fetches earlier history only when you page back to it. The desktop's connection rows open the connection's details. The GUI's test suites run shuffled at full parallelism on every change.",
+    "entries": [
+      {
+        "tag": "new",
+        "headline": "The browser build installs on a phone or a computer as an app",
+        "detail": "It has its own icons, an **Install Troupe** card on Notifications (Safari's two steps on an iPhone), and it opens with no network to say that Troupe needs your platform.",
+        "refs": [
+          1420
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "The installed app's icon shows how many sessions are waiting for you",
+        "detail": "Set by the open app and by a push for a waiting session, cleared at none and at sign-out.",
+        "refs": [
+          1420
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "A push for a waiting session opens its ask",
+        "detail": "Tapping it opens that session with its question or approval in view.",
+        "refs": [
+          1420
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "A session on a schedule on this computer",
+        "detail": "`troupe schedule add`, `/schedules` in the terminal and **Schedules** under *On this computer* in the desktop app put a prompt on a cron schedule, with its own allow list of tools, a budget and a turn cap; every other approval is answered no. It runs while the daemon is up, calls no platform, and keeps a record of its last run and the reason for a skipped one.",
+        "refs": [
+          1282
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "The connection rows in the desktop app open the connection's details",
+        "detail": "The daemon's and the platform's versions, who you are signed in as, your teams, when the token ends, since when this window reached the daemon, and the last error in full, with that side's actions.",
+        "refs": [
+          1201
+        ]
+      },
+      {
+        "tag": "improved",
+        "headline": "Opening a long dormant pod session restores from its latest checkpoint",
+        "detail": "Earlier history is fetched only when you page back to it. A `subscribe` with `from_seq: 0` on such a log replays from the first event held and says so with `first_seq`.",
+        "refs": [
+          1194
+        ]
+      },
+      {
+        "tag": "improved",
+        "headline": "The GUI's test suites run shuffled at full parallelism",
+        "detail": "`pnpm test:load` runs the console's, the desktop's and the editor's suites at once from one printed seed, the check runs one such pass on every change, and nine races in tests were fixed at their waits.",
+        "refs": [
+          1041
+        ]
+      },
+      {
+        "tag": "changed",
+        "headline": "Session rows made by a schedule say so",
+        "detail": "In the list, the terminal and the desktop app, as the platform's trigger runs do.",
+        "refs": [
+          1282
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "The installed app's title bar follows your theme",
+        "detail": "It stayed dark whatever theme you chose.",
+        "refs": [
+          1420
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A release's version bump no longer stales the committed editor build",
+        "detail": "The editor's build carries no version, so `pnpm editor:check` needs no rebuild on a release branch.",
+        "refs": [
+          1413
+        ]
+      },
+      {
+        "tag": "admin",
+        "headline": "Nothing to run first",
+        "detail": "No migration, no CRD change, no new grant. Web Push, which the installed app is told through, stays off until an administrator turns it on ([web-push.md](../admin/web-push.md)).",
+        "refs": []
+      }
+    ]
+  },
+  {
     "version": "0.56.0-beta",
     "date": "2026-12-04",
     "title": "Shared files you can trust",
