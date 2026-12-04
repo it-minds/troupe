@@ -14,7 +14,7 @@ defmodule Troupe.Plane.NotificationDeliveriesTest do
   import Phoenix.ConnTest
 
   alias Troupe.Plane.{FakeWatch, Notifications, OIDC, Sessions, Tokens}
-  alias Troupe.Plane.Notifications.{Delivery, Events}
+  alias Troupe.Plane.Notifications.{Deliveries, Delivery, Events}
   alias Troupe.Plane.Remote.Watch
   alias Troupe.Protocol.Token
 
@@ -212,6 +212,48 @@ defmodule Troupe.Plane.NotificationDeliveriesTest do
 
       assert {:error, :invalid} = Events.session(report("said_something", "seq:1", "idle", nil))
       assert Repo.aggregate(Delivery, :count) == 0
+    end
+  end
+
+  describe "a delivery left pending by a stop" do
+    test "is ended undelivered with the reason once nothing has touched it for the stale period",
+         context do
+      now = DateTime.utc_now()
+
+      row = fn key, touched ->
+        %{
+          id: Ecto.UUID.generate(),
+          user_id: context.bo.id,
+          key: key,
+          event: "waiting",
+          instance: "app",
+          session_id: "s-bo",
+          team: "engineering",
+          payload: %{},
+          state: "pending",
+          attempts: 1,
+          inserted_at: touched,
+          updated_at: touched
+        }
+      end
+
+      # The task that was making the attempts died with the plane; the other is still being
+      # tried, its last attempt a moment ago.
+      Repo.insert_all(Delivery, [
+        row.("s-bo:dead", DateTime.add(now, -11 * 60, :second)),
+        row.("s-bo:live", DateTime.add(now, -20, :second))
+      ])
+
+      assert Deliveries.end_stale(now) == 1
+      assert Deliveries.end_stale(now) == 0
+
+      assert %{"result" => %{"deliveries" => listed}} =
+               rpc(context.bo, "me.notifications.deliveries", %{})
+
+      by_state = Map.new(listed, &{&1["state"], &1})
+      assert %{"reason" => reason} = by_state["undelivered"]
+      assert reason =~ "the plane stopped before this was sent"
+      assert %{"reason" => nil} = by_state["pending"]
     end
   end
 

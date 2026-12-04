@@ -31,6 +31,7 @@ defmodule Troupe.Plane.Triggers.Scheduler do
   use GenServer
 
   alias Troupe.Plane.GitHub.Issues
+  alias Troupe.Plane.Notifications.Deliveries
   alias Troupe.Plane.Singleton
   alias Troupe.Plane.Triggers
   alias Troupe.Plane.Triggers.{Cron, Trigger}
@@ -158,6 +159,8 @@ defmodule Troupe.Plane.Triggers.Scheduler do
       # A run whose request ended before it made its session holds a place against its
       # cap until something ends it, and this is the plane's periodic work.
       Triggers.end_unmade()
+      # And a notification whose attempts died with the plane that was making them.
+      Deliveries.end_stale()
     rescue
       # A tick that raises — a database that went away mid-query — must not take the
       # scheduler with it; the next tick is thirty seconds away and will see the same
