@@ -48,7 +48,8 @@ defmodule Troupe.Plane.Harness do
     Push,
     Remote,
     Sessions,
-    Signing
+    Signing,
+    Views
   }
 
   alias Troupe.Plane.Control.Router
@@ -297,7 +298,10 @@ defmodule Troupe.Plane.Harness do
     "artifact.comment.edit" => :control,
     # As `session.redeem`: its caller is not yet anybody on this artifact, and what the link
     # gives them was decided when it was made.
-    "artifact.redeem" => :observe
+    "artifact.redeem" => :observe,
+    # A session's view (#1350): an address on the artifacts host that shows it, signed for a
+    # person who may see the session, to frame with the bridge.
+    "view.open" => :observe
   }
 
   @doc "Every method the plane answers, and the scope each needs."
@@ -803,6 +807,11 @@ defmodule Troupe.Plane.Harness do
 
   defp handle("artifact.open", %{"id" => id} = params, %{user: user} = context),
     do: Artifacts.ticket(id, user, platform_admin?: admin?(context), version: params["version"])
+
+  defp handle("view.open", %{"id" => id}, %{user: user}) when is_binary(id), do: Views.open(id, user)
+
+  defp handle("view.open", _params, _context),
+    do: {:error, Error.new(:invalid_params, %{field: "id", reason: "view.open takes a view's id"})}
 
   defp handle("artifact.publish", params, %{user: user} = context) do
     Artifacts.publish(user, params,

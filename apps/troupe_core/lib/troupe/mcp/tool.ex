@@ -16,6 +16,7 @@ defmodule Troupe.MCP.Tool do
   alias Troupe.MCP
   alias Troupe.MCP.{Client, OAuth, Server}
   alias Troupe.Tools.Output
+  alias Troupe.Views
 
   @enforce_keys [:name, :description, :schema, :run]
   # `files`: the server's config says this tool is where the organisation keeps files
@@ -23,6 +24,8 @@ defmodule Troupe.MCP.Tool do
   # `outside`: the server's config says this tool returns text someone outside the session
   # wrote (`returns: outside_text`), so its result reaches the model behind the line that
   # says so (`Troupe.Tools.OutsideText`).
+  # `view`: the `ui://` resource the server names as the tool's view (MCP Apps), which a
+  # successful call reads and keeps for the session's clients (`Troupe.Views`).
   # `title`, `summary` and `read_only` are what the server says of the tool for a person:
   # its display title, its own description, and its `readOnlyHint`. A client shows them;
   # nothing decides on them, since a hint is the server's word and not a guarantee.
@@ -35,6 +38,7 @@ defmodule Troupe.MCP.Tool do
     :remote_name,
     :title,
     :summary,
+    :view,
     default_permission: :ask,
     files: false,
     outside: false,
@@ -53,6 +57,7 @@ defmodule Troupe.MCP.Tool do
           outside: boolean(),
           title: String.t() | nil,
           summary: String.t() | nil,
+          view: String.t() | nil,
           read_only: boolean()
         }
 
@@ -60,6 +65,8 @@ defmodule Troupe.MCP.Tool do
   @spec new(Server.t(), map()) :: t()
   def new(%Server{} = server, listed) do
     remote_name = listed["name"]
+    view = Views.uri_of(listed)
+    about_view = view && %{server: server.name, tool: remote_name, uri: view}
 
     %__MODULE__{
       name: MCP.tool_name(server.name, remote_name),
@@ -70,7 +77,13 @@ defmodule Troupe.MCP.Tool do
       default_permission: server.permission,
       files: Server.stores_files?(server, remote_name),
       outside: Server.outside_text?(server, remote_name),
-      run: fn args, ctx -> server |> call(remote_name, args, ctx) |> Output.cap_result(ctx) end
+      view: view,
+      run: fn args, ctx ->
+        server
+        |> call(remote_name, args, ctx)
+        |> Output.cap_result(ctx)
+        |> Views.attach(&read_view(server, &1, ctx), about_view, ctx)
+      end
     }
     |> Map.merge(said(listed))
   end
@@ -155,6 +168,28 @@ defmodule Troupe.MCP.Tool do
   end
 
   defp call(server, remote_name, args, ctx), do: dispatch(server, remote_name, args, ctx)
+
+  # A tool's view, read with the credential the call went out with, by the same four paths:
+  # the person's own, the person's sign-in, the profile's identity, or the server's own.
+  defp read_view(server, uri, ctx) do
+    case read_as(server, uri, ctx) do
+      {:ok, contents} -> {:ok, contents}
+      {:error, reason} -> {:error, describe(reason)}
+    end
+  end
+
+  defp read_as(%Server{credential_mode: :person} = server, uri, ctx) do
+    with {:ok, credential} <- MCP.person_credential(server, ctx),
+         do: Client.read_resource(%{server | credential: credential, owner: MCP.owner_of(ctx)}, uri)
+  end
+
+  defp read_as(%Server{oauth: %{}} = server, uri, _ctx),
+    do: OAuth.authorized(server, &Client.read_resource(&1, uri))
+
+  defp read_as(%Server{credential_mode: :client_credentials} = server, uri, _ctx),
+    do: MCP.authorized(server, &Client.read_resource(&1, uri))
+
+  defp read_as(server, uri, _ctx), do: Client.read_resource(server, uri)
 
   @doc """
   Call one of a person's own servers' tools as a session's tool calls it, from outside a

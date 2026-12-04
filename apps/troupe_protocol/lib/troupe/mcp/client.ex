@@ -73,6 +73,17 @@ defmodule Troupe.MCP.Client do
   end
 
   @doc """
+  Read one of a server's resources (`resources/read`): its `contents`, each with `uri`,
+  `mimeType`, `text` or `blob`, and `_meta`. What a tool's `ui://` view is read with.
+  """
+  @spec read_resource(Server.t(), String.t()) :: {:ok, [map()]} | {:error, term()}
+  def read_resource(%Server{} = server, uri) do
+    with {:ok, result} <- request(server, "resources/read", %{"uri" => uri}) do
+      {:ok, List.wrap(result["contents"])}
+    end
+  end
+
+  @doc """
   `initialize` alone, keeping nothing: what a server answers before any session, which
   is where a sign-in's discovery starts (Decision 741). A session it issues anyway is
   ended at once.

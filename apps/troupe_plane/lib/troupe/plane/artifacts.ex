@@ -2848,8 +2848,10 @@ defmodule Troupe.Plane.Artifacts do
   # artifacts host's cookie is anything the plane's own cookies would take, or the other way.
   # The endpoint's name is only the key its config is under, so it is made from a string:
   # named as a module, it would tie this module to the endpoint, which compiles against the
-  # router, which reaches this module.
-  defp secret do
+  # router, which reaches this module. A session's view's address (`Troupe.Plane.Views`) is
+  # signed with it too, under a salt of its own.
+  @doc false
+  def secret do
     :troupe_plane
     |> Application.get_env(Module.concat(["Troupe.Plane.Web.Endpoint"]), [])
     |> Keyword.fetch!(:secret_key_base)

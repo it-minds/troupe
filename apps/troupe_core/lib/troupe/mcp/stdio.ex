@@ -15,7 +15,7 @@ defmodule Troupe.MCP.Stdio do
 
   use GenServer
 
-  alias Troupe.{Config, Executable, MCP, Reaper}
+  alias Troupe.{Config, Executable, MCP, Reaper, Views}
   alias Troupe.MCP.Tool
   alias Troupe.Tools.Output
 
@@ -68,6 +68,15 @@ defmodule Troupe.MCP.Stdio do
       {:call_tool, tool, args},
       @call_timeout
     )
+  catch
+    :exit, {:timeout, _} -> {:error, "the MCP server #{name} did not answer in time"}
+    :exit, _ -> {:error, "the MCP server #{name} is not running"}
+  end
+
+  @doc "Read one of the server's resources: its `contents`, or why not in a sentence."
+  @spec read_resource(String.t(), String.t(), String.t()) :: {:ok, [map()]} | {:error, String.t()}
+  def read_resource(session_id, name, uri) do
+    GenServer.call(Troupe.Registry.mcp_server(session_id, name), {:read_resource, uri}, @call_timeout)
   catch
     :exit, {:timeout, _} -> {:error, "the MCP server #{name} did not answer in time"}
     :exit, _ -> {:error, "the MCP server #{name} is not running"}
@@ -174,6 +183,16 @@ defmodule Troupe.MCP.Stdio do
     {:noreply, %{state | pending: Map.put(state.pending, id, from)}}
   end
 
+  def handle_call({:read_resource, uri}, from, %{state: :ready} = state) do
+    id = state.next_id
+    state = request(state, "resources/read", %{"uri" => uri})
+    {:noreply, %{state | pending: Map.put(state.pending, id, {:resource, from})}}
+  end
+
+  def handle_call({:read_resource, _uri}, _from, state) do
+    {:reply, {:error, "the MCP server #{state.name} is #{state.state}: #{state.error || "still connecting"}"}, state}
+  end
+
   def handle_call({:call_tool, _tool, _args}, _from, state) do
     {:reply,
      {:error,
@@ -242,6 +261,7 @@ defmodule Troupe.MCP.Stdio do
       {nil, _} -> state
       {:initialize, pending} -> after_initialize(message, %{state | pending: pending})
       {:tools_list, pending} -> after_tools_list(message, %{state | pending: pending})
+      {{:resource, from}, pending} -> reply_resource(from, message, %{state | pending: pending})
       {from, pending} -> reply_tool(from, message, %{state | pending: pending})
     end
   end
@@ -269,6 +289,21 @@ defmodule Troupe.MCP.Stdio do
 
   defp after_tools_list(_other, state), do: fail(state, "tools/list answered without tools")
 
+  defp reply_resource(from, %{"result" => %{"contents" => contents}}, state) when is_list(contents) do
+    GenServer.reply(from, {:ok, contents})
+    state
+  end
+
+  defp reply_resource(from, %{"error" => error}, state) do
+    GenServer.reply(from, {:error, "the MCP server refused: #{describe(error)}"})
+    state
+  end
+
+  defp reply_resource(from, _other, state) do
+    GenServer.reply(from, {:error, "the MCP server answered resources/read without contents"})
+    state
+  end
+
   defp reply_tool(from, %{"result" => %{"isError" => true} = result}, state) do
     GenServer.reply(from, {:error, Tool.render(result)})
     state
@@ -288,6 +323,8 @@ defmodule Troupe.MCP.Stdio do
     session_id = state.session_id
     name = state.name
     remote = listed["name"]
+    view = Views.uri_of(listed)
+    about_view = view && %{server: name, tool: remote, uri: view}
 
     %Tool{
       name: MCP.tool_name(name, remote),
@@ -300,7 +337,13 @@ defmodule Troupe.MCP.Stdio do
       default_permission: Map.get(state.config, :permission, :ask),
       files: stores_files?(state.config, remote),
       outside: outside_text?(state.config, remote),
-      run: fn args, ctx -> session_id |> call_tool(name, remote, args) |> Output.cap_result(ctx) end
+      view: view,
+      run: fn args, ctx ->
+        session_id
+        |> call_tool(name, remote, args)
+        |> Output.cap_result(ctx)
+        |> Views.attach(&read_resource(session_id, name, &1), about_view, ctx)
+      end
     }
     |> Map.merge(Tool.said(listed))
   end
