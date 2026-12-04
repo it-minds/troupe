@@ -22,6 +22,7 @@ defmodule Troupe.Plane.SCIM do
 
   import Ecto.Query
 
+  alias Troupe.Plane.Admin.NotificationChannels
   alias Troupe.Plane.{Audit, Identity, Principals, Provision, Repo, Settings, Triggers}
   alias Troupe.Plane.Identity.{Group, User}
   alias Troupe.Plane.SCIM.{Connector, Filter, Patch}
@@ -644,6 +645,7 @@ defmodule Troupe.Plane.SCIM do
     end
 
     Enum.each(Triggers.list(team), &Triggers.delete/1)
+    :ok = NotificationChannels.delete_of_team(team, "scim")
     {:ok, _} = Identity.disable_team(team)
 
     {:ok, _} =

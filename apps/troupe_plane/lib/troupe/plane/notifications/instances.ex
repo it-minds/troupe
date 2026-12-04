@@ -51,6 +51,11 @@ defmodule Troupe.Plane.Notifications.Instances do
   def list,
     do: Repo.all(from(i in Instance, where: is_nil(i.user_id), order_by: i.name, preload: :team))
 
+  @doc "The instances of one team, by name: administrators' and people's own are never a team's."
+  @spec of_team(Team.t()) :: [Instance.t()]
+  def of_team(%Team{id: id}),
+    do: Repo.all(from(i in Instance, where: i.team_id == ^id, order_by: i.name, preload: :team))
+
   @doc "Those of `teams` and the organisation's, by name: what a team admin administers."
   @spec list_for([Team.t()]) :: [Instance.t()]
   def list_for(teams) do

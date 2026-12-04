@@ -346,6 +346,45 @@ defmodule Troupe.Plane.NotificationWebhooksTest do
       assert Jason.decode!(sent)["event"] == "waiting"
     end
 
+    test "removing a team removes its channels, their keys and their choices, and says so in the audit",
+         context do
+      assert {:ok, %{"channel" => %{"name" => "docs-chat"}}} =
+               keep(context.root, %{
+                 "name" => "docs-chat",
+                 "url" => context.url <> "/docs",
+                 "team" => "docs"
+               })
+
+      assert {:ok, %{"channel" => %{"name" => "everyone"}}} =
+               keep(context.root, %{"name" => "everyone", "url" => context.url <> "/all"})
+
+      %Instance{} = docs = Instances.get("docs-chat")
+      kept = Instances.get("everyone")
+      key = Instances.transit_name(docs)
+      assert {:ok, _} = TransitHmac.hmac(key, "probe")
+
+      rpc(context.di, "me.notifications.set", %{
+        "event" => "waiting",
+        "instance" => "docs-chat",
+        "enabled" => true
+      })
+
+      assert {:ok, _} = Admin.team_disable(context.root, "docs")
+
+      assert Instances.get("docs-chat") == nil
+      assert {:error, _} = TransitHmac.hmac(key, "probe")
+      refute Repo.exists?(from(p in Preference, where: p.instance == "docs-chat"))
+
+      # An organisation's channel is no team's and stays, with its key.
+      assert %Instance{} = Instances.get("everyone")
+      assert {:ok, _} = TransitHmac.hmac(Instances.transit_name(kept), "probe")
+
+      assert Enum.any?(Audit.list(), fn entry ->
+               entry.action == "notification.channel.delete" and entry.subject_id == "docs-chat" and
+                 entry.detail["reason"] == "team removed"
+             end)
+    end
+
     test "deletes one, with everybody's choices and handles for it and its key", context do
       {:ok, _} =
         keep(context.root, %{"name" => "everyone", "url" => context.url})

@@ -1901,8 +1901,9 @@ defmodule Troupe.Plane.Admin do
   Destructive, confirmed by typing the team's name. Every grant is revoked first, the way
   `team_revoke/3` does it — the team's sessions on each profile go read-only and the
   profile's projection of who may use it is re-rendered — and then the row goes, taking
-  the administrators, principals, triggers and group links with it. The people stay
-  people, the groups stay groups, and the sessions stay sessions with no team.
+  the administrators, principals, triggers, webhook notification channels (their signing
+  keys too) and group links with it. The people stay people, the groups stay groups, and
+  the sessions stay sessions with no team.
   `team_disable_preview/2` says how many of each and is meant to be shown first.
   """
   @spec team_disable(actor(), String.t()) :: result()
@@ -1920,6 +1921,7 @@ defmodule Troupe.Plane.Admin do
       # — that restriction is deliberate and this is not the place to lift it — and the
       # team's principals go with the team, so the triggers have to be gone first.
       Enum.each(Triggers.list(team), &Triggers.delete/1)
+      :ok = NotificationChannels.delete_of_team(team, actor.subject)
 
       case Identity.disable_team(team) do
         {:ok, _team} ->
