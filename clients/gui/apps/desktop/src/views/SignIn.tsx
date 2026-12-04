@@ -125,7 +125,7 @@ export function SignIn({
       })
       .catch((e: unknown) => {
         if (!live) return;
-        setError(errorText(e));
+        setError(failureText(e));
         setUnreachable(e instanceof PlaneUnreachableError);
         setRestoring(false);
       });
@@ -188,7 +188,7 @@ export function SignIn({
       });
       onSignedIn(auth);
     } catch (e) {
-      setError(errorText(e));
+      setError(failureText(e));
       setUnreachable(e instanceof PlaneUnreachableError);
       setDevice(null);
     } finally {
@@ -310,6 +310,17 @@ export function SignIn({
       </footer>
     </main>
   );
+}
+
+/** What the app says when it starts with no network, as the installed app does from the worker's copy of it (troupe #1420). */
+export const NEEDS_PLATFORM = "Troupe needs your platform, and this device is offline.";
+
+/**
+ * A sign-in that failed, in words: a plane that did not answer while the device has no
+ * network is the network, not the address or the plane, and the sentence says only that.
+ */
+function failureText(e: unknown): string {
+  return e instanceof PlaneUnreachableError && globalThis.navigator?.onLine === false ? NEEDS_PLATFORM : errorText(e);
 }
 
 /**
