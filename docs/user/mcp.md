@@ -141,8 +141,7 @@ tool by the title and description its server gives it and marked **READS ONLY** 
 **Technical**, how it starts, which of its secrets and settings are set, and its tools'
 names. **Pause for now** turns it off without removing it.
 
-Its chips say where agents can use it, every project or one, and where it comes from: in
-your settings, or **↻ FOLLOWS** another app's file, read from there each time.
+Its chips say where agents can use it (every project or one), where it comes from (your settings, or **↻ FOLLOWS** another app's file, read each time), and **OUTSIDE TEXT** where its tools' results are kept outside the text the agent reads.
 
 **Bring in from another app** reads Claude Code's, Claude Desktop's, Cursor's, VS Code's
 or Codex's file, or one you name, for every project or one project, either following it

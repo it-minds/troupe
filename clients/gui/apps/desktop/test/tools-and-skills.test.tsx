@@ -138,6 +138,7 @@ describe("tools and skills", () => {
     daemon.servers.push({ name: "docs", layer: "user", source: SETTINGS, url: "https://docs.example.test/mcp" });
     unmount = render(<ConnectScreen client={client} />).unmount;
     const row = await waitFor(() => rowOf("docs"), "the row");
+    expect(row.textContent).not.toContain("OUTSIDE TEXT");
     (await seesButton("Details", row)).click();
     (await seesButton("Edit", row)).click();
     await waitFor(() => document.querySelector('[aria-label="Results are outside text"]'), "the drawer");
@@ -149,9 +150,12 @@ describe("tools and skills", () => {
     await sees("Saved docs.");
     expect(daemon.written).toEqual([{ name: "docs", scope: "user", server: { returns: "outside_text", outside_text: ["search", "get_document"] } }]);
 
-    // The entry as listed starts the form again, and unticking it takes both keys out.
-    (await seesButton("Details", await waitFor(() => rowOf("docs"), "the row"))).click();
-    (await seesButton("Edit", await waitFor(() => rowOf("docs"), "the row"))).click();
+    // The row says so once the list is read again, and the entry as listed then starts the
+    // form: unticking it takes both keys out.
+    const marked = await waitFor(() => (rowOf("docs")?.textContent?.includes("OUTSIDE TEXT") ? rowOf("docs") : undefined), "the row marked outside text");
+    (await seesButton("Details", marked)).click();
+    (await seesButton("Edit", marked)).click();
+    await waitFor(() => document.querySelector('[aria-label="Results are outside text"]'), "the drawer");
     await waitFor(() => document.querySelector<HTMLInputElement>('[aria-label="Results are outside text"]')?.checked, "the box ticked");
     await waitFor(() => field("Tools that return outside text").value === "search, get_document", "the tools it names");
     field("Results are outside text").click();
