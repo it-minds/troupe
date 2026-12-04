@@ -160,6 +160,7 @@ nav:
       - "A trigger fired by a sender's signature": admin/trigger-signatures.md
       - "A browser told a run ended, through Web Push": admin/web-push.md
       - "Notification channels: Teams, Slack, Rocket.Chat": admin/notifications.md
+      - "Views: a session's pages that call its tools": admin/artifacts.md
       - Platform news: admin/news.md
       - Integrations: admin/integrations.md
       - What OpenBao must grant: admin/openbao.md
