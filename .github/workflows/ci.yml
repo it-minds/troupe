@@ -802,6 +802,11 @@ jobs:
       # in a clean checkout, and building it is most of what `pnpm build` does anyway.
       - run: pnpm build
 
+      # The plane serves the code editor from files committed beside it, since its image has
+      # no Node: an editor changed without `pnpm editor` would reach a deployment stale.
+      - name: The plane's copy of the code editor is the editor's build
+        run: pnpm editor:check
+
       - run: pnpm test
         id: test
 

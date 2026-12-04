@@ -475,6 +475,20 @@ export class SessionView {
     return this.conn.call<ViewOpened>("view.open", { id });
   }
 
+  /**
+   * `editor.open`: where the plane's artifacts host serves the code editor the Files view
+   * frames (troupe #1351). The page holds nothing of anybody's; what it shows comes over the
+   * bridge from this client.
+   */
+  async openEditor(): Promise<string> {
+    return (await this.conn.call<{ url: string }>("editor.open", {})).url;
+  }
+
+  /** Whether a save from this client is held to what it read (`fs.upload`'s `expected_hash`). */
+  get uploadsChecked(): boolean {
+    return this.capabilities[UPLOAD_EXPECTED_HASH] === true;
+  }
+
   /** Say who is looking. Costs a seat and nothing else. */
   async setPresence(state: "viewing" | "typing" | "away"): Promise<void> {
     await this.conn.call("presence.set", { session_id: this.sessionId, state });
@@ -586,11 +600,13 @@ export class SessionView {
    * session's own directory on a pod. Needs `control`. Where the server names
    * `UPLOAD_EXPECTED_HASH`, it carries the hash of what this view last read or wrote of the
    * file, so one over somebody else's change since is refused with `conflict` (`isConflict`).
+   * `over` is the hash a person chose to write over after such a refusal, having seen what
+   * the file holds at it (`null` where it was gone); it stands in for the one read.
    */
-  async fsUpload(path: string, content: string): Promise<FsUploaded> {
+  async fsUpload(path: string, content: string, opts: { over?: string | null } = {}): Promise<FsUploaded> {
     const params: Record<string, unknown> = { command_id: this.conn.nextCommandId(), session_id: this.sessionId, path, content };
-    const known = this.capabilities[UPLOAD_EXPECTED_HASH] === true ? this.readHashes.get(fileKey(path)) : undefined;
-    if (known !== undefined) params["expected_hash"] = known;
+    const known = !this.uploadsChecked ? undefined : opts.over !== undefined ? opts.over : this.readHashes.get(fileKey(path));
+    if (typeof known === "string") params["expected_hash"] = known;
     const written = await this.conn.call<FsUploaded>("fs.upload", params);
     if (typeof written.hash === "string") this.readHashes.set(fileKey(written.path), written.hash);
     return written;

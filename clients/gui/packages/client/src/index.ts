@@ -630,5 +630,5 @@ export {
   webAppOf,
 } from "./deeplink.js";
 export type { AppDownloads, AppLink, BannerPlatform, InstallOffer, LinkElsewhere, OpenWatch, RefusedLink } from "./deeplink.js";
-export { MCP_APPS_VERSION, VIEW_CALL_DECLINED, ViewBridge, toolViewOf, viewCallWords, viewIdOfLink } from "./views.js";
-export type { ToolView, ViewBridgeOptions, ViewCallAsk, ViewCallResult, ViewContext, ViewOpened } from "./views.js";
+export { EDITOR_CONFLICT, EDITOR_FILES, EDITOR_METHODS, MCP_APPS_VERSION, VIEW_CALL_DECLINED, ViewBridge, keyMatches, toolViewOf, viewCallWords, viewIdOfLink } from "./views.js";
+export type { EditorFile, EditorKey, EditorSaved, ToolView, ViewBridgeOptions, ViewCallAsk, ViewCallResult, ViewContext, ViewFiles, ViewOpened } from "./views.js";

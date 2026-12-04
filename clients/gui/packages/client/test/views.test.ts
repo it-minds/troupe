@@ -4,8 +4,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { MCP_APPS_VERSION, VIEW_CALL_DECLINED, ViewBridge, toolViewOf, viewCallWords, viewIdOfLink } from "../src/index.js";
-import type { ViewBridgeOptions, ViewCallAsk } from "../src/index.js";
+import { EDITOR_CONFLICT, EDITOR_FILES, EDITOR_METHODS, MCP_APPS_VERSION, VIEW_CALL_DECLINED, ViewBridge, keyMatches, toolViewOf, viewCallWords, viewIdOfLink } from "../src/index.js";
+import type { EditorKey, EditorSaved, ViewBridgeOptions, ViewCallAsk, ViewFiles } from "../src/index.js";
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
@@ -119,6 +119,113 @@ describe("a view's bridge", () => {
     await settle();
     assert.equal(asked.length, 0);
     assert.equal(sent.length, before);
+  });
+});
+
+// The code editor's file methods (troupe #1351): offered only to the frame the client opened
+// as the editor, answered through the host's own reads and saves, a refused save answered
+// with fs.upload's own conflict code.
+function editor(over: Partial<ViewFiles> = {}) {
+  const sent: any[] = [];
+  const writes: Array<{ path: string; content: string }> = [];
+  const keys: EditorKey[] = [];
+  let next: EditorSaved = { saved: { path: "notes.md", hash: "sha256:2" } };
+  const files: ViewFiles = {
+    readOnly: false,
+    keys: ["Mod-k"],
+    palette: "signal",
+    read: async (path) => ({ path, content: "one\n", hash: "sha256:1", readOnly: false }),
+    write: async (path, content) => (writes.push({ path, content }), next),
+    key: (k) => keys.push(k),
+    ...over,
+  };
+  const b = new ViewBridge({
+    view: { id: "editor", server: "", tool: null },
+    context: { theme: "light", locale: "en", stage: { maxWidth: 800, maxHeight: 600 } },
+    post: (m) => sent.push(m),
+    ask: async () => false,
+    call: async () => ({ text: "", isError: true }),
+    files,
+  });
+  return { b, sent, writes, keys, refuseNext: (hash: string) => (next = { conflict: { path: "notes.md", hash, reason: "notes.md changed since it was read; nothing was written" } }) };
+}
+
+describe("the editor's file methods", () => {
+  it("are said at ui/initialize, with whether the person may write, the palette and the host's keys", async () => {
+    const { b, sent } = editor({ readOnly: true });
+    b.receive({ jsonrpc: "2.0", id: 1, method: "ui/initialize", params: {} });
+    await settle();
+    assert.deepEqual(sent[0].result.hostCapabilities[EDITOR_FILES], { readOnly: true, keys: ["Mod-k"], palette: "signal" });
+  });
+
+  it("reads and saves through the host, and a refused save carries the file's hash under fs.upload's conflict code", async () => {
+    const { b, sent, writes, refuseNext } = editor();
+    b.receive({ jsonrpc: "2.0", id: "r1", method: EDITOR_METHODS.read, params: { path: "notes.md" } });
+    await settle();
+    assert.deepEqual(sent.at(-1), { jsonrpc: "2.0", id: "r1", result: { path: "notes.md", content: "one\n", hash: "sha256:1", readOnly: false } });
+
+    b.receive({ jsonrpc: "2.0", id: "w1", method: EDITOR_METHODS.upload, params: { path: "notes.md", content: "two\n" } });
+    await settle();
+    assert.deepEqual(writes, [{ path: "notes.md", content: "two\n" }]);
+    assert.deepEqual(sent.at(-1), { jsonrpc: "2.0", id: "w1", result: { path: "notes.md", hash: "sha256:2" } });
+
+    refuseNext("sha256:9");
+    b.receive({ jsonrpc: "2.0", id: "w2", method: EDITOR_METHODS.upload, params: { path: "notes.md", content: "three\n" } });
+    await settle();
+    assert.equal(sent.at(-1).error.code, EDITOR_CONFLICT);
+    assert.equal(EDITOR_CONFLICT, -32006);
+    assert.equal(sent.at(-1).error.data.hash, "sha256:9");
+  });
+
+  it("refuses a save from a follower without asking the host to write", async () => {
+    const { b, sent, writes } = editor({ readOnly: true });
+    b.receive({ jsonrpc: "2.0", id: "w1", method: EDITOR_METHODS.upload, params: { path: "notes.md", content: "x" } });
+    await settle();
+    assert.equal(writes.length, 0);
+    assert.equal(sent.at(-1).error.code, -32004);
+  });
+
+  it("are not offered to a server's view or an artifact: each answers as a method this host does not have", async () => {
+    const { b, sent } = bridge();
+    b.receive({ jsonrpc: "2.0", id: 1, method: "ui/initialize", params: {} });
+    b.receive({ jsonrpc: "2.0", id: 2, method: EDITOR_METHODS.read, params: { path: "secrets.env" } });
+    b.receive({ jsonrpc: "2.0", id: 3, method: EDITOR_METHODS.upload, params: { path: "notes.md", content: "x" } });
+    await settle();
+    assert.equal(sent[0].result.hostCapabilities[EDITOR_FILES], undefined);
+    assert.deepEqual(
+      sent.filter((m) => m.id === 2 || m.id === 3).map((m) => m.error.code),
+      [-32601, -32601],
+    );
+    b.openFile("notes.md");
+    b.fileChanged("notes.md", "sha256:1");
+    assert.equal(sent.filter((m) => typeof m.method === "string" && m.method.startsWith("troupe/")).length, 0);
+  });
+
+  it("opens a file chosen before the editor was ready once it is, and tells it of changes and settled saves after", async () => {
+    const { b, sent } = editor();
+    b.openFile("notes.md");
+    b.fileChanged("notes.md", "sha256:1");
+    assert.equal(sent.length, 0);
+    b.receive({ jsonrpc: "2.0", method: "ui/notifications/initialized" });
+    assert.deepEqual(sent, [{ jsonrpc: "2.0", method: EDITOR_METHODS.open, params: { path: "notes.md" } }]);
+    b.fileChanged("notes.md", "sha256:3");
+    b.fileSettled("notes.md", "sha256:4", "mine\n", false);
+    assert.deepEqual(sent.slice(1), [
+      { jsonrpc: "2.0", method: EDITOR_METHODS.changed, params: { path: "notes.md", hash: "sha256:3" } },
+      { jsonrpc: "2.0", method: EDITOR_METHODS.settled, params: { path: "notes.md", hash: "sha256:4", content: "mine\n", replace: false } },
+    ]);
+  });
+
+  it("hands a key the host answers back to it, and matches a binding as CodeMirror writes one", () => {
+    const { b, keys } = editor();
+    b.receive({ jsonrpc: "2.0", method: EDITOR_METHODS.key, params: { key: "k", ctrlKey: true } });
+    assert.deepEqual(keys, [{ key: "k", ctrlKey: true, metaKey: false, shiftKey: false, altKey: false }]);
+    const press = (k: Partial<EditorKey>): EditorKey => ({ key: "k", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...k });
+    assert.equal(keyMatches("Mod-k", press({ ctrlKey: true }), false), true);
+    assert.equal(keyMatches("Mod-k", press({ metaKey: true }), true), true);
+    assert.equal(keyMatches("Mod-k", press({ metaKey: true }), false), false);
+    assert.equal(keyMatches("Mod-k", press({ ctrlKey: true, shiftKey: true }), false), false);
+    assert.equal(keyMatches("Mod-k", press({ key: "K", ctrlKey: true }), false), true);
   });
 });
 

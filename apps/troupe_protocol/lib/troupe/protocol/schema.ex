@@ -1600,6 +1600,8 @@ defmodule Troupe.Protocol.Schema do
       # A session's view (#1350), the plane's method sent on with the daemon's sign-in: an
       # address on the artifacts host that shows it, for a person who may see the session.
       "view.open" => %{"id" => required(:string)},
+      # Where the artifacts host serves the code editor for a session's files (#1351).
+      "editor.open" => %{},
       # One text file of a version (its entry where no path is named), for the terminal's frame.
       "artifact.read" => %{
         "id" => required(:string),

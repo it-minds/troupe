@@ -917,6 +917,7 @@ export function Session({
             configuration={configuration}
             repositories={repositories}
             onEditTodo={!readOnly && view.view ? (action, params) => view.view!.editTodo(action, params) : undefined}
+            readOnly={readOnly}
             self={self}
             selfName={named(auth?.me?.display_name, auth?.me?.subject)}
             pane={pane}
@@ -2559,6 +2560,8 @@ interface BackstageProps {
   repositories?: RepositoriesPanel | undefined;
   /** Change the task list (`todo.edit`); absent where the person may only read the session. */
   onEditTodo?: TodoEdit | undefined;
+  /** The person may only read the session: its files open read-only in the editor. */
+  readOnly: boolean;
   self: string | undefined;
   /** The signed-in person's name, where the plane knows one; undefined signed out. */
   selfName?: string | undefined;
@@ -2819,7 +2822,7 @@ function Backstage(p: BackstageProps): JSX.Element {
           ) : (
             <section>
               <h3>Files</h3>
-              <Files view={view.view} />
+              <Files view={view.view} readOnly={p.readOnly} />
             </section>
           )}
 

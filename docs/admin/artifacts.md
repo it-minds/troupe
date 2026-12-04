@@ -55,3 +55,15 @@ the model.
 Switching artifacts off on the plane (`artifacts_enabled`) stops views being kept and opened.
 To keep artifacts and not a particular server's view, leave the server out of the profile, or
 deny its tools: a view without its tools draws, and every call it asks for is refused.
+
+## The code editor
+
+The same host serves the code editor the app frames over a session's files, at `/editor/`
+([Decision 1163](../decisions/1163-a-session-s-files-are-edited-in-a-code-editor-the-artifacts-host-serves-reading-and-saving-only-through-the-client-with-the-hash-checked-write.md)):
+three static files that come with the plane's release, under the host's policy unchanged. It
+holds nothing of anybody's and reaches nothing: the app hands it a file and saves what it is
+given, with `fs.read` and `fs.upload` as the person, so the address is not signed and it is
+served whether artifacts are on or not. Nothing is configured. With no artifacts host, the
+app in a browser shows a session's files as text, read-only; the desktop window carries its
+own copy and needs none. What people see is in
+[sessions](../user/sessions.md#editing-a-file-in-the-app).
