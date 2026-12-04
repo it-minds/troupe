@@ -186,6 +186,45 @@ defmodule Troupe.Plane.NotificationWebhooksTest do
       assert Enum.all?(fields, &match?(%{"short" => true, "title" => _, "value" => _}, &1))
     end
 
+    test "each names the escape its text needs, and a title with & < > is filled by it" do
+      assert Template.escape("slack") == "slack-mrkdwn"
+      assert Template.escape("rocketchat") == "rocketchat-markdown"
+      assert Template.escape("teams") == nil
+      assert Template.escape("troupe") == nil
+
+      title = "<fix> & <test> *bold* [x](y)"
+      handle = "<@U123>"
+      link = "https://example.test/app?a=1&b=2"
+
+      values =
+        Map.merge(Template.sample("engineering", "Sam", handle), %{
+          "session_title" => title,
+          "link" => link
+        })
+
+      fill = fn preset ->
+        {:ok, body} =
+          Template.render(Template.preset_text(preset), values, Template.escape(preset))
+
+        body
+      end
+
+      slack = fill.("slack")
+      assert slack =~ "&lt;fix&gt; &amp; &lt;test&gt;"
+      refute slack =~ "<fix>"
+      assert slack =~ "<@U123>"
+      assert slack =~ link
+
+      rocket = Jason.decode!(fill.("rocketchat"))
+      assert hd(rocket["attachments"])["text"] =~ ~S|<fix\> & <test\> \*bold\* \[x\](y)|
+      assert hd(rocket["attachments"])["title_link"] == link
+      assert rocket["text"] =~ handle
+
+      for plain <- ~w(troupe teams) do
+        assert fill.(plain) =~ "<fix> & <test>"
+      end
+    end
+
     test "troupe carries every placeholder under its own name" do
       assert Map.keys(filled("troupe")) |> Enum.sort() == Enum.sort(Template.placeholders())
     end

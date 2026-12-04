@@ -349,6 +349,11 @@ defmodule Troupe.Plane.Notifications.Instances do
   def template(%Instance{preset: preset}),
     do: Template.preset_text(preset || Template.default_preset())
 
+  @doc "The escape an instance's values are filled with: its preset's, none for a template of its own."
+  @spec escape(Instance.t()) :: String.t() | nil
+  def escape(%Instance{template: template}) when is_binary(template), do: nil
+  def escape(%Instance{preset: preset}), do: Template.escape(preset || Template.default_preset())
+
   # -- a person's handle ------------------------------------------------------------------
 
   @doc "What `user_id` put in `{{handle}}` for the instance `name`, or `nil`."

@@ -211,7 +211,7 @@ defmodule Troupe.Plane.Admin.NotificationChannels do
 
       if send == false do
         team = instance.team && instance.team.name
-        preview(Instances.template(instance), team, person)
+        preview(Instances.template(instance), team, person, Instances.escape(instance))
       else
         {:ok, Webhook.test(instance, person, nil)}
       end
@@ -221,20 +221,21 @@ defmodule Troupe.Plane.Admin.NotificationChannels do
   def test(actor, nil, preset, nil, _send) when is_binary(preset) do
     with :ok <- admin(actor) do
       if preset in Template.preset_names(),
-        do: preview(Template.preset_text(preset), nil, actor_person(actor)),
+        do:
+          preview(Template.preset_text(preset), nil, actor_person(actor), Template.escape(preset)),
         else: refused("preset", "is one of #{Enum.join(Template.preset_names(), ", ")}")
     end
   end
 
   def test(actor, nil, nil, template, _send) when is_binary(template) do
-    with :ok <- admin(actor), do: preview(template, nil, actor_person(actor))
+    with :ok <- admin(actor), do: preview(template, nil, actor_person(actor), nil)
   end
 
   def test(_actor, _name, _preset, _template, _send),
     do: refused("name", "names the instance to test, or give a preset or a template instead")
 
-  defp preview(template, team, person) do
-    case Webhook.preview(template, team, person, nil) do
+  defp preview(template, team, person, escape) do
+    case Webhook.preview(template, team, person, nil, escape) do
       {:ok, body} -> {:ok, %{"preview" => body, "delivered" => false, "reason" => nil}}
       {:error, reason} -> refused("template", reason)
     end
