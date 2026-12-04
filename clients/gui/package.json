@@ -23,6 +23,7 @@
     "icons": "tsx scripts/icons.ts",
     "social-card": "tsx scripts/social-card.ts",
     "icons:check": "tsx scripts/icons.ts --check",
+    "tauri:check": "tsx scripts/tauri-versions.ts",
     "first-token": "tsx scripts/first-token.ts"
   },
   "devDependencies": {
