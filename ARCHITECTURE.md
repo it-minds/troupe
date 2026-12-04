@@ -1,20 +1,19 @@
 # Troupe — Architecture
 
-Troupe runs coding agents. A **session** is an agent tree, its workspace and an
-append-only, hash-chained log; a **harness** is any client that attaches to one over
-[PROTOCOL.md](PROTOCOL.md). A session is owned by a daemon — `troupe-daemon` on a laptop,
-or the same code on a worker pod — and the screen is a client, one of several, possibly on
-another machine. One sentence organises everything below: **the log is the session.**
-Every client view, every restart and every audit is a fold over it; the plane keeps an
-index of logs and never their content.
+Troupe runs coding agents. What a session, a profile and the plane are, and why the system
+is shaped this way, is told in [How it works](docs/how-it-works/index.md), starting from
+one sentence: **the log is the session**
+([sessions and profiles](docs/how-it-works/sessions-and-profiles.md#actors-sessions-profiles)).
+A session is owned by a daemon, `troupe-daemon` on a laptop or the same code on a worker
+pod, and a client attaches to it over [PROTOCOL.md](PROTOCOL.md).
 
-This page is the map: the parts, where each lives, how they talk and where state is kept.
+This page is the code map: the parts, where each lives, how they talk and where state is kept.
 The harness and its clients, which run the same on a laptop and on a pod, are
 [the harness and its clients](docs/developer/architecture.md)<a id="23-tools"></a>; the
 plane, the pods, the operator and what a session carries remotely are
 [the plane and the pods](docs/developer/architecture-remote.md). The wire:
-[PROTOCOL.md](PROTOCOL.md). Why each choice was made:
-[docs/decisions/](docs/decisions/README.md), one file per decision, by number.
+[PROTOCOL.md](PROTOCOL.md). Why each choice was made is in the decision log, which
+[the developer track](docs/developer/README.md) links.
 
 ## 1. Shape
 
@@ -56,15 +55,18 @@ design:
   surface, so compromising the internet-facing plane yields requests that still have to
   pass policy, not a cluster.
 
-Remotely, a **plane** decides who may use what and where a session runs, an **operator**
-turns a `WorkerProfile` into a namespace of **worker pods**, and a client talks to the pod
-directly with a short-lived token ([the plane and the pods](docs/developer/architecture-remote.md#1-remote)).
+Remotely, a **plane**, an **operator** and **worker pods** share the work, and the plane
+is in the data path of neither events nor storage
+([the plane and the pods](docs/how-it-works/index.md#the-plane-and-the-pods); the code is in
+[architecture-remote.md](docs/developer/architecture-remote.md#1-remote)).
 
 ## 2. Where each lives
 
-Eight Mix projects under `apps/`. The root `mix.exs` releases four of them as container
-images; `apps/troupe_daemon` releases the fifth from its own directory, one build per
-platform, so a Windows or macOS runner compiles the harness and nothing of the platform.
+Eight Mix projects under `apps/`. The root `mix.exs` releases four of them, `troupe_operator`,
+`troupe_plane`, `troupe_worker` and `troupe_a2a`, as container images; `apps/troupe_daemon`
+releases the daemon from its own directory, one build per platform, so a Windows or macOS
+runner compiles the harness and nothing of the platform. The fifth image is the GUI, built
+from `clients/gui`; [build.md §1](docs/developer/build.md#1-the-server-images) owns the count.
 
 | App | What | Umbrella deps |
 |---|---|---|

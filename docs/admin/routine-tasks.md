@@ -96,7 +96,7 @@ people may offer their own signed-in tools to a profile's pods is the profile's
 
 Which versions of troupe, troupe-daemon and the desktop app this plane serves, per
 component (`tui`, `daemon`, `desktop`): a **recommended** version, a **minimum** and a
-**blocked** list (Decision 868). The console's **Client versions** screen
+**blocked** list. The console's **Client versions** screen
 is `admin.clients.get` and `admin.clients.put {component, policy: {recommended, minimum,
 blocked}}`; a platform admin's to change, a team admin's to read, audited as `clients.put`.
 Nothing set serves every version.
@@ -116,7 +116,7 @@ Nothing set serves every version.
   the person, so a plane cannot walk machines back to an old release. The recommended
   version may not be blocked, and the minimum may not be newer than it.
 
-The desktop app follows the same policy (Decision 874). Signed in here, it calls the
+The desktop app follows the same policy. Signed in here, it calls the
 plane's `initialize` as `troupe-gui` with its version at start and once a day: blocked or
 below `minimum`, it says the refusal's sentence, keeps to the sessions on its own computer
 and offers **Update now**; below `recommended`, it offers the update quietly. It updates
@@ -221,14 +221,14 @@ plane destroys the key first, then every object version goes; the owner is not t
 stays in the ledger; the audit row keeps your name. The answer's `state` says whether the
 key went: `erased`, or `erasure_pending` when OpenBao refused or could not be reached,
 which the session list shows too. Erase it again to retry; the plane also retries every
-five minutes (Decision 811).
+five minutes.
 
 A team session's objects are deleted by a pod of its profile: with no healthy pod they wait
 until one enrols. A private session has no pod: the owner's daemon retries the key too the
 next time it is signed in, and the objects go once it has connected and dropped its own
-copy, unreadable until then because the key is gone (Decision 756). Objects the store would
+copy, unreadable until then because the key is gone. Objects the store would
 not delete are tried again at the next enrolment or connection, and the log says how many
-were left and why (Decision 804).
+were left and why.
 
 ## Decommission a profile
 

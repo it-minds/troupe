@@ -53,8 +53,8 @@ Asking about a team you may not see is `not_found`, not `forbidden`, so existenc
 leaked; a refusal on role carries `data.required_role`. No role can read session content:
 no admin method returns events.
 
-A team admin changes their team's settings with `admin.team.update`: budget and period,
-idle timeout, cache eviction, retention (`erase_after_days`), whether members may control
+A team admin changes their team's settings with `admin.team.update`: budget and period ([budgets.md](budgets.md#the-ceilings)),
+idle timeout, cache eviction, retention (`erase_after_days`, which nothing acts on yet: [security.md](security.md#9-what-is-logged-and-how-a-session-is-erased-or-kept-private)), whether members may control
 and pin sessions, and the volume's size and class, within the platform's ceilings. Whether a team may
 be granted a profile nothing enforces (`allow_unenforced_workers`) is a platform admin's.
 So is a test call of a profile's MCP tool (`admin.mcp.call`): the server answers as the
@@ -124,7 +124,7 @@ for the owner or a team admin. Revoking a team's grant on a profile freezes its 
 read-only: a running one is put to sleep on its pod, and one still waiting for a worker is
 never started. Workers re-check the ACL on every command, so a revoked collaborator, or a
 role narrowed with `session.grant`, holds at their next command on the pod, whatever the
-token they hold still says (Decision 859). Widening a role takes effect with their next
+token they hold still says. Widening a role takes effect with their next
 token, at most 15 minutes later.
 
 **Invitations by name** (Decision 949, [sessions-shared.md](../user/sessions-shared.md)):
@@ -188,8 +188,8 @@ policies, which the plane cannot check, are these:
 | Policy | Grants |
 |---|---|
 | `troupe-worker-<profile>` | create, read, update on `<mount>/data/troupe/teams/<team>/sessions/*` and read, list on the metadata path, per granted team; never delete |
-| `troupe-person` | create, read, update on `<mount>/data/troupe/people/<name>/*` and read, list on its metadata, templated on the name OpenBao's JWT auth vouched for: a person's own daemon, logging in at the `jwt` auth path with an assertion the plane signs (audience `troupe-kms`), for their private sessions' keys and their own MCP credentials; and create, nothing else, on `<mount>/data/troupe/people/+/invited/*`, where the owner of a private session puts its key for a person invited into it, and which only that person reads (Decision 949). Rewrite it when upgrading: a policy written before has no such rule, and inviting anybody into a private session is refused by OpenBao |
-| `troupe-worker-mcp-identity` | update on `transit/sign/<the pod's namespace>.*`, templated on the namespace Kubernetes auth vouched for (`Policy.mcp_identity/2`, Decision 747): a pod signs its profile's MCP assertions with the keys named after its own namespace and with no other, never the session-token key |
+| `troupe-person` | create, read, update on `<mount>/data/troupe/people/<name>/*` and read, list on its metadata, templated on the name OpenBao's JWT auth vouched for: a person's own daemon, logging in at the `jwt` auth path with an assertion the plane signs (audience `troupe-kms`), for their private sessions' keys and their own MCP credentials; and create, nothing else, on `<mount>/data/troupe/people/+/invited/*`, where the owner of a private session puts its key for a person invited into it, and which only that person reads. Rewrite it when upgrading: a policy written before has no such rule, and inviting anybody into a private session is refused by OpenBao |
+| `troupe-worker-mcp-identity` | update on `transit/sign/<the pod's namespace>.*`, templated on the namespace Kubernetes auth vouched for (`Policy.mcp_identity/2`): a pod signs its profile's MCP assertions with the keys named after its own namespace and with no other, never the session-token key |
 
 The Kubernetes-auth roles in `dev/kind/dependencies.yaml` (`troupe-worker` for the
 ServiceAccount of that name in any namespace, audience `troupe-kms`; `troupe-plane` in
@@ -204,7 +204,7 @@ gives it one wide policy over every team, `troupe-shared-worker`, named so that 
 own policy is called the same. For a pod of one profile to be refused another's
 session keys, make a role per profile, named as its policy, and turn on
 `bao.workerRolePerProfile`. The operator then gives each profile's pods
-`TROUPE_BAO_ROLE=troupe-worker-<profile>` and they log in under it (Decision 753):
+`TROUPE_BAO_ROLE=troupe-worker-<profile>` and they log in under it:
 
 ```sh
 bao policy write troupe-worker-dev policy-dev.hcl   # Policy.worker/2 for dev's granted teams

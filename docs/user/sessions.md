@@ -215,8 +215,9 @@ keep typing while it runs.
 
 ## Approvals
 
-Writing or editing a file and running a shell command ask first: the session
-stops that one call and waits for allow, deny or allow-for-this-session. Anyone attached
+A call that asks ([which ones](configuration/permissions.md)) stops the session at that
+one call, which waits for allow, deny or allow-for-this-session; in the terminal the keys
+are on [its screen](terminal-screen.md#keys). Anyone attached
 with control rights can answer; the first answer wins and everyone is told who gave it.
 Publishing an [artifact](artifacts.md) asks too, and the approval is where you say whom it
 is for: the agent proposes an audience only when you named one, and otherwise you choose

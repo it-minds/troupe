@@ -96,7 +96,7 @@ operator, workers and A2A log in Elixir's default text format. Lines worth alert
 | `erasure pass destroyed N session key(s)[; M could not be destroyed ...]` | the five-minute pass finished erasures whose key was refused before, or, after an upgrade to 0.9.0, destroyed the keys earlier erasures of team sessions left; M is tried again every five minutes, and is said again when it changes |
 | `troupe operator: refusing <profile>: <violations>` | a policy violation; nothing was created |
 | `troupe operator: pruning <kind>/<name>` | a scale-down, a revoked grant or `ciliumAvailable` switched off took an object away |
-| `sandbox: this worker runs every command in a sandbox and …, so no command will run` | the worker cannot start bubblewrap, and refuses every command until it can (Decision 832) |
+| `sandbox: this worker runs every command in a sandbox and …, so no command will run` | the worker cannot start bubblewrap, and refuses every command until it can |
 
 `troupe_core` also emits two `:telemetry` events, `[:troupe, :llm, :retry]`, which
 `troupe bench --live` counts, and `[:troupe, :llm, :unpriced]`, and the plane's endpoint
@@ -109,8 +109,8 @@ Phoenix's own; nothing in a deployment attaches to them.
 | Worker heartbeat | every 5 s over the control channel: capacity, bundle hash, version, active sessions, disk, draining, and memory and CPU where the container's cgroup says |
 | Lease | no heartbeat for 15 s and a pod is unhealthy and not placed on |
 | Placement | healthy, not draining, disk below 80 % |
-| Scale-down | after 2 min wanting fewer pods: the pods above the new count drained, turns given up to 5 min, the count lowered once they hold no active session |
-| Pod stop | a worker stopped without a drain drains itself: turns get 150 s, then every session is put to sleep inside the grace period |
+| Scale-down | the pods above the new count are drained first ([profiles-and-policy.md §3](profiles-and-policy.md#3-upgrades-and-drains)) |
+| Pod stop | a worker stopped without a drain drains itself ([profiles-and-policy.md §3](profiles-and-policy.md#3-upgrades-and-drains)) |
 | Worker disk | caches evicted above 70 %, checked every 30 s |
 | Dormancy | a session sleeps on the pod after its team's idle timeout (30 min unless the team or the platform sets another); sealed every 60 s and at a turn's end |
 | Caches | ledger sums 60 s per node; settings 5 s; provider JWKS until a bad signature |

@@ -8,18 +8,9 @@ machine and you see the same transcript; two people can open the same session at
 
 ## First run
 
-1. Install `troupe` and `troupe-daemon` with the latest release's `install.sh` or
-   `install.ps1`, saying yes to the TUI ([quick start](../quick-start.md#1-install)).
-2. `troupe setup` sets up a model, one question to a screen, and writes one file,
-   `config.yaml`; `troupe config` shows what is in force, and the desktop app asks the same
-   on its first run ([setting up](setup.md)).
-3. `troupe` in a project directory opens a session; `troupe run "a task" --headless` does
-   one task and exits.
-4. Give it a task. Writing or editing a file and running a shell command ask you first
-   ([approvals](sessions.md#approvals)), and when the turn ends it says what it cost
-   ([what a call costs](models.md#what-a-call-costs)).
-5. When something does not work, `troupe doctor` checks the setup one line at a time
-   ([troupe doctor](setup.md#troupe-doctor)); for everything else, the pages below.
+The [quick start](../quick-start.md) is the first run: install, a model, a first session,
+what it cost and a cap on the next one. [Setting up](setup.md) says what `troupe setup`
+and `troupe doctor` do when it goes wrong.
 
 ## Ways in
 
@@ -102,7 +93,7 @@ and the others link to it.
 - [Configuration](configuration.md): the files and every key;
   [which file wins](configuration-layers.md), [seeing and changing
   settings](configuration-settings.md) and the [cookbook](configuration/cookbook.md).
-- [News, and what is new](news.md): a message from your organisation in the desktop app,
+- [Notifications, news and what is new](notifications.md): what you are told of, who sends it, a message from your organisation in the desktop app,
   which you read and dismiss, and each release's notes, said once after an update.
 - [Notifications](notifications.md): what you are told of, who sends it, and what became of
   each one your platform sent you.
@@ -112,22 +103,5 @@ and the others link to it.
 
 ## What Troupe never does
 
-- **It never reads your session on the plane.** The plane holds who, which profile, which
-  state and what it cost. The transcript lives in the pod's log and in storage encrypted
-  under keys the plane cannot use. No administrative method returns what a session said.
-- **It never writes where you cannot see.** Every file change goes through a tool that is
-  either an approval prompt or a durable event in the log, and nothing Troupe keeps for
-  itself lands in your working directory.
-- **It never approves its own commands unattended.** An unattended session waits for a
-  person or is configured to deny. `--auto-approve` is a choice a client makes for itself,
-  and the log records that client as the approver.
-- **It never uses your machine unasked.** Offering your own tool server to a session takes
-  a deliberate confirmation, and everyone on the session sees it.
-- **It never merges.** A session pushes only its own `troupe/*` branch, never with force,
-  and opens a pull request only as a draft; a person reviews and merges it. The agent's
-  shell never holds a GitHub token: the pod's own tools do the pushing.
-
-Everything it does unasked, and what it never does, in one place for a reviewer:
-[security](../admin/security.md). How it works underneath:
-[ARCHITECTURE.md](../../ARCHITECTURE.md). Running the platform:
-[admin/](../admin/README.md).
+What Troupe does unasked, and what it never does, is in
+[security](../admin/security.md#2-what-it-does-unasked-and-what-it-never-does).

@@ -13,86 +13,28 @@ on your machine or on a pod in your team's Kubernetes cluster, not in the window
 started it from, and every client, ours or yours, reaches it over
 [one documented protocol](PROTOCOL.md).
 
-```mermaid
-flowchart LR
-  subgraph machine["Your machine"]
-    clients["clients<br/>troupe (terminal UI), desktop app, your program"]
-    daemon["troupe-daemon<br/>sessions, agents, tools, log"]
-  end
-  subgraph cluster["Your cluster, if you run one"]
-    plane["plane<br/>sign-in, teams, budgets, audit, console"]
-    pods["worker pods<br/>the same harness"]
-  end
-  llm[("your model provider<br/>or gateway")]
-  clients -->|PROTOCOL.md| daemon
-  clients -->|PROTOCOL.md| pods
-  clients -.->|sign in| plane
-  plane -->|places sessions| pods
-  daemon --> llm
-  pods --> llm
-```
-
-![The desktop app: a team's session, stopped to ask before it runs a command, with Allow once, Allow every command and Deny](docs/assets/desktop-app.png)
-
 What it is not:
 
-- **A model.** It calls the provider you configure (Anthropic, OpenAI, Azure OpenAI,
-  Gemini, OpenRouter, Ollama or a gateway in front of them) with your key, and counts what
-  each call used.
+- **A model.** It calls the [provider](docs/glossary.md#provider) you configure, with your
+  key, and counts what each call used.
 - **A hosted service.** There is nothing to sign up for. It runs on your machine and, if
   you want one, on your cluster.
 - **A sandbox on your laptop.** There, commands run as you, once you approve them; on a pod
   they run under bubblewrap, behind a network policy.
 - **An editor.** It works beside yours, from a terminal, a desktop app, a browser or your
   own program.
-- **1.0.** Releases are betas. [When you do not need it](docs/why-troupe.md#when-you-do-not-need-it)
-  has a section of its own.
-
-## Quick start
-
-On Linux or macOS:
-
-<!-- quick-start: sh -->
-```sh
-curl -fsSLO https://github.com/it-minds/troupe/releases/latest/download/install.sh
-sh install.sh --tui
-```
-
-On Windows, in PowerShell:
-
-<!-- quick-start: powershell -->
-```powershell
-irm https://github.com/it-minds/troupe/releases/latest/download/install.ps1 -OutFile install.ps1
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Tui
-```
-
-Then, in a new terminal and with your key in `ANTHROPIC_API_KEY` (or none, and it asks),
-`troupe config` shows the model it will use and `troupe` in a project directory opens a
-session. `--gui` (`-Gui`) adds the desktop app, `--vscode` (`-VSCode`) the
-[VS Code extension](docs/user/vscode.md). The [quick start](docs/quick-start.md) is
-the ten-minute version: a first session, what it cost, how to cap the next one, and what a
-plane adds. CI runs its commands against the latest release every night.
+- **1.0.** Releases are betas.
 
 ## Where next
 
-The [documentation's front page](docs/README.md) has every page, by the reader it is for;
-the [site](https://it-minds.github.io/troupe/) is built from it.
-
-| | |
-|---|---|
-| [Quick start](docs/quick-start.md) | install, a first session, its cost and a cap, in ten minutes |
-| [Why Troupe](docs/why-troupe.md) | who it is for, how it compares with an agent CLI on your laptop, what a plane buys, when you do not need it |
-| [Glossary](docs/glossary.md) | session, workspace, profile, bundle, plane, worker, daemon, agent, skill, trigger, principal |
-| [Using it](docs/user/README.md) | the clients, every setting, what Troupe never does |
-| [Running a plane](docs/admin/installing.md) | from an empty Kubernetes cluster to a first team, then [the rest of it](docs/admin/README.md) |
-| [Security](docs/admin/security.md) | for a reviewer: what it does unasked, isolation, keys, signed releases, the unsigned apps |
-| [Changing it](docs/developer/README.md) | architecture, local setup, tests, builds, releases; [CONTRIBUTING.md](CONTRIBUTING.md) |
-| [Writing a client](PROTOCOL.md) | the protocol, complete on its own, with JSON Schema for every message |
+- [The site](https://it-minds.github.io/troupe/) has all of it.
+- [Should we adopt it?](docs/evaluate/should-we.md) is the page for a tech lead deciding.
+- The [quick start](docs/quick-start.md) installs it and runs a first session in ten
+  minutes. CI runs its commands against the latest release every night.
+- The [documentation index](docs/README.md) lists every page, by the reader it is for.
 
 This repository is all of it: the platform, the daemon and the clients, with one
-`VERSION` and one release ([docs/developer/ci.md](docs/developer/ci.md)).
-[ARCHITECTURE.md](ARCHITECTURE.md) is the design and [docs/decisions/](docs/decisions/README.md)
-why it is that way.
+`VERSION` and one release.
 
 ## Licence
 

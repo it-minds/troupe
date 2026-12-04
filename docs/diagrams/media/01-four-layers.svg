@@ -2,7 +2,6 @@
 <title id="title">Four layers: LLM, agent, harness, client</title>
 <desc id="desc">Four nested squares. Innermost the LLM, the model that thinks. Around it the agent, a role. Around that the harness, which runs the agent with tools, approvals, a workspace and a log. Outermost the client: a terminal, the desktop app or a program you wrote, talking to the harness over one protocol.</desc>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800;900&amp;family=DM+Mono:wght@400;500&amp;family=VT323&amp;display=swap');
 .t{font-family:Figtree,'Segoe UI',system-ui,sans-serif}
 .m{font-family:'DM Mono',ui-monospace,Menlo,Consolas,monospace}
 .s{font-family:VT323,'DM Mono',ui-monospace,monospace}

@@ -37,6 +37,3 @@ runners — nightly, for every pre-release and release, and on a pull request th
 the daemon, Linux and Windows only — and smokes each (unpack, `version`, `status`, `run`, `status`, `eval`; on
 Windows `version`, `status` and a zstd round trip in `eval`). A release attaches the
 tarballs to the GitHub release with everything else it ships.
-
-[The daemon's decisions](../../docs/decisions/daemon/README.md) say why a release and not a
-Burrito binary, and the rest.

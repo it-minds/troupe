@@ -1,9 +1,13 @@
 # Recipe: per-tool permission rules
 
-Without rules, a write, an edit, a shell command, a web fetch and an MCP server's tool ask
-before they run, and you answer each one: allow it, allow that tool for the rest of the
-session, or deny it. Rules answer in advance. Each names a tool, optionally with a pattern,
-and says `deny`, `ask` or `allow`. It is loaded by a test, like every recipe here.
+Without rules, reading is automatic and these tools ask before they run: `write_file`,
+`edit_file`, `shell`, `web_fetch`, `publish` and `import` (copies to and from a shared
+volume), `publish_artifact` and `onboard_write`. So does each tool of an MCP server whose
+`permission` is `ask`, which is the default. You answer each one: allow it, allow that tool
+for the rest of the session, or deny it
+([answering](../sessions.md#approvals)). Rules answer in advance. Each names a tool,
+optionally with a pattern, and says `deny`, `ask` or `allow`. It is loaded by a test, like
+every recipe here.
 
 This one is the user file, `<config>/config.yaml` ([where that is](files.md)). A
 repository's `.troupe/config.yaml` and `.troupe/config.local.yaml` take the same block, and

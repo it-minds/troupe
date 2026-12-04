@@ -4,13 +4,14 @@ How a session runs remotely (the plane, a worker pod, the operator and the admin
 what a profile carries and the work nobody starts, what a session cost, provenance and
 entitlements, and what belongs to a person. The parts and where they live are
 [the map](../../ARCHITECTURE.md); the harness a pod runs is
-[the harness and its clients](architecture.md).
+[the harness and its clients](architecture.md). The concepts, a session as its log and a
+profile as the configuration, are on [How it works](../how-it-works/sessions-and-profiles.md).
 
 ## 1. Remote
 
 A client reaches the plane over HTTPS and a session's pod over a WebSocket of its own,
-pods reach the plane over the control channel, and the plane is in the path of neither a
-session's events nor its storage:
+pods reach the plane over the control channel, and the plane is not in the data path
+([why](../how-it-works/index.md#the-plane-and-the-pods)):
 
 ```mermaid
 flowchart TB
@@ -65,8 +66,8 @@ sequenceDiagram
 
 ### 1.1 The plane
 
-The plane decides *what* may happen and *where*; it never sees what happens, and is never
-in the data path of a live session. **Identity**: it is a plain OIDC relying party;
+The plane decides *what* may happen and *where*, and stays out of the data path
+([How it works](../how-it-works/index.md#the-plane-and-the-pods)). **Identity**: it is a plain OIDC relying party;
 `/auth/exchange` verifies the provider's token and mints a plane token signed through
 OpenBao's transit engine, so the plane holds no key it could leak (`kid` is the RFC 7638
 thumbprint, so plane and workers agree with nothing kept in step).

@@ -194,7 +194,7 @@ it is gone.
 Every model call names the software that made it, so whoever runs the gateway can see
 which of their spend is Troupe's, from which client and on which version:
 
-- **Everywhere**, a User-Agent such as `troupe/0.8.4-beta (tui; windows/x86_64)`. The
+- **Everywhere**, a User-Agent such as `troupe/<version> (tui; windows/x86_64)`. The
   client is `tui`, `headless` (`troupe run --headless`), `desktop`, `acp` (an editor over
   ACP), `worker` (a session on a plane's pod) or `other`.
 - **To a gateway** (the `base_url` of an `anthropic`, `openai` or `gemini` provider that

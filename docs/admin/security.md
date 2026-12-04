@@ -3,8 +3,9 @@
 For whoever decides whether their organisation runs Troupe. It says what Troupe does on a
 person's machine and on a cluster without being asked, what it never does, where its keys
 are, how a release is proved to be the project's, and where a control is weaker than it
-looks. Each claim names the decision in [docs/decisions/](../decisions/README.md) or the
-code that makes it true, so it can be checked rather than taken on trust. Troupe is a beta.
+looks. Each claim names the code that makes it true, or points to the page that owns it,
+so it can be checked rather than taken on trust. The reasons behind them are in
+[docs/decisions/](../decisions/README.md). Troupe is a beta.
 
 Troupe runs coding agents. An agent reads files, edits them and runs commands with what
 the person, or the pod, running it can reach. That is the risk to weigh; the rest of this
@@ -15,7 +16,7 @@ page is how it is bounded.
 | | On a person's machine | On a cluster |
 |---|---|---|
 | What runs | `troupe-daemon`, as the person, and the clients that talk to it | the plane (sign-in, teams, budgets, audit), the operator, and worker pods that run the sessions |
-| A command | runs as the person, outside any sandbox, once the person allows it | runs in bubblewrap on the pod, behind the profile's network policy ([section 3](#3-a-worker-isolation-and-egress)) |
+| A command | runs as the person once the person allows it, outside any sandbox unless the session has a mount besides its workspace and bubblewrap is installed | runs in bubblewrap on the pod, behind the profile's network policy ([section 3](#3-a-worker-isolation-and-egress)) |
 | The model | the provider in the person's `config.yaml`, with their key | the provider the worker profile names, with a key from a Secret in its namespace |
 
 The trust boundary on a machine is the person's own account: whoever can read the daemon's
@@ -28,7 +29,7 @@ discovery file or open its socket can drive every session on it
 
 - **Starts the daemon** when a client needs one, and stops it ten minutes after the last
   client leaves with no session awake (`TROUPE_DAEMON_IDLE_MINUTES`). It starts at login
-  only when the person says so (Decision 762).
+  only when the person says so.
 - **Calls the configured model provider** when a session runs a turn. The call names the
   software, its version and the client in its User-Agent, and a local session's names no
   person, path, repository or host (`Troupe.LLM.Identify`; `identify: false` turns it off).
@@ -37,25 +38,45 @@ discovery file or open its socket can drive every session on it
 - **In a git repository, at a session's start**, asks whether to bring other tools' files
   (`CLAUDE.md`, Cursor's and Copilot's rules, opencode's agents) into Troupe's own: one
   question naming the files, each shown as a diff on request (`r`, or `troupe onboard`),
-  and written only on a yes (Decisions 823 and 835), then runs the
+  and written only on a yes, then runs the
   `librarian` agent, which writes the project brief into the repository's `.troupe/`. That
   costs model calls; `memory_auto_refresh: false` turns it off.
 - **The desktop app looks for an update** when it starts and once a day: GitHub's latest
   release, or the version the plane recommends when the person is signed in. It installs
-  only when the person says so (Decision 874). `troupe` and `troupe-daemon` look only when
+  only when the person says so. `troupe` and `troupe-daemon` look only when
   `troupe update` is run.
 - **Signed in to a plane**, the daemon fetches the organisation's settings whenever a
-  client connects (Decision 869), and seals each private session to the plane's object
+  client connects, and seals each private session to the plane's object
   storage as it runs (`Troupe.Gateway.Private`).
 
 Troupe sends no telemetry. Nothing in it reports usage or crashes anywhere, and the
 `:telemetry` events `troupe_core` emits have no handler ([monitoring.md](monitoring.md#5-logs)).
 
-**Never:**
+### What it never does
 
+- **The plane never reads a session.** It holds who, which profile, which state and what it
+  cost. The transcript lives in the pod's log and, sealed, in object storage, under keys the
+  plane's OpenBao policy cannot read ([section 4](#4-keys-and-tokens)), and no admin method
+  returns what a session said (`admin_parity_test.exs`). One exception, stated in
+  [section 9](#9-what-is-logged-and-how-a-session-is-erased-or-kept-private): while the
+  owner of a private session offers it for steering, what it says passes through the plane
+  unsealed, and the plane keeps none of it.
+- **It never writes where you cannot see.** Every file change goes through a tool that is
+  either an approval prompt or a durable event in the log. The one thing it writes unasked
+  is the project brief in the repository's `.troupe/`, above.
+- **It never approves its own commands unattended.** An unattended session waits for a
+  person or is configured to deny. `--auto-approve` is a choice a client makes for itself,
+  and the log records that client as the approver.
+- **It never uses your machine unasked.** Offering your own tool server to a session takes
+  a deliberate confirmation, and everyone on the session sees it
+  ([section 8](#8-a-persons-own-tools-on-a-teams-pods)).
+- **It never merges.** A session pushes only its own `troupe/*` branch, never with force,
+  and opens a pull request only as a draft; a person reviews and merges it. The agent's
+  shell never holds a GitHub token: the pod's own tools do the pushing
+  ([section 3](#3-a-worker-isolation-and-egress)).
 - **It never reads another tool's files at run time.** `CLAUDE.md`, `GEMINI.md`,
   Copilot's and Cursor's rules and opencode's settings reach a session only once onboarded
-  into Troupe's own files (Decision 828).
+  into Troupe's own files.
 - **It never writes, edits or runs a command unasked**, unless the person turned that on:
   `auto_approve`, `--auto-approve` for one run, an answer that allows a tool for the rest
   of the session, or `auto` in an agent's `permissions:` or on an MCP server. With nobody
@@ -66,28 +87,28 @@ Troupe sends no telemetry. Nothing in it reports usage or crashes anywhere, and 
   sets no approval, endpoint, credential, MCP server or path, its agents' and MCP servers'
   `auto` still asks, and nothing it names outside the repository is read. A file under its
   `.troupe/` that links outside the workspace is never read. A pod takes none of these keys
-  from a repository (Decisions 825, 829 and 830;
-  [trusted workspaces](../user/configuration-layers.md#trusted-workspaces)).
+  from a repository ([trusted workspaces](../user/configuration-layers.md#trusted-workspaces)).
 - **Its own git runs nothing the repository names.** The git Troupe runs for itself turns
   off the repository's hooks, filters, `fsmonitor` and diff and merge drivers, inherits no
   `GIT_*` variable, and refuses a repository whose objects lead out of the checkout
-  (`Troupe.Git`; Decisions 833 and 858). The file tools never write under `.git`. A
+  (`Troupe.Git`). The file tools never write under `.git`. A
   command the agent runs in `shell` is the person's to approve, and is not covered.
 - **It never starts a program from the current directory.** A program started by name is
   found on `PATH` alone, so a repository's own `git.exe` or `rg.bat` is never run in their
-  place (Decision 846).
+  place.
 - **It never copies a secret** when it imports another tool's MCP servers: a value
-  becomes `{env:<SERVER>_<NAME>}` (Decision 825).
+  becomes `{env:<SERVER>_<NAME>}`.
 - **It never reaches a cloud's metadata service.** Link-local (`169.254.0.0/16`,
   `fe80::/10`), `169.254.169.254`, `fd00:ec2::254`, `100.100.100.200` and the unspecified
-  address are refused by a worker's network policy (Decision 856), for every URL the daemon
+  address are refused by a worker's network policy, for every URL the daemon
   calls for a person's own MCP server and its sign-in, resolved, checked and called at the
-  address checked (875), and for a trigger's `notify_url`, which also refuses loopback and
-  all of `100.64.0.0/10` (866).
-- **The plane never reads a session.** It holds who, which profile, which state and what it
-  cost. The transcript is sealed under keys the plane's OpenBao policy cannot read
-  ([section 4](#4-keys-and-tokens)), and no admin method returns what a session said
-  (`admin_parity_test.exs`).
+  address checked, and for a trigger's `notify_url` too. A `notify_url` is an absolute
+  `http` or `https` URL that is not loopback (`localhost` included), unspecified,
+  link-local, multicast, a cloud metadata address or in `100.64.0.0/10`, whether by address,
+  in any IPv6 spelling of one, or by a name that resolves there, and is a host the policy's
+  egress allows. It is checked when saved and again at send, posted to the address the
+  second check passed, and follows no redirect. Notification channels and Web Push endpoints
+  are held to the same rule.
 
 ## 3. A worker: isolation and egress
 
@@ -107,8 +128,8 @@ How a worker pod is held, what it may reach, and what a session's agents on it m
 - **Network.** Each profile's namespace has a NetworkPolicy: ingress only from the
   namespace labelled `troupe.dev/ingress=true`, egress to DNS, the plane, OpenBao, object
   storage, the model, the MCP servers and the git hosts. **With Cilium** the profile's
-  allowlist is enforced on the wire by name, and Decision 856's addresses are denied
-  whatever a name resolves to. **Without Cilium** a worker reaches any public address on 443
+  allowlist is enforced on the wire by name, and the metadata and link-local addresses
+  above are denied whatever a name resolves to. **Without Cilium** a worker reaches any public address on 443
   and 80 (link-local, the private ranges and `100.64.0.0/10` left out), and the allowlist is
   checked only when a profile is admitted
   ([profiles-and-policy.md](profiles-and-policy.md#4-troupepolicy)).
@@ -118,39 +139,35 @@ How a worker pod is held, what it may reach, and what a session's agents on it m
   profiles that must still pass both ([roles-and-permissions.md §7](roles-and-permissions.md#7-kubernetes-rbac-the-chart-grants)).
   An egress entry is an exact name or a one-label wildcard (`*.example.com`), in the
   policy and in a profile alike; a bare `*` or any other star is refused, and a policy
-  holding one admits no profile, so no rule for every name is ever written (Decision 883).
+  holding one admits no profile, so no rule for every name is ever written.
 - **Reaching a pod.** Each pod has an Ingress of its own and is internet-facing by design.
   A client needs a session token the plane signed for that pod, and the pod checks the
   plane's access list at every command, so a role the plane narrows or revokes holds at the
-  person's next command (Decision 859). A browser page gets a socket only from an origin
+  person's next command. A browser page gets a socket only from an origin
   the deployment lists (`operator.workerAllowedOrigins`, and the plane's own where the
   chart serves the GUI); with none listed, no page does. The desktop app and `troupe` are
-  not pages and need no entry (Decision 884).
+  not pages and need no entry.
 - **The control channel.** A worker dials the plane's control port, never the other way
   round. A pod enrols with its projected token, bound to the plane's audience and good for
   an hour, on the pod network, where the plane's NetworkPolicy admits the port from worker
   namespaces alone, over TLS against the CA the operator gives its namespace; the plane
-  closes a plaintext connection unless `plane.controlTls.requireTls` is off (Decision 906).
+  closes a plaintext connection unless `plane.controlTls.requireTls` is off.
   A pod made before its namespace had the CA, which dials in plaintext and so can neither
   enrol nor be drained, is replaced by the operator once TLS is required, and puts its
   sessions to sleep as it stops.
   A machine registered outside the cluster ([single-machine.md](single-machine.md)) enrols
   with a secret that lasts until rotated, so over TLS only: it is given the control
   certificate's CA at registration and trusts no other, does not dial without it, and a
-  secret sent in plaintext anyway is refused unread, with a sentence saying to rotate it
-  (Decision 893).
+  secret sent in plaintext anyway is refused unread, with a sentence saying to rotate it.
 - **GitHub: a token the session never holds, its own branch, never a merge.** A session
   that names a repository is cloned with an installation token for that one repository,
   `contents: read`, for an hour, which the pod's own git takes through a credential helper;
   `.git/config`, the agent's `shell` and every tool's output have no way to it. On a
-  profile that grants it, four tools the pod runs outside the sandbox push the session's
-  one `troupe/*` branch as a commit the App's bot signs, never with force, open a draft
-  pull request and read its CI; no tool merges or approves, and three red CI rounds close
-  its pushes. A push goes only to a repository the team lists, private unless the profile
-  allows public ones, and never carries `.env`, a key file, a denied path or a copy of a
-  mounted secret; tokens are revoked when the session goes dormant. Every token, push and
-  stop is an audit entry (Decisions 885, 891 and 911; [github-runs.md](github-runs.md#the-fix-loop),
-  [§7](github.md#7-how-far-a-run-may-go)).
+  profile that grants it, four tools the pod runs outside the sandbox push only the
+  session's `troupe/*` branch, never with force, and open a draft pull request; no tool
+  merges or approves. Every token, push and stop is an audit entry. What else bounds a push
+  is [how far a run may go](github.md#7-how-far-a-run-may-go) and
+  [the fix loop](github-runs.md#the-fix-loop).
 - **One OpenBao role for every profile, by default.** Every worker logs in as
   `troupe-worker`. `bao.workerRolePerProfile` gives each profile a role of its own, so one
   profile's pods cannot read another's session keys
@@ -196,7 +213,7 @@ put in place:
 | The model key | `config.yaml`, or an environment variable it names (`{env:VAR}`) | owner only, and its `.previous` copy too (through `Troupe.Config.Migrate`) |
 | A plane sign-in | `<config>/credentials.json` | owner only (`Troupe.Remote.Credentials`) |
 | The daemon's loopback port and token | `daemon.json` | owner only; a new token each time the daemon starts (`Troupe.Protocol.Endpoint`) |
-| Sign-ins to the person's own MCP servers | `<state>/mcp-oauth.json` | owner only (`Troupe.MCP.OAuth.Store`); the tokens never leave the machine (Decision 741) |
+| Sign-ins to the person's own MCP servers | `<state>/mcp-oauth.json` | owner only (`Troupe.MCP.OAuth.Store`); the tokens never leave the machine |
 | The plane token a client hands the daemon | the daemon's memory | never written (`Troupe.Gateway.Plane`) |
 | The desktop app's sign-in | the OS credential store | Credential Manager, the Keychain or the Secret Service |
 
@@ -204,23 +221,23 @@ On Windows, where `icacls` cannot run, those files are still written, in the use
 profile, and a warning names each one; the daemon and the sign-ins go on working.
 
 A configuration, an MCP server's environment and its headers print in a log or a crash
-report with keys as `:redacted` and the rest by name only, at debug level too (Decision 857).
+report with keys as `:redacted` and the rest by name only, at debug level too.
 
 ## 5. Releases, signed and verified
 
 - **One release key.** A minisign Ed25519 key, held by CI in the `release` environment.
   Each release's `manifest.json` names every file it publishes with its size and sha256,
   and is signed into `manifest.json.minisig`; a release the key did not sign stays a draft
-  (Decision 865).
+ .
 - **Every client carries the public half**, compiled in from
   `apps/troupe_core/priv/release-keys.txt`. No setting, variable or file adds a key at run
-  time (865).
+  time.
 - **`troupe update`** installs only a release whose manifest that key signed, and each file
   only when its size and sha256 match it. It never moves backwards unless the person names
   the version, and on a plane it installs the plane's recommended version, never a blocked
-  one or one below its minimum (Decisions 865 and 868; [updating](../user/updating.md)).
+  one or one below its minimum ([updating](../user/updating.md)).
 - **The desktop app's updater** checks the same manifest and signature first, then Tauri's
-  updater checks the update against the same key (Decision 874).
+  updater checks the update against the same key.
 - **The installers** check the signature when `minisign` is on the `PATH`. Without it they
   say that they check only `SHA256SUMS`, which comes from the same place as the files and
   catches a broken download, not a changed release.
@@ -277,9 +294,11 @@ has each operating system's steps in full.
 
 An organisation can set defaults for people's machines and enforce a fixed list of
 settings above everything on them, the command line included: `approvals`, `provider`,
-`base_url`, `managed_mcp_servers_only`, `managed_permission_rules_only`, and the ceilings
-`max_tokens`, `max_turns`, `wall_clock_ms` and `max_depth` (Decision 869;
-[client-config.md](client-config.md#defaults-and-limits-for-peoples-machines)). When a run
+`base_url`, `managed_mcp_servers_only`, `managed_permission_rules_only`, `permissions`,
+`sensitive` (the managed file's only, not yet the plane's), and the ceilings `max_tokens`,
+`max_turns`, `wall_clock_ms` and `max_depth`
+([client-config.md](client-config.md#defaults-and-limits-for-peoples-machines) has what a
+machine may do with each). When a run
 reaches an enforced turn or time limit, the question that asks whether to go on cannot take
 it past (#622).
 
@@ -296,20 +315,20 @@ bound by neither.
 
 A person can offer a team session the MCP servers they are signed in to on their own
 machine. The tools run there, with the person's token; the pod sees their names and
-schemas, the arguments and the results, never the token (Decision 748). The pod asks the
+schemas, the arguments and the results, never the token. The pod asks the
 person to consent before it takes them, and marks the session `session_tainted`, which
 every participant sees ([PROTOCOL.md §8](../../PROTOCOL.md#8-client-hosted-tools)).
 
 A worker profile with `personalTools: forbid` takes none, and the platform's
-`managed_mcp_servers_only` refuses the offer on every profile at once (Decisions 862 and
-879; [profile-options.md](profile-options.md#a-persons-own-tools-on-a-pod)).
+`managed_mcp_servers_only` refuses the offer on every profile at once 
+([profile-options.md](profile-options.md#a-persons-own-tools-on-a-pod)).
 
 ## 9. What is logged, and how a session is erased or kept private
 
 | Where | What | Who can read it |
 |---|---|---|
 | A person's machine: `sessions/<workspace>/<id>/events.jsonl` in the state directory (`~/.local/state/troupe`, `%LOCALAPPDATA%\troupe`) | every event of a local session: what was typed, the model's replies, each tool call with its arguments and output, approvals and costs; as sensitive as the repository and what the commands printed | the person |
-| The same directory: `daemon.log`, `troupe.log` | the daemon's and the terminal client's logs, keys redacted (Decision 857) | the person |
+| The same directory: `daemon.log`, `troupe.log` | the daemon's and the terminal client's logs, keys redacted | the person |
 | A pod's volume, and object storage | a team session's log, sealed under its data key in object storage ([section 4](#4-keys-and-tokens)) | pods that can read the team's keys: a granted profile's, or every profile's while they share one OpenBao role ([section 3](#3-a-worker-isolation-and-egress)) |
 | PostgreSQL | the session index (owner, profile, state, cost), the ledger, and the audit trail | the plane, and its administrators |
 
@@ -324,20 +343,19 @@ keyed, so it does not prove anything against someone who can rewrite the whole t
 **Erasing.** The owner erases a session with `session.erase`, an administrator with
 `admin.session.erase`. On a machine that deletes its directory. On a plane the plane
 destroys the session's key first, then every object version, which needs bucket
-versioning on ([routine-tasks.md](routine-tasks.md#erase-a-session), Decision 811). One
+versioning on ([routine-tasks.md](routine-tasks.md#erase-a-session)). One
 kind of session is erased without anybody asking: a **throwaway** one, which its owner
 chose, once it has been quiet for `throwaway_erase_after_hours` (24 by default), asleep
-with nothing waiting, through the same erasure and in the audit trail as `system:lifespan`
-(Decision 1110). A team's retention period (`erase_after_days`) is recorded and shown, and
-nothing yet erases a normal session when it passes (#635); nothing ever erases a
+with nothing waiting, through the same erasure and in the audit trail as `system:lifespan`. A team's retention period (`erase_after_days`) can be set and is shown, but nothing acts
+on it yet: no job erases a normal session when it passes (#635). Nothing ever erases a
 persistent one but its owner or an administrator.
 
 **A private session** runs on the person's machine and nowhere else, sealed under a key in
 their own part of OpenBao that no pod can reach. The plane learns that it exists and how
 far it has got, and lists it so the person can open it from another device. Erasing one
-destroys its key at the plane first (Decisions 756 and 789). While its owner offers it for
+destroys its key at the plane first. While its owner offers it for
 steering, which they are asked to agree to first, what it says passes through the plane
-unsealed to the people invited with control; the plane keeps none of it (Decision 952).
+unsealed to the people invited with control; the plane keeps none of it.
 
 ## 10. Reporting a vulnerability
 

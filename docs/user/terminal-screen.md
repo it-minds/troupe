@@ -60,28 +60,8 @@ Ctrl-Y and `/copy` copy a whole transcript, which no drag across a scrolling pan
 ## When nothing happens after a prompt
 
 You typed a line, and nothing: no output, no error. The line under the turn says which of
-three things is going on, and the box that follows at forty-five seconds
-([what it says](transcript.md#in-the-terminal)) says what to do.
-
-- **`the daemon has not sent the model request yet`.** The daemon took your line and is
-  still preparing the turn, or is stuck before it: reading the workspace's instructions,
-  the memory, the organisation's files, or waiting on an MCP server. Esc cancels the turn.
-  The daemon's log says what it was doing: `daemon.log` in the state directory,
-  `~/.local/state/troupe/daemon.log` on Linux and macOS (`$XDG_STATE_HOME/troupe` when
-  that is set), `%LOCALAPPDATA%\troupe\daemon.log` on Windows; `troupe daemon status`
-  prints the directory as `state`.
-- **`no answer from <host> yet`.** The request went out and the model's host has sent
-  nothing back. The daemon gives up on its own after a while and the window then says
-  `model error:` with the reason; before that, `troupe doctor` in another terminal asks
-  the same provider for a token with your key and says in one line whether the key, the
-  address and the network are good. A gateway or a proxy that accepts the connection and
-  never answers looks exactly like this.
-- **`model error: <sentence>`.** The provider refused the request: the sentence is the
-  provider's, and the line under it says the next step where there is one (`troupe
-  config` for a missing key; the key to check for one refused).
-
-Nothing you type is lost: a line sent while the turn waits is queued and goes next, and
-Esc cancels the turn and keeps the session.
+three things is going on, and what to do about each is in
+[reading a transcript](transcript.md#in-the-terminal).
 
 ## Colours
 

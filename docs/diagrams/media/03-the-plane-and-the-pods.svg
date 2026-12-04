@@ -2,7 +2,6 @@
 <title id="title">The plane and the pods</title>
 <desc id="desc">You ask the plane for a session. The plane decides who you are, which profile and where it runs, and hands the profile to the operator, which spawns worker pods. Then you talk to the pod directly; the plane never sees the session. On the side, troupe-daemon runs private sessions on your own machine.</desc>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800;900&amp;family=DM+Mono:wght@400;500&amp;family=VT323&amp;display=swap');
 .t{font-family:Figtree,'Segoe UI',system-ui,sans-serif}
 .m{font-family:'DM Mono',ui-monospace,Menlo,Consolas,monospace}
 .s{font-family:VT323,'DM Mono',ui-monospace,monospace}

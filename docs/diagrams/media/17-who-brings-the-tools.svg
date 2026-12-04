@@ -2,7 +2,6 @@
 <title id="title">Code stays home. Only the name travels.</title>
 <desc id="desc">Five stages. Implemented: a tool is a function that lives in the harness or on your laptop and never moves. Described: each tool is described once as a name and a schema, and that description is all that leaves. Permitted: the agent file picks which descriptions the model gets and marks which must ask. Chosen: the model reads the menu and orders by name; it holds no code and runs nothing. Checked, then run: the name comes back to the harness, the rules are checked where the code is, a person says yes where needed, and only then does the function run. A profile's deny stops it whatever the model wanted.</desc>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800;900&amp;family=DM+Mono:wght@400;500&amp;family=VT323&amp;display=swap');
 .t{font-family:Figtree,'Segoe UI',system-ui,sans-serif}
 .m{font-family:'DM Mono',ui-monospace,Menlo,Consolas,monospace}
 .s{font-family:VT323,'DM Mono',ui-monospace,monospace}

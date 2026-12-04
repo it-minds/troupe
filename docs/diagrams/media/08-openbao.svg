@@ -2,7 +2,6 @@
 <title id="title">OpenBao: who holds the keys</title>
 <desc id="desc">OpenBao in the middle holds every key and hands out none. Three jobs. One: the plane asks it to sign tokens, so the plane holds no private key; pods verify offline with the public keys. Two: a pod exchanges a plane-signed assertion for a token scoped to one session's key slot, encrypts the log segments and uploads them to object storage; erasing a session destroys the key first, so even backups become noise. Three: a person's own slots, MCP credentials and private sessions, live under a path no pod rule mentions.</desc>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800;900&amp;family=DM+Mono:wght@400;500&amp;family=VT323&amp;display=swap');
 .t{font-family:Figtree,'Segoe UI',system-ui,sans-serif}
 .m{font-family:'DM Mono',ui-monospace,Menlo,Consolas,monospace}
 .s{font-family:VT323,'DM Mono',ui-monospace,monospace}

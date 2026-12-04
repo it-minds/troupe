@@ -43,9 +43,9 @@ and an editor with a YAML language server reads the schema
 | command line | `--auto-approve`, `--watch`, `--full-send`, and what a client asks for | one session |
 | enforced | the organisation's `enforced:`, from the same two places | what your organisation does not let a machine go past |
 
-Each layer beats the ones above it: the defaults, the organisation's defaults, the user
-file, the project file, the local file, the environment, the command line, and what the
-organisation enforces last. A file that is not there is not an error. `<config>`, the
+Each layer beats the ones above it, and what the organisation enforces beats all of them
+([every file Troupe reads](configuration-layers.md#every-file-troupe-reads), in order).
+A file that is not there is not an error. `<config>`, the
 user file's directory, holds every other file of your own too (`mcp.json`, `agents/`,
 `skills/`, `commands/`, the terminal client's `credentials.json`), and each has a page of
 its own: agents, your own slash commands (`commands/`) and a repository's
@@ -249,14 +249,14 @@ a key by, in the desktop app and the TUI alike.
 | `wall_clock_ms` | integer ≥ 1 | `1800000` | any; an organisation may enforce |  | How long an agent may work, in working time: each turn from its start to its end, summed. Resting between turns and waiting on an approval or a question do not count. |
 | `max_depth` | integer ≥ 0 | `3` | any; an organisation may enforce | delegation depth | How deep agents may delegate; 1 means the root alone may. |
 | `budget_warn_at` | number, 0 to 1 | `0.8` | any |  | The share of any limit at which the agent is warned. |
-| `full_send` | boolean | `false` | any | full send | No budget warnings: an agent nearing a limit says nothing until the limit stops it. `troupe --full-send` sets it for one run. |
+| `full_send` | boolean | `false` | any | full send | Lifts the limits and their warnings: an agent makes its next call without asking and says nothing as a limit nears. A tool that fails ten times in a row still stops the turn. `troupe --full-send` sets it for one run. |
 | `budget_asks` | boolean | `true` | any |  | A spent budget asks the person attached, rather than stopping. A pod session asks too, unless its terms set a turn or time limit: then that limit is a contract and it stops. |
 
 ### Approvals
 
 | Key | Type | Default | Set by | Shown as | What it does |
 |---|---|---|---|---|---|
-| `auto_approve` | boolean | `false` | user; project if trusted | auto approve | Run every tool call without asking. Off, a write, an edit or a shell command waits until a person allows it, once or for the rest of the session, or denies it. |
+| `auto_approve` | boolean | `false` | user; project if trusted | auto approve | Run every tool call without asking. Off, a call that asks (a write, an edit, a shell command and others) waits until a person allows it, once or for the rest of the session, or denies it. |
 | `approvals` | `wait` \| `deny` | `wait` | user; project if trusted; an organisation may enforce |  | What a call that asks does with nobody attached: wait, or be denied. |
 | `delegation` | settings |  | user; project if trusted |  | Delegating to subagents. |
 | `delegation.ask` | list of strings |  | user; project if trusted |  | The subagents a `delegate` to asks you first, by name: you see the brief, the tools and the budget the child would get, and run it, edit the brief, send it to another agent, deny it with a word back, or let that agent run unasked for the session. `auto_approve` does not answer it. An agent's own definition asks too with `delegation: ask`. Unset: every delegation runs at once. |

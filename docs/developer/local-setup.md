@@ -2,9 +2,8 @@
 
 ## 1. Prerequisites
 
-From `.tool-versions`: Erlang/OTP 28.5.0.5, Elixir 1.20.4-otp-28, Zig 0.16.0 (for
-`mix compile.reaper`; without it `shell` does not run), Node for the GUI. On Windows,
-`scripts/setup-windows-toolchain.ps1` installs them. Optional, each unlocking a part of
+The toolchain is pinned, and installed, as [tech-stack.md](tech-stack.md#toolchain) says.
+Zig is for `mix compile.reaper`; without it `shell` does not run. Optional, each unlocking a part of
 the suite that otherwise skips ([testing.md](testing.md)):
 
 | Tool | Unlocks |
@@ -31,12 +30,12 @@ and four gateway tests that spawn or `kill -9` a daemon. They pass on a Linux ru
 ## 2. The gate
 
 Create and migrate the test database (compose creates only `troupe_plane_dev`; the
-plane's `test_helper.exs` says so when it finds none), and run the gate:
+plane's `test_helper.exs` says so when it finds none), and run [the gate](conventions.md#1-the-gate):
 
 ```bash
 mix deps.get
 MIX_ENV=test mix ecto.create && MIX_ENV=test mix ecto.migrate
-mix check          # compile with warnings as errors, format, credo --strict, boundaries, test
+mix check          # the gate
 ```
 
 ## 3. Development services

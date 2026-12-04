@@ -3,7 +3,7 @@
 A laptop, ten minutes and a key for a model. By the end of this page you have installed
 Troupe, run a [session](glossary.md#session), seen what it spent, capped what the next one
 may spend, and know what a [plane](glossary.md#plane) would add. Troupe's own words are in
-the [glossary](glossary.md).
+the [glossary](glossary.md). Troupe is a beta, Apache-2.0, and has nothing to sign up for.
 
 The blocks marked for it in this page's source run in CI, on Linux and on Windows, against
 the latest release: every night, and on every change to this page
@@ -75,9 +75,9 @@ troupe doctor
 asks instead, for Anthropic, OpenAI, a [gateway](glossary.md#gateway) such as LiteLLM, or
 your organisation's plane, and writes the answer to `config.yaml`; `troupe setup` asks the
 same on screens. `troupe doctor` checks the setup one line at a time, the key by asking
-the provider for its list of models, which costs nothing. What each checks, and
+the provider for its list of models. What each checks, what it costs, and
 `troupe doctor --bench`, an offline run of the harness itself, are in
-[the first run](user/README.md#first-run); every setting, and which file wins, in
+[setup](user/setup.md#troupe-doctor); every setting, and which file wins, in
 [configuration.md](user/configuration.md).
 
 ## 3. A first session
@@ -110,10 +110,11 @@ troupe
 ```
 
 Type `fix add.py` and press Enter: the `build` agent takes it, in a window of its own.
-Reading is automatic; editing a file and running a command are not. The agent stops at
+Reading is automatic; editing a file and running a command are not
+([what asks](user/configuration/permissions.md)). The agent stops at
 each and its window asks for an [approval](glossary.md#approval): press the window's number
 (or Enter) to open it, then `y` allows it, `n` denies it, `a` allows that tool for the rest
-of the session. Ctrl-D quits.
+of the session ([the keys](user/terminal-screen.md#keys)). Ctrl-D quits.
 
 ![The terminal UI: the agent has read add.py, found the subtraction, and waits for approval of its one-line edit](assets/tui-session.png)
 
@@ -155,10 +156,9 @@ against a real model and lists what each run used
 million input tokens and $15 per million output tokens, figures for the example and not
 anybody's price list, that run cost about two cents.
 
-Troupe keeps no price table of its own. A call's cost is what your gateway reports, as
-LiteLLM does, or what you tell it the model costs; a provider's own endpoint reports
-tokens only, so `cost_usd` above says `not priced` until you write your price into
-`config.yaml`:
+Troupe keeps no price table of its own ([how a call is priced](user/models.md#what-a-call-costs)).
+A provider's own endpoint reports tokens only, so `cost_usd` above says `not priced` until
+you write your price into `config.yaml`:
 
 ```yaml
 models:
@@ -168,11 +168,10 @@ models:
 
 ## 5. Cap the next one
 
-Every agent has four limits, and the defaults are generous: 40 model calls, 2,000,000 input
-tokens, 400,000 output tokens and 30 minutes. At the example prices that is up to $12 of
-tokens. The agents a session delegates to draw on its tokens and its time, so those two
-limits hold for the whole session; only the model calls are counted per agent. A first
-week needs less:
+Every agent has four limits: model calls, input tokens, output tokens and working time,
+and the defaults are generous ([the numbers](user/configuration.md#budget)). The agents a
+session delegates to draw on its tokens and its time, so those two limits hold for the
+whole session; only the model calls are counted per agent. A first week needs less:
 
 <!-- quick-start: sh -->
 ```sh
@@ -194,7 +193,7 @@ troupe config --explain max_input_tokens
 
 `--explain` shows the value in force and which file set it. Now a session stops after 10
 model calls, 200,000 input tokens or 20,000 output tokens: at most $0.90 at the example
-prices. At 80% of any limit the agent is told. At the limit the terminal UI and the desktop
+prices. Near a limit the agent is told. At the limit the terminal UI and the desktop
 app ask you how much more, for this run, this session or this workspace, or whether to
 stop; a headless run has nobody to ask, and stops. Nothing carries on silently.
 `troupe --full-send` lifts the limits for one session, and even then a tool that fails ten
@@ -211,34 +210,10 @@ turns that off).
 ## 6. What a plane adds
 
 Everything so far ran on your machine and needed nothing else. A plane is the server a team
-runs on its Kubernetes cluster, and it adds:
-
-- **Sign-in and [teams](glossary.md#team)** from your identity provider. Nobody has a
-  Troupe password, and nobody edits membership in Troupe.
-- **Money budgets** per team, per person and for the platform, reserved when a session
-  starts and charged with what its calls cost.
-- **Sessions on [worker](glossary.md#worker) pods**, which keep working with every laptop
-  closed and which a colleague can open with you.
-- **[Profiles](glossary.md#profile), [bundles](glossary.md#bundle) and
-  [triggers](glossary.md#trigger)**: what a team's sessions run on and carry, and work
-  that starts on a schedule.
-- **An audit trail** of every administrative change, with its diff, which can say whether it
-  has been altered.
-- **A [console](glossary.md#console)** at `/console` for all of it.
-
-![The admin console's teams page: example teams, the identity-provider groups they draw their members from, and the profiles each may run](assets/admin-console.png)
-
-With a plane's address from whoever runs it:
-
-```sh
-troupe login https://troupe.example.com
-troupe --remote
-```
-
-`troupe login` signs you in with a code you type in your browser, where you already sign
-in. The desktop app lists this machine's sessions and the plane's in one list. Whether you
-need a plane at all: [why-troupe.md](why-troupe.md). Running one:
-[admin/installing.md](admin/installing.md).
+runs on its Kubernetes cluster; [what it adds, and whether you need one](evaluate/should-we.md).
+With a plane's address from whoever runs it, `troupe login <address>` signs you in
+([signing in](user/setup.md#signing-in-to-a-plane)), and `troupe --remote` opens its
+sessions.
 
 `troupe update` installs a newer release over these, once its signature checks against
 the release key ([updating](user/updating.md)), and the desktop app updates itself. To

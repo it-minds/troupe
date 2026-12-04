@@ -4,7 +4,7 @@ On a plane with `plane.provisioningMode: gitops`
 ([profiles-and-policy.md §6](profiles-and-policy.md#6-provisioning-direct-or-from-a-repository))
 a repository holds the `WorkerProfile` manifests; Flux, Argo CD or a pipeline running
 `kubectl apply --server-side` applies them, and the plane never writes git and holds no
-credential for it (Decision 736). The same repository can hold the triggers
+credential for it. The same repository can hold the triggers
 ([triggers-from-a-repository.md](triggers-from-a-repository.md)), or leave them to the plane
 ([below](#triggers-made-on-a-gitops-plane)), the GitHub App's settings
 ([github.md §8](github.md#8-the-app-from-a-repository)) and, channel by channel, the
@@ -20,7 +20,7 @@ resource that goes takes its profile with it, its sessions becoming read-only as
 delete; each is audited as `profile.put` or `profile.delete` by `system:gitops`. The
 scaler's count is the plane's: a row takes `spec.replicas` from the resource when it is
 made, and the scaler's number from then on. The same pass then reads the `Trigger`
-resources (Decision 737), where the repository holds the triggers, and the `GitHubApp`. Before the profiles it reads the
+resources, where the repository holds the triggers, and the `GitHubApp`. Before the profiles it reads the
 `ConfigBundle` resources, each a channel's bundle, and publishes one as the channel's next
 version when its content changes, so a profile and the prompt its bundle gives it land in
 one pass ([bundles-and-triggers.md](bundles-and-triggers.md#bundles-from-a-repository));
@@ -80,7 +80,7 @@ metadata:
 spec:
   image:
     repository: registry.example.com/troupe/troupe-worker
-    tag: "0.7.0"
+    tag: "<version>"
   sessionsPerPod: 4
   resources:
     requests: {cpu: 250m, memory: 1Gi}

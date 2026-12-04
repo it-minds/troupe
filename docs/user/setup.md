@@ -70,7 +70,9 @@ list), the model answers (the smallest request a turn makes, one token, through 
 code a session uses, with the sentence a turn would end with when nothing comes), what
 the requests tell the provider about Troupe (`identify`), where the key is kept, that the
 helper every command runs under starts, whether a daemon is running, `troupe-daemon` and
-`troupe` on the `PATH`, every plane you are signed in to, and whether `local_only` is on. A line that says `FAIL` makes it exit 1; `warn` does not. `troupe-daemon
+`troupe` on the `PATH`, every plane you are signed in to, and whether `local_only` is on.
+The model line is a real request, the smallest one, so it is a call to your provider like
+any other; the key line only lists models. A line that says `FAIL` makes it exit 1; `warn` does not. `troupe-daemon
 doctor` prints the same lines. `troupe doctor --bench` then says whether a session gets
 through the harness on this machine: a turn of thirty tool calls, a tool output too long
 to send whole, a compaction, a cancel, a replay of the session's log, thinking made before

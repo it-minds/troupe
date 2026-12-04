@@ -48,15 +48,15 @@ has no Mix, so in a cluster:
 kubectl -n troupe-system exec deploy/troupe-plane -- /app/bin/troupe_plane eval 'IO.inspect(Troupe.Plane.Index.rebuild())'
 ```
 
-**`mix troupe.ledger.reconcile [--days N] [--database-url URL]`** compares usage with the
-gateway and never repairs ([integrations.md §5](integrations.md#5-llm-gateway)).
+**`mix troupe.ledger.reconcile`** compares usage with the gateway and never repairs
+([budgets.md](budgets.md#the-reconcile)).
 
 **Erasure is ordered so a restore cannot bring a session back**: a tombstone first (the
 session goes read-only), then the plane destroys the key's metadata, every version, and
 then the objects go ([routine-tasks.md](routine-tasks.md#erase-a-session) says by whom and
 when). Because the key goes first, old object versions and backup copies are unreadable.
-That holds only with **bucket versioning on**, and only once the key is gone: a session the
-key manager refused is `erasure_pending` until a retry destroys it (Decision 811).
+That holds only with **bucket versioning on** ([why](integrations.md#4-object-storage-s3)), and only once the key is gone: a session the
+key manager refused is `erasure_pending` until a retry destroys it.
 
 ## 3. What it does not provide
 
@@ -92,7 +92,8 @@ overwrite and deletion of single objects; nothing here configures replication.
 
 ### OpenBao
 
-If the Raft volume survives, the pod restarts and the sidecar unseals it. If it is gone, so
+If the Raft volume survives, the pod restarts and is unsealed as before (who or what
+unseals it is in [installing.md §6](installing.md#6-a-worked-example-on-managed-services)). If it is gone, so
 are the keys and **every sealed session is unreadable**: re-create the transit key and the
 auth roles so new sessions work, erase the unreadable sessions so the index matches, and
 from then on take `bao operator raft snapshot save` on a schedule and keep the unseal share

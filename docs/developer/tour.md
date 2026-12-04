@@ -9,8 +9,7 @@ page of this track takes over; operators have [their own track](../admin/README.
 One Elixir umbrella under `apps/`, the terminal and desktop clients under `clients/` (and
 `clients/vscode`, which opens the terminal client in VS Code), a Helm chart under
 `charts/troupe`, and the documentation. The clients and the plane reach a session only
-through the protocol, and `mix troupe.boundaries` (the umbrella) and `mix troupe.xref` (the
-terminal client) fail the build on any other call
+through the protocol, and the build fails on any other call
 ([ARCHITECTURE.md §3](../../ARCHITECTURE.md#3-boundaries)), so the place a change goes is
 usually the only place it can go.
 
@@ -30,27 +29,26 @@ usually the only place it can go.
 | the graphical client | `clients/gui/apps/desktop/src/views/`, over `clients/gui/packages/client/src/` |
 | the chart | `charts/troupe`, its CRDs in `charts/troupe/crds/` |
 
-[repo-structure.md](repo-structure.md) has the whole tree and the generated files, and
-[ARCHITECTURE.md](../../ARCHITECTURE.md) the apps and where each kind of state is kept, and
-[architecture.md](architecture.md) and [architecture-remote.md](architecture-remote.md) their supervision trees.
+[The tree](#the-tree) below has the whole repository, and
+[ARCHITECTURE.md](../../ARCHITECTURE.md) the apps and where each kind of state is kept;
+[architecture.md](architecture.md) and [architecture-remote.md](architecture-remote.md) have their supervision trees.
 
 ## 2. Running the suite
 
-The toolchain is pinned in `.tool-versions`: Elixir 1.20.4 on OTP 28.5.0.5, Zig 0.16.0 for
-the `reaper` every shell command runs under, and Node 24 for the GUI. On Windows,
+The toolchain and its pins are in [tech-stack.md](tech-stack.md#toolchain). On Windows,
 `scripts/setup-windows-toolchain.ps1` installs it. Then, from the root:
 
 ```sh
 scripts/dev-up                # PostgreSQL, OpenBao and MinIO in Docker, for the suites that need them
 mix deps.get
-mix check                     # compile --warnings-as-errors, format, credo --strict, boundaries, test
+mix check                     # the gate
 mix test apps/troupe_core/test/troupe/tools/read_tools_test.exs    # one file
 
 (cd clients/tui && mix deps.get && mix check)    # the TUI
 (cd clients/gui && pnpm install && pnpm build && pnpm test)    # the GUI
 ```
 
-`mix check` is the gate a pull request is held to. A suite without the services it needs
+`mix check` is [the gate](conventions.md#1-the-gate) a pull request is held to. A suite without the services it needs
 says so in a `SKIPPED:` block naming the command that brings them up, rather than passing
 quietly ([testing.md §2](testing.md#2-what-each-suite-needs)). No suite needs a model: the
 `fake` provider replays a script of steps, one per model call, and records every request,
@@ -92,7 +90,7 @@ A tool is a module implementing `Troupe.Tool`, in `apps/troupe_core/lib/troupe/t
 
 Nothing on the wire changes: a call arrives at every client as `tool_call_started`,
 `tool_call_completed` and `tool_results`, whatever the tool. A judgment call a reader
-could have made differently is a file of its own in [decisions/](../decisions/README.md).
+could have made differently is a file of its own in `docs/decisions/`.
 
 ## 4. How the event log works
 
@@ -140,6 +138,71 @@ sequenceDiagram
 Adding an event is a recipe in [conventions.md §6](conventions.md#6-recipes); the events,
 the hash chain and what a client may rely on are in [architecture.md §2](architecture.md#2-the-wire)
 and [PROTOCOL.md](../../PROTOCOL.md).
+
+## The tree
+
+```
+.
+├── AGENTS.md                notes for coding agents; points at fixing-issues.md
+├── ARCHITECTURE.md          the map of the design: the apps, their boundaries, the transports, where state lives
+├── PROTOCOL.md              the normative wire document for client authors
+├── README.md                the front door
+├── VERSION                  the one version of everything released (Decision 668)
+├── mkdocs.yml               the documentation site: docs/ and the documents its nav names (Decision 739)
+├── .github/                 the workflows (ci.md) and Dependabot
+├── apps/                    the umbrella: eight Mix projects (ARCHITECTURE.md §2)
+├── charts/troupe/           the Helm chart (platform and GUI), its CRDs, values.small/example
+├── clients/tui/             the terminal client: its own Mix project, the harness by path
+├── clients/gui/             the graphical client: a pnpm workspace (client, bench, desktop)
+├── clients/vscode/          the VS Code extension that opens the TUI in a VS Code terminal: a pnpm project
+├── config/                  config.exs (compile time) and runtime.exs (prod only)
+├── dev/                     docker-compose.yml, kind/ (dependencies, values), toolbox/, known-local-failures
+├── docker/Dockerfile        the four server releases (the fifth image, the GUI, builds from clients/gui)
+├── docs/                    the user, admin and developer tracks, decisions/ (a file per decision), design/; overrides/ is the site's theme and hooks
+├── fixtures/sample_repo/    a small Mix project the core's workspace tests read
+├── install.sh, install.ps1  install troupe and troupe-daemon from a release
+├── mix.exs, mix.lock        the umbrella: the check alias, four releases, credo
+├── protocol/schema/v1/      GENERATED JSON Schema (commands/, events/, index.json)
+├── scripts/                 dev-up, toolbox, remote-up, build-images, release, pitr-drill, version.exs, locks-agree.exs, doc-links.exs, doc-size.exs, check-neutral.exs, decision-citations.exs, console-rig.exs, …
+└── test/fixtures/logs/      recorded log fixtures, one directory per released version
+```
+
+Gitignored and local: `.local/` (a person's own kubeconfigs and values, never committed),
+`/.worktrees/`, `apps/troupe_core/priv/reaper/`, and `site/`, what `mkdocs build` writes.
+
+The root holds what somebody arriving at the repository needs, and what a tool reads from
+there; everything else is under a directory (Decision 739). Documents that code, CI or
+GitHub read where they are stay where they are, and the site shows them from there: the
+nav of `mkdocs.yml` names them by their path from the root, and
+`docs/overrides/hooks.py` puts them on the site and points their links at it.
+
+Each app has `lib/`, `test/troupe/**/*_test.exs`, `test/support/` (compiled only in test)
+and `priv/` where it ships data, and shares the root's `_build`, `deps`, `mix.lock` and
+`config/`. Notable locations:
+
+| Where | What |
+|---|---|
+| `apps/troupe_core/priv/agents/*.md` | the built-in agent definitions |
+| `apps/troupe_core/native/reaper/reaper.zig` | the process-tree reaper, one source for every target |
+| `apps/troupe_core/lib/mix/tasks/` | `compile.reaper`, `troupe.boundaries`, `troupe.fixtures.record`, `troupe.bench`, `troupe.prefix`, `troupe.config.schema` |
+| `apps/troupe_protocol/lib/mix/tasks/` | `troupe.schema.gen`, `troupe.schema.diff`, `troupe.egress`, `troupe.release.check`, `troupe.decisions`, `compile.troupe_version` |
+| `apps/troupe_plane/lib/mix/tasks/` | `troupe.theme`, `troupe.index.rebuild`, `troupe.ledger.reconcile` |
+| `apps/troupe_plane/priv/repo/migrations/` | the database |
+| `apps/troupe_plane/priv/static/` | the front page's assets, mostly generated |
+| `apps/troupe_plane/lib/troupe/plane/admin/api.ex` | the admin method table; the plane has no administrative pages of its own, and `web/admin_moved.ex` sends `/admin` to the console (`clients/gui/apps/console/`) |
+| `apps/troupe_plane/lib/troupe/plane/breakglass.ex` | the break-glass door behind `POST /auth/breakglass` |
+| `apps/troupe_operator/lib/mix/tasks/troupe.e2e.ex` | the cluster suite |
+| `apps/troupe_gateway/test/conformance/` | the Python conformance client, a test fixture |
+| `apps/troupe_daemon/` | its own `config/runtime.exs` and README |
+| `charts/troupe/crds/` | `WorkerProfile`, `TeamVolume`, `TroupePolicy`, `Trigger`, hand-written; the admission policy is a template |
+| `clients/gui/docs/design/themes/*.tokens.json` | the four themes: the GUI's and the TUI's, and the front page's (Signal), one copy |
+
+Generated files and what writes them: [build.md §3](build.md#3-generated-committed-files).
+
+**What the image build sees.** `docker/Dockerfile` copies `mix.exs`, `mix.lock`, each `apps/*/mix.exs`, `config/` and
+`apps/`. `.dockerignore` removes `clients/`, `_build`, `deps`, `priv/reaper`, every
+`test/`, `fixtures`, `docs`, `charts`, `dev`, `scripts` and `*.md`, which is why
+`theme.css` is generated into the plane's `priv/` rather than read from `docs/`.
 
 ## Where next
 

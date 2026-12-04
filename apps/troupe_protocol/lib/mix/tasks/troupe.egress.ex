@@ -69,7 +69,7 @@ defmodule Mix.Tasks.Troupe.Egress do
     Three kinds, and the difference is what an operator needs:
 
     * **in the source** — a hostname the code has. A deployment that allows nothing else
-      still has to allow these, and the chart's `troupePolicy.allowedEgress` defaults are
+      still has to allow these, and the chart's `policy.allowedEgress` defaults are
       checked against them.
     * **named by a setting** — somebody's own identity provider, database, bucket or key
       manager. The declaration is *which setting names it*, because the host is yours.

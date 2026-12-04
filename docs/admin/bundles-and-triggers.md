@@ -1,9 +1,9 @@
-# Bundles, triggers and budgets
+# Bundles, triggers and unattended terms
 
 What a profile carries beyond a model (bundles), what starts work without a person
 (triggers, run as [service principals](roles-and-permissions.md#3-service-principals)), the
-terms an unattended session runs under, and how money is counted. The A2A facade is in
-[../a2a.md](../a2a.md).
+terms an unattended session runs under, and [how money is counted](budgets.md). The A2A
+facade is in [../a2a.md](../a2a.md).
 
 ## 1. Config bundles
 
@@ -40,7 +40,7 @@ copy's of the same name unless the profile says otherwise
 An agent loads the skills its own `skills:` opens (`all` or a list; none by default), and
 a skill opens itself with `agents`: `"all"`, or a list of names, Troupe's built-ins among
 them, so `build` loads a bundle's skill without a copy of `build` in the bundle. A team's
-grant narrows after both; `admin.profile.agents` says what each agent `loads` (Decision 980).
+grant narrows after both; `admin.profile.agents` says what each agent `loads`.
 
 **Validation.** At most 4 MiB; only those six keys; names `^[a-z0-9][a-z0-9-]{0,63}$`,
 unique per kind. An agent's definition must parse as frontmatter plus prompt, may list only
@@ -75,7 +75,7 @@ the policy's egress check. Publishing to a channel a pod profile follows also re
 (`true` or `false`, nothing else). It matters where a profile on this channel extends one on
 another and the plane composes the two channels' bundles: an entry named like one in the
 parent's bundle replaces it only with the flag
-([profile-options.md](profile-options.md#a-profile-that-extends-another), Decision 910).
+([profile-options.md](profile-options.md#a-profile-that-extends-another)).
 
 **MCP entries.**
 
@@ -84,7 +84,7 @@ parent's bundle replaces it only with the flag
 | `name` | server name; tools appear as `mcp.<server>.<tool>` | required |
 | `url` | streamable-HTTP endpoint | required |
 | `credential_ref` | the **environment variable** holding the token, `^[A-Z][A-Z0-9_]{1,63}$` — never a value | none |
-| `credential_mode` | whose credential goes out: `profile` (the token in `credential_ref`), `person` (the session owner's, `credential_ref` naming the slot), or `client_credentials` (the profile's own identity, below; no `credential_ref`); with `client_credentials`, `acting_for: true` also tells the server whom each turn is for ([naming the person behind an MCP call](mcp-acting-for.md)) | `profile` |
+| `credential_mode` | whose credential goes out: `profile` (the token in `credential_ref`), `person` (the session owner's, `credential_ref` naming the slot), or `client_credentials` (the profile's own identity, below; no `credential_ref`); with `client_credentials`, `acting_for: true` also tells the server whom each turn is for ([naming the person behind an MCP call](mcp-identity.md#naming-the-person-behind-a-call)) | `profile` |
 | `header` | where the token goes; `authorization` gets a `Bearer ` prefix | `authorization` |
 | `timeout_ms` | per call | 30000 |
 | `permission` | `ask` or `auto`; an agent definition may tighten it | `ask` |
@@ -111,13 +111,13 @@ several profiles, and each profile is its own client there, with its own certifi
 granted tools, so who it is goes on the profile, in `spec.mcpIdentities`. Its key is kept in
 OpenBao transit and signs without leaving it; there is no Secret to create. Setting up the
 client, the certificate and the key, and rotating them, is in
-[profiles and policy](profile-options.md#calling-an-mcp-server-as-the-profile) (Decision 747).
+[profiles and policy](profile-options.md#calling-an-mcp-server-as-the-profile).
 
 **Publish, adopt, retire.** `admin.bundle.publish {channel, content}` validates, assigns the
 channel's next version, stores the document under `sha256:<canonical JSON>`, pushes
 `config.updated` to every pod on the channel and rewrites `mcpServers` on those profiles:
 the channel's servers composed again with the ones each profile wrote itself, which a
-publish keeps (Decision 910). A profile created on a channel, or moved onto one, gets the
+publish keeps. A profile created on a channel, or moved onto one, gets the
 channel's current servers with that write, not at its next publish. History is append-only;
 a rollback is a new version with the old content. Pods fetch the version over the control
 channel, verify the hash and materialise `bundles/<hash>/{agents, skills, bundle.json}`; one
@@ -134,10 +134,10 @@ profile's `spec.agents` rule leaves some out ([profile options](profile-options.
 **Renaming or removing an agent strands the sessions that run as it.** A session keeps the
 agent it was created as or switched to; at its next start on a version, or under a
 `spec.agents` rule, that does not offer it, it is parked read-only with
-`failed_reason: agent_not_here` (Decision 979), and its history stays readable.
+`failed_reason: agent_not_here`, and its history stays readable.
 `admin.bundle.preview` and `admin.bundle.publish` answer `stranded`, how many sessions on the
 channel's profiles run as an agent the document does not offer. Move them before or after
-the publish (Decision 1127): every session on a profile at once with
+the publish: every session on a profile at once with
 `admin.sessions.agent.move {profile, from, to}` (the console's Sessions narrowed to the
 profile and the agent, *Move them to*), asleep or waiting ones starting as `to` next, parked
 ones asleep again, running ones left and counted; one with `admin.sessions.agent.set
@@ -153,11 +153,11 @@ value, not a sign-in refreshed every hour. Each person adds such a server to the
 `mcp.json` with an `oauth.client_id` and signs in from the TUI or the desktop app
 ([a server that wants you to sign in](../user/mcp.md#a-server-that-wants-you-to-sign-in)); the daemon
 on their machine keeps and refreshes the tokens, and nothing of them reaches a pod or the
-plane (Decision 741). What you provide is the client: register one public client (no
+plane. What you provide is the client: register one public client (no
 secret, PKCE, a loopback redirect such as `http://localhost`, any port where the provider
 allows it) with the server's authorization server, grant it the server's scope, and give
 people its id. Those tools serve their local sessions, and with their consent a session on
-a pod through `tools.register` (Decision 748), never configured into the pod
+a pod through `tools.register`, never configured into the pod
 ([profiles](profile-options.md#a-persons-own-tools-on-a-pod)).
 
 ### Bundles from a repository
@@ -234,7 +234,7 @@ repository holds the triggers' definitions as well ([triggers-from-a-repository.
 | `lifespan` | how long each run's session lasts: `throwaway` (erased a set time after it goes quiet, never before it is reviewed), `normal` or `persistent` ([How long a session lasts](../user/sessions.md#how-long-a-session-lasts)); a trigger from a repository has no such field yet, and its runs are normal | `normal` |
 | `review` | `required`: each run waits in the review queue (`admin.runs.list`, `sessions.list` with `needs_review`, the console's count) until somebody reviews it, and a throwaway run is not erased before then. `none`: its runs are never in the queue and a throwaway one is erased when its window has passed; the notification to `notify` is unchanged. Written into each run's origin when it starts, so a run that began before the setting was carried stays queued | `required` |
 | `notify` | subjects granted `collaborator` on every run's session; with `notify_on_end: true` (default `false`) each person among them is also told on their own clients when a run ends, done or failed (`trigger.run_ended` on their watch, PROTOCOL.md §7): a desktop notification that opens the session, never its content. Each of them may turn that off for themselves (Notifications in the desktop app, `me.notifications.set`), which changes nothing for the others | `[]` |
-| `notify_url` | an absolute `http` or `https` URL posted the run's outcome when it ends, never its content; not loopback (`localhost` included), unspecified, link-local, multicast, a cloud metadata address (`fd00:ec2::254`, `100.100.100.200`) or in `100.64.0.0/10`, by address, in any IPv6 spelling of one, or by a name that resolves there (Decision 866), and a host the policy's egress allows, checked when saved and again at send, and posted to the address the second check passed, following no redirect | none |
+| `notify_url` | an absolute `http` or `https` URL posted the run's outcome when it ends, never its content, held to [the address and egress rules](security.md#what-it-never-does) | none |
 | `concurrency` | cap on live runs, 1–100; a firing over it records a `skipped` run | 1 |
 
 **Cron** is five fields (`*`, `*/n`, `n`, `a,b`, `a-b`, `a-b/n`; day-of-week 0–7), **UTC
@@ -297,18 +297,17 @@ the run opened, or `null`.
 
 A member makes no trigger with the admin API. In a pod session they started, the harness
 may propose one when the turn published an artifact after the session read live data, and
-the owner's **Turn on** (`session.proposal.accept`, Decision 1111;
+the owner's **Turn on** (`session.proposal.accept`,
 [reruns](../user/reruns.md)) makes it, or they put a prompt of their own (below):
 
 - **The person's own principal**, `svc:<team>/own-<handle>`, made once per team, sponsored by
-  them, with the session's profile among its profiles. Its spend lands on the sponsor's person
-  budget, then the profile's, the team's and the platform's (§4); it is disabled when they
+  them, with the session's profile among its profiles. Its spend is counted [as budgets.md says](budgets.md#own-triggers); it is disabled when they
   leave the team's group, as any sponsored principal is. Its secret is never shown: nothing
   signs in as it but the plane's triggers; audited `principal.create` with `via: proposal`.
 - **The trigger**, the team's row under that principal: the session's profile and agent, its
   visibility, `review: required`, `notify` the owner, `concurrency` 1, the schedule and
   prompt the harness drafted as the owner left them, and `terms` with `approvals: deny`,
-  `budget_micros` 1 000 000 unless the owner changed it, and `allow` (§3). Audited
+  `budget_micros` 1 000 000 unless the owner changed it ([budgets](budgets.md#own-triggers)), and `allow` (§3). Audited
   `trigger.put` with `via: proposal`, the session and the principal; a team admin changes
   or deletes it like any other.
 - **An `edit` grant** for the principal on the artifact, where the owner holds it alone, so
@@ -321,12 +320,12 @@ made keep running. A person holds at most five per team, reruns and puts togethe
 repository holds the triggers Turn on makes nothing: the owner is handed the `Trigger` to
 commit, not on until applied. A "never for this report" is kept per person and artifact.
 
-**A prompt of their own** (Decision 1131; [reruns](../user/reruns.md#a-schedule-of-your-own)):
+**A prompt of their own** ([reruns](../user/reruns.md#a-schedule-of-your-own)):
 `trigger.own.put` makes one as a yes does from typed fields, `allow` only what the profile
 neither asks before nor denies, and edits one the person put; refused as a yes is, audited
 `trigger.put` with `via: own`.
 
-**The person stops their own** (Decision 1123; [reruns](../user/reruns.md#stopping-what-you-turned-on)).
+**The person stops their own** ([reruns](../user/reruns.md#stopping-what-you-turned-on)).
 A trigger under the caller's own sponsored principal in its team is theirs, through member
 methods that take `trigger` as `trigger.fire` does (an id, `name` or `team/name`, within
 their teams); `initialize` says `own_triggers` where the plane has them:
@@ -351,10 +350,10 @@ session exists and re-sent on every activation:
 
 | Term | Range | Default | Effect |
 |---|---|---|---|
-| `budget_micros` | ≥ 1, capped to the least any ceiling above it has left (team, person or platform); none left refuses the session with `budget_exhausted` | 5 000 000 | reserved at each activation |
-| `max_turns` | 1–500 | the agent's own | ends the session `done` with `budget_exhausted`; with this or `wall_clock_seconds` set, every limit of the session stops it rather than asking |
+| `budget_micros` | ≥ 1 | [budgets.md](budgets.md#the-default-session-term) | [reserved at each activation](budgets.md#reservation-then-spend) |
+| `max_turns` | 1–500 | the agent's own | ends the session `done` with `budget_exhausted`; with this or `wall_clock_seconds` set, every limit of the session stops it rather than asking ([at the cap](budgets.md#at-the-cap)) |
 | `wall_clock_seconds` | 60–86 400 | the agent's own | same, counted in working time: a turn's time, not the time the session is awake |
-| `approvals` | `wait` or `deny` — there is **no** `auto` | `wait` | `wait` leaves the approval for a person; `deny` answers no. A trigger that needs no approvals runs a profile whose bundle sets those tools to `auto`. With neither limit above set, a spent budget asks the person attached, as on a laptop, and `deny` answers that no too |
+| `approvals` | `wait` or `deny` — there is **no** `auto` | `wait` | `wait` leaves the approval for a person; `deny` answers no. A trigger that needs no approvals runs a profile whose bundle sets those tools to `auto`. With neither limit above set, a spent budget [asks the person attached](budgets.md#at-the-cap) |
 | `allow` | at most 16 per-tool rules, written as in a configuration file (`publish_artifact`, `shell(curl)`, `mcp(crm.list_deals)`) | none | what a run may do unasked under `approvals: deny`, read as the trigger's own layer beside the profile's rules: a profile's `ask` or `deny` of the same tool still holds, so a run that needs it stops there. The `Trigger` resource spells it `allow` too |
 
 A session whose origin is a trigger or A2A and that nobody has marked reviewed is in the
@@ -365,36 +364,5 @@ once somebody has reviewed it.
 
 ## 4. Budgets
 
-- A team's defaults come from the settings in force when it is enabled
-  ([configuration.md Part C](configuration.md#part-c--platform-settings)); after that,
-  `admin.team.update`. There is also a platform budget and a per-person budget;
-  `admin.budget.explain` says which ceiling binds and why, `admin.person.budget` one
-  person's.
-- **A profile's budget** (Decision 910). A worker profile may carry `budget_micros`, a
-  ceiling on what the sessions on it spend in a calendar month (UTC), whoever starts them
-  and in whichever team. It is asked after the person's and before the team's, as their
-  rung is, with the same reservations; a session it refuses is `budget_exhausted` with
-  `scope: profile`, the profile's name and a sentence saying it is that profile's. A
-  profile that extends another has the lower of its own and its parent's, and one set
-  higher than its parent's is refused; each profile's sessions count against its own
-  ceiling, not its parent's. `admin.budget.explain` with `profile` lists it, with
-  `set_by`, the profile whose budget is in effect; `admin.profile.get` answers `budget`,
-  what is spent and held this month. The console sets it on the profile's editor, in
-  dollars, through the usual preview and audit.
-- **Reservation, then spend.** A session reserves a slice at activation (`terms.budget_micros`
-  or the default); the ledger records what model calls actually cost, one row per gateway
-  request id. A reservation is granted when spend plus reservations stays within the
-  budget, written before it is granted, and released when the session goes dormant. Zero
-  is unlimited.
-- **The period.** A `monthly` team counts what it spent since midnight UTC on the 1st of
-  the month, and a team refused at its ceiling can start sessions again from then; `never`
-  counts everything. A person's cap and the platform's (and the deployment's) are always
-  monthly in the same way, whatever their teams' periods: a person's counts what they
-  spent this month in every team, the platform's what everybody did.
-- One budget actor per team, registered cluster-wide, which is why plane replicas must be
-  clustered.
-- A call's cost is the gateway's (LiteLLM's in a streamed call's usage, or its cost
-  header), else the catalog's price or `models.prices`, on a pod the profile's
-  `llm.prices`; a model priced nowhere counts as free. A call with no gateway request id
-  is recorded as `seq:<session>:<n>`, which the reconcile counts as unmetered
-  ([integrations.md §5](integrations.md#5-llm-gateway)).
+Ceilings, periods, reservation, what happens at a cap, unpriced calls and the reconcile are
+in [budgets.md](budgets.md).

@@ -211,7 +211,7 @@ bao write auth/kubernetes/role/troupe-plane token_policies=troupe-plane-session-
 
 ### `troupe-plane-web-push`
 
-To make and sign with the plane's Web Push key, which a person's browser checks a push message came from this plane with. Only where the plane has a GitHub App.
+To make and sign with the plane's Web Push key, which a person's browser checks a push message came from this plane with. Only where Web Push is on.
 
 ```sh
 bao policy write troupe-plane-web-push - <<'POLICY'

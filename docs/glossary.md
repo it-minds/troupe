@@ -14,11 +14,9 @@ bundle can add more.
 
 ### Approval
 
-The question a session asks before a tool that changes something runs: writing or editing
-a file, running a command, and whatever else a configuration says asks. The answers are
-allow, deny, or allow that tool for the rest of the session. Anyone attached with control
-can answer and the first answer wins; with nobody attached, the call waits, or is denied
-where the configuration says so.
+The question a session asks before a tool that changes something runs. Which tools ask is
+on [permissions](user/configuration/permissions.md); how it is answered, and by whom, on
+[sessions](user/sessions.md#approvals).
 
 ### Branch
 
@@ -29,9 +27,9 @@ you says so.
 ### Budget
 
 The limits after which a session stops and asks. On every agent: model calls, input tokens,
-output tokens and time, set in `config.yaml`. On a plane, money as well: per team, per
-person and for the platform. Reaching one asks, or stops when nobody can be asked; it never
-carries on silently.
+output tokens and time, set in `config.yaml` ([the keys](user/configuration.md#budget)). On
+a plane, money as well, per team and per person ([budgets](admin/budgets.md)). Reaching one
+asks, or stops when nobody can be asked; it never carries on silently.
 
 ### Bundle
 
@@ -95,8 +93,9 @@ endpoint.
 ### Plane
 
 The server your team signs in to. It knows who you are, which teams you are in, which
-profiles they may use, where each remote session runs and what it cost, and never what a
-session said.
+profiles they may use, where each remote session runs and what it cost. It keeps none of
+what a session said, though a private session offered for steering
+[passes through it unsealed](user/sessions-shared.md#a-private-session).
 
 ### Policy
 

@@ -80,7 +80,7 @@ session reads](client-config.md).
 | `TROUPE_PLANE_CONTROL_REQUIRE_TLS` | unset: on where `TROUPE_PLANE_CONTROL_TLS_DIR` is set, off where it is not | `"true"`: the control port takes TLS only, a pod's connection included; a plaintext one is closed at its first byte, with a warning naming the peer once a minute per address and counting the rest. `"false"`: pods may dial in plaintext beside TLS, and the port warns so when it starts, as it does with no certificate. Each enrolment's log line says whether it came over TLS | `"true"` or `"false"` from `plane.controlTls.requireTls` with `plane.controlTls.enabled`, on by default |
 | `TROUPE_GROUPS_CLAIM` | `groups` | deployed `groups_claim` | `plane.groupsClaim` |
 | `TROUPE_PLATFORM_ADMIN_GROUP` | unset (nobody); the chart's is `troupe-platform-admins` | deployed `platform_admin_group` | `plane.platformAdminGroup` |
-| `TROUPE_DEPLOYMENT_BUDGET_MICROS` | `0` (no ceiling) | the deployment's monthly ceiling on everything the plane spends, in millionths; the console's `platform_budget_micros` may narrow it, never raise it | `plane.deploymentBudgetMicros` |
+| `TROUPE_DEPLOYMENT_BUDGET_MICROS` | `0` (no ceiling) | the deployment's monthly ceiling on everything the plane spends, in millionths ([budgets.md](budgets.md#the-ceilings)) | `plane.deploymentBudgetMicros` |
 | `TROUPE_SCIM_TOKEN` | unset | the deployment's SCIM bearer; the console can mint its own | `plane.scim.*` |
 | `TROUPE_PLANE_AUDIENCE` | `troupe-plane-api` | `aud` of plane tokens | none |
 | `TROUPE_PROVISIONING_MODE` | `direct` | `direct`: the console writes profiles to the cluster. `gitops`: a repository holds the `WorkerProfile`, `TroupePolicy`, `Trigger` and `GitHubApp` resources and something else applies them ([gitops.md](gitops.md)). Deployment only; in `gitops` the chart's Role drops `create` and `delete` on `WorkerProfile` and reads `Trigger` and `GitHubApp` | `plane.provisioningMode` |
@@ -132,7 +132,7 @@ Worker pods are created by the operator, so the chart sets none of these.
 | `TROUPE_HTTP_PORT`, `TROUPE_HARNESS_PORT`, `TROUPE_NODE_NAME`, `TROUPE_JWKS_PATH`, `TROUPE_TOKEN_ISSUER`, `TROUPE_MAX_FRAME_BYTES`, `TROUPE_DRAIN_TIMEOUT_SECONDS` | `4000`, `4100`, unset, unset, unset, 16 MiB, `300` | ports, identity and limits the operator leaves at their defaults | no |
 
 No variable turns the sandbox off: a worker runs every command in bubblewrap, set in its
-own configuration (Decision 832).
+own configuration.
 
 ### A.4 A2A facade (`troupe_a2a`)
 
@@ -163,8 +163,7 @@ variables every client and the daemon read on [configuration](../user/configurat
 ## Part B — Helm values
 
 An empty image tag means the chart's `appVersion`. CRDs in `charts/troupe/crds/` are
-installed once by Helm and never upgraded: `kubectl apply -f charts/troupe/crds/` on every
-upgrade. Values that only feed a variable in Part A are listed there; these are the rest.
+applied by hand on every upgrade, since Helm never upgrades them ([upgrading.md §2](upgrading.md#2-the-crds)). Values that only feed a variable in Part A are listed there; these are the rest.
 
 | Value | Default | Becomes |
 |---|---|---|
@@ -251,8 +250,7 @@ Everything the plane keeps about a person is keyed on one string from their toke
 sessions they own, the teams they administer, their spend, the principals they sponsor.
 `subject_claim` names the claim it is read from, `sub` by default, and SCIM's `externalId`
 (or `userName`, where there is none) has to be the same value. It is the deployment's
-(`TROUPE_OIDC_SUBJECT_CLAIM`, `plane.oidc.subjectClaim`), because changing it moves people
-(Decision 751). A token without the claim is refused at sign-in with a reason that names
+(`TROUPE_OIDC_SUBJECT_CLAIM`, `plane.oidc.subjectClaim`), because changing it moves people. A token without the claim is refused at sign-in with a reason that names
 it. A provider whose `sub` already is what SCIM sends, such as Authentik with its subject
 mode set to the user's UUID ([authentik.md §0](authentik.md#0-one-string-is-the-person-and-it-cannot-be-fixed-afterwards)),
 keeps `sub` and sees no change.
@@ -277,7 +275,7 @@ written with. Somebody who never signs in again is never moved.
 What the key manager holds for a person (their credentials for person-mode MCP servers and
 their private sessions' data keys) needs no move: it is under the name the plane fixed when
 it first knew them (`troupe/people/<name>/`), kept through the move and told to pods and
-daemons (Decision 755). Their servers stay connected, and a private session sealed before
+daemons. Their servers stay connected, and a private session sealed before
 the move restores on another device as before. A daemon from before Decision 755 looks
 under the new subject instead and is refused, so a moved person's private sessions on that
 machine stay local, unsealed, until the daemon is upgraded.
@@ -361,11 +359,9 @@ kubectl -n troupe-system label secret llm-credentials troupe.dev/worker-secret=t
 | 8080 | the GUI and the console | Service `troupe-gui` → Ingresses at `gui.basePath` and `console.basePath` on `plane.host` |
 
 **Namespace labels.** `troupe.dev/ingress=true` goes on the ingress controller's namespace:
-the plane, A2A and every worker admit HTTP only from it, and without it a worker Ingress
-answers 503. Named in `operator.ingressNamespace`, the operator puts it there at every pass
-(`operator.labelIngressNamespace: false` leaves it to you); unnamed, it is yours, and each
-profile's `IngressNamespaceMissing` condition and the console's Overview say, with the
-`kubectl label namespace` line, when no namespace that runs a pod carries it. `troupe.dev/workers=true`
+the plane, A2A and every worker admit HTTP only from it. Who puts it there, and what says it
+is missing, is in [installing.md §0](installing.md#0-before-the-first-command)
+(`operator.labelIngressNamespace: false` leaves it to you). `troupe.dev/workers=true`
 is put on every worker namespace by the operator; the plane admits the control port only
 from those and from operator pods.
 
