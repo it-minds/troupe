@@ -1665,6 +1665,32 @@ defmodule Troupe.Operator.ResourcesTest do
 
       refute Map.has_key?(server, "credential_ref")
       refute Enum.find(env, &(&1["name"] == "TROUPE_MCP_JIRA_TOKEN"))
+      # Not told who a turn is for unless the entry says so, and so not replaced for it.
+      refute Map.has_key?(server, "acting_for")
+    end
+
+    test "a server told who a turn is for says so to the pod", context do
+      env =
+        [
+          mcpServers: [
+            %{
+              "name" => "jira",
+              "url" => "https://mcp.internal.test/jira",
+              "credentialMode" => "client_credentials",
+              "actingFor" => true
+            }
+          ],
+          mcpIdentities: [context.identity]
+        ]
+        |> profile()
+        |> Profile.from_resource()
+        |> Resources.for_profile(context.policy, context.settings)
+        |> then(&container(&1)["env"])
+
+      assert [%{"name" => "jira", "acting_for" => true} = config] =
+               Jason.decode!(Enum.find(env, &(&1["name"] == "TROUPE_MCP_SERVERS"))["value"])
+
+      assert Server.from_config(config).acting_for
     end
 
     test "a change of identity changes the ConfigMap and not the pod template", context do

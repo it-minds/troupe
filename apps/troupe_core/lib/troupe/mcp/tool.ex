@@ -142,10 +142,13 @@ defmodule Troupe.MCP.Tool do
   defp call(%Server{oauth: %{}} = server, remote_name, args, ctx),
     do: invoke(server, remote_name, args, meta(ctx))
 
-  # The profile's own identity (Decision 747): its token, renewed before it runs out, and
-  # a new one tried once on a `401`.
+  # The profile's own identity: its token, renewed before it runs out, and a new one tried
+  # once on a `401`; on a server told who the turn is for, the assertion that names them
+  # beside it.
   defp call(%Server{credential_mode: :client_credentials} = server, remote_name, args, ctx) do
-    case MCP.authorized(server, &Client.call_tool(&1, remote_name, args, meta(ctx))) do
+    call_tool = &Client.call_tool(&1, remote_name, args, meta(ctx))
+
+    case MCP.authorized(server, &MCP.acting_for(&1, ctx, call_tool)) do
       {:ok, result} -> {:ok, render(result)}
       {:error, reason} -> {:error, describe(reason)}
     end
@@ -258,6 +261,11 @@ defmodule Troupe.MCP.Tool do
     do: "the MCP server answered 401: it wants a credential it was not given"
 
   def describe(reason) when is_binary(reason), do: reason
+
+  def describe({:acting_for_refused, reason}),
+    do:
+      "the MCP server answered 403: it refused the assertion of who this turn is for " <>
+        "(#{reason}), and a call without it would have been answered as the system alone"
 
   def describe({:unexpected_status, 403, _body}),
     do: "the MCP server answered 403: the identity this call went out as may not use this tool"

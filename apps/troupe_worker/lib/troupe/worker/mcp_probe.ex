@@ -156,7 +156,8 @@ defmodule Troupe.Worker.MCPProbe do
   defp credential(%Server{credential_mode: :client_credentials} = server) do
     case MCP.profile_token(server, nil) do
       {:ok, token} ->
-        {"ok", %{"mode" => "client_credentials", "token" => claims(token)}, %{}}
+        detail = acting_for(%{"mode" => "client_credentials", "token" => claims(token)}, server)
+        {"ok", detail, %{}}
 
       {:error, reason} ->
         {"failed", %{"mode" => "client_credentials", "error" => Tool.describe(reason)}, %{}}
@@ -177,6 +178,19 @@ defmodule Troupe.Worker.MCPProbe do
   defp credential(%Server{credential_ref: ref}) do
     {"ok", %{"mode" => "profile", "credential_ref" => ref, "set" => not is_nil(ref)}, %{}}
   end
+
+  # A test call is in nobody's turn: the administrator who makes it is not a session's
+  # person, so it goes without an assertion, as a repository trigger's call does, and says so.
+  defp acting_for(detail, %Server{acting_for: true}) do
+    Map.put(
+      detail,
+      "acting_for",
+      "none sent: a test call has no person or team behind it, so the server answers it as " <>
+        "the system alone; a session's call names the person whose input started its turn"
+    )
+  end
+
+  defp acting_for(detail, _server), do: detail
 
   # What a token says of itself, for a JWT: who it is, for whom, what it may do and until
   # when. The token is never in the answer; an opaque one is said to be opaque.

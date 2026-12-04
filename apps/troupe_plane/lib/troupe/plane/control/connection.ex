@@ -46,6 +46,7 @@ defmodule Troupe.Plane.Control.Connection do
   use GenServer, restart: :temporary
 
   alias Troupe.Plane.{
+    ActingFor,
     Admin,
     Artifacts,
     Audit,
@@ -650,6 +651,30 @@ defmodule Troupe.Plane.Control.Connection do
 
       nil ->
         {:error, Error.new(:not_found, %{session_id: params["session_id"]}), state}
+    end
+  end
+
+  # An assertion telling one of the profile's MCP servers who a call in a session's turn is
+  # for (`Troupe.Plane.ActingFor`), for a session this pod holds. The pod names the server
+  # and the person whose input started the turn; whom the assertion names is the plane's
+  # to decide from its rows, and the server's URL and the system's subject are the
+  # profile's. `{none}` where nobody is named.
+  defp dispatch("mcp.acting_for", params, state) do
+    server = params["server"]
+    actor = if is_binary(params["actor"]), do: params["actor"]
+
+    case session_of(params["session_id"], state.worker) do
+      nil ->
+        {:error, Error.new(:not_found, %{session_id: params["session_id"]}), state}
+
+      %Session{} when not is_binary(server) or server == "" ->
+        {:error, Error.new(:invalid_params, %{field: "server", reason: "a server's name"}), state}
+
+      %Session{} = session ->
+        case ActingFor.issue(session, server, actor, "worker:#{state.worker.pod_name}") do
+          {:ok, answer} -> {:ok, answer, state}
+          {:error, error} -> {:error, error, state}
+        end
     end
   end
 

@@ -258,6 +258,37 @@ defmodule Troupe.Plane.EffectiveBundleTest do
       assert spec_names("solo") == ["docs", "notes"]
     end
 
+    test "one the profile tells who a turn is for reaches its pods saying so", context do
+      told = %{
+        "name" => "chat",
+        "url" => "https://chat.example.test/mcp",
+        "credentialMode" => "client_credentials",
+        "actingFor" => true
+      }
+
+      # Said on a server it does not call as itself, it names nobody and is not carried.
+      shared = %{
+        "name" => "notes",
+        "url" => "https://notes.example.test/mcp",
+        "actingFor" => true
+      }
+
+      {:ok, _} =
+        Admin.profile_put(context.actor, %{
+          "name" => "solo",
+          "image" => @image,
+          "spec" => %{"configBundleChannel" => "tools", "mcpServers" => [told, shared]}
+        })
+
+      {:ok, _} = Bundles.publish("tools", tools(["jira"]), announce: false)
+      servers = effective_servers("solo")
+
+      assert servers["chat"]["acting_for"] == true
+      assert servers["chat"]["credential_mode"] == "client_credentials"
+      refute Map.has_key?(servers["notes"], "acting_for")
+      refute Map.has_key?(servers["jira"], "acting_for")
+    end
+
     test "replace a channel's server of the same name only with override: true", context do
       {:ok, _} = Bundles.publish("tools", tools(["jira"]), announce: false)
       mine = %{"name" => "jira", "url" => "https://jira.internal.example.test/mcp"}

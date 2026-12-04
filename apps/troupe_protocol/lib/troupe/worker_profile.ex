@@ -50,7 +50,8 @@ defmodule Troupe.WorkerProfile do
     In `"client_credentials"` mode there is no Secret either: the pod gets a token as the
     profile's own identity, which the profile describes in its `mcpIdentities` (an
     `MCPIdentity` per server), by signing an assertion through the key manager (Decision
-    747).
+    747). `acting_for` (`actingFor: true`) has each call in a turn with a person or a team
+    behind it carry an assertion the plane signs naming them, in that mode alone.
     """
 
     @enforce_keys [:name, :url]
@@ -63,7 +64,8 @@ defmodule Troupe.WorkerProfile do
       :credential_slot,
       :header,
       :timeout_ms,
-      credential_mode: "profile"
+      credential_mode: "profile",
+      acting_for: false
     ]
 
     @type t :: %__MODULE__{
@@ -71,6 +73,7 @@ defmodule Troupe.WorkerProfile do
             url: String.t(),
             secret_name: String.t() | nil,
             credential_mode: String.t(),
+            acting_for: boolean(),
             credential_slot: String.t() | nil,
             secret_key: String.t() | nil,
             credential_ref: String.t() | nil,
@@ -375,7 +378,8 @@ defmodule Troupe.WorkerProfile do
       credential_mode: Map.get(entry, "credentialMode") || "profile",
       credential_slot: Map.get(entry, "credentialSlot"),
       header: Map.get(entry, "header"),
-      timeout_ms: Map.get(entry, "timeoutMs")
+      timeout_ms: Map.get(entry, "timeoutMs"),
+      acting_for: Map.get(entry, "actingFor") == true
     }
   end
 
@@ -415,7 +419,9 @@ defmodule Troupe.WorkerProfile do
   @doc """
   What keeps the profile from calling its client-credentials servers as itself, one
   sentence each: a server the bundle marks `client_credentials` that the profile gives no
-  identity, and an identity that is missing its client or its key or is otherwise broken.
+  identity, an identity that is missing its client or its key or is otherwise broken, and
+  a server that says `actingFor` without being called as the profile, which then names
+  nobody.
 
   Reported, as a missing Secret is, rather than refused: the bundle and the profile are
   written by different people at different times, and either may be first. The operator
@@ -432,7 +438,14 @@ defmodule Troupe.WorkerProfile do
           "identity in mcpIdentities"
       end
 
-    missing ++ Enum.flat_map(profile.mcp_identities, &MCPIdentity.problems/1)
+    acting_for =
+      for %MCPServer{acting_for: true, credential_mode: mode, name: name} <- profile.mcp_servers,
+          mode != "client_credentials" do
+        "mcp server #{name} says actingFor, which needs credentialMode client_credentials: " <>
+          "its calls name nobody"
+      end
+
+    missing ++ acting_for ++ Enum.flat_map(profile.mcp_identities, &MCPIdentity.problems/1)
   end
 
   @doc "Secrets the profile references, which have to exist before it can run."

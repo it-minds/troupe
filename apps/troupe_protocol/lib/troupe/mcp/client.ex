@@ -26,7 +26,10 @@ defmodule Troupe.MCP.Client do
   server's entry names (Decision 820) — the handshake's and the `DELETE` that ends a
   session too, since a server that wants a key wants it from the first request — and
   nothing about the session except metadata for the server's own logs. That separation
-  is the whole point of this module being the only place that talks to an MCP server.
+  is the whole point of this module being the only place that talks to an MCP server. A
+  server the profile calls as itself may be told who a turn is for, in an assertion the
+  plane signed (`Server.assertion`): a hint that narrows what the system is shown, never a
+  credential, and not part of what the MCP session is kept under.
 
   A *personal* connector — one a harness offers, running on somebody's own machine —
   goes through exactly this code with exactly these rules. The difference is whose
@@ -80,7 +83,11 @@ defmodule Troupe.MCP.Client do
     response = post(server, headers, nil, message("initialize", hello()))
 
     with {:ok, result} <- answer(response) do
-      end_session(%{opened(server, headers, response, result) | ends_with: headers})
+      end_session(%{
+        opened(server, headers, response, result)
+        | ends_with: Server.lasting(headers)
+      })
+
       {:ok, result}
     end
   end
@@ -119,11 +126,12 @@ defmodule Troupe.MCP.Client do
   # -- the session ------------------------------------------------------------
 
   # The headers are read once per request, so the session it goes in and the request
-  # itself carry the same credential.
+  # itself carry the same credential. The session is kept under them without the acting-for
+  # assertion: it is the system's, and every person a call names shares it.
   defp request(server, method, params) do
     headers = Server.headers(server)
     message = message(method, params)
-    key = Sessions.key(server.url, headers)
+    key = Sessions.key(server.url, Server.lasting(headers))
 
     with {:ok, session, held} <- session(server, headers, key) do
       case answer(post(server, headers, session, message)) do
@@ -172,11 +180,11 @@ defmodule Troupe.MCP.Client do
           {:ok, session, :kept}
 
         {:taken, theirs} ->
-          end_session(%{session | ends_with: headers})
+          end_session(%{session | ends_with: Server.lasting(headers)})
           {:ok, theirs, :kept}
 
         :not_kept ->
-          {:ok, %{session | ends_with: headers}, :once}
+          {:ok, %{session | ends_with: Server.lasting(headers)}, :once}
       end
     end
   end
@@ -208,7 +216,11 @@ defmodule Troupe.MCP.Client do
       url: server.url,
       # A person's credential on a pod is held for as long as a call takes, and not kept
       # here for a `DELETE` later (`Troupe.MCP.Sessions`).
-      ends_with: if(server.credential_mode == :person and headers != [], do: nil, else: headers),
+      ends_with:
+        if(server.credential_mode == :person and headers != [],
+          do: nil,
+          else: Server.lasting(headers)
+        ),
       kept_for: Sessions.kept_for(server),
       owner: server.owner,
       # The `DELETE` that ends it goes where the server's requests may (Decision 875).
@@ -378,12 +390,23 @@ defmodule Troupe.MCP.Client do
   # A `403` whose challenge says `insufficient_scope` is the specification's step-up: the
   # token is good, and the call wants a scope it was not granted, which the challenge
   # names. Any other `403` is a refusal like any other status.
+  #
+  # A `403` that says the acting-for assertion was refused is about the assertion, not the
+  # token: `{:acting_for_refused, reason}`, the server's reason, so the caller may sign a
+  # new one for an assertion that has expired, and say the reason for any other.
   defp answer({:ok, %{status: 403, body: body} = response}) do
     header = challenge(response)
 
-    if is_binary(header) and Regex.match?(~r/\berror\s*=\s*"?insufficient_scope\b/i, header),
-      do: {:error, {:insufficient_scope, header}},
-      else: {:error, {:unexpected_status, 403, body}}
+    cond do
+      is_binary(header) and Regex.match?(~r/\berror\s*=\s*"?insufficient_scope\b/i, header) ->
+        {:error, {:insufficient_scope, header}}
+
+      reason = refused_assertion(body) ->
+        {:error, {:acting_for_refused, reason}}
+
+      true ->
+        {:error, {:unexpected_status, 403, body}}
+    end
   end
 
   defp answer({:ok, %{status: status, body: body}}),
@@ -391,6 +414,21 @@ defmodule Troupe.MCP.Client do
 
   defp answer({:error, %Address.Refused{} = refused}), do: {:error, Exception.message(refused)}
   defp answer({:error, reason}), do: {:error, reason}
+
+  # The server's sentence, in a plain or a JSON body: `The X-Acting-For-Assertion header was
+  # refused: <reason>`. The reason alone, bounded, since a body can be a page.
+  @refused ~r/X-Acting-For-Assertion header was refused:\s*([^"\r\n]+)/i
+
+  defp refused_assertion(body) do
+    text = if is_binary(body), do: body, else: Jason.encode!(body)
+
+    case Regex.run(@refused, text) do
+      [_whole, reason] -> reason |> String.trim() |> String.slice(0, 240)
+      nil -> nil
+    end
+  rescue
+    _unencodable -> nil
+  end
 
   defp challenge(response) do
     case Req.Response.get_header(response, "www-authenticate") do

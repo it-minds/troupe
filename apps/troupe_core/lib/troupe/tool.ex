@@ -45,6 +45,10 @@ defmodule Troupe.Tool.Ctx do
     # changed. The tool runs with their choice laid over its arguments already; this is
     # what lets it say so.
     answer: %{},
+    # The subject of the person whose input started this turn, a subagent's the turn's that
+    # delegated to it; `nil` where no person's input did (a trigger's prompt, a watch, a
+    # loop nobody typed into). What a server told who a turn is for is told.
+    turn_actor: nil,
     depth: 0,
     max_depth: 3,
     budget: nil,
@@ -70,6 +74,7 @@ defmodule Troupe.Tool.Ctx do
           turn_tools: [Troupe.Tool.handle()] | nil,
           turn_skills: Troupe.Skills.found() | nil,
           answer: %{optional(String.t()) => term()},
+          turn_actor: String.t() | nil,
           depth: non_neg_integer(),
           max_depth: pos_integer(),
           budget: Troupe.Budget.t() | nil,

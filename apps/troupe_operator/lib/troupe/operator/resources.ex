@@ -1142,7 +1142,8 @@ defmodule Troupe.Operator.Resources do
   # as one it calls as the profile, with no credential, until its first bundle said
   # otherwise. Left out for the default, so a profile whose servers are all called as the
   # profile with a Secret, or with nothing, keeps the value it had and its pods are not
-  # replaced.
+  # replaced. Whether a call names who the turn is for is written only where it does, for
+  # the same reason.
   defp mcp_server_config(%MCPServer{} = server) do
     %{
       "name" => server.name,
@@ -1153,7 +1154,8 @@ defmodule Troupe.Operator.Resources do
           do: server.credential_mode
         ),
       "header" => server.header,
-      "timeout_ms" => server.timeout_ms
+      "timeout_ms" => server.timeout_ms,
+      "acting_for" => if(server.acting_for, do: true)
     }
     |> Enum.reject(fn {_key, value} -> is_nil(value) end)
     |> Map.new()

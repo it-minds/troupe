@@ -293,6 +293,7 @@ defmodule Troupe.Plane.Bundles.Effective do
     |> put_set("timeout_ms", server["timeoutMs"])
     |> put_set("override", server["override"])
     |> credential(server)
+    |> acting_for(server)
   end
 
   defp credential(entry, %{"credentialMode" => "person"} = server),
@@ -305,6 +306,14 @@ defmodule Troupe.Plane.Bundles.Effective do
     do: Map.put(entry, "credential_mode", "client_credentials")
 
   defp credential(entry, server), do: put_set(entry, "credential_ref", server["credentialRef"])
+
+  # Carried only where the profile calls the server as itself: on another mode it names
+  # nobody, which the profile's identity problems say, and the composed document stays one
+  # a publish takes.
+  defp acting_for(entry, %{"actingFor" => true, "credentialMode" => "client_credentials"}),
+    do: Map.put(entry, "acting_for", true)
+
+  defp acting_for(entry, _server), do: entry
 
   defp put_set(map, _key, nil), do: map
   defp put_set(map, key, value), do: Map.put(map, key, value)

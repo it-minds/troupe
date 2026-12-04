@@ -135,7 +135,8 @@ Leave it out for a provider, such as Entra, whose client is the system. In Authe
 the key and certificate, import the key into OpenBao transit under
 `<worker namespace>.<anything>`, register the certificate with the identity provider, write
 the identity; to rotate, register the new certificate beside the old, import the next key
-version, and change `keyVersion` and `certificateThumbprint` in one change.
+version, and change `keyVersion` and `certificateThumbprint` in one change. Such a server
+can also be told whom each call is for: [naming the person behind an MCP call](mcp-acting-for.md).
 
 **What is reported.** A `client_credentials` server with no identity on the profile, or an
 identity without `clientId` or `transitKey`, with a thumbprint that is not one, another

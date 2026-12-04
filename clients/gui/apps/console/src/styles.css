@@ -1168,8 +1168,28 @@ fieldset.server legend {
   color: var(--text-label);
 }
 fieldset.server .actions,
-fieldset.server .note {
+fieldset.server .note,
+fieldset.server > label.inline,
+fieldset.server > .hint {
   grid-column: 1 / -1;
+}
+/* A server's switch reads as a sentence with its box, not as a field's label over a box. */
+fieldset.server > label.inline {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
+  font: var(--t-ui-small);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-primary);
+}
+fieldset.server > label.inline input {
+  width: auto;
+  height: auto;
+  margin: 0;
+}
+fieldset.server > .hint {
+  margin: 0;
 }
 
 /* An enforced key's name is one long word (managed_permission_rules_only) that would hold
