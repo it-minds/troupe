@@ -1,7 +1,7 @@
 {
   "name": "teams",
   "title": "Microsoft Teams (Workflows)",
-  "follows": "Teams Workflows' \"when a Teams webhook request is received\": a message whose one attachment is an Adaptive Card 1.4",
+  "follows": "Teams Workflows' \"when a Teams webhook request is received\": a message whose one attachment is an Adaptive Card 1.4; where a person has entered a handle, the card mentions them (msteams.entities), with the handle as the id Teams knows them by (their e-mail address or UPN)",
   "as_of": "2026-12-03",
   "documentation": "https://support.microsoft.com/en-us/office/create-incoming-webhooks-with-workflows-for-microsoft-teams-8ae491c7-0394-4861-ba59-055e33f75498",
   "template": {
@@ -30,10 +30,22 @@
             {
               "type": "FactSet",
               "facts": [
-                { "title": "For", "value": "{{person}} {{handle}}" },
-                { "title": "Team", "value": "{{team}}" },
-                { "title": "Session", "value": "{{session_title}}" },
-                { "title": "State", "value": "{{state}}" }
+                {
+                  "title": "For",
+                  "value": "{{person}}"
+                },
+                {
+                  "title": "Team",
+                  "value": "{{team}}"
+                },
+                {
+                  "title": "Session",
+                  "value": "{{session_title}}"
+                },
+                {
+                  "title": "State",
+                  "value": "{{state}}"
+                }
               ]
             }
           ],
@@ -44,6 +56,74 @@
               "url": "{{link}}"
             }
           ]
+        }
+      }
+    ]
+  },
+  "template_with_handle": {
+    "type": "message",
+    "attachments": [
+      {
+        "contentType": "application/vnd.microsoft.card.adaptive",
+        "contentUrl": null,
+        "content": {
+          "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+          "type": "AdaptiveCard",
+          "version": "1.4",
+          "body": [
+            {
+              "type": "TextBlock",
+              "text": "{{title}}",
+              "weight": "Bolder",
+              "size": "Medium",
+              "wrap": true
+            },
+            {
+              "type": "TextBlock",
+              "text": "<at>{{person}}</at> {{summary}}",
+              "wrap": true
+            },
+            {
+              "type": "FactSet",
+              "facts": [
+                {
+                  "title": "For",
+                  "value": "{{person}}"
+                },
+                {
+                  "title": "Team",
+                  "value": "{{team}}"
+                },
+                {
+                  "title": "Session",
+                  "value": "{{session_title}}"
+                },
+                {
+                  "title": "State",
+                  "value": "{{state}}"
+                }
+              ]
+            }
+          ],
+          "actions": [
+            {
+              "type": "Action.OpenUrl",
+              "title": "Open the session",
+              "url": "{{link}}"
+            }
+          ],
+          "msteams": {
+            "entities": [
+              {
+                "type": "mention",
+                "text": "<at>{{person}}</at>",
+                "mentioned": {
+                  "id": "{{handle}}",
+                  "name": "{{person}}"
+                }
+              }
+            ]
+          }
         }
       }
     ]

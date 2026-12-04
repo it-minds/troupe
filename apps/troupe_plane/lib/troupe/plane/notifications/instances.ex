@@ -342,12 +342,16 @@ defmodule Troupe.Plane.Notifications.Instances do
     :ok
   end
 
-  @doc "The template an instance posts: its own, or its preset's."
-  @spec template(Instance.t()) :: String.t()
-  def template(%Instance{template: template}) when is_binary(template), do: template
+  @doc """
+  The template an instance posts: its own, or its preset's, which for a person with a
+  `handle` may be the one that mentions them (the `teams` preset).
+  """
+  @spec template(Instance.t(), String.t() | nil) :: String.t()
+  def template(instance, handle \\ nil)
+  def template(%Instance{template: template}, _handle) when is_binary(template), do: template
 
-  def template(%Instance{preset: preset}),
-    do: Template.preset_text(preset || Template.default_preset())
+  def template(%Instance{preset: preset}, handle),
+    do: Template.preset_text(preset || Template.default_preset(), handle)
 
   @doc "The escape an instance's values are filled with: its preset's, none for a template of its own."
   @spec escape(Instance.t()) :: String.t() | nil
