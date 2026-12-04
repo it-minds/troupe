@@ -22,13 +22,13 @@ this page: a heading, a caption or a control, which states nothing the source do
 | Beta · Apache-2.0 · nothing to sign up for | docs/quick-start.md#quick-start ("Troupe is a beta, Apache-2.0, and has nothing to sign up for.") |
 | The desktop app, unsigned for now | origin/main:docs/README.md#troupe |
 | The Troupe mask (image name) | afterglow.tokens.json `mark` |
-| The quick start's first session, fix add.py, paused on its approval. (hidden caption) | **new label**; describes docs/assets/tui-session.png |
+| The quick start's first session, fix add.py, paused on its approval. (hidden caption) | **new label**; describes homepage/replay/fix-add-py.json, a recorded session of the quick start's example |
 | ↻ Replay | **new label** |
-| The played lines: session created as build · > fix add.py · Reading it first. · ✓ read_file add.py · 2 lines · add subtracts: add(2, 3) returns -1, not 5. The fix is one character, - to +. I will edit it, then run it to check. · … edit_file add.py | docs/assets/tui-session.png (the quick start's screenshot), through homepage/replay/fix-add-py.json, a placeholder until a recorded `events.jsonl` excerpt replaces it |
+| The played lines: > fix add.py · session created as build · I'll start by looking at the file. · ✓ read_file add.py · 2 lines · ✓ list_files **/* · … edit_file add.py, and the approval's diff | homepage/replay/fix-add-py.json: an excerpt of the events.jsonl of `troupe run "fix add.py" --headless` (troupe 0.52.0-beta, 2026-12-04), from its first event to its first approval_requested; the model's words are its own |
 | waiting for you | docs/assets/tui-session.png; clients/gui/apps/desktop/src/App.tsx ("Waiting for you") |
 | Change a file? | clients/gui/packages/client/src/calls.ts `callHeadline` |
 | The session wants to change a file in its workspace. | clients/gui/packages/client/src/calls.ts `callConsequence` (laptop) |
-| diff · add.py +1 −1, and the diff | docs/assets/tui-session.png |
+| diff · add.py +1 −1, and the diff | homepage/replay/fix-add-py.json (the recorded edit_file call, applied to the add.py its read_file returned) |
 | Allow once · Deny | clients/gui/apps/desktop/src/views/Approval.tsx |
 | Allow every file change for this session | clients/gui/packages/client/src/calls.ts `callScopedLabel` |
 

@@ -188,9 +188,21 @@ e = lambda text: html.escape(str(text), quote=False)
 
 
 def tool_line(glyph, cls, name, args, tail=""):
-    target = args.get("path") or args.get("command") or ""
+    target = args.get("path") or args.get("command") or args.get("pattern") or ""
     tail = f' <span class="dim">&middot; {e(tail)}</span>' if tail else ""
     return f'<span class="{cls}" aria-hidden="true">{glyph}</span> <b>{e(name)}</b> {e(target)}{tail}'
+
+
+def file_text(content):
+    """The file a read_file result shows: the tool numbers each line ("1<tab>def add..."),
+    and a file that ends in a newline gets one numbered empty line after its last."""
+    lines = content.split("\n")
+    if not all(re.match(r"\d+\t", line) for line in lines if line):
+        return content
+    lines = [line.split("\t", 1)[1] for line in lines if line]
+    if lines and lines[-1] == "":
+        lines.pop()
+    return "".join(line + "\n" for line in lines)
 
 
 def inject_replay(page):
@@ -205,7 +217,7 @@ def inject_replay(page):
         elif kind == "llm_response":
             for part in body.get("message", {}).get("content", []):
                 if part.get("type") == "text" and part.get("text", "").strip():
-                    items.append(("say", e(part["text"])))
+                    items.append(("say", e(part["text"].strip())))
         elif kind == "tool_call_started":
             # Drawn as running (⋯) where it starts; finished (✓) once it completes.
             pending.append((body["name"], len(items)))
@@ -219,6 +231,7 @@ def inject_replay(page):
             args = next((ev["data"].get("args", {}) for ev in data["events"] if ev["type"] == "tool_call_started" and ev["data"]["name"] == name), {})
             content = body.get("content", "")
             if name == "read_file" and isinstance(content, str):
+                content = file_text(content)
                 files[args.get("path", "")] = content
                 count = len(content.splitlines())
                 tail = f"{count} line" + ("" if count == 1 else "s")

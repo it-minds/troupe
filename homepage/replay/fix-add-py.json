@@ -1,59 +1,310 @@
 {
   "$comment": [
-    "PLACEHOLDER, to be replaced by an excerpt of a recorded events.jsonl.",
-    "No log of this session is in the repository. These events are written out from the session drawn in docs/assets/tui-session.png, which is the quick start's own example (docs/quick-start.md#3-a-first-session: `fix add.py` in the terminal UI), in the order and with the event types and field names a real log uses (protocol/schema/v1/events/; order as in test/fixtures/approvals/open.jsonl).",
-    "Left out on purpose, because only a real recording has them: seq, ts, prev_hash, actor, call ids, the model's name, token counts and cost. The page shows none of those.",
-    "scripts/homepage.py draws the hero's paused replay from this file at build time. When a recording exists, put its events here in the same shape (type and data, in log order) and drop this comment."
+    "An excerpt of a recorded session: the quick start's example (docs/quick-start.md#3-a-first-session), `fix add.py` in a directory holding only add.py, run on 2026-12-04 with troupe 0.52.0-beta (`troupe run \"fix add.py\" --headless`) against deepseek-v4.1-flash. The excerpt is the log from its first event to its first approval_requested, where the hero pauses.",
+    "Taken out: each event's prev_hash and v (the hash chain no longer holds once data is cut), who owns the session and its workspace path, the approval's cwd, the gateway's request ids, the instruction files loaded (instructions_loaded keeps its place, empty), and an llm_request's tool list and prompt sizes. Nothing was added or reworded.",
+    "scripts/homepage.py draws the hero's paused replay from this file at build time: it draws an llm_response's text parts, not its reasoning."
   ],
-  "source": "docs/assets/tui-session.png",
+  "source": "a recorded events.jsonl, 2026-12-04",
   "events": [
-    { "type": "session_created", "data": { "kind": "local", "profile": "build" } },
-    { "type": "user_input", "data": { "source": "user", "text": "fix add.py" } },
-    { "type": "llm_request", "data": {} },
     {
-      "type": "llm_response",
+      "seq": 1,
+      "ts": "2026-12-04T23:47:35.915000Z",
+      "type": "agent_started",
+      "actor": {
+        "kind": "system"
+      },
       "data": {
-        "message": {
-          "role": "assistant",
-          "content": [
-            { "type": "text", "text": "Reading it first." },
-            { "type": "tool_use", "name": "read_file", "input": { "path": "add.py" } }
-          ]
-        }
+        "mode": "primary",
+        "profile": "build"
       }
     },
-    { "type": "tool_call_started", "data": { "name": "read_file", "args": { "path": "add.py" } } },
     {
-      "type": "tool_call_completed",
-      "data": { "name": "read_file", "ok": true, "content": "def add(a, b):\n    return a - b\n" }
-    },
-    { "type": "llm_request", "data": {} },
-    {
-      "type": "llm_response",
+      "seq": 2,
+      "ts": "2026-12-04T23:47:35.951000Z",
+      "type": "input_accepted",
+      "actor": {
+        "kind": "system"
+      },
       "data": {
+        "author": "user",
+        "command_id": "in-J-lGAK-Nhlo"
+      }
+    },
+    {
+      "seq": 3,
+      "ts": "2026-12-04T23:47:35.964000Z",
+      "type": "user_input",
+      "actor": {
+        "kind": "system"
+      },
+      "data": {
+        "command_id": "in-J-lGAK-Nhlo",
+        "source": "user",
+        "text": "fix add.py"
+      }
+    },
+    {
+      "seq": 4,
+      "ts": "2026-12-04T23:47:36.004000Z",
+      "type": "session_created",
+      "actor": {
+        "kind": "system"
+      },
+      "data": {
+        "kind": "local",
+        "profile": "build",
+        "visibility": "private"
+      }
+    },
+    {
+      "seq": 5,
+      "ts": "2026-12-04T23:47:36.953000Z",
+      "type": "instructions_loaded",
+      "actor": {
+        "kind": "system"
+      },
+      "data": {}
+    },
+    {
+      "seq": 6,
+      "ts": "2026-12-04T23:47:36.997000Z",
+      "type": "llm_request",
+      "actor": {
+        "kind": "system"
+      },
+      "data": {
+        "model": "deepseek-v4.1-flash",
+        "profile": "build",
+        "message_count": 1
+      }
+    },
+    {
+      "seq": 7,
+      "ts": "2026-12-04T23:47:38.034000Z",
+      "type": "llm_response",
+      "actor": {
+        "kind": "system"
+      },
+      "data": {
+        "gateway": {
+          "cost_micros": 4607,
+          "priced_locally": true
+        },
         "message": {
-          "role": "assistant",
           "content": [
             {
-              "type": "text",
-              "text": "add subtracts: add(2, 3) returns -1, not 5. The fix is one character, - to +. I will edit it, then run it to check."
+              "text": "I'll start by looking at the file.\n\n",
+              "type": "text"
             },
             {
-              "type": "tool_use",
-              "name": "edit_file",
-              "input": { "path": "add.py", "old_string": "return a - b", "new_string": "return a + b" }
+              "id": "chatcmpl-tool-ae1a4cab6cb551ea",
+              "input": {
+                "path": "add.py"
+              },
+              "name": "read_file",
+              "type": "tool_use"
+            },
+            {
+              "id": "chatcmpl-tool-984976f02144957f",
+              "input": {
+                "pattern": "**/*"
+              },
+              "name": "list_files",
+              "type": "tool_use"
             }
-          ]
+          ],
+          "role": "assistant"
+        },
+        "model": "deepseek-v4.1-flash",
+        "stop_reason": "tool_use",
+        "usage": {
+          "cache_read": 0,
+          "cache_write": 0,
+          "input_tokens": 7447,
+          "output_tokens": 77
         }
       }
     },
     {
+      "seq": 8,
+      "ts": "2026-12-04T23:47:38.035000Z",
       "type": "tool_call_started",
-      "data": { "name": "edit_file", "args": { "path": "add.py", "old_string": "return a - b", "new_string": "return a + b" } }
+      "actor": {
+        "kind": "system"
+      },
+      "data": {
+        "args": {
+          "path": "add.py"
+        },
+        "call_id": "chatcmpl-tool-ae1a4cab6cb551ea",
+        "name": "read_file"
+      }
     },
     {
+      "seq": 9,
+      "ts": "2026-12-04T23:47:38.036000Z",
+      "type": "tool_call_started",
+      "actor": {
+        "kind": "system"
+      },
+      "data": {
+        "args": {
+          "pattern": "**/*"
+        },
+        "call_id": "chatcmpl-tool-984976f02144957f",
+        "name": "list_files"
+      }
+    },
+    {
+      "seq": 10,
+      "ts": "2026-12-04T23:47:38.056000Z",
+      "type": "tool_call_completed",
+      "actor": {
+        "kind": "system"
+      },
+      "data": {
+        "call_id": "chatcmpl-tool-ae1a4cab6cb551ea",
+        "content": "1\tdef add(a, b):\n2\t    return a - b\n3\t",
+        "name": "read_file",
+        "ok": true
+      }
+    },
+    {
+      "seq": 11,
+      "ts": "2026-12-04T23:47:38.056000Z",
+      "type": "tool_call_completed",
+      "actor": {
+        "kind": "system"
+      },
+      "data": {
+        "call_id": "chatcmpl-tool-984976f02144957f",
+        "content": "add.py",
+        "name": "list_files",
+        "ok": true
+      }
+    },
+    {
+      "seq": 12,
+      "ts": "2026-12-04T23:47:38.057000Z",
+      "type": "tool_results",
+      "actor": {
+        "kind": "system"
+      },
+      "data": {
+        "results": [
+          {
+            "content": [
+              {
+                "content": "1\tdef add(a, b):\n2\t    return a - b\n3\t",
+                "error": false,
+                "tool_use_id": "chatcmpl-tool-ae1a4cab6cb551ea",
+                "type": "tool_result"
+              },
+              {
+                "content": "add.py",
+                "error": false,
+                "tool_use_id": "chatcmpl-tool-984976f02144957f",
+                "type": "tool_result"
+              }
+            ],
+            "role": "user"
+          }
+        ]
+      }
+    },
+    {
+      "seq": 13,
+      "ts": "2026-12-04T23:47:38.063000Z",
+      "type": "llm_request",
+      "actor": {
+        "kind": "system"
+      },
+      "data": {
+        "model": "deepseek-v4.1-flash",
+        "profile": "build",
+        "message_count": 3
+      }
+    },
+    {
+      "seq": 14,
+      "ts": "2026-12-04T23:47:39.112000Z",
+      "type": "llm_response",
+      "actor": {
+        "kind": "system"
+      },
+      "data": {
+        "gateway": {
+          "cost_micros": 4790,
+          "priced_locally": true
+        },
+        "message": {
+          "content": [
+            {
+              "provider": "openai",
+              "redacted": false,
+              "signature": null,
+              "text": "Simple fix. The bug is `a - b` should be `a + b`. There's no test file. Let me check git status maybe. Just fix.\n\nShould I add a test? The repo has only add.py. Let's keep it minimal but verify with a quick run.",
+              "type": "reasoning"
+            },
+            {
+              "id": "chatcmpl-tool-a0149233a4d4033e",
+              "input": {
+                "new_string": "    return a + b",
+                "old_string": "    return a - b",
+                "path": "add.py"
+              },
+              "name": "edit_file",
+              "type": "tool_use"
+            }
+          ],
+          "role": "assistant"
+        },
+        "model": "deepseek-v4.1-flash",
+        "stop_reason": "tool_use",
+        "usage": {
+          "cache_read": 0,
+          "cache_write": 0,
+          "input_tokens": 7561,
+          "output_tokens": 141
+        }
+      }
+    },
+    {
+      "seq": 15,
+      "ts": "2026-12-04T23:47:39.113000Z",
+      "type": "tool_call_started",
+      "actor": {
+        "kind": "system"
+      },
+      "data": {
+        "args": {
+          "new_string": "    return a + b",
+          "old_string": "    return a - b",
+          "path": "add.py"
+        },
+        "call_id": "chatcmpl-tool-a0149233a4d4033e",
+        "name": "edit_file"
+      }
+    },
+    {
+      "seq": 16,
+      "ts": "2026-12-04T23:47:39.114000Z",
       "type": "approval_requested",
-      "data": { "tool": "edit_file", "args": { "path": "add.py", "old_string": "return a - b", "new_string": "return a + b" } }
+      "actor": {
+        "kind": "system"
+      },
+      "data": {
+        "agent_path": [
+          "root"
+        ],
+        "args": {
+          "new_string": "    return a + b",
+          "old_string": "    return a - b",
+          "path": "add.py"
+        },
+        "call_id": "chatcmpl-tool-a0149233a4d4033e",
+        "tool": "edit_file"
+      }
     }
   ]
 }
