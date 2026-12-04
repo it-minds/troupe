@@ -30,6 +30,7 @@
 // fake worker does: a test that passes against a fake that agrees with the client by
 // construction has proved nothing.
 
+import { FakeSchedules } from "./schedules.js";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { WebSocketServer, type WebSocket } from "ws";
@@ -94,6 +95,8 @@ interface Session {
   lifespan?: "throwaway" | "normal" | "persistent";
   /** Sensitive since when and by what (troupe #1239), as a row says it; nothing clears it. */
   sensitive?: Record<string, unknown> | null;
+  /** What started it, where something did: a schedule on this computer (troupe #1282). */
+  origin?: { kind: string; schedule?: string } | null;
   /** The task list, as the last `todo_updated` in its log left it. */
   todos?: Array<{ id: string; content: string; status: string }>;
   /** How a private session's sealing stands here, as `session.list` says it. */
@@ -788,6 +791,8 @@ evoked where nothing is set and there was a sign-in. */
   private readonly servesAgents: boolean;
   private nextId = 1;
   private restarts = 0;
+  /** The schedules on this computer, and whether the daemon starts at login (troupe #1282). */
+  readonly schedules = new FakeSchedules();
   /** Who hears each session's `presence:<id>` topic. */
   private readonly presenceHeard = new Map<string, Set<(data: Record<string, unknown>) => void>>();
 
@@ -2532,6 +2537,19 @@ evoked where nothing is set and there was a sign-in. */
         if (!this.servesOnboard) return reply(ws, id, null, { code: -32601, message: "method_not_found", data: { method } });
         return this.onboardCall(ws, id, method, params);
 
+      case "schedule.list":
+      case "schedule.put":
+      case "schedule.set":
+      case "schedule.remove":
+      case "schedule.run":
+      case "daemon.login.set": {
+        const answer = this.schedules.call(method, params, (schedule) => this.seed(schedule.workspace, { origin: { kind: "schedule", schedule: schedule.name }, state: "dormant" }).id);
+        if ("error" in answer) return reply(ws, id, null, answer.error);
+        reply(ws, id, answer.result);
+        if (method !== "schedule.list") for (const c of this.clients) notify(c.ws, "schedules.changed", {});
+        return;
+      }
+
       case "agents.list":
       case "agents.get":
       case "agents.validate":
@@ -3474,6 +3492,7 @@ evoked where nothing is set and there was a sign-in. */
       config: { watch: s.watch },
       remote: s.remote ?? null,
       sensitive: s.sensitive ?? null,
+      origin: s.origin ?? null,
     };
   }
 }

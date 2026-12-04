@@ -69,7 +69,7 @@ describe("the rail's groups", () => {
   it("are the work both have, the platform's and this computer's, each side's state in a row at the foot", async () => {
     const at = await rail();
     expect(heads(at)).toEqual(["On the platform", "On this computer"]);
-    expect(items(at)).toEqual(["Sessions 12", "Waiting for you", "Review", "Artifacts", "Memory", "Profiles", "Your triggers", "This computer4", "Agents", "Tools and skills", "Appearance", "Notifications", "Setup✓"]);
+    expect(items(at)).toEqual(["Sessions 12", "Waiting for you", "Review", "Artifacts", "Memory", "Profiles", "Your triggers", "This computer4", "Agents", "Schedules", "Tools and skills", "Appearance", "Notifications", "Setup✓"]);
     expect(rows(at)).toEqual(["This computer: Connected", "Platform: Connected"]);
     expect(at.querySelector(".rail-group.dim")).toBeNull();
   });
@@ -123,7 +123,7 @@ describe("the rail's groups", () => {
     expect(planeSide({ signedIn: true, listError: "502", offline: false, expired: false, refused: false }).word).toBe("Reconnecting…");
   });
 
-  it("open each row's page", async () => {
+  it("open each row's details", async () => {
     const went: string[] = [];
     const at = await rail({ onLocalRow: () => went.push("local"), onPlaneRow: () => went.push("plane") });
     for (const b of at.querySelectorAll<HTMLButtonElement>(".conn button")) b.click();

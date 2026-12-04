@@ -34,6 +34,7 @@ defmodule Troupe.Gateway.Dispatch do
     Presence,
     Private,
     Remote,
+    Schedules,
     Sensitive,
     Session,
     Setup,
@@ -51,6 +52,7 @@ defmodule Troupe.Gateway.Dispatch do
   alias Troupe.Protocol.Error
   alias Troupe.Protocol.Event
   alias Troupe.Session.{ClientTools, Log, Proposals, Writers}
+  alias Troupe.Session.Log.Source
   alias Troupe.Session.MCP, as: LocalMCP
   alias Troupe.Sessions.{Index, Title, Unseen}
   alias Troupe.Sessions.Lifespan, as: Lasting
@@ -312,6 +314,16 @@ defmodule Troupe.Gateway.Dispatch do
     "skills.discover" => :observe,
     "skills.add" => :admin,
     "skills.remove" => :admin,
+    # The schedules on this computer (#1282): reading them says nothing a status line may
+    # not; putting, switching, removing and running one decide what this machine runs, as
+    # `mcp.add` does. Whether the daemon starts at login is the machine's own, as `setup`'s
+    # answer is.
+    "schedule.list" => :observe,
+    "schedule.put" => :admin,
+    "schedule.set" => :admin,
+    "schedule.remove" => :admin,
+    "schedule.run" => :admin,
+    "daemon.login.set" => :admin,
     # Stopping the daemon between turns, so `troupe update` can replace its release
     # (Decision 865): the machine's own, and it ends every client's connection.
     "daemon.stop" => :admin,
@@ -347,6 +359,11 @@ defmodule Troupe.Gateway.Dispatch do
          :ok <- local_only(method, params, context) do
       method |> idempotent(params, context) |> created(method, context)
     end
+  rescue
+    # A read that reached before what a pod's reader holds of a log, whose earlier part
+    # could not be fetched: not answered from part of it.
+    error in Source.Unreachable ->
+      {:error, Error.new(:unavailable, %{session_id: error.session_id, reason: Exception.message(error)})}
   end
 
   # -- Local only ---------------------------------------------------------------
@@ -804,6 +821,8 @@ defmodule Troupe.Gateway.Dispatch do
   # The agents a session here could run, each whole, checked, written and taken away
   # (`Troupe.Gateway.Agents`, Decisions 825, 829 and 841). Writing them is the daemon's.
   defp handle("agents." <> _ = method, params, _context), do: Agents.call(method, params)
+  defp handle("schedule." <> _ = method, params, _context), do: Schedules.call(method, params)
+  defp handle("daemon.login.set", params, _context), do: Schedules.call("daemon.login.set", params)
 
   # The slash commands a client may offer for this session (Decision 698): the harness's
   # table, then one entry per primary agent, described by its definition. The agents are
@@ -881,13 +900,16 @@ defmodule Troupe.Gateway.Dispatch do
          {:ok, from} <- subscribe_from(params) do
       level = if Map.get(params, "level") == "summary", do: :summary, else: :detail
 
+      # Where the replay starts, and the log held back to it, before anything is registered:
+      # a cursor a pod's reader cannot fetch back to is refused with nothing subscribed.
+      {checkpoint, asked} = start_at(kind, from, session_id, params)
+      {from_seq, first_seq} = held(kind, session_id, asked)
+
       # Register before reading the head, so an event published during the replay is
       # delivered after it rather than lost between the two.
       :ok = Session.subscribe(topic)
 
       head_seq = if session_id, do: Troupe.head_seq(session_id), else: 0
-
-      {checkpoint, from_seq} = start_at(kind, from, session_id, params)
 
       replay =
         case {kind, from_seq} do
@@ -904,7 +926,11 @@ defmodule Troupe.Gateway.Dispatch do
         replay: replay
       }
 
-      answer = subscribe_answer(kind, from, subscription.id, head_seq, checkpoint, from_seq)
+      answer =
+        kind
+        |> subscribe_answer(from, subscription.id, head_seq, checkpoint, from_seq)
+        |> then(&if(first_seq, do: Map.put(&1, "first_seq", first_seq), else: &1))
+
       {:ok, answer, {:subscribed, subscription}}
     end
   end
@@ -915,7 +941,7 @@ defmodule Troupe.Gateway.Dispatch do
     with {:ok, session_id} <- fetch(params, "session_id"),
          {:ok, before} <- seq_param(params, "before"),
          {:ok, limit} <- events_limit(params),
-         {:ok, _session} <- lookup(session_id) do
+         :ok <- known(session_id) do
       {events, more} = Troupe.events_before(session_id, before, limit)
       {:ok, %{"events" => Enum.map(events, &Event.to_json/1), "more" => more}}
     end
@@ -2899,16 +2925,15 @@ defmodule Troupe.Gateway.Dispatch do
     end
   end
 
-  # The live session's table where there is one, and the log's `mounts_resolved` where
+  # The live session's table where there is one, and the log's latest `mounts_resolved`, found
+  # back from the head (`Troupe.last_of/2`, so a pod's reader fetches no further), where
   # there is not — a dormant session still has a mount table, and a client reading one
   # must be confined by the same rules the agent was. With the scratchpad's `scratch:/`
-  # first and read-only (Decision 870): a client reads a document there, and only `show`
+  # first and read-only: a client reads a document there, and only `show`
   # writes one.
   defp mounted(session_id, workspace) do
     mounts =
-      case Troupe.replay_from(session_id, 0)
-           |> Enum.reverse()
-           |> Enum.find(&(&1.type == "mounts_resolved")) do
+      case Troupe.last_of(session_id, &(&1.type == "mounts_resolved")) do
         nil -> workspace.mounts
         event -> Mounts.from_json(event.data)
       end
@@ -3072,6 +3097,24 @@ defmodule Troupe.Gateway.Dispatch do
   defp start_at(:session, :checkpoint, session_id, _params), do: from_checkpoint(session_id)
   defp start_at(_kind, _from, _session_id, params), do: {nil, Map.get(params, "from_seq")}
 
+  # From the start, of a log a pod's reader holds from a later seq: replayed from the first
+  # it holds and the answer says which (`first_seq`), never as if that were seq 1; a client
+  # pages back before it with `session.events`. Any other cursor below it is a client that
+  # has the events up to it, and the reader fetches back to it (`Troupe.replay_from/2`).
+  defp held(:session, session_id, 0) do
+    case Troupe.first_held(session_id) do
+      1 -> {0, nil}
+      first -> {first - 1, first}
+    end
+  end
+
+  defp held(:session, session_id, from_seq) when is_integer(from_seq) and from_seq > 0 do
+    :ok = Source.reach!(session_id, from_seq + 1)
+    {from_seq, nil}
+  end
+
+  defp held(_kind, _session_id, from_seq), do: {from_seq, nil}
+
   # A presence subscription has no head to be at and nothing to catch up on. Saying `0`
   # rather than the session's head is the honest answer: a client that treated it as a
   # cursor would be holding a number that means nothing on this topic.
@@ -3122,12 +3165,7 @@ defmodule Troupe.Gateway.Dispatch do
 
   # Presence is about a session, so the session has to be one — the same check, because
   # "who is looking at s-nonexistent" is a question with no answer rather than an empty one.
-  defp ensure_exists(kind, session_id) when kind in [:session, :presence] do
-    case lookup(session_id) do
-      {:ok, _} -> :ok
-      error -> error
-    end
-  end
+  defp ensure_exists(kind, session_id) when kind in [:session, :presence], do: known(session_id)
 
   # An *activating* command brings a dormant session's tree back before it takes
   # effect. Reads deliberately do not: a session that woke up because someone looked at
@@ -3163,6 +3201,14 @@ defmodule Troupe.Gateway.Dispatch do
       {:error, reason} ->
         {:error, Error.new(:unavailable, %{reason: inspect(reason)})}
     end
+  end
+
+  # Whether the session is here, its row unread: what a read of the log itself asks, so a log
+  # a pod's reader holds from a later seq is not fetched whole for the row.
+  defp known(session_id) do
+    if Troupe.session_known?(session_id),
+      do: :ok,
+      else: {:error, Error.new(:not_found, %{kind: "session", id: session_id})}
   end
 
   defp lookup(session_id) do
@@ -3525,7 +3571,10 @@ defmodule Troupe.Gateway.Dispatch do
       # has it now, and who is steering it from where (`Troupe.Gateway.Remote`).
       "remote" => Remote.describe(session.id),
       # Sensitive since when and by what (#1239), `{at, by, how}`, or nil: as a plane's row.
-      "sensitive" => Map.get(session, :sensitive)
+      "sensitive" => Map.get(session, :sensitive),
+      # What started it, where something did: `{kind: schedule, schedule}` for a schedule on
+      # this computer, as a plane's row names the trigger of a run; nil for a person's.
+      "origin" => Map.get(session, :origin)
     }
     |> Map.merge(kept_json(session))
     # How long it lasts (#1209): `throwaway`, `normal` or `persistent`, and `erases_at` for a

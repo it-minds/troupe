@@ -39,6 +39,9 @@ beforeAll(async () => {
   await waitFor(code, "the code to enter");
   harness.idp.approve("ada@example.com", "Ada");
   await waitFor(() => nav("This computer"), "the rail");
+  // The daemon handed the sign-in: from here every test's app finds it linked at its first
+  // answer, and never remounts the screen under a test for a link that came later.
+  await waitFor(() => daemon!.linked?.subject === "ada@example.com", "the daemon linked to Ada");
   first.unmount();
 });
 
@@ -60,6 +63,10 @@ afterEach(() => {
 async function modelsWith(defaults: Record<string, unknown>): Promise<void> {
   harness!.plane.setClientDefaults(defaults);
   unmount = render(<App />).unmount;
+  // The app remounts a screen entered before its daemon was linked once the link is in,
+  // and the remount takes back a fill nobody typed: This computer is entered after the
+  // daemon answered, linked, as the rail says once it has.
+  await waitFor(() => document.querySelector('button[aria-label="This computer: Connected"]'), "the daemon answering");
   (await waitFor(() => nav("This computer"), "the rail")).click();
   await waitFor(() => says("Models"), "the Models panel");
 }

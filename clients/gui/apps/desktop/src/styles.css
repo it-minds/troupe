@@ -795,7 +795,7 @@ button.wordmark:hover:not(:disabled) {
 
 /* How each side the install has stands, said once, above who you are: a dot and a word.
    Connected is the machine's cyan, lit; on its way is amber, pulsing; down is a ring in
-   the reserved colour. Each row opens the page that explains its side. */
+   the reserved colour. Each row opens its connection's details (below). */
 .conn {
   flex: none;
   margin: var(--space-1) 10px 0;
@@ -826,45 +826,106 @@ button.wordmark:hover:not(:disabled) {
   filter: none;
   background: var(--bg-hover);
 }
-.conn .dot {
+.conn .dot,
+.conn-side .dot {
   flex: none;
   width: 8px;
   height: 8px;
   border-radius: 50%;
 }
-.conn .where {
+.conn .where,
+.conn-side .where {
   flex: 1 1 auto;
   font: 700 13px/1.3 var(--font-sans);
   color: var(--text-primary);
 }
-.conn .state {
+.conn .state,
+.conn-side .state {
   margin-left: auto;
   font: var(--t-micro);
 }
-.conn .ok .dot {
+.conn .ok .dot,
+.conn-side.ok .dot {
   background: var(--running-solid);
   box-shadow: 0 0 8px var(--running-solid);
 }
-.conn .ok .state {
+.conn .ok .state,
+.conn-side.ok .state {
   color: var(--running-fg);
 }
-.conn .busy .dot {
+.conn .busy .dot,
+.conn-side.busy .dot {
   background: var(--queued-fg);
   animation: pulse var(--dur-pulse) var(--ease-standard) infinite;
 }
-.conn .busy .state {
+.conn .busy .state,
+.conn-side.busy .state {
   color: var(--queued-fg);
 }
-.conn .down .dot {
+.conn .down .dot,
+.conn-side.down .dot {
   border: 1.5px solid var(--accent);
 }
-.conn .down .state {
+.conn .down .state,
+.conn-side.down .state {
   color: var(--waiting-fg);
 }
 @media (prefers-reduced-motion: reduce) {
-  .conn .busy .dot {
+  .conn .busy .dot,
+  .conn-side.busy .dot {
     animation: none;
   }
+}
+/* A connection's details, opened from its row: a dialog on the one scrim, standing beside
+   the rail's foot where the rows are and sliding in from the rail. Its head is the row
+   opened, its body the facts, its foot the side's actions. On a phone, where the rows are
+   in the menu's sheet, it stands where any dialog does. */
+.scrim.beside-rail {
+  place-items: end start;
+  padding-left: calc(var(--rail-width) + var(--space-2));
+}
+.dialog.conn-panel {
+  width: min(420px, 100%);
+  animation: conn-panel-in var(--dur-base) var(--ease-enter);
+}
+@keyframes conn-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dialog.conn-panel {
+    animation: none;
+  }
+}
+@media (max-width: 719px) {
+  .scrim.beside-rail {
+    place-items: center;
+    padding: var(--space-4);
+  }
+}
+.conn-panel-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+  border-bottom: var(--bw-hairline) solid var(--border-hairline);
+}
+.conn-side {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.conn-panel .facts {
+  margin-bottom: 0;
+}
+/* An error is said in full, wrapped wherever it has to be, never cut. */
+.conn-panel .facts dd.said {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .rail .me,
 .nav-sheet .me {
@@ -7941,6 +8002,14 @@ details.under-hood[open] > summary::before {
 }
 
 /* -- a person's own triggers (troupe #1235) ---------------------------------------- */
+
+/* The schedules on this computer (troupe #1282) use the same rows, inset as the head is. */
+.listing.local-schedules {
+  padding-inline: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
 
 .own-trigger-list {
   list-style: none;

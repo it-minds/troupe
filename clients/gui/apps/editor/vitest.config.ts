@@ -10,7 +10,7 @@ export default mergeConfig(
       environment: "jsdom",
       include: ["test/**/*.test.ts"],
       testTimeout: 30_000,
-      sequence: { shuffle: process.env["TROUPE_TEST_SHUFFLE"] === "1" },
+      // Shuffled at full parallelism by `pnpm test:load`, as the apps' are.
     },
   }),
 );

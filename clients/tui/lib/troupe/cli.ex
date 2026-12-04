@@ -28,6 +28,7 @@ defmodule Troupe.CLI do
           | :memory
           | :artifacts
           | :profiles
+          | :schedule
           | :models
           | :doctor
           | :instructions_check
@@ -98,7 +99,8 @@ defmodule Troupe.CLI do
           status: boolean(),
           blame: boolean(),
           artifacts: map() | nil,
-          profiles: map() | nil
+          profiles: map() | nil,
+          schedule: map() | nil
         }
 
   @switches [
@@ -313,6 +315,46 @@ defmodule Troupe.CLI do
      "what NAME gives a session before you start one: agents (and those not here, with why), tools and MCP servers " <>
        "with whose access, the model, reach, limits and your teams; --json is the plane's answer as it came",
      [["profiles", "code"], ["profiles", "code", "--json"]]},
+    {"troupe schedule list [--json]",
+     "the schedules on this computer: each a prompt the daemon starts a session on at the times its cron says, " <>
+       "while it is up; whether it is on and when it runs next, its allow list, budget and turns, and how its last run ended",
+     [["schedule", "list"], ["schedule", "list", "--json"]]},
+    {~s(troupe schedule add NAME --cron "MIN HOUR DAY MONTH WEEKDAY" --prompt "TEXT" [--workspace DIR] [--agent AGENT] [--allow RULE]... [--budget DOLLARS] [--max-turns N]),
+     "put a prompt on a schedule (five fields of cron, UTC) in DIR or here: a run takes the --allow rules " <>
+       "unasked (shell(git), web_fetch, mcp(server.tool)) and every other call that asks is answered no; it " <>
+       "stops at --budget ($1.00 unless given) and --max-turns (40). A name there already is changed",
+     [
+       ["schedule", "add", "nightly", "--cron", "0 2 * * *", "--prompt", "run the tests"],
+       [
+         "schedule",
+         "add",
+         "monday",
+         "--cron",
+         "0 7 * * 1",
+         "--prompt",
+         "summarise",
+         "--workspace",
+         ".",
+         "--agent",
+         "plan",
+         "--allow",
+         "shell(git log)",
+         "--allow",
+         "web_fetch",
+         "--budget",
+         "2.50",
+         "--max-turns",
+         "20"
+       ]
+     ]},
+    {"troupe schedule on|off|remove|run-now NAME",
+     "switch a schedule on or off, take it away (its runs' sessions stay), or fire it once now to try it",
+     [
+       ["schedule", "on", "nightly"],
+       ["schedule", "off", "nightly"],
+       ["schedule", "remove", "nightly"],
+       ["schedule", "run-now", "nightly"]
+     ]},
     {"troupe models [--refresh]",
      "what each provider serves, its window and its price; asked again when stale, or now with --refresh",
      [["models", "--refresh"]]},
@@ -470,6 +512,13 @@ defmodule Troupe.CLI do
          do: {:ok, %{base | mode: :profiles, profiles: asked}}
   end
 
+  # `troupe schedule …`: the schedules on this computer, with options of their own.
+  def parse(["schedule" | rest]) do
+    with {:ok, asked} <- Troupe.CLI.Schedule.parse(rest),
+         {:ok, base} <- parse_argv([]),
+         do: {:ok, %{base | mode: :schedule, schedule: asked}}
+  end
+
   def parse(argv), do: parse_argv(argv)
 
   defp optional_values([flag, value | rest], flags, acc, values) when is_binary(value) do
@@ -559,7 +608,8 @@ defmodule Troupe.CLI do
       status: Keyword.get(opts, :status, false),
       blame: Keyword.get(opts, :blame, false),
       artifacts: nil,
-      profiles: nil
+      profiles: nil,
+      schedule: nil
     }
 
     cond do

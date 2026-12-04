@@ -415,6 +415,8 @@ defmodule Troupe.Config.Permissions do
     do: "the profile #{profile}, in a sensitive session"
   # A trigger's terms allow what its runs need, named by the trigger that runs them.
   def scope(%{layer: :trigger, source: trigger}), do: "the terms of the trigger #{trigger}"
+  # A schedule on this computer allows what its runs need, named by the schedule.
+  def scope(%{layer: :schedule, source: name}), do: "the allow list of the schedule #{name}"
 
   def scope(%{layer: layer, source: source}) do
     shown = if source, do: " (#{Troupe.Paths.display(source)})", else: ""
@@ -462,6 +464,7 @@ defmodule Troupe.Config.Permissions do
   defp source(%{layer: :sensitive, origin: _file, source: path}) when is_binary(path), do: Troupe.Paths.display(path)
   defp source(%{layer: :sensitive, source: profile}), do: profile
   defp source(%{layer: :trigger, source: trigger}), do: trigger
+  defp source(%{layer: :schedule, source: name}), do: name
   defp source(%{source: nil}), do: nil
   defp source(%{source: path}), do: Troupe.Paths.display(path)
 end

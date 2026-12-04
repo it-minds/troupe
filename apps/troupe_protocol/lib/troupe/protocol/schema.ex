@@ -1800,6 +1800,31 @@ defmodule Troupe.Protocol.Schema do
         "name" => optional(:string),
         "include" => optional(:string)
       },
+      # The schedules on this computer (#1282), the daemon's only; a pod refuses them. A put
+      # of a name there edits it with what is sent; `cron` is five fields in UTC, `allow`
+      # per-tool rules a run takes unasked. `schedule.run` fires one once, on or off.
+      "schedule.list" => %{},
+      "schedule.put" => %{
+        "command_id" => required(:string),
+        "name" => required(:string),
+        "cron" => optional(:string),
+        "workspace" => optional(:string),
+        "prompt" => optional(:string),
+        "agent" => optional(:string),
+        "allow" => optional({:array, :string}),
+        "budget_micros" => optional(:integer),
+        "max_turns" => optional(:integer)
+      },
+      "schedule.set" => %{
+        "command_id" => required(:string),
+        "name" => required(:string),
+        "enabled" => required(:boolean)
+      },
+      "schedule.remove" => %{"command_id" => required(:string), "name" => required(:string)},
+      "schedule.run" => %{"command_id" => required(:string), "name" => required(:string)},
+      # Whether the daemon starts at login, as `troupe daemon login on|off` sets it: a
+      # schedule fires only while the daemon is up.
+      "daemon.login.set" => %{"command_id" => required(:string), "at_login" => required(:boolean)},
       # Stop between turns, for `troupe update` (Decision 865) — the daemon's only; a
       # worker answers `method_not_found`. The answer is `stopping`, or why not.
       "daemon.stop" => %{}
@@ -1814,7 +1839,8 @@ defmodule Troupe.Protocol.Schema do
   is nothing to dial back to, and a laptop behind a NAT could not be dialled anyway.
   `config.changed` is a notification, with no answer: the daemon telling every client
   that a settings file it writes has changed (#57), so one client shows what another set.
-  `agents.changed` is one too, for an agent a client saved or took away (Decision 841).
+  `agents.changed` is one too, for an agent a client saved or took away, and
+  `schedules.changed` for the schedules on this computer (#1282).
   """
   @spec server_requests() :: %{String.t() => shape()}
   def server_requests do
@@ -1838,7 +1864,10 @@ defmodule Troupe.Protocol.Schema do
         "path" => required(:string),
         "action" => required(:string),
         "workspace" => optional(:string)
-      }
+      },
+      # The schedules on this computer changed (#1282): one put, switched, removed, or a
+      # run begun or ended. A client lists them again.
+      "schedules.changed" => %{}
     }
   end
 

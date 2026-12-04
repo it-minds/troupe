@@ -107,6 +107,36 @@ upgrade it refuses is a warning in its log, naming the origin. `BROWSER`, where 
 is what the address is opened with; on Linux and macOS the browser is given a page that
 only you can read, which sends it on, so the token is never on a command line.
 
+## Schedules on this computer
+
+A schedule is a prompt the daemon starts a session on at the times a cron says (five
+fields, UTC), in a folder on this computer: a nightly test run, a morning summary of a
+repository. The daemon keeps them in `schedules.json` beside the session index and fires
+each one that is on at its minute while it is up; a minute it was down is not caught up.
+
+```sh
+troupe schedule add nightly --cron "0 2 * * *" --prompt "Run the tests and say what failed" \
+  --workspace ~/code/app --allow "shell(mix test)" --budget 2 --max-turns 20
+troupe schedule list
+troupe schedule off nightly     # on, remove and run-now the same way
+```
+
+A run is a session with nobody there to answer. Its `--allow` rules are one more layer of
+[rules](configuration.md#per-tool-permission-rules) it runs a tool on unasked, and every other call that would
+ask is answered no, the refusal in its log; a rule of yours that asks or denies a tool
+still wins over the schedule's allow. It stops at its budget (a dollar unless given)
+and at its turns (40). A firing while the last run is still awake starts nothing and is
+written as skipped. Each schedule keeps its last run: when it fired, its session, and how
+it ended (done, refused, stopped at its budget or its turns, failed, interrupted by the
+daemon stopping). Its session is under Local only, says the schedule in its origin, and is
+listed as "on a schedule" in the session lists.
+
+`/schedules` in the terminal lists them and opens a run's session; the desktop app's
+Schedules page, under On this computer, lists, adds, switches, runs and removes them. A
+schedule runs only while the daemon is up, so turn on [start at login](#start-at-login):
+the page offers it where it is off. Nothing here asks the platform; a prompt on a schedule
+there, run as you on a profile, is a [trigger of your own](reruns.md#a-schedule-of-your-own).
+
 ## Configuration
 
 The daemon reads the same files as every client: the organisation's defaults, your

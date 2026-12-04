@@ -20,10 +20,9 @@ export default mergeConfig(
       environment: "jsdom",
       include: ["test/**/*.test.tsx"],
       testTimeout: 30_000,
-      // The nightly's flake hunt runs the files and the tests in each in an order of its
-      // own every time (TROUPE_TEST_SHUFFLE=1), so a test that leans on another's
-      // leftovers fails there rather than in somebody's pull request.
-      sequence: { shuffle: process.env["TROUPE_TEST_SHUFFLE"] === "1" },
+      // In the files' order here; `pnpm test:load` (the light check and the nightly's flake
+      // hunt) runs them shuffled at full parallelism, so a test that leans on another's
+      // leftovers or on a quiet machine fails there rather than in a release.
     },
   }),
 );

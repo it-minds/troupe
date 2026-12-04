@@ -3726,7 +3726,10 @@ defmodule Troupe.Plane.Harness do
         "session_id" => session.id,
         "team" => team_name(session),
         "epoch" => session.epoch,
-        "owner_subject" => session.owner_subject
+        "owner_subject" => session.owner_subject,
+        # The latest checkpoint a seal reported: the reader restores from its segment on and
+        # fetches what lies before only when a read reaches there. None restores everything.
+        "checkpoint_seq" => session.checkpoint_seq
       })
 
       {:ok, endpoint_for(session, worker, user, role, mode: "read")}

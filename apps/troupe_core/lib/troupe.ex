@@ -21,6 +21,7 @@ defmodule Troupe do
   alias Troupe.Onboard.Notice
   alias Troupe.Protocol.{Event, Origin}
   alias Troupe.Session.{Approvals, Blobs, Checkpoint, History, Log, Questions, Watcher}
+  alias Troupe.Session.Log.Source
   alias Troupe.Sessions.{Archive, Fork, Index, Lifespan, Pin, Title, Unseen}
 
   require Logger
@@ -107,6 +108,9 @@ defmodule Troupe do
         parent: Keyword.get(session_opts, :parent),
         kind: kind_of(previously, session_opts),
         owner: owner_of(previously, session_opts),
+        # What started it, where something did, as its row says it: a schedule on this
+        # computer or a plane's trigger, from its first `session_created` or this start.
+        origin: Origin.row(origin_of(previously, session_opts)),
         # Where its log and blobs are, which the index reads it from once it is dormant and
         # an erasure deletes (Decision 855).
         state_dir: Keyword.fetch!(session_opts, :config).state_dir
@@ -188,6 +192,14 @@ defmodule Troupe do
     case Enum.find(previously, &(&1.type == "session_created")) do
       %{data: %{"kind" => kind}} when is_binary(kind) -> kind
       _ -> session_opts |> Keyword.get(:kind, :local) |> to_string()
+    end
+  end
+
+  # What started it, the same way: the first `session_created`'s `origin`, or this start's.
+  defp origin_of(previously, session_opts) do
+    case Enum.find(previously, &(&1.type == "session_created")) do
+      %{data: %{"origin" => origin}} -> origin
+      _ -> Keyword.get(session_opts, :origin)
     end
   end
 
@@ -979,6 +991,10 @@ defmodule Troupe do
   @spec get_session(String.t()) :: map() | nil
   def get_session(session_id), do: Index.get(session_id)
 
+  @doc "Whether a session is here, running or with a log on disk, its row unread."
+  @spec session_known?(String.t()) :: boolean()
+  def session_known?(session_id), do: Index.known?(session_id)
+
   @doc "Session ids with a running actor tree."
   @spec session_ids() :: [String.t()]
   def session_ids, do: Index.live_ids()
@@ -999,12 +1015,32 @@ defmodule Troupe do
       end
   end
 
-  @doc "Durable events after a cursor. `0` replays everything."
+  @doc """
+  Durable events after a cursor. `0` replays everything.
+
+  Off disk, a log that begins after the cursor is extended back to it first
+  (`Troupe.Session.Log.Source`), so a fold of the answer is a fold of everything after it;
+  raises `Troupe.Session.Log.Source.Unreachable` where that could not be fetched.
+  """
   @spec replay_from(String.t(), non_neg_integer()) :: [Troupe.Protocol.Event.t()]
   def replay_from(session_id, from_seq) do
     Log.replay_from(session_id, from_seq)
   catch
-    :exit, _ -> Log.read_session_after(session_id, state_dirs(), from_seq)
+    :exit, _ ->
+      Source.reach!(session_id, from_seq + 1)
+      Log.read_session_after(session_id, state_dirs(), from_seq)
+  end
+
+  @doc """
+  The first seq a session's log holds: 1 for a running session and for any log on disk but
+  one a pod's reader restored from a checkpoint's segment on (`Troupe.Session.Log.Source`).
+  """
+  @spec first_held(String.t()) :: pos_integer()
+  def first_held(session_id) do
+    _ = Log.head_seq(session_id)
+    1
+  catch
+    :exit, _ -> Source.held_from(session_id)
   end
 
   @doc """
@@ -1014,26 +1050,38 @@ defmodule Troupe do
 
   Looked for back from the head a window at a time, each twice the last, so what is decoded
   is about what lies between the head and the checkpoint; a session with none is read once
-  through.
+  through. A log held from a later seq is looked through to its first before any window
+  reaches below it (`last_of/2`).
   """
-  @checkpoint_window 64
-
   @spec latest_checkpoint(String.t()) :: Event.t() | nil
   def latest_checkpoint(session_id),
-    do: find_checkpoint(session_id, head_seq(session_id) + 1, @checkpoint_window)
+    do: last_of(session_id, &(&1.type == "checkpoint" and match?({:ok, _}, Checkpoint.from_checkpoint(&1))))
 
-  defp find_checkpoint(_session_id, before, _window) when before <= 1, do: nil
+  @back_window 64
 
-  defp find_checkpoint(session_id, before, window) do
+  @doc """
+  The latest durable event `match?` holds for, or `nil`: looked for back from the head a
+  window at a time, each twice the last. Where the log on disk is held from a later seq
+  (`first_held/1`), the windows stop at its first until it has been looked through, so a
+  match there fetches nothing before it, and only then reach below, as far as the match.
+  """
+  @spec last_of(String.t(), (Event.t() -> boolean())) :: Event.t() | nil
+  def last_of(session_id, match?),
+    do: find_back(session_id, head_seq(session_id) + 1, @back_window, first_held(session_id), match?)
+
+  defp find_back(_session_id, before, _window, _floor, _match?) when before <= 1, do: nil
+
+  defp find_back(session_id, before, window, floor, match?) do
     from = max(before - 1 - window, 0)
+    from = if before > floor, do: max(from, floor - 1), else: from
 
     found =
       session_id
       |> events_between(from, before)
       |> Enum.reverse()
-      |> Enum.find(&(&1.type == "checkpoint" and match?({:ok, _}, Checkpoint.from_checkpoint(&1))))
+      |> Enum.find(match?)
 
-    found || find_checkpoint(session_id, from + 1, window * 2)
+    found || find_back(session_id, from + 1, window * 2, floor, match?)
   end
 
   @doc """
@@ -1047,12 +1095,18 @@ defmodule Troupe do
   def events_before(session_id, before, limit),
     do: History.page(&events_between(session_id, &1, &2), before, limit)
 
-  @doc "Durable events after `from_seq` and before `before`, read no further than `before`."
+  @doc """
+  Durable events after `from_seq` and before `before`, read no further than `before`. Off
+  disk, a log that begins after `from_seq` is extended back to it first, as `replay_from/2`
+  does.
+  """
   @spec events_between(String.t(), non_neg_integer(), pos_integer()) :: [Event.t()]
   def events_between(session_id, from_seq, before) do
     Log.replay_between(session_id, from_seq, before)
   catch
-    :exit, _ -> Log.read_session_between(session_id, state_dirs(), from_seq, before)
+    :exit, _ ->
+      if from_seq + 1 < before, do: Source.reach!(session_id, from_seq + 1)
+      Log.read_session_between(session_id, state_dirs(), from_seq, before)
   end
 
   @doc "Read a stored blob, optionally a byte range."

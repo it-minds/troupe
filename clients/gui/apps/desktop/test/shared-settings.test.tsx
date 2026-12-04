@@ -34,6 +34,10 @@ async function start(opts: FakeDaemonOptions = {}, before: (d: FakeDaemon) => vo
 
 beforeEach(() => {
   localStorage.clear();
+  // The page's theme and mode are the document's, which outlives a test: one test's Signal
+  // left on it would be the next test's "the daemon's theme" before the app said anything.
+  delete document.documentElement.dataset["theme"];
+  delete document.documentElement.dataset["mode"];
   localStorage.setItem("troupe.pref.localOnly", "yes");
   startOnTheList();
 });

@@ -43,7 +43,14 @@ defmodule Troupe.Worker.Session.Restore do
   nothing is written (`{:error, :active}`). Looked at here rather than only before the
   read began, because an activation can start and write to the log while the segments
   download, and storage's copy written over that log would lose what the session has
-  logged since its last seal (Decision 743).
+  logged since its last seal.
+
+  `from_seq:` is a reader's too: the seq of the session's latest checkpoint, as the plane's
+  row keeps it. Then only the segments from the one holding it on are read, and the log
+  begins at `:first_seq`, the first event of that segment; `:earlier` are the live segments
+  before it, which `extend/3` fetches when a read reaches there. Without it, with a seq no
+  live segment holds, or over a log already on this pod's disk, every segment is read and
+  the log begins at seq 1. `:fetched` names the segments read.
   """
   @spec events(Context.t(), Path.t(), keyword()) :: {:ok, map()} | {:error, term()}
   def events(%Context{} = context, workspace_root, opts \\ []) do
@@ -51,34 +58,106 @@ defmodule Troupe.Worker.Session.Restore do
 
     with {:ok, all} <- Storage.list_segments(context.store, context.session_id),
          live = Storage.live_segments(all),
-         {:ok, events} <- read_all(context, live),
+         {earlier, held} = suffix(live, Keyword.get(opts, :from_seq)),
+         {:ok, events} <- read_all(context, held),
          lines = Enum.map(events, &[Jason.encode_to_iodata!(&1), ?\n]),
-         {:ok, found} <- write_log(context.session_id, path, lines, opts) do
+         {:ok, found} <- write_log(context.session_id, path, lines, Keyword.put(opts, :suffix, earlier != [])) do
       {:ok,
        %{
          path: path,
          found: found,
          bytes: IO.iodata_length(lines),
          events: length(events),
-         segments: length(live),
+         segments: length(held),
          skipped: length(all) - length(live),
+         first_seq: first_seq(held),
+         earlier: earlier,
+         fetched: Enum.map(held, & &1.key),
          last_seq: events |> List.last() |> seq_of(),
          head_hash: head_hash(path)
        }}
     else
+      # A log on this pod's disk already, which a suffix is not written over: the whole
+      # history is, as it always was.
+      {:error, :found} -> events(context, workspace_root, Keyword.delete(opts, :from_seq))
       {:error, reason} -> {:error, unreachable(context.store, reason)}
     end
   end
 
+  # The live chain split where the segment holding `from_seq` begins: what lies before it and
+  # what is restored. All of it with no seq, or with one beyond what storage holds.
+  defp suffix(live, from_seq) when is_integer(from_seq) and from_seq > 1 do
+    case Enum.split_while(live, &(&1.last_seq < from_seq)) do
+      {_earlier, []} -> {[], live}
+      split -> split
+    end
+  end
+
+  defp suffix(live, _from_seq), do: {[], live}
+
+  defp first_seq([%{first_seq: first} | _]), do: first
+  defp first_seq([]), do: 1
+
   defp write_log(session_id, path, lines, opts) do
     with_log(session_id, fn ->
-      if Keyword.get(opts, :unless_active, false) and Sessions.whereis(session_id) do
-        {:error, :active}
+      found = File.exists?(Path.dirname(path))
+
+      cond do
+        Keyword.get(opts, :unless_active, false) and Sessions.whereis(session_id) ->
+          {:error, :active}
+
+        Keyword.get(opts, :suffix, false) and File.exists?(path) ->
+          {:error, :found}
+
+        true ->
+          File.mkdir_p!(Path.dirname(path))
+          File.write!(path, lines)
+          {:ok, found}
+      end
+    end)
+  end
+
+  @doc """
+  Put the live segments before a reader's log in front of it, back to the one holding `seq`:
+  the log `events/3` restored from a checkpoint's segment on, extended for a read that
+  reaches before its first event. Read before the lock and written under it, whole and at
+  once, only while the log is still the one `log` describes (`:bytes`) and no activation has
+  registered; else `{:error, :not_ours}`, the log on disk being an activation's, which
+  restores every segment. Answers `log` with its new `:first_seq`, `:earlier` and `:bytes`,
+  and the segments read added to `:fetched`.
+  """
+  @spec extend(Context.t(), map(), pos_integer()) :: {:ok, map()} | {:error, term()}
+  def extend(%Context{} = context, %{earlier: earlier} = log, seq) do
+    {still, wanted} = Enum.split_while(earlier, &(&1.last_seq < seq))
+
+    with {:ok, events} <- read_all(context, wanted),
+         lines = Enum.map(events, &[Jason.encode_to_iodata!(&1), ?\n]),
+         :ok <- prepend(context.session_id, log, lines) do
+      {:ok,
+       %{
+         log
+         | first_seq: first_seq(wanted ++ [%{first_seq: log.first_seq}]),
+           earlier: still,
+           bytes: log.bytes + IO.iodata_length(lines),
+           events: log.events + length(events),
+           segments: log.segments + length(wanted),
+           fetched: log.fetched ++ Enum.map(wanted, & &1.key)
+       }}
+    else
+      {:error, :not_ours} -> {:error, :not_ours}
+      {:error, reason} -> {:error, unreachable(context.store, reason)}
+    end
+  end
+
+  defp prepend(session_id, log, lines) do
+    with_log(session_id, fn ->
+      with nil <- Sessions.whereis(session_id),
+           {:ok, %File.Stat{size: size}} when size == log.bytes <- File.stat(log.path),
+           {:ok, held} <- File.read(log.path),
+           :ok <- Paths.write_atomic(log.path, [lines, held]) do
+        :ok
       else
-        found = File.exists?(Path.dirname(path))
-        File.mkdir_p!(Path.dirname(path))
-        File.write!(path, lines)
-        {:ok, found}
+        _taken_or_gone -> {:error, :not_ours}
       end
     end)
   end

@@ -17,8 +17,8 @@ At the end of a turn, never in the middle of one, when all of these hold:
   server's tool, or a command from the shell such as `curl`, `psql`, `sqlite3`, `gh` or
   `kubectl get`;
 - the session runs on the platform and you started it: a session a trigger or another agent
-  started already recurs, and a session on your computer has nothing to run a schedule
-  (nothing there schedules, so nothing is proposed there);
+  started already recurs, and a session on your computer is not offered one (a prompt on a
+  schedule there is a [schedule on this computer](daemon.md#schedules-on-this-computer));
 - your team lets members schedule (on unless a team admin turned it off), you said neither
   "never" for this report nor hold five such reruns in the team, and no trigger reruns this
   artifact already.

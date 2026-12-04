@@ -608,6 +608,10 @@ if config_env() == :prod do
     # session must behave identically with no sink at all.
     config :troupe_core, usage_sink: Troupe.Worker.Usage
 
+    # Where the earlier part of a log a reader restored from a checkpoint's segment on comes
+    # from: the reader, which fetches it when a read reaches there. A laptop's logs are whole.
+    config :troupe_core, history_source: Troupe.Worker.Session.Reader
+
     # Every command a session starts runs in the sandbox here, whatever its mounts or
     # bundle: a pod's sessions share its volume, and a namespace holding one
     # session's mounts is what keeps each from the others' files. The worker's, not a

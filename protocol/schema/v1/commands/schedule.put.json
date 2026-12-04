@@ -1,0 +1,43 @@
+{
+  "$id": "https://troupe.dev/schema/v1/commands/schedule.put.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "agent": {
+      "type": "string"
+    },
+    "allow": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "budget_micros": {
+      "type": "integer"
+    },
+    "command_id": {
+      "type": "string"
+    },
+    "cron": {
+      "type": "string"
+    },
+    "max_turns": {
+      "type": "integer"
+    },
+    "name": {
+      "type": "string"
+    },
+    "prompt": {
+      "type": "string"
+    },
+    "workspace": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "command_id",
+    "name"
+  ],
+  "title": "schedule.put",
+  "type": "object"
+}

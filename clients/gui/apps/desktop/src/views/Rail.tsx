@@ -3,8 +3,8 @@
 //
 // Three groups. The first, with no heading, is the work both kinds of install have:
 // Sessions, Waiting for you, Review where there is a plane, Artifacts and Memory. "On the
-// platform" is Profiles and Your triggers; "On this computer" is This computer, Agents and
-// Tools and skills.
+// platform" is Profiles and Your triggers; "On this computer" is This computer, Agents,
+// Schedules and Tools and skills.
 // A group whose side the install does not have is not drawn, so the others never move
 // when it comes or goes; a side the install has that is down keeps its group, dimmed, with
 // its state beside the heading, and every item in it still opens, because each page says
@@ -30,6 +30,7 @@ export type RailScreen =
   | "triggers"
   | "local"
   | "agents"
+  | "schedules"
   | "connect"
   | "appearance"
   | "notifications"
@@ -48,7 +49,7 @@ export interface SideState {
 
 /** The screens that belong to one side, which an install without that side does not offer. */
 const PLANE_SCREENS: ReadonlySet<string> = new Set(["review", "profiles", "triggers"]);
-const LOCAL_SCREENS: ReadonlySet<string> = new Set(["local", "agents", "connect"]);
+const LOCAL_SCREENS: ReadonlySet<string> = new Set(["local", "agents", "schedules", "connect"]);
 
 /** Whether `screen` belongs to a side this install does not have, so the app goes to Sessions instead. */
 export function onAbsentSide(screen: string, sides: { local: boolean; plane: boolean }): boolean {
@@ -138,7 +139,7 @@ function SideGroup({ id, heading, side, children }: { id: string; heading: strin
 
 function ConnectionRow({ where, side, onOpen }: { where: string; side: SideState; onOpen: () => void }): JSX.Element {
   return (
-    <button type="button" className={side.mood} aria-label={`${where}: ${side.word}`} title={side.why} onClick={onOpen}>
+    <button type="button" className={side.mood} aria-label={`${where}: ${side.word}`} aria-haspopup="dialog" title={side.why} onClick={onOpen}>
       <span className="dot" aria-hidden="true" />
       <span className="where">{where}</span>
       <span className="state">{side.word}</span>
@@ -160,7 +161,7 @@ export interface RailProps {
   here: number;
   /** Unfinished setup's progress; `finished` once the daemon says so; null while not known. */
   setup: SetupProgress | "finished" | null;
-  /** Each row opens the page that explains its side. The details of a connection (the daemon's version, the plane's URL, who is signed in) are a later issue. */
+  /** Each row opens its connection's details: a panel beside the rail, with that side's actions at its foot. */
   onLocalRow: () => void;
   onPlaneRow: () => void;
   /** Who you are, at the foot. */
@@ -235,6 +236,10 @@ export function RailBody({ current, go, local, plane, sessions, waiting, here, s
             </Item>
             <Item screen="agents" current={current} go={go}>
               Agents
+            </Item>
+            {/* Prompts the daemon starts a session on at the times they say, while it is up. */}
+            <Item screen="schedules" current={current} go={go}>
+              Schedules
             </Item>
             {/* Your own MCP servers and skills, which every session on this computer starts. */}
             <Item screen="connect" current={current} go={go}>

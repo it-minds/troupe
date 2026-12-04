@@ -140,7 +140,13 @@ defmodule Troupe.Worker.Plane.Commands do
   defp dispatch("session.read", params) do
     options =
       Enum.reject(
-        [team: params["team"], epoch: params["epoch"], owner_subject: params["owner_subject"]],
+        [
+          team: params["team"],
+          epoch: params["epoch"],
+          owner_subject: params["owner_subject"],
+          # Its latest checkpoint, so the reader restores from that segment on.
+          checkpoint_seq: params["checkpoint_seq"]
+        ],
         &match?({_key, nil}, &1)
       )
 
