@@ -24,6 +24,8 @@ describe("the plane's word on the desktop app's version", () => {
     assert.equal(word.state, "served");
     assert.ok(word.state === "served");
     assert.equal(word.clientUpdate?.action, "suggest");
+    // The plane's own version, from the same answer, for the connection's details.
+    assert.equal(word.planeVersion, "test");
     assert.equal(word.versions?.["desktop"]?.recommended, "0.15.0-beta");
     assert.equal(suggestion(word.clientUpdate, "0.14.0-beta"), "This plane recommends the desktop app 0.15.0-beta, and this is 0.14.0-beta.");
 

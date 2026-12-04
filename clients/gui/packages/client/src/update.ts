@@ -67,6 +67,8 @@ export type PlaneVersionWord =
   | {
       state: "served";
       clientUpdate: ClientUpdate | null;
+      /** The plane's own version, from its `initialize`; null where it gave none. */
+      planeVersion?: string | null;
       versions: Record<string, VersionPolicy> | null;
       /** Where the plane says releases are, each under `v<version>/`; null for GitHub's. */
       releaseUrl?: string | null;
@@ -183,12 +185,15 @@ async function clientVersions(auth: AuthSession, pinned: PlaneKey | null | undef
  */
 export async function askPlane(auth: AuthSession, version: string, pinned?: PlaneKey | null, platform?: string | null): Promise<PlaneVersionWord> {
   let clientUpdate: ClientUpdate | null;
+  let planeVersion: string | null;
   try {
-    const hello = await auth.rpc<{ client_update?: ClientUpdate | null }>("initialize", {
+    const hello = await auth.rpc<{ client_update?: ClientUpdate | null; server_info?: { version?: unknown } }>("initialize", {
       protocol_version: "1",
       client_info: { name: DESKTOP_CLIENT, version, ...(platform ? { platform } : {}) },
     });
     clientUpdate = hello?.client_update ?? null;
+    const said = hello?.server_info?.version;
+    planeVersion = typeof said === "string" && said.length > 0 ? said : null;
   } catch (e) {
     if (isMethodNotFound(e)) return { state: "unknown" };
     if (e instanceof TroupeRpcError && e.code === ErrorCodes.update_required) {
@@ -201,7 +206,7 @@ export async function askPlane(auth: AuthSession, version: string, pinned?: Plan
     }
     throw e;
   }
-  return { state: "served", clientUpdate, ...(await clientVersions(auth, pinned)) };
+  return { state: "served", clientUpdate, planeVersion, ...(await clientVersions(auth, pinned)) };
 }
 
 /**
