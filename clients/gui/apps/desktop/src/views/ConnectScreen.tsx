@@ -465,6 +465,7 @@ function ServerRow({
           <div className="cx-chips">
             <span className="cx-chip">{server.layer === "workspace" ? `ONLY ${project || "THIS PROJECT"}` : "EVERY PROJECT"}</span>
             <span className={`cx-chip${from.follows ? " cx-chip-follows" : ""}`}>{from.label}</span>
+            {server.returns === "outside_text" && <span className="cx-chip">OUTSIDE TEXT</span>}
           </div>
         </div>
         <div className="cx-status">
