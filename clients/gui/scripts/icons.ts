@@ -1,6 +1,7 @@
 // Generate the desktop app's icons, and the console's favicon, from the mask.
 //
-//   pnpm icons            writes apps/desktop/src-tauri/icons/* and apps/console/public/favicon.svg
+//   pnpm icons            writes apps/desktop/src-tauri/icons/*, the browser build's two
+//                         home-screen icons in apps/desktop/public/, and apps/console/public/favicon.svg
 //   pnpm icons:check      fails if what is committed is not what the design file says
 //
 // Everywhere the operating system shows the app — dock, taskbar, Start menu, Alt-Tab, the
@@ -40,6 +41,7 @@ import { MARK } from "../apps/desktop/src/mark";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const outDir = `${root}apps/desktop/src-tauri/icons/`;
+const webDir = `${root}apps/desktop/public/`;
 const check = process.argv.includes("--check");
 
 // ---------------------------------------------------------------------------------------
@@ -398,6 +400,22 @@ function drawTile(cv: Canvas, x: number, y: number, size: number, mac = false): 
   drawMark(cv, k, x + inset - 2 * k, y + inset - 2 * k, 0.86);
 }
 
+/**
+ * The browser build's home-screen icons (troupe #1420): the mark on a square of the tile's
+ * colour to every edge, its frame `share` of the side, because a phone cuts its own shape
+ * out of the picture. iOS rounds the corners of `apple-touch-icon.png` and fills anything
+ * transparent with black, so it takes the favicon's 0.86; Android crops a `maskable` icon to
+ * its own shape, keeping no more than the middle 80% circle, so the mark is drawn smaller
+ * there to stay inside it with room. The square is the manifest's `background_color`.
+ */
+function bleed(size: number, share: number): Canvas {
+  const cv = new Canvas(size, size);
+  cv.fill([roundedRect(0, 0, size, size, 0)], COLOURS.tile);
+  const k = (size * share) / 48;
+  drawMark(cv, k, size / 2 - 24 * k, size / 2 - 25 * k, 1);
+  return cv;
+}
+
 function tile(size: number, mac = false): Canvas {
   const cv = new Canvas(size, size);
   drawTile(cv, 0, 0, size, mac);
@@ -674,6 +692,8 @@ function decodeBmp(buf: Buffer): Frame[] | null {
 
 interface Output {
   file: string;
+  /** Where it is written: the shell's icons unless said. */
+  dir?: string;
   bytes: Buffer;
   frames: Frame[];
   decode: (buf: Buffer) => Frame[] | null;
@@ -764,6 +784,16 @@ function build(): Output[] {
     decode: pngFrames("dmg"),
   });
 
+  // The browser build's, beside its manifest: what iOS puts on a home screen, and the
+  // icon Android shapes.
+  for (const [file, size, share] of [
+    ["apple-touch-icon.png", 180, 0.86],
+    ["icon-512-maskable.png", 512, 0.72],
+  ] as [string, number, number][]) {
+    const rgba = bleed(size, share).rgba();
+    outputs.push({ file, dir: webDir, bytes: encodePng(size, size, rgba), frames: [{ label: `${size}`, w: size, h: size, pixels: rgba }], decode: pngFrames(`${size}`) });
+  }
+
   return outputs;
 }
 
@@ -805,27 +835,28 @@ function consoleFavicon(): string {
 }
 
 const outputs = build();
+const at = (o: Output): string => (o.dir ?? outDir) + o.file;
 const faviconFile = `${root}apps/console/public/favicon.svg`;
 const favicon = consoleFavicon();
 
 if (check) {
-  const stale = outputs.filter((o) => !existsSync(outDir + o.file) || !same(o.frames, o.decode(readFileSync(outDir + o.file)))).map((o) => o.file);
+  const stale = outputs.filter((o) => !existsSync(at(o)) || !same(o.frames, o.decode(readFileSync(at(o))))).map((o) => o.file);
   if (stale.length) {
-    console.error(`apps/desktop/src-tauri/icons is not what the design file says. Run \`pnpm icons\` and commit the result.\n  stale: ${stale.join(", ")}`);
+    console.error(`The app's icons are not what the design file says. Run \`pnpm icons\` and commit the result.\n  stale: ${stale.join(", ")}`);
     process.exit(1);
   }
   if (!existsSync(faviconFile) || readFileSync(faviconFile, "utf8").replace(/\r\n/g, "\n") !== favicon) {
     console.error("apps/console/public/favicon.svg is not what the design file says. Run `pnpm icons` and commit the result.");
     process.exit(1);
   }
-  console.log(`apps/desktop/src-tauri/icons: ${outputs.length} files match the design file, and so does the console's favicon`);
+  console.log(`The app's icons: ${outputs.length} files match the design file, and so does the console's favicon`);
 } else {
   mkdirSync(outDir, { recursive: true });
-  for (const o of outputs) writeFileSync(outDir + o.file, o.bytes);
+  for (const o of outputs) writeFileSync(at(o), o.bytes);
   mkdirSync(`${root}apps/console/public`, { recursive: true });
   writeFileSync(faviconFile, favicon);
   const total = outputs.reduce((n, o) => n + o.bytes.length, 0);
   console.log(
-    `wrote ${outputs.length} files to apps/desktop/src-tauri/icons (${Math.round(total / 1024)} KiB) from mark.ts and signal.tokens.json, and apps/console/public/favicon.svg from afterglow.tokens.json`,
+    `wrote ${outputs.length} files to apps/desktop/src-tauri/icons and apps/desktop/public (${Math.round(total / 1024)} KiB) from mark.ts and signal.tokens.json, and apps/console/public/favicon.svg from afterglow.tokens.json`,
   );
 }

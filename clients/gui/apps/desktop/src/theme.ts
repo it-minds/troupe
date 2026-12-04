@@ -22,7 +22,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { onSharedChange, share } from "./shared";
-import { prefs } from "./shell";
+import { prefs, shell } from "./shell";
 
 export type ThemeId = "afterglow" | "signal" | "footlight" | "limelight";
 export type Mode = "system" | "light" | "dark";
@@ -119,6 +119,27 @@ export function applyAppearance(theme: ThemeId, mode: Mode): void {
   root.dataset["theme"] = theme;
   if (mode === "system") delete root.dataset["mode"];
   else root.dataset["mode"] = mode;
+  followThemeColor();
+}
+
+/**
+ * The installed app's title bar, and a phone's status bar, in the chosen theme (troupe
+ * #1420): `<meta name="theme-color">` set to the surface the app's top bar is drawn in
+ * (`bg.panel`), as the document has it now. The manifest's colour is the first paint's only.
+ * Not in the desktop shell, whose title bar is the operating system's.
+ */
+export function followThemeColor(): void {
+  const doc = globalThis.document;
+  if (!doc || shell()) return;
+  const colour = globalThis.getComputedStyle?.(doc.documentElement).getPropertyValue("--bg-panel").trim();
+  if (!colour) return;
+  let meta = doc.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (!meta) {
+    meta = doc.createElement("meta");
+    meta.name = "theme-color";
+    doc.head.appendChild(meta);
+  }
+  meta.content = colour;
 }
 
 /**
@@ -191,7 +212,10 @@ export function useAppearance(): {
   useEffect(() => {
     const q = globalThis.matchMedia?.("(prefers-color-scheme: light)");
     if (!q) return;
-    const onChange = (): void => setResolved(resolveMode(mode));
+    const onChange = (): void => {
+      setResolved(resolveMode(mode));
+      followThemeColor();
+    };
     q.addEventListener("change", onChange);
     return () => q.removeEventListener("change", onChange);
   }, [mode]);

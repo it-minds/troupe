@@ -71,7 +71,8 @@ over. A person keeps at most ten browsers; the oldest goes past that. Their subs
 removed with them.
 
 On Android, Chrome delivers to a tab as well as to the installed app. On iPhone and iPad,
-Safari delivers only to the app added to the home screen (iOS 16.4 and later).
+Safari delivers only to the app added to the home screen (iOS 16.4 and later), as a person is
+told in [setting up a phone](../user/setup.md#on-your-phone).
 
 ## Where it lives
 
