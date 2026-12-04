@@ -380,6 +380,10 @@ repository, what a manifest may and may not hold, and how to switch a running pl
 
 - **Sessions per pod** sizes everything: a pod holds a process tree per *active* session
   and nothing per dormant one. The size class sets it.
+- **Size from what happened.** A profile's page, under *How it was used*, says for the last
+  day, week or thirty days how many sessions ran at once, how long it stood at its ceiling,
+  how full its pods were, how long people waited, and a pod's memory and CPU by the sessions
+  on it ([monitoring.md](monitoring.md#how-a-profiles-pods-were-used)).
 - **Disk**: placement skips a pod above 80 % disk; the worker evicts caches above 70 %.
 - **`+Q`**: every BEAM here sets its port table by hand (`*.maxPorts`, 65536), because a
   container runtime's `RLIMIT_NOFILE` would make it 1.5 GB.

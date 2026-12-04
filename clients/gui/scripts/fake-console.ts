@@ -23,7 +23,9 @@
 // one of their sessions on a worker; Client versions two of their clients' versions; Memory
 // the organisation's memory, and Ada's and Carol's own for a platform admin to read.
 // OFFER_AFTER_MS (15000 by default) later, a second laptop session is offered, which the list
-// shows as it is pushed; OFFER_AFTER_MS=0 for none. Artifacts has four: a page of the person's
+// shows as it is pushed; OFFER_AFTER_MS=0 for none. A profile's page draws How it was used from
+// a record made up for the period asked: busy in the working day, quiet at night, its pods'
+// places running out around midday. Artifacts has four: a page of the person's
 // own in two versions, a Markdown document of theirs to edit and share, somebody else's
 // Markdown the core team reads, and Ada's private page, on Every artifact. Who reads the
 // person's own is the Who reads it menu on its page (troupe #1238): the dev profile is granted

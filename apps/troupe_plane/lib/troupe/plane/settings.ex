@@ -743,6 +743,23 @@ defmodule Troupe.Plane.Settings do
           "in the audit trail. While artifacts are off nothing is removed. The whole organisation's: a team cannot change it yet.",
       effect: :immediate
     },
+    # How long the plane keeps its per-minute record of each profile's pods and sessions
+    # (`Fleet.History`). Days, never off: a record kept for ever is one nobody chose the
+    # size of.
+    %Setting{
+      key: "fleet_history_days",
+      label: "How long the record of the pods' use is kept",
+      unit: :days,
+      group: :fleet,
+      type: :integer,
+      fallback: 30,
+      summary:
+        "How many days the plane keeps its record of each profile's pods and sessions, a row a minute, which each profile's page draws for sizing it.",
+      consequence:
+        "Checked every hour: a minute older than this is deleted and cannot be had back. Each profile keeps about 1,440 rows a day and each of its pods as many, " <>
+          "so a longer period is more of the plane's database. From 1 to 366 days.",
+      effect: :immediate
+    },
     # Web Push (#1315): a browser told a trigger's run ended with the app closed. Off until
     # somebody decides the plane may talk to the browsers' push services, which are hosts
     # outside the deployment.
@@ -786,6 +803,8 @@ defmodule Troupe.Plane.Settings do
      "Defaults for work started after the change. Running sessions keep what they were given."},
     {:artifacts, "What people may publish",
      "Pages and files people and agents publish for the organisation or a profile's people, served from a host of their own that can reach nothing else. Each team's storage quota is on its Limits tab."},
+    {:fleet, "What the plane remembers of its pods",
+     "A record of each profile's pods and sessions, a row a minute, that its page draws: how many ran at once, how full the pods were and how long people waited. No person, session or team is in it."},
     {:notifications, "What people are told away from the app",
      "Whether the plane reaches a person's browser while the app is closed, through the push service that browser uses. Those services are outside the deployment."},
     {:sign_in, "Where people sign in",
@@ -1113,6 +1132,14 @@ defmodule Troupe.Plane.Settings do
       {off, _parsed} when off in ["", "off"] -> {:ok, 0}
       {_text, {days, ""}} when days >= 0 -> {:ok, days}
       _other -> {:error, {:invalid, "must be a whole number of days, or 0 or off to keep everything"}}
+    end
+  end
+
+  # A period of days that ends: a record of the pods kept for ever grows for ever.
+  defp parse(%Setting{key: "fleet_history_days"}, value) do
+    case Integer.parse(String.trim(value)) do
+      {days, ""} when days in 1..366 -> {:ok, days}
+      _other -> {:error, {:invalid, "must be a whole number of days from 1 to 366"}}
     end
   end
 

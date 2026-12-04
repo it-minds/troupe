@@ -624,6 +624,31 @@ defmodule Troupe.Plane.Admin.API do
       ]
     },
     %Method{
+      name: "admin.fleet.history",
+      function: :fleet_history,
+      summary:
+        "How a profile's pods were used over a period, from the plane's record of a row a minute, kept for the days the setting fleet_history_days says (30 unless set). minutes: one point per step_minutes (at most 1,440 points), each with the most seen in it of pods (heartbeating), wanted (the pods the scaler asked for), capacity (places on pods taking sessions), active, pending (waiting for a place or for their pod to start them), turns (with a turn running: thinking or acting) and ceiling (max_sessions), and the sums of scale_ups, scale_downs, waits and refused, wait_ms_max the longest wait. summary: minutes recorded, peak_active and typical_active (the median minute), peak_turns, typical_turns, peak_pods, minutes_at_ceiling (active and pending at max_sessions), pod_hours, session_hours, turn_hours, fill (session-minutes over place-minutes, null with no place), scale_ups, scale_downs, starts with start_ms_typical and start_ms_max (placed at once, from create or wake until the pod had the session), waits with wait_ms_typical and wait_ms_max (had to wait for a place), refused (at the ceiling). by_sessions: per number of sessions on a pod, its pod_minutes and the peak and typical memory_bytes and cpu_millicores its cgroup reported, null where none did. No person, session or team is in it. A team admin reads the profiles their teams are granted; another is not_found.",
+      risk: :read,
+      arguments: [
+        %Argument{
+          name: "profile",
+          type: :string,
+          required: true,
+          description: "The profile's name."
+        },
+        %Argument{
+          name: "from",
+          type: :string,
+          description: "The period's start, ISO 8601. With to; both absent is the last day."
+        },
+        %Argument{
+          name: "to",
+          type: :string,
+          description: "The period's end, ISO 8601, after from."
+        }
+      ]
+    },
+    %Method{
       name: "admin.profiles.export",
       function: :profiles_export,
       role: :platform_admin,

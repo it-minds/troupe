@@ -87,6 +87,9 @@ defmodule Troupe.Plane.Application do
       # Every ten minutes, the throwaway sessions asleep past their window (#1209), erased
       # as an erasure erases. A `:global` singleton with a keeper, as above.
       Troupe.Plane.Sessions.Lifespan.Sweep.Keeper,
+      # Every hour, the minutes of the fleet's record past `fleet_history_days`. A `:global`
+      # singleton with a keeper, as above.
+      Troupe.Plane.Fleet.History.Sweep.Keeper,
       # A release being mirrored into the object store, copied after `admin.releases.mirror`
       # has answered (`Releases`), and which copies are under way. Before the endpoint,
       # which is where that call arrives.
