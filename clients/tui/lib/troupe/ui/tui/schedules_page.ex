@@ -16,26 +16,24 @@ defmodule Troupe.UI.TUI.SchedulesPage do
   alias ExRatatui.Layout.Rect
   alias ExRatatui.Text.{Line, Span}
   alias ExRatatui.Widgets.{Block, Paragraph}
-  alias Troupe.Client.Schedules
+  alias Troupe.Client
   alias Troupe.UI.TUI.Theme
 
   @type t :: %{
           listed: map() | nil,
           error: String.t() | nil,
           cursor: non_neg_integer(),
-          status: String.t() | nil,
-          call: Schedules.call()
+          status: String.t() | nil
         }
 
   @doc "The page, read now from this machine's daemon."
-  @spec open(Schedules.call()) :: t()
-  def open(call \\ &Troupe.Client.Daemon.Link.call/2),
-    do: load(%{listed: nil, error: nil, cursor: 0, status: nil, call: call})
+  @spec open() :: t()
+  def open, do: load(%{listed: nil, error: nil, cursor: 0, status: nil})
 
   @doc "Reads the schedules again."
   @spec load(t()) :: t()
   def load(page) do
-    case Schedules.list(page.call) do
+    case Client.schedules() do
       {:ok, listed} ->
         %{page | listed: listed, error: nil, cursor: min(page.cursor, max(count(listed) - 1, 0))}
 
@@ -57,7 +55,7 @@ defmodule Troupe.UI.TUI.SchedulesPage do
   def key(%{listed: %{"schedules" => [_ | _] = schedules}} = page, %{code: "enter"}) do
     name = Enum.at(schedules, page.cursor)["name"]
 
-    case Schedules.last_session(page.listed, name) do
+    case Client.schedule_session(page.listed, name) do
       {:ok, sid} -> {:open, sid}
       {:error, sentence} -> {:ok, %{page | status: sentence}}
     end
@@ -107,14 +105,14 @@ defmodule Troupe.UI.TUI.SchedulesPage do
   @doc "The page's lines, the chosen schedule's marked, and the row its first line is on."
   @spec lines(t(), DateTime.t()) :: {[Line.t()], non_neg_integer()}
   def lines(%{listed: %{"schedules" => []} = listed}, now),
-    do: {Enum.map(Schedules.lines(listed, now), &plain/1), 0}
+    do: {Enum.map(Client.schedule_lines(listed, now), &plain/1), 0}
 
   def lines(%{listed: %{"schedules" => schedules} = listed} = page, now) do
     {rows, chosen_at} =
       schedules
       |> Enum.with_index()
       |> Enum.reduce({[], 0}, fn {schedule, i}, {rows, at} ->
-        [first | rest] = Schedules.schedule_lines(schedule, now)
+        [first | rest] = Client.schedule_row_lines(schedule, now)
         chosen? = i == page.cursor
         head = if chosen?, do: chosen("› " <> first), else: plain("  " <> first)
 
@@ -122,7 +120,7 @@ defmodule Troupe.UI.TUI.SchedulesPage do
          if(chosen?, do: length(rows), else: at)}
       end)
 
-    {rows ++ Enum.map(Schedules.up_line(listed), &muted/1), chosen_at}
+    {rows ++ Enum.map(Client.schedule_up_line(listed), &muted/1), chosen_at}
   end
 
   def lines(_page, _now), do: {[], 0}

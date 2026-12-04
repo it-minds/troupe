@@ -12,13 +12,12 @@ defmodule Troupe.Client.Schedules do
   schedule fires only while the daemon is up, and how to turn starting at login on.
   """
 
-  alias Troupe.Agent.BudgetQuestion
   alias Troupe.Client.Daemon.Link
   alias Troupe.Paths
 
   @type call :: (String.t(), map() -> {:ok, map()} | {:error, term()})
 
-  @doc "What the daemon lists: `{:ok, %{\"schedules\" => [...], \"at_login\" => boolean}}`, or why not."
+  @doc ~s(What the daemon lists: `{:ok, %{"schedules" => [...], "at_login" => boolean}}`, or why not.)
   @spec list(call()) :: {:ok, map()} | {:error, String.t()}
   def list(call \\ &Link.call/2), do: ask(call, "schedule.list", %{})
 
@@ -51,7 +50,7 @@ defmodule Troupe.Client.Schedules do
   @spec lines(map(), DateTime.t()) :: [String.t()]
   def lines(%{"schedules" => []} = listed, _now) do
     [
-      "no schedules on this computer: troupe schedule add NAME --cron \"0 7 * * 1-5\" --prompt \"...\" puts one"
+      ~s(no schedules on this computer: troupe schedule add NAME --cron "0 7 * * 1-5" --prompt "..." puts one)
       | up_line(listed)
     ]
   end
@@ -76,7 +75,7 @@ defmodule Troupe.Client.Schedules do
     [
       "#{s["name"]}: #{switch}, #{s["cron"]} (UTC)#{next}",
       "  in #{Paths.display(s["workspace"])}#{agent(s["agent"])}; #{allow(s["allow"])}; " <>
-        "#{BudgetQuestion.money(s["budget_micros"])} and #{s["max_turns"]} turns a run",
+        "#{money(s["budget_micros"])} and #{s["max_turns"]} turns a run",
       "  " <> last_run(s["last_run"], now)
     ] ++ skip(s["last_skip"], now)
   end
@@ -135,6 +134,11 @@ defmodule Troupe.Client.Schedules do
       _ -> {:error, "#{name} has not run yet: troupe schedule run-now #{name} tries it"}
     end
   end
+
+  defp money(micros) when is_integer(micros),
+    do: "$" <> :erlang.float_to_binary(micros / 1_000_000, decimals: 2)
+
+  defp money(_none), do: "no budget"
 
   defp agent(nil), do: ""
   defp agent(name), do: ", agent #{name}"

@@ -1183,6 +1183,26 @@ defmodule Troupe.Client do
   @spec notification_refusal(term()) :: String.t()
   def notification_refusal(reason), do: Troupe.Client.Notifications.refusal(reason)
 
+  @doc "The schedules on this computer, as this machine's daemon lists them, or why not."
+  @spec schedules() :: {:ok, map()} | {:error, String.t()}
+  def schedules, do: Troupe.Client.Schedules.list()
+
+  @doc "The session of a schedule's last run, by name, from a listing; or why there is none."
+  @spec schedule_session(map(), String.t()) :: {:ok, String.t()} | {:error, String.t()}
+  def schedule_session(listed, name), do: Troupe.Client.Schedules.last_session(listed, name)
+
+  @doc "A listing in lines: each schedule's, then the line where the daemon does not start at login."
+  @spec schedule_lines(map(), DateTime.t()) :: [String.t()]
+  def schedule_lines(listed, now), do: Troupe.Client.Schedules.lines(listed, now)
+
+  @doc "One schedule's lines: its name, switch and time, where and what, its last run and skip."
+  @spec schedule_row_lines(map(), DateTime.t()) :: [String.t()]
+  def schedule_row_lines(schedule, now), do: Troupe.Client.Schedules.schedule_lines(schedule, now)
+
+  @doc "The line that says a schedule fires only while the daemon is up, or none."
+  @spec schedule_up_line(map()) :: [String.t()]
+  def schedule_up_line(listed), do: Troupe.Client.Schedules.up_line(listed)
+
   @doc "The origin of the plane `troupe --remote` opens without an argument."
   @spec default_plane() :: origin() | nil
   def default_plane, do: Remote.default_plane()

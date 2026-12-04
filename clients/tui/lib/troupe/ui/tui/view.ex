@@ -28,8 +28,8 @@ defmodule Troupe.UI.TUI.View do
     MemoryPage,
     Model,
     NotificationsPage,
-    SchedulesPage,
     ProfilesPage,
+    SchedulesPage,
     Theme
   }
 

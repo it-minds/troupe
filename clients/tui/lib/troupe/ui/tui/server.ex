@@ -12,7 +12,6 @@ defmodule Troupe.UI.TUI.Server do
 
   alias ExRatatui.Event.{Key, Mouse, Paste, Resize}
   alias Troupe.Client
-  alias Troupe.Client.Schedules
   alias Troupe.Protocol.{Glob, Words}
   alias Troupe.Settings
   alias Troupe.UI.HQ
@@ -1852,9 +1851,9 @@ defmodule Troupe.UI.TUI.Server do
         :schedules
 
       name ->
-        case Schedules.list() do
+        case Client.schedules() do
           {:ok, listed} ->
-            with {:ok, sid} <- Schedules.last_session(listed, name), do: {:open_session, sid}
+            with {:ok, sid} <- Client.schedule_session(listed, name), do: {:open_session, sid}
 
           {:error, reason} ->
             {:error, "could not list the schedules: " <> reason}
