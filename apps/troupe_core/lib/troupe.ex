@@ -107,6 +107,9 @@ defmodule Troupe do
         parent: Keyword.get(session_opts, :parent),
         kind: kind_of(previously, session_opts),
         owner: owner_of(previously, session_opts),
+        # What started it, where something did, as its row says it: a schedule on this
+        # computer or a plane's trigger, from its first `session_created` or this start.
+        origin: Origin.row(origin_of(previously, session_opts)),
         # Where its log and blobs are, which the index reads it from once it is dormant and
         # an erasure deletes (Decision 855).
         state_dir: Keyword.fetch!(session_opts, :config).state_dir
@@ -188,6 +191,14 @@ defmodule Troupe do
     case Enum.find(previously, &(&1.type == "session_created")) do
       %{data: %{"kind" => kind}} when is_binary(kind) -> kind
       _ -> session_opts |> Keyword.get(:kind, :local) |> to_string()
+    end
+  end
+
+  # What started it, the same way: the first `session_created`'s `origin`, or this start's.
+  defp origin_of(previously, session_opts) do
+    case Enum.find(previously, &(&1.type == "session_created")) do
+      %{data: %{"origin" => origin}} -> origin
+      _ -> Keyword.get(session_opts, :origin)
     end
   end
 

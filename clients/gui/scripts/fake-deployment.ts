@@ -286,6 +286,18 @@ await daemon.start();
 daemon.onboarding["/home/ada/repo"] = exampleOnboarding({ briefOutdated: true });
 daemon.memory["/home/ada/repo"] = { status: "fresh", built_at: "2026-10-08T09:00:00Z", facts: exampleFacts() };
 daemon.memory["/home/ada/project"] = { status: "absent" };
+// A schedule on this computer (troupe #1282), with a run whose session is on the list, and
+// a daemon that does not start at login, so the Schedules page says it runs only while up.
+const nightly = daemon.seed("/home/ada/repo", { origin: { kind: "schedule", schedule: "nightly-tests" }, state: "dormant", title: "Nightly tests" });
+daemon.schedules.seed({
+  name: "nightly-tests",
+  cron: "0 2 * * *",
+  prompt: "Run the tests and say what failed.",
+  allow: ["shell(mix test)"],
+  max_turns: 20,
+  last_run: { at: "2026-12-04T02:00:00Z", session_id: nightly.id, ended: "done", detail: null },
+});
+daemon.schedules.seed({ name: "monday-summary", cron: "0 7 * * 1", enabled: false, prompt: "Summarise what changed last week." });
 // The person's artifacts and memory, for the app's Artifacts and Memory views (troupe #62,
 // #55): one of each audience, and memory at three levels with a topic two of them share.
 // Who reads each is a set (troupe #1238): its teams and the organisation switch; the person

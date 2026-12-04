@@ -11,6 +11,7 @@
 // into a transcript is the same function. A second implementation of any of that for
 // the local case is how the local case and the remote case start disagreeing.
 
+import type { LocalSchedule, LocalSchedulePut, LocalScheduleRunNow, LocalSchedules } from "./schedules.js";
 import { TroupeConnection, TroupeRpcError } from "./connection.js";
 import { SessionView } from "./session.js";
 import type { CallOptions, ConnectOptions, ConnectionHooks } from "./connection.js";
@@ -88,6 +89,8 @@ export interface DaemonStop {
 /** One session as the daemon's own `session.list` reports it. */
 export interface DaemonSessionRow {
   id: string;
+  /** What started it, where something did: `{kind: "schedule", schedule}` for a schedule on this computer. */
+  origin?: { kind?: string; [k: string]: unknown } | null;
   workspace: string;
   branch: string | null;
   profile: string | null;
@@ -447,6 +450,8 @@ export class DaemonClient implements OwnPlane {
   private readonly configListeners = new Set<(c: ConfigChanged) => void>();
   // Who hears `agents.changed`, the same way.
   private readonly agentListeners = new Set<(c: AgentsChanged) => void>();
+  // Who hears `schedules.changed`, the same way.
+  private readonly scheduleListeners = new Set<() => void>();
   private readonly hooks: DaemonHooks;
   private opening: Promise<TroupeConnection> | null = null;
 
@@ -518,6 +523,9 @@ export class DaemonClient implements OwnPlane {
       },
       onAgentsChanged: (changed) => {
         for (const listener of this.agentListeners) listener(changed);
+      },
+      onNotification: (method) => {
+        if (method === "schedules.changed") for (const listener of this.scheduleListeners) listener();
       },
       ...(this.hooks.onToolInvoke ? { onToolInvoke: this.hooks.onToolInvoke } : {}),
     };
@@ -1129,6 +1137,42 @@ export class DaemonClient implements OwnPlane {
     return () => void this.agentListeners.delete(listener);
   }
 
+  /** The schedules on this computer, with whether the daemon starts at login. */
+  listSchedules(): Promise<LocalSchedules> {
+    return this.call<LocalSchedules>("schedule.list");
+  }
+
+  /** Put one: a new name makes it, on; a name there is changed with what is sent. `admin`. */
+  putSchedule(put: LocalSchedulePut): Promise<{ schedule: LocalSchedule; created: boolean }> {
+    return this.command("schedule.put", { ...put });
+  }
+
+  /** Switch one on or off. `admin`. */
+  setSchedule(name: string, enabled: boolean): Promise<{ schedule: LocalSchedule }> {
+    return this.command("schedule.set", { name, enabled });
+  }
+
+  /** Take one away; its runs' sessions stay. `admin`. */
+  removeSchedule(name: string): Promise<{ name: string; removed: true }> {
+    return this.command("schedule.remove", { name });
+  }
+
+  /** Fire one once now, on or off. `admin`. */
+  runSchedule(name: string): Promise<LocalScheduleRunNow> {
+    return this.command<LocalScheduleRunNow>("schedule.run", { name });
+  }
+
+  /** Turn starting the daemon at login on or off, as `troupe daemon login on|off` does. `admin`. */
+  setDaemonAtLogin(atLogin: boolean): Promise<Record<string, unknown>> {
+    return this.command("daemon.login.set", { at_login: atLogin });
+  }
+
+  /** Hear `schedules.changed`: one put, switched, removed, or a run begun or ended. */
+  onSchedulesChanged(listener: () => void): () => void {
+    this.scheduleListeners.add(listener);
+    return () => void this.scheduleListeners.delete(listener);
+  }
+
   /**
    * What onboarding would write in a workspace, and whether its brief is due (troupe
    * Decision 835): each file with its diff, the other tools' files passed over, and the
@@ -1491,7 +1535,7 @@ export function rowFromDaemon(row: DaemonSessionRow, source = "daemon"): FleetRo
     sensitive: sensitiveOf(row["sensitive"]),
     // Everything on this machine is the user's own; there is no ACL to be a viewer on.
     yourRole: "owner",
-    origin: null,
+    origin: row.origin ?? null,
     reviewedBy: null,
     sync: kind === "private" ? syncState(row.sync) : null,
     device: kind === "private" ? (row.device ?? null) : null,

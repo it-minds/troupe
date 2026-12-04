@@ -28,6 +28,7 @@ import {
   markRefusal,
   mayArchive,
   repositoriesSummary,
+  scheduledMark,
   sensitiveMark,
 } from "@troupe/client";
 import type { FleetRow, Lifespan, SessionKind } from "@troupe/client";
@@ -373,6 +374,7 @@ function Rows({
         const relive = marked?.relive && marked.lives?.(r.kind) ? marked.relive : undefined;
         const lasts = lifespanMark(r);
         const sensitive = sensitiveMark(r, { nameOf: (s) => (s === r.owner ? r.ownerName : null) });
+        const scheduled = scheduledMark(r);
         if (marked && renaming === r.id) {
           return (
             <li key={r.id} className="markable">
@@ -413,6 +415,7 @@ function Rows({
                     {sensitive.word}
                   </span>
                 )}
+                {scheduled && <span className="micro muted">{scheduled}</span>}
                 <Unread row={r} />
                 <Where kind={r.kind} row={r} />
                 {r.kind === "remote" && r.remote && r.remote.state !== "online" && (

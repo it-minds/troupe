@@ -34,6 +34,7 @@ defmodule Troupe.Gateway.Dispatch do
     Presence,
     Private,
     Remote,
+    Schedules,
     Sensitive,
     Session,
     Setup,
@@ -312,6 +313,16 @@ defmodule Troupe.Gateway.Dispatch do
     "skills.discover" => :observe,
     "skills.add" => :admin,
     "skills.remove" => :admin,
+    # The schedules on this computer (#1282): reading them says nothing a status line may
+    # not; putting, switching, removing and running one decide what this machine runs, as
+    # `mcp.add` does. Whether the daemon starts at login is the machine's own, as `setup`'s
+    # answer is.
+    "schedule.list" => :observe,
+    "schedule.put" => :admin,
+    "schedule.set" => :admin,
+    "schedule.remove" => :admin,
+    "schedule.run" => :admin,
+    "daemon.login.set" => :admin,
     # Stopping the daemon between turns, so `troupe update` can replace its release
     # (Decision 865): the machine's own, and it ends every client's connection.
     "daemon.stop" => :admin,
@@ -804,6 +815,8 @@ defmodule Troupe.Gateway.Dispatch do
   # The agents a session here could run, each whole, checked, written and taken away
   # (`Troupe.Gateway.Agents`, Decisions 825, 829 and 841). Writing them is the daemon's.
   defp handle("agents." <> _ = method, params, _context), do: Agents.call(method, params)
+  defp handle("schedule." <> _ = method, params, _context), do: Schedules.call(method, params)
+  defp handle("daemon.login.set", params, _context), do: Schedules.call("daemon.login.set", params)
 
   # The slash commands a client may offer for this session (Decision 698): the harness's
   # table, then one entry per primary agent, described by its definition. The agents are
@@ -3525,7 +3538,10 @@ defmodule Troupe.Gateway.Dispatch do
       # has it now, and who is steering it from where (`Troupe.Gateway.Remote`).
       "remote" => Remote.describe(session.id),
       # Sensitive since when and by what (#1239), `{at, by, how}`, or nil: as a plane's row.
-      "sensitive" => Map.get(session, :sensitive)
+      "sensitive" => Map.get(session, :sensitive),
+      # What started it, where something did: `{kind: schedule, schedule}` for a schedule on
+      # this computer, as a plane's row names the trigger of a run; nil for a person's.
+      "origin" => Map.get(session, :origin)
     }
     |> Map.merge(kept_json(session))
     # How long it lasts (#1209): `throwaway`, `normal` or `persistent`, and `erases_at` for a

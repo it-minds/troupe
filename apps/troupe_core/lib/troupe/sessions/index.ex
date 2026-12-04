@@ -40,7 +40,7 @@ defmodule Troupe.Sessions.Index do
   use GenServer
 
   alias Troupe.{Config, Events, Paths, Registry, Session}
-  alias Troupe.Protocol.Event
+  alias Troupe.Protocol.{Event, Origin}
   alias Troupe.Session.{Approvals, Log, Questions, Sensitive, Summary, Watcher}
   alias Troupe.Sessions.{Archive, Lifespan, Pin, Title, Unseen}
 
@@ -67,6 +67,7 @@ defmodule Troupe.Sessions.Index do
           title: String.t() | nil,
           lifespan: String.t(),
           sensitive: map() | nil,
+          origin: map() | nil,
           state_dir: Path.t() | nil
         }
 
@@ -293,6 +294,7 @@ defmodule Troupe.Sessions.Index do
       |> Map.put_new(:archived, false)
       |> Map.put_new(:title, nil)
       |> Map.put_new(:lifespan, "normal")
+      |> Map.put_new(:origin, nil)
       |> Map.put_new(:created_at, timestamp())
       |> Map.put(:last_active_at, timestamp())
       # Idle from the moment it exists: a session created and never spoken to is the
@@ -925,6 +927,8 @@ defmodule Troupe.Sessions.Index do
           title: nil,
           lifespan: "normal",
           sensitive: sensitive_from_log(events),
+          # What started it, where something did: a schedule here, a plane's trigger.
+          origin: Origin.row(get_data(created, "origin", nil)),
           state_dir: root
         }
 
@@ -1101,20 +1105,24 @@ defmodule Troupe.Sessions.Index do
   # What a dormant session cost, from its log rather than from a running total nobody
   # kept. A response the gateway did not price and this machine could not price either
   # adds nothing, which is why a listing can show tokens against no cost.
-  defp total_cost(events) do
-    Enum.reduce(events, 0.0, fn
-      %Event{type: type, data: %{"gateway" => %{"cost_micros" => micros}}}, acc
-      when type in ["llm_response", "compacted"] and is_integer(micros) ->
-        acc + micros / 1_000_000
+  defp total_cost(events),
+    do: Enum.reduce(events, 0.0, &(&2 + cost_micros(&1) / 1_000_000))
 
-      %Event{type: type, data: %{"stopped" => %{"gateway" => %{"cost_micros" => micros}}}}, acc
-      when type in ["llm_error", "cancelled", "compaction_failed"] and is_integer(micros) ->
-        acc + micros / 1_000_000
+  @doc """
+  What one event says a model call cost, in micros: a response's or the summariser's, or
+  what a call stopped before it answered had reported. `0` for any other event, and for a
+  call nobody priced.
+  """
+  @spec cost_micros(Event.t()) :: non_neg_integer()
+  def cost_micros(%Event{type: type, data: %{"gateway" => %{"cost_micros" => micros}}})
+      when type in ["llm_response", "compacted"] and is_integer(micros),
+      do: micros
 
-      _event, acc ->
-        acc
-    end)
-  end
+  def cost_micros(%Event{type: type, data: %{"stopped" => %{"gateway" => %{"cost_micros" => micros}}}})
+      when type in ["llm_error", "cancelled", "compaction_failed"] and is_integer(micros),
+      do: micros
+
+  def cost_micros(_event), do: 0
 
   defp timestamp, do: DateTime.utc_now() |> DateTime.to_iso8601()
 end

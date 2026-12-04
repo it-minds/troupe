@@ -34,6 +34,7 @@ import { MemoryScreen } from "./views/OwnMemory";
 import { Launcher, opensOnLauncher } from "./views/Launcher";
 import { Connect, Local } from "./views/Local";
 import { ConnectScreen } from "./views/ConnectScreen";
+import { LocalSchedules } from "./views/LocalSchedules";
 import { AppearanceSettings, Onboarding } from "./views/Appearance";
 import { NotificationSettings } from "./views/Notifications";
 import { Notices } from "./views/Notices";
@@ -65,6 +66,7 @@ type Where =
   | { screen: "local" }
   | { screen: "connect"; workspace?: string }
   | { screen: "agents"; workspace?: string; agent?: string }
+  | { screen: "schedules" }
   | { screen: "appearance" }
   | { screen: "notifications" }
   | { screen: "setup" }
@@ -183,6 +185,8 @@ function screenTitle(where: Where): string {
       return "This computer";
     case "agents":
       return "Agents";
+    case "schedules":
+      return "Schedules";
     case "connect":
       return "Tools and skills";
     case "appearance":
@@ -851,6 +855,8 @@ export function App(): JSX.Element {
               onConnect={() => setWhere({ screen: "connect" })}
             />
           )}
+
+          {where.screen === "schedules" && <LocalSchedules client={daemon.client} onOpen={(id) => setWhere({ screen: "session", id, kind: "local" })} />}
 
           {where.screen === "connect" && <ConnectScreen key={where.workspace ?? ""} client={daemon.client} workspace={where.workspace} />}
 

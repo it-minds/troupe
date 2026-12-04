@@ -742,6 +742,20 @@ defmodule Troupe.Commands do
             "trigger is a team admin's to change.",
         example: "/trigger new"
       ),
+      entry("schedules", "workspace", "The schedules on this computer, and how each last ran",
+        usage: "/schedules [name]",
+        args: [arg("name", false, "text")],
+        availability: "tui",
+        detail:
+          "The prompts this computer's daemon starts a session on at the times a cron says " <>
+            "(five fields, UTC), while it is up: whether each is on and when it runs next, " <>
+            "where it works and what it may do unasked, what a run may spend and how many turns " <>
+            "it takes, and how its last run ended. /schedules NAME opens the session of NAME's " <>
+            "last run. troupe schedule adds, switches, removes and runs one from a terminal; the " <>
+            "desktop app's Schedules page does the same. A schedule fires only while the daemon " <>
+            "is up: troupe daemon login on keeps it up from login.",
+        example: "/schedules nightly"
+      ),
       entry("copy", "workspace", "Copy a transcript to the clipboard",
         usage: "/copy [window]",
         args: [window()],

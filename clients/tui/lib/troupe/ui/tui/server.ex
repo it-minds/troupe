@@ -12,6 +12,7 @@ defmodule Troupe.UI.TUI.Server do
 
   alias ExRatatui.Event.{Key, Mouse, Paste, Resize}
   alias Troupe.Client
+  alias Troupe.Client.Schedules
   alias Troupe.Protocol.{Glob, Words}
   alias Troupe.Settings
   alias Troupe.UI.HQ
@@ -26,6 +27,7 @@ defmodule Troupe.UI.TUI.Server do
     NewSessionPage,
     NotificationsPage,
     ProfilesPage,
+    SchedulesPage,
     Theme,
     View
   }
@@ -61,6 +63,7 @@ defmodule Troupe.UI.TUI.Server do
             | :own_memory
             | :profiles
             | :notifications
+            | :schedules
             | :hq
             | :palette
             | :agents
@@ -113,6 +116,7 @@ defmodule Troupe.UI.TUI.Server do
           memory_page: MemoryPage.t() | nil,
           profiles_page: ProfilesPage.t() | nil,
           notifications_page: NotificationsPage.t() | nil,
+          schedules_page: SchedulesPage.t() | nil,
           new_page: NewSessionPage.t() | nil,
           new_task: reference() | nil,
           new_start: map() | nil,
@@ -365,6 +369,8 @@ defmodule Troupe.UI.TUI.Server do
       profiles_page: nil,
       # `/notifications`: what the person chose to be told of and where, read-only.
       notifications_page: nil,
+      # `/schedules`: the schedules on this computer, from this machine's daemon.
+      schedules_page: nil,
       # `/new`'s screen, and the start it is waiting on with its casting: one start at a
       # time, which goes on when the screen goes back to the form or closes.
       new_page: nil,
@@ -945,6 +951,9 @@ defmodule Troupe.UI.TUI.Server do
   def handle_event(%Key{} = key, %{focus: :notifications} = state),
     do: {:noreply, notifications_key(key, %{state | quit_armed: false})}
 
+  def handle_event(%Key{} = key, %{focus: :schedules} = state),
+    do: {:noreply, schedules_key(key, %{state | quit_armed: false})}
+
   def handle_event(%Key{} = key, %{focus: :hq} = state),
     do: {:noreply, hq_key(key, %{state | quit_armed: false})}
 
@@ -1024,6 +1033,9 @@ defmodule Troupe.UI.TUI.Server do
       :notifications ->
         {:noreply, state, render?: false}
 
+      :schedules ->
+        {:noreply, state, render?: false}
+
       :hq ->
         {:noreply, state, render?: false}
 
@@ -1057,6 +1069,7 @@ defmodule Troupe.UI.TUI.Server do
              :own_memory,
              :profiles,
              :notifications,
+             :schedules,
              :hq,
              :palette,
              :agents,
@@ -1177,6 +1190,9 @@ defmodule Troupe.UI.TUI.Server do
       :notifications ->
         {:noreply,
          %{state | notifications_page: NotificationsPage.scroll(state.notifications_page, step)}}
+
+      :schedules ->
+        {:noreply, %{state | schedules_page: SchedulesPage.move(state.schedules_page, step)}}
 
       _ ->
         {:noreply, state, render?: false}
@@ -1352,7 +1368,7 @@ defmodule Troupe.UI.TUI.Server do
   # 698); this is only which of them the TUI implements, and the suite holds the two
   # equal, so a command added to the table without a clause here fails a test rather
   # than being dispatched as an agent.
-  @builtins ~w(new cancel dismiss merge discard compact goal loop steer invite uninvite share lifespan sensitive proposal triggers trigger bundle repo sessions archive
+  @builtins ~w(new cancel dismiss merge discard compact goal loop steer invite uninvite share lifespan sensitive proposal triggers trigger schedules bundle repo sessions archive
                unarchive rename keep agent back hq observer files
                scratch upload save publish artifacts profiles profile notifications copy memory context watch settings
                models mcp
@@ -1434,6 +1450,7 @@ defmodule Troupe.UI.TUI.Server do
       :artifacts -> open_artifacts(state)
       {:profiles, name} -> open_profiles(state, name)
       :notifications -> open_notifications(state)
+      :schedules -> open_schedules(state)
       {:mcp, text} -> state |> notice(text) |> open_mcp(state.mcp_cursor)
       {:mcp_secret, asking} -> %{open_mcp(state, state.mcp_cursor) | mcp_secret: asking}
       {:mcp_sign_in, _name, _url, _text} = signing -> signing_in(state, signing)
@@ -1444,6 +1461,7 @@ defmodule Troupe.UI.TUI.Server do
       {:sessions, ""} -> open_sessions(state)
       {:sessions, "archived"} -> open_sessions(state, true)
       {:sessions, arg} -> resume_by_arg(state, arg)
+      {:open_session, sid} -> open_by_id(state, sid)
       {:new, arg} -> new_session(state, arg)
       :back -> go_back(state)
       {:watch, said} -> watch_toggled(state, said)
@@ -1822,6 +1840,27 @@ defmodule Troupe.UI.TUI.Server do
   # a new one or one they put opened in their editor as a document, and put when it closes.
   defp builtin("triggers", _args, state, _target),
     do: notice_of(Client.own_triggers(state.session_id, :list))
+
+  # The schedules on this computer (root #1282), this machine's daemon's whichever session is
+  # on screen: listed, each with how its last run ended; with a name, the session of its last
+  # run opened here.
+  # `/schedules` opens the page of the schedules on this computer; `/schedules NAME` opens
+  # the session of NAME's last run.
+  defp builtin("schedules", args, _state, _target) do
+    case String.trim(args) do
+      "" ->
+        :schedules
+
+      name ->
+        case Schedules.list() do
+          {:ok, listed} ->
+            with {:ok, sid} <- Schedules.last_session(listed, name), do: {:open_session, sid}
+
+          {:error, reason} ->
+            {:error, "could not list the schedules: " <> reason}
+        end
+    end
+  end
 
   defp builtin("trigger", args, state, _target) do
     case Client.own_trigger_args(args) do
@@ -2546,6 +2585,14 @@ defmodule Troupe.UI.TUI.Server do
     case found do
       nil -> notice(state, "no session here matching #{arg}; /resume lists them")
       entry -> switch_to(state, entry)
+    end
+  end
+
+  # A session named by its id, wherever its workspace is: a schedule's run works in its own.
+  defp open_by_id(state, sid) do
+    case Client.get_session({:local, here(state)}, sid) do
+      {:ok, row} -> switch_to(state, row)
+      {:error, reason} -> notice(state, Client.open_refusal(sid, reason))
     end
   end
 
@@ -4134,6 +4181,17 @@ defmodule Troupe.UI.TUI.Server do
 
   defp open_notifications(state),
     do: %{put_cmd(state, "") | focus: :notifications, notifications_page: NotificationsPage.open()}
+
+  defp open_schedules(state),
+    do: %{put_cmd(state, "") | focus: :schedules, schedules_page: SchedulesPage.open()}
+
+  defp schedules_key(key, state) do
+    case SchedulesPage.key(state.schedules_page, key) do
+      :close -> %{state | focus: :command, schedules_page: nil}
+      {:ok, page} -> %{state | schedules_page: page}
+      {:open, sid} -> open_by_id(%{state | focus: :command, schedules_page: nil}, sid)
+    end
+  end
 
   defp notifications_key(key, state) do
     case NotificationsPage.key(state.notifications_page, key) do

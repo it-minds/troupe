@@ -28,6 +28,7 @@ defmodule Troupe.UI.TUI.View do
     MemoryPage,
     Model,
     NotificationsPage,
+    SchedulesPage,
     ProfilesPage,
     Theme
   }
@@ -142,7 +143,7 @@ defmodule Troupe.UI.TUI.View do
   end
 
   defp draw(%{focus: focus} = state, frame)
-       when focus in [:artifacts, :own_memory, :profiles, :notifications] do
+       when focus in [:artifacts, :own_memory, :profiles, :notifications, :schedules] do
     area = %Rect{x: 0, y: 0, width: frame.width, height: frame.height}
     [page_rect, status_rect, cmd_rect] = Layout.split(area, :vertical, page_constraints())
 
@@ -152,6 +153,7 @@ defmodule Troupe.UI.TUI.View do
         :own_memory -> MemoryPage.render(state.memory_page, page_rect, state)
         :profiles -> ProfilesPage.render(state.profiles_page, page_rect, state)
         :notifications -> NotificationsPage.render(state.notifications_page, page_rect, state)
+        :schedules -> SchedulesPage.render(state.schedules_page, page_rect, state)
       end
 
     page ++ [status(state, status_rect), command_line(state, cmd_rect)]
@@ -734,7 +736,8 @@ defmodule Troupe.UI.TUI.View do
   person's own the team cannot open (`@troupe/client`'s `onlyYou`), never "private", which
   is a sealed session's word; empty for any other session. Then how long it lasts, where it
   is not normal (root #1209): `throwaway · goes in 18 h`, `persistent`; then `sensitive`,
-  where it is (root #1239).
+  where it is (root #1239); then `on a schedule: NAME` for a run of a schedule on this
+  computer (root #1282).
   """
   @spec kept(map()) :: String.t()
   def kept(entry) do
@@ -747,7 +750,8 @@ defmodule Troupe.UI.TUI.View do
 
     lasts = Client.lifespan_mark(Map.get(entry, :lifespan), Map.get(entry, :erases_at))
     sensitive = Client.sensitive_mark(Map.get(entry, :sensitive))
-    [whose, lasts, sensitive] |> Enum.reject(&(&1 == "")) |> Enum.join(" · ")
+    scheduled = if name = Map.get(entry, :schedule), do: "on a schedule: " <> name, else: ""
+    [whose, lasts, sensitive, scheduled] |> Enum.reject(&(&1 == "")) |> Enum.join(" · ")
   end
 
   @doc "The mark of a pod session only its owner and the people they invite can open."
@@ -3313,6 +3317,9 @@ defmodule Troupe.UI.TUI.View do
 
         :notifications ->
           {"", NotificationsPage.footer(state.notifications_page)}
+
+        :schedules ->
+          {"", SchedulesPage.footer(state.schedules_page)}
 
         :hq ->
           {hq_text(state), Troupe.UI.HQ.footer(state.hq)}
