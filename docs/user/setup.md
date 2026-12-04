@@ -47,6 +47,21 @@ any time, and a session whose key the provider refuses offers it too. Without ei
 app's **This computer** screen, under **Models**, sets up the same file, or you write it
 yourself.
 
+## On your phone
+
+The app's web build, at your platform's address, installs on a phone, or a computer, as an
+app: its own icon, a window without the browser around it, and on the icon the count of
+sessions waiting for you. Open it in the phone's browser and go to **Notifications**: the
+card **The app on this phone** has an **Install Troupe** button where the browser offers
+one, and on an iPhone the two steps in Safari, **Share** then **Add to Home Screen**. Once it
+is installed the card says so and nothing more.
+
+Then, on the same page, **With the app closed**, there where your platform has it on, tells
+this phone what you chose to hear of while Troupe is not open, as on a computer ([notifications](notifications.md)). An iPhone is told only in the
+installed app, the one opened from its icon, not in a Safari tab. With no network the
+installed app still opens, says that Troupe needs your platform, and tries again when you
+ask. None of this works over plain HTTP: your platform's address has to be HTTPS.
+
 ## troupe doctor
 
 `troupe doctor` checks the setup, one line each: the config files load, the default

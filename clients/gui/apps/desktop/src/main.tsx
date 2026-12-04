@@ -1,6 +1,8 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { hearInstall } from "./install";
+import { registerWorker } from "./push";
 import { adoptSignedInPlane } from "./shell";
 import { applyAppearance, storedMode, storedTheme } from "./theme";
 import "./styles.css";
@@ -19,6 +21,10 @@ async function start(): Promise<void> {
   // document by the time anything is painted, so nobody watches the app change colour
   // underneath them at every launch. index.html carries the default until this runs.
   applyAppearance(storedTheme(), storedMode());
+  // The browser build's worker and its offer to install, from the first load (troupe #1420);
+  // neither in a shell.
+  hearInstall();
+  registerWorker();
 
   createRoot(document.getElementById("root")!).render(
     <React.StrictMode>

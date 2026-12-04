@@ -8,6 +8,8 @@
 //   2. What you hear of from your platform: its sessions and the triggers that name you.
 //      Kept with your account, so the choice is the same in every Troupe app you sign in
 //      to. Shown where you are signed in to a platform that keeps it.
+//   2a. The app on this phone or computer (troupe #1420): the browser build installed as an
+//      app, by the browser's offer or iOS's two steps, or said to be installed. A browser's.
 //   2b. With the app closed (troupe #1315, #1347): whether this browser is told by Web Push,
 //      and every browser of yours the platform pushes to, each named and removable.
 //   2c. Its chat channels (troupe #1346): each webhook channel an administrator made for
@@ -34,6 +36,7 @@ import type { AuthSession, Delivery, NotifyChoices, NotifyEvent, PlaneWebhook } 
 import { useNotificationChoices, useNotificationSetting, usePlaneDeliveries, usePlaneWebhooks } from "../notify";
 import type { Permission, PlaneWebhooks } from "../notify";
 import { Devices, pushSource } from "./Devices";
+import { InstallCard } from "./Install";
 
 const PERMISSION_WORDS: Record<Permission, string | null> = {
   granted: null,
@@ -344,6 +347,7 @@ export function NotificationSettings({ auth, local }: { auth: AuthSession | null
               )}
             </section>
           )}
+          <InstallCard />
           {plane && push && <Devices source={push} />}
           {plane && hooks.webhooks && (shared.length > 0 || hooks.ownMost !== null) && (
             <section className="notify events chat">
