@@ -119,7 +119,9 @@ defmodule Troupe.Plane.ArtifactLinksHostTest do
       # Spending it is a use of this host's sign-in like any other, which renews it.
       assert [renewed] = Req.Response.get_header(response, "set-cookie")
       assert renewed =~ "max-age=3600"
-      assert get(context, "/a/#{id}/", cookie).status == 200
+      opened = get(context, "/a/#{id}/", cookie)
+      assert opened.status == 303
+      assert get(context, header(opened, "location")).status == 200
 
       {:ok, got} = call(context.ada, "artifact.get", %{"id" => id})
       assert [%{"used_by" => [%{"person" => %{"subject" => "cy@example.test"}}]}] = got["shares"]
