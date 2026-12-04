@@ -41,7 +41,8 @@ helm show crds "$chart" --version "$version" | kubectl apply --server-side --for
 
 Until they are applied, the API server does not know a profile field the release adds, such
 as `spec.sensitive` ([sensitive sessions](sensitive-sessions.md)) or a server's `actingFor` in
-`spec.mcpServers` ([naming the person behind an MCP call](mcp-acting-for.md)), and prunes it from every
+`spec.mcpServers` ([naming the person behind an MCP call](mcp-acting-for.md)) or
+`spec.refuseStaleWrites` ([profiles and policy](profiles-and-policy.md#1-what-an-administrator-sets)), and prunes it from every
 resource written: a repository's manifest that sets it loses it. A CRD the API server refuses fails here, before anything
 else changes, with the rule it refused. Fix nothing by hand: a refusal is a defect in the release; stay where you are and
 report it.

@@ -264,3 +264,18 @@ stops there, says on the pull request what still fails, and leaves the draft for
 Each push and pull request link is in the transcript, and Backstage shows each
 repository's branch, last commit and pull request
 ([the GitHub App](../admin/github-runs.md#the-fix-loop)).
+
+## A file you and the agent both change
+
+A file you put into a session, with `/upload` in the terminal or by adding it to a message
+in the desktop app, is not written over a change made since you last read or sent it. If
+the agent, or somebody else on the session, changed that file in the meantime, nothing is
+written and you are told so: in the terminal `/save <path>` reads what it holds now, in the
+desktop app the file's place under *Files*. Read it, then send yours again. A file you have
+not read or sent before is written as it always was.
+
+The agent is held to the same rule. Its `write_file` and `edit_file` refuse a file that
+changed since it last read it, and show it what the file holds now, so it writes from your
+change rather than over it. On your own computer `refuse_stale_writes: false` in your
+`config.yaml` turns that off; on the platform a worker profile's `refuseStaleWrites: false`
+does ([profile options](../admin/profile-options.md)).

@@ -121,6 +121,10 @@ defmodule Troupe.Config do
             # Bytes of a tool's result the model is sent; the rest is one `read_output`
             # call away. 32 KiB, from a live bench's numbers (Decision 781).
             tool_output_limit: 32_768,
+            # Whether `write_file` and `edit_file` refuse a file that changed since the agent
+            # last read or wrote it, answering with what it holds now. On a pod the worker
+            # profile's `refuseStaleWrites`.
+            refuse_stale_writes: true,
             # The scratchpad's caps (Decision 870): bytes a document, documents a session.
             scratch_max_bytes: 262_144,
             scratch_max_documents: 50,

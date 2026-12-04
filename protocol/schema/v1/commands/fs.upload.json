@@ -12,7 +12,13 @@
     "content": {
       "type": "string"
     },
+    "expected_hash": {
+      "type": "string"
+    },
     "file": {
+      "type": "string"
+    },
+    "idempotency_key": {
       "type": "string"
     },
     "path": {

@@ -10,7 +10,8 @@ defmodule Troupe.Tools.EditFile do
 
   @behaviour Troupe.Tool
 
-  alias Troupe.{Tool, Watch, Workspace}
+  alias Troupe.{Tool, Workspace}
+  alias Troupe.Tools.Stale
 
   @impl Troupe.Tool
   def name, do: "edit_file"
@@ -50,12 +51,17 @@ defmodule Troupe.Tools.EditFile do
          {:ok, new} <- Tool.fetch_string(args, "new_string"),
          {:ok, resolved} <- Workspace.resolve(ctx.workspace, path, :write),
          {:ok, contents} <- read(resolved),
+         # A file that is not what the agent last read says so before any match is tried:
+         # the old text may be gone because somebody else changed it.
+         :ok <- Stale.check(ctx, resolved, contents),
          {:ok, updated} <- replace(contents, old, new) do
-      Watch.expect_write(ctx.watcher, resolved, updated)
-
-      case File.write(resolved, updated) do
+      # Made from the bytes just read, and refused where they changed again before the write.
+      case Stale.write(ctx, resolved, updated, contents) do
         :ok ->
           {:ok, "Edited #{Workspace.relative(ctx.workspace, resolved)}."}
+
+        {:error, changed} when is_binary(changed) ->
+          {:error, changed}
 
         {:error, reason} ->
           {:error, "Could not write #{path}: #{:file.format_error(reason)}"}

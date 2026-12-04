@@ -1,6 +1,8 @@
 defmodule Troupe.Agent.LoopTest do
   use Troupe.SessionCase, async: true
 
+  alias Troupe.Agent.Writes
+
   describe "single-agent loop" do
     test "reads a file, edits it, and answers", context do
       write_file(context, "lib/math.ex", "defmodule Math do\n  def answer, do: 0\nend\n")
@@ -74,6 +76,46 @@ defmodule Troupe.Agent.LoopTest do
       [completed] = events_of_type(session.id, "tool_call_completed")
       refute completed.data["ok"]
       assert completed.data["content"] =~ "No such file"
+    end
+
+    # #1349: a person changes a file between the agent's read and its edit. The edit is
+    # refused with what the file holds now, written nowhere and counted as no write, and the
+    # model's next read sees the person's words.
+    test "an edit of a file a person changed since the agent read it is refused", context do
+      write_file(context, "notes.md", "draft\n")
+
+      %{session: session} =
+        start_session(context,
+          steps: [
+            {:tools, [{"read_file", %{"path" => "notes.md"}}]},
+            {:text, "Read it."},
+            {:tools,
+             [{"edit_file", %{"path" => "notes.md", "old_string" => "draft", "new_string" => "final"}}]},
+            {:tools, [{"read_file", %{"path" => "notes.md"}}]},
+            {:text, "Somebody changed it; I left it as it is."}
+          ]
+        )
+
+      Troupe.subscribe(session.id)
+      Troupe.send_input(session.id, "read notes.md")
+      await_state(session.id, [:idle])
+
+      write_file(context, "notes.md", "draft\nthe person's addition\n")
+
+      Troupe.send_input(session.id, "now finish it")
+      await_state(session.id, [:idle])
+
+      assert read_file(context, "notes.md") == "draft\nthe person's addition\n"
+
+      [_first_read, edit, second_read] = events_of_type(session.id, "tool_call_completed")
+      refute edit.data["ok"]
+      assert edit.data["content"] =~ "notes.md changed since you last read it, so nothing was written"
+      assert edit.data["content"] =~ "the person's addition"
+      assert second_read.data["ok"]
+      assert second_read.data["content"] =~ "the person's addition"
+
+      {writes, _commands} = Writes.of(Troupe.replay_from(session.id, 0), ["root"])
+      assert writes == []
     end
   end
 

@@ -284,18 +284,16 @@ defmodule Troupe.Onboard do
   end
 
   defp put_at(place, content, expected) do
-    current = read(place.real)
-    hash = current && Digest.tagged(current)
+    case Paths.write_if(place.real, content, expected) do
+      {:ok, previous} ->
+        action = if previous, do: :replaced, else: :created
+        {:ok, %{file: place.file, shown: place.shown, action: action}}
 
-    if is_binary(expected) and hash != expected,
-      do: {:error, {:changed, %{shown: place.shown, hash: hash}}},
-      else: replace_at(place, content, current)
-  end
+      {:error, {:changed, current}} ->
+        {:error, {:changed, %{shown: place.shown, hash: current && Digest.tagged(current)}}}
 
-  defp replace_at(place, content, current) do
-    with :ok <- replace(place.real, content) do
-      action = if current, do: :replaced, else: :created
-      {:ok, %{file: place.file, shown: place.shown, action: action}}
+      {:error, reason} ->
+        {:error, "cannot write #{Paths.display(place.real)}: #{:file.format_error(reason)}"}
     end
   end
 

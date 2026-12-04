@@ -154,6 +154,29 @@ describe("the composer", () => {
     expect(document.querySelector(".composer .file")).toBeNull();
   });
 
+  // troupe #1349: an upload carries the hash of what this app last wrote of the file, so one
+  // over the session's change since is refused, said in words, and the message waits.
+  it("does not upload over a file the session changed since, and says so", async () => {
+    const { composer } = await open();
+    pick([new File(["mine\n"], "notes.md", { type: "text/markdown" })]);
+    await waitFor(() => document.querySelector(".composer .file .n")?.textContent === "notes.md", "the file attached");
+    type(composer, "read this");
+    button("Send")!.click();
+    await waitFor(() => sent().length === 1, "the first message");
+
+    daemon.files.set("notes.md", "the agent's\n");
+    pick([new File(["mine again\n"], "notes.md", { type: "text/markdown" })]);
+    await waitFor(() => document.querySelector(".composer .file .n")?.textContent === "notes.md", "the file attached again");
+    type(composer, "and this");
+    button("Send")!.click();
+
+    await sees("notes.md changed in the session since this app last read it, so it was not uploaded and the message was not sent.");
+    expect(daemon.calls.filter((c) => c.method === "fs.upload").at(-1)?.params["expected_hash"]).toMatch(/^sha256:/);
+    expect(daemon.files.get("notes.md")).toBe("the agent's\n");
+    expect(sent()).toHaveLength(1);
+    expect(document.querySelectorAll(".composer .file")).toHaveLength(1);
+  });
+
   it("adds an artifact's files and a folder for a session on this computer", async () => {
     daemon.artifacts = [
       { id: "art-brief", title: "The brief", kind: "markdown", visibility: "private", mine: true, version: 2, current: 2, bytes: 5, url: "https://artifacts.example.test/a/art-brief/", owner: { subject: "ada" }, origin: {}, team: null, files: [{ path: "brief.md", text: "Brief" }] },
