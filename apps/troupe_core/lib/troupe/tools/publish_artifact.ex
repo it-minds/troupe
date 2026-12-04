@@ -56,6 +56,8 @@ defmodule Troupe.Tools.PublishArtifact do
 
     `files`: workspace paths; they keep their paths below the directory they share, so relative links still work. A page opens `index.html`; a document `index.md` or `README.md`. An artifact may load only its own files: no stylesheet, script, font or image from another site, and no inline script or onclick; put the CSS and JS in files of their own and publish them with the page. In a document, an image from another site (`![](https://...)`) is shown as a sentence naming that site; publish the image beside the document and link it relatively. A page reads its own files only through `<script src>`, `<link>`, `<img>` and the like, never `fetch`, `XMLHttpRequest`, `EventSource` or `import()`, which fail even for its own files; no module scripts (`type="module"`), and a web font only as a `data:` address. To give a script data, publish it as a `.js` file that sets a global and load it with `<script src>` before the script that uses it. The answer names anything the artifacts host will block. Keep it to a few megabytes.
 
+    An interactive page: publish `mcp-app.json` beside `index.html` with `{"bridge": "mcp-apps", "server": "<one of this session's MCP servers>"}`. The person's client then shows it beside this call and speaks MCP Apps to it over `postMessage`: it gets `ui/initialize` (theme, locale) and may send `tools/call` for that server's tools, each run only after the person approves it.
+
     `thumbnail`: optional, a workspace PNG, JPEG or WebP of at most 256 KiB shown on the gallery card; send one only if you already have a screenshot of the page. Never required.
 
     Whom a new one is for is the person's to decide, not yours: `visibility` `private` (the person and whoever they share it with) or `organisation`, and `teams`, the names of teams whose members read it. Set them only to what the person asked for; when they did not say, leave them out and they choose at the approval. `owner`: `me` (the default) or `team`, whose a new one is; `team` is the one team in `teams`. `id`: one of yours, or one you were given an edit link to, to publish as the next version at the same address, with `note` saying what changed; the earlier versions are kept, and so is who reads it: never name `visibility`, `teams` or `owner` with `id`.
@@ -209,7 +211,7 @@ defmodule Troupe.Tools.PublishArtifact do
 
       case Artifacts.publish(params, ctx) do
         {:ok, artifact} ->
-          {:ok, answer(artifact, files, ctx), %{fields: %{"artifact" => fields(artifact)}}}
+          {:ok, answer(artifact, files, ctx), %{fields: Map.merge(%{"artifact" => fields(artifact)}, view_fields(artifact))}}
 
         {:error, :signed_out} ->
           {:error,
@@ -421,6 +423,20 @@ defmodule Troupe.Tools.PublishArtifact do
   defp fields(artifact),
     do: Map.take(artifact, ["id", "version", "url", "title", "visibility", "teams", "owner_team"])
 
+  # A page published with the bridge's manifest is a view of the session (#1350): the call's
+  # event carries it for the person's client to show beside the call, or why it is none.
+  defp view_fields(%{"view" => %{"id" => _} = view}), do: %{"view" => Map.take(view, ~w(id server link blocked))}
+  defp view_fields(%{"view" => %{"error" => sentence}}) when is_binary(sentence), do: %{"view_error" => sentence}
+  defp view_fields(_artifact), do: %{}
+
+  defp view_words(%{"view" => %{"id" => _}}),
+    do: "The person's client shows it beside this call as a view of this session, with the bridge. "
+
+  defp view_words(%{"view" => %{"error" => sentence}}) when is_binary(sentence),
+    do: "It is not a view of this session: #{sentence}. "
+
+  defp view_words(_artifact), do: ""
+
   # The model is told when the audience is the person's choice rather than its own, so it
   # does not take its proposal for what happened.
   defp answer(artifact, files, ctx) do
@@ -429,6 +445,7 @@ defmodule Troupe.Tools.PublishArtifact do
 
     "published #{artifact["kind"] || "artifact"} \"#{artifact["title"]}\" (#{length(files)} file#{if length(files) == 1, do: "", else: "s"}) " <>
       "as #{artifact["id"]} version #{artifact["version"]}, for #{audience(artifact)}#{chose}, at #{where}. " <>
+      view_words(artifact) <>
       blocked(artifact["blocked"], artifact["id"])
   end
 

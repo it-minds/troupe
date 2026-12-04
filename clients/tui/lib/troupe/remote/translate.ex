@@ -1376,9 +1376,20 @@ defmodule Troupe.Remote.Translate do
       ok: data["ok"] != false and data["error"] in [nil, false],
       content: result_text(data),
       blob: data["blob"] || get_in(data, ["result", "blob"]),
-      refused: if(is_binary(data["refused"]), do: data["refused"])
+      refused: if(is_binary(data["refused"]), do: data["refused"]),
+      view: view_said(data)
     }
   end
+
+  # A call's view (root #1350): a page its server made for the result, which a terminal does
+  # not frame; its link opens it in the console, and a view that was not kept says why.
+  defp view_said(%{"view" => %{"link" => link}}) when is_binary(link) and link != "",
+    do: "Its view: " <> link
+
+  defp view_said(%{"view_error" => error}) when is_binary(error) and error != "",
+    do: String.capitalize(String.first(error)) <> String.slice(error, 1..-1//1) <> "."
+
+  defp view_said(_data), do: nil
 
   # A result over the inline limit comes as `{blob, preview}`; the preview goes
   # on screen right away and the blob is fetched only when the reader expands it.

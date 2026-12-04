@@ -105,6 +105,8 @@ import { ApprovalPanel, DecisionRecord } from "./Approval";
 import type { Audiences } from "./Approval";
 import { AnswerRecord, QuestionPanel } from "./Question";
 import { ProposalCard } from "./Proposal";
+import { ViewHostContext } from "./ViewFrame";
+import type { ViewHost } from "./ViewFrame";
 import type { ProposalActions } from "./Proposal";
 import { SessionRepositories, teamRepositories } from "./Repositories";
 import type { ChosenRepository } from "./Repositories";
@@ -526,6 +528,12 @@ export function Session({
   // wherever the session runs (a pod's workspace as a local checkout), then the system's
   // save dialog. What happened, in a line for the transcript to say beside it.
   const sessionView = view.view;
+  // What a call's view reaches the session through (troupe #1350): `view.open` as this
+  // person, and a call it asks for, which the person answers first, as `view.call`.
+  const viewHost = useMemo<ViewHost | null>(
+    () => (sessionView ? { open: (id) => sessionView.openView(id), call: (c) => sessionView.viewCall(c), canCall: !readOnly } : null),
+    [sessionView, readOnly],
+  );
   const saveReady = useCallback(
     async (path: string): Promise<string> => {
       if (!sessionView) return "not saved: the session is not open yet";
@@ -799,26 +807,28 @@ export function Session({
 
       <div className="stagearea">
         <div className="conversation" ref={column}>
-          <Stream
-            key={sessionId}
-            seed={sessionId}
-            state={view.state}
-            notes={notes}
-            startWords={startWords}
-            self={self}
-            local={kind === "local"}
-            detail={detail.level}
-            readBlob={view.readBlob}
-            onSetup={goSetup}
-            onScratch={showScratch}
-            onSave={saveReady}
-            onRetry={readOnly ? undefined : (stopped ?? retry)}
-            onPublish={publishReply}
-            onProposal={readOnly ? undefined : proposalActions}
-            owner={owner}
-            earlier={view.earlier}
-            onEarlier={view.loadEarlier}
-          />
+          <ViewHostContext.Provider value={viewHost}>
+            <Stream
+              key={sessionId}
+              seed={sessionId}
+              state={view.state}
+              notes={notes}
+              startWords={startWords}
+              self={self}
+              local={kind === "local"}
+              detail={detail.level}
+              readBlob={view.readBlob}
+              onSetup={goSetup}
+              onScratch={showScratch}
+              onSave={saveReady}
+              onRetry={readOnly ? undefined : (stopped ?? retry)}
+              onPublish={publishReply}
+              onProposal={readOnly ? undefined : proposalActions}
+              owner={owner}
+              earlier={view.earlier}
+              onEarlier={view.loadEarlier}
+            />
+          </ViewHostContext.Provider>
 
           {/* Cards at the foot of the transcript, where the eye already is; sticky, so
               scrolling up to read the context never loses the decision. */}

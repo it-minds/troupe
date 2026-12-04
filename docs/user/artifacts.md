@@ -361,6 +361,25 @@ installation points npm at its mirror (`npm config set registry <url>`, or
 template does not use (each package's registry metadata, read on 2026-12-03). They are
 dependencies of the agent's workspace, not of Troupe.
 
+## A page that works with the session
+
+Some MCP servers draw a page for a tool's result (MCP Apps, specification 2026-01-26): a form,
+a chart, a list to pick from. Under such a call the console and the app in a browser show
+**Show its view**, which frames the page under the call; the terminal shows the call's text
+and a line with the view's link, and the desktop window opens the link in your browser. A
+view belongs to its session: it is not in the gallery, and it goes when the session goes.
+
+A view may ask to run one of its server's tools. Each time it asks, you see the tool, its
+server and the arguments, and it runs only on **Run it**, as you and under the session's
+rules; **Don't run** runs nothing and tells the page so. No answer stands for the next call.
+What a view ran is a line in the transcript, never something the agent reads.
+
+An agent's page can do the same: an artifact with an `mcp-app.json` beside its `index.html`,
+`{"bridge": "mcp-apps", "server": "<one of the session's servers>"}`, is opened as a view of
+its session as well, and its calls go to that server. The page speaks MCP Apps over
+`postMessage`; its scripts are its own files, as for any page here. What a view may reach is
+in [the administrator's page on views](../admin/artifacts.md).
+
 ## Where a file goes
 
 When you ask for a file (a document, a report, a spreadsheet, a page), the agent puts it

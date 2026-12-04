@@ -57,6 +57,11 @@ updates:
       # line (Decision 729).
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # mermaid 12 brings elkjs, licensed EPL-2.0 or GPL-3.0-or-later, which the licence
+      # check refuses (#1325). The major moves by hand once the licence policy or the
+      # version is decided.
+      - dependency-name: mermaid
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: deps
 

@@ -1,0 +1,15 @@
+{
+  "$id": "https://troupe.dev/schema/v1/commands/view.open.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "view.open",
+  "type": "object"
+}

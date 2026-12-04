@@ -325,6 +325,9 @@ jobs:
           cache: pnpm
           cache-dependency-path: clients/gui/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      # Tauri's npm packages and its crates on the same minors, which a native build would
+      # only say much later (a Dependabot pull request shows it on its own run).
+      - run: pnpm tauri:check
       # `build` typechecks the desktop app against the freshly built protocol client.
       - run: pnpm build
       - run: pnpm test

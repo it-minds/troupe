@@ -225,7 +225,9 @@ defmodule Troupe.Gateway.Artifacts do
     "artifact.transfer" => ~w(id to),
     # One kept at the top of the person's own gallery, or let go: theirs on the plane, so
     # every device and app of theirs shows it.
-    "artifact.keep" => ~w(id on)
+    "artifact.keep" => ~w(id on),
+    # A session's view (#1350): an address on the artifacts host that shows it to the person.
+    "view.open" => ~w(id)
   }
 
   @doc "The methods `forward/2` sends to the plane."

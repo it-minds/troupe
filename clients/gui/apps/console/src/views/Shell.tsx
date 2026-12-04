@@ -44,6 +44,7 @@ import { Overview } from "./Overview";
 import { RunPage, Runs } from "./Runs";
 import { InvitedSession } from "./Invited";
 import { RemoteSession } from "./Remote";
+import { ViewPage } from "./ViewFrame";
 import { Sessions, SessionsMine } from "./Sessions";
 import { Team } from "./Team";
 import { Teams } from "./Teams";
@@ -52,12 +53,14 @@ import { Teams } from "./Teams";
  * Addresses of places that moved, kept in bookmarks, open where each is now and become its
  * address: a person's own page, Mine, is the Mine of Sessions now, with the laptops' sessions
  * offered to them and those they were invited into beneath it (`#/mine/remote/<id>`,
- * `#/mine/invited/<id>`); and Published artifacts is every artifact, on Artifacts.
+ * `#/mine/invited/<id>`); and Published artifacts is every artifact, on Artifacts. A tool's
+ * view, the link its call carries (`#/views/<id>`), is a page within Sessions.
  */
 export function moved(route: Route): Route {
   const [first, second] = route.path ?? [];
   if (route.page === "mine") return (first === "remote" || first === "invited") && second ? { page: "sessions", path: [first, second] } : { page: "sessions", path: ["mine"] };
   if (route.page === "published") return { page: "artifacts" };
+  if (route.page === "views" && first) return { page: "sessions", path: ["view", first] };
   return route;
 }
 
@@ -83,7 +86,7 @@ export function Shell(): JSX.Element {
   // A screen within an area is placed by its group and its area, and the area's name is a
   // way back to it: a laptop's session or one somebody invited you into, back to Mine.
   const group = groupOf(here.page);
-  const ofMine = here.page === "sessions" && (within[0] === "remote" || within[0] === "invited");
+  const ofMine = here.page === "sessions" && (within[0] === "remote" || within[0] === "invited" || within[0] === "view");
   const back = here.team
     ? { label: "Teams", to: { page: here.page } }
     : ofMine
@@ -222,6 +225,7 @@ function titleWithin(page: string, path: string[], role: Role): string | null {
   if (page === "bundles") return second && /^\d+$/.test(second) ? `${first} v${second}` : first;
   if (page === "triggers") return second ?? null;
   if (page === "runs") return "A run";
+  if (page === "sessions" && first === "view" && second) return "A tool's view";
   if (page === "sessions") return first === "remote" && second ? "A laptop's session" : null;
   if (page === "artifacts") return "tab" in artifactPlace(path) ? null : "An artifact";
   if (page === "memory") return first === "person" && second && role === "platform_admin" ? `${second}'s own memory` : null;
@@ -249,6 +253,7 @@ function Screen({ route }: { route: Route }): JSX.Element {
   if (route.page === "teams") return <Teams />;
   if (route.page === "overview") return <Overview />;
   // A laptop's session offered to this person, steered from here as that person, and one they were invited into.
+  if (route.page === "sessions" && first === "view" && second) return <ViewPage id={second} key={second} />;
   if (route.page === "sessions" && first === "remote" && second) return <RemoteSession id={second} key={second} />;
   if (route.page === "sessions" && first === "invited" && second) return <InvitedSession id={second} key={second} />;
   if (route.page === "artifacts") {

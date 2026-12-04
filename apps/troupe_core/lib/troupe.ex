@@ -399,6 +399,17 @@ defmodule Troupe do
   defdelegate shell_cancel(session_id, run_id), to: Troupe.Session.Shell, as: :cancel
 
   @doc """
+  Call a tool of the session's MCP server for a view (#1350), the person having approved it
+  where the view is shown: `call` is `%{view, server, tool, arguments, command_id}`. The
+  root agent's gate decides it (`Troupe.Agent.Server.view_call/3`).
+  """
+  @spec view_call(String.t(), map(), Troupe.Protocol.Event.Actor.t() | nil) ::
+          {:ok, Troupe.Tool.Result.t()}
+          | {:error, :no_session | {:refused, String.t()}}
+  def view_call(session_id, call, actor \\ nil),
+    do: with_root(session_id, &Agent.view_call(&1, call, actor))
+
+  @doc """
   Cancel whatever the root agent is doing. Valid from any state. `actor`, who asked, is
   written on the `cancelled` event; none is the system.
   """
