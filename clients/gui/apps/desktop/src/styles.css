@@ -8334,3 +8334,32 @@ details.under-hood[open] > summary::before {
 .notify .sent-channel h3 {
   margin: 0;
 }
+/* A tool's view (troupe #1350): framed at the column's width under its call, as tall as it
+   asks within the stage; each call it asks for waits in the waiting colour beneath it. */
+.view-frame {
+  margin: var(--space-2) 0;
+}
+.view-frame iframe {
+  display: block;
+  width: 100%;
+  border: var(--bw-hairline) solid var(--border-hairline);
+}
+.view-frame .view-call {
+  margin: var(--space-2) 0;
+  padding: 12px 14px;
+  border: var(--bw-hairline) solid var(--accent);
+  background: var(--waiting-bg);
+  color: var(--text-primary);
+}
+.view-frame .view-call h3 {
+  margin: 0 0 var(--space-2);
+}
+.view-frame .view-call pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.view-frame .answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

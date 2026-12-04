@@ -15,12 +15,29 @@ defmodule Troupe.Worker.Artifacts do
 
   alias Troupe.Worker.Plane.Link
 
-  @doc "Install this pod as where its sessions' artifacts go."
+  @doc "Install this pod as where its sessions' artifacts, and their tools' views, go."
   @spec install() :: :ok
   def install do
     :ok = Troupe.Artifacts.install_files(&__MODULE__.files/1)
     :ok = Troupe.Artifacts.install_about(&__MODULE__.about/2)
+    :ok = Troupe.Views.install(&__MODULE__.publish_view/2)
     Troupe.Artifacts.install(&__MODULE__.publish/2)
+  end
+
+  @doc """
+  Keep a tool's view for the session `ctx` names (#1350): `session.view.publish` over the
+  control link, with the page the pod read from the MCP server and the call's names. The
+  plane binds it to the session and answers its `id` and `link`, or why not.
+  """
+  @spec publish_view(map(), Troupe.Tool.Ctx.t()) :: {:ok, map()} | {:error, String.t()}
+  def publish_view(params, ctx) do
+    case request("session.view.publish", Map.put(params, "session_id", ctx.session_id)) do
+      {:ok, view} -> {:ok, view}
+      {:error, %Troupe.Protocol.Error{data: data, message: message}} -> {:error, reason(data, message)}
+      {:error, %{"data" => %{"reason" => reason}}} when is_binary(reason) -> {:error, reason}
+      {:error, %{"message" => message}} -> {:error, "the plane refused it (#{message})"}
+      {:error, _reason} -> {:error, "the plane could not be reached from this pod"}
+    end
   end
 
   @doc """

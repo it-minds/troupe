@@ -125,6 +125,11 @@ export class FakeWorker {
   personalToolsForbiddenBy: string | null = null;
   /** Methods a test has this pod refuse, and the error it answers each with: what a laptop's rule or a relay says no with. */
   readonly refusing = new Map<string, { code: number; message: string; data?: unknown }>();
+  /**
+   * A tool's views, by id, as `view.open` answers them (troupe #1350); a `view.call` runs the
+   * stub's `greet` and is written as the gateway writes it.
+   */
+  readonly views = new Map<string, Record<string, unknown>>();
   /** The agents a session here could run: the built-ins, and a bundle's a test adds (troupe Decision 841). */
   readonly agents = new FakeAgents("/home/troupe/.config/troupe", true);
   /** Whether a relayed connection is told the laptop takes `allow_session` from there; false is a daemon from before troupe #932. */
@@ -821,6 +826,26 @@ export class FakeWorker {
         const prefix = folder === "" || folder.endsWith("/") ? folder : `${folder}/`;
         const files = found.files.filter((f) => params["file"] === undefined || f.path === params["file"]).map((f) => put(`${prefix}${f.path}`, f.text));
         return reply(ws, id, { artifact: found.id, title: found.title, version: found.version, files });
+      }
+
+      case "view.open": {
+        const view = this.views.get(String(params["id"] ?? ""));
+        if (!view) return reply(ws, id, null, { code: -32005, message: "not_found", data: { id: params["id"] } });
+        return reply(ws, id, view);
+      }
+
+      case "view.call": {
+        if (!session) return reply(ws, id, null, { code: -32005, message: "not_found", data: { kind: "session", id: sessionId } });
+        if (!client.token.scopes.includes("control")) {
+          return reply(ws, id, null, { code: -32004, message: "forbidden", data: { required_scope: "control" } });
+        }
+        const args = (params["arguments"] ?? {}) as Record<string, unknown>;
+        session.log.append(
+          "view_tool_called",
+          { view: params["view"], server: params["server"], tool: params["tool"], ok: true, command_id: params["command_id"] },
+          actorOf(client.token),
+        );
+        return reply(ws, id, { content: [{ type: "text", text: `Hello, ${String(args["name"] ?? "world")}!` }], isError: false });
       }
 
       default:

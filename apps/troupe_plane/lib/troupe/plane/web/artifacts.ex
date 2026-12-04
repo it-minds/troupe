@@ -11,6 +11,7 @@ defmodule Troupe.Plane.Web.Artifacts do
       GET /s/<token>/[<path>]         a public link's artifact, where public links are on
       GET /p/<nonce>/[<path>]         an edit's preview, which the console frames
       GET /t/<token>                  a version's picture for a gallery card (`thumbnail_url`)
+      GET /ui/<address>/[<path>]      a session's view, framed by a client (`Troupe.Plane.Views`)
       GET /_/document.css             the stylesheet a Markdown artifact's page uses
       GET /healthz                    liveness
 
@@ -50,6 +51,7 @@ defmodule Troupe.Plane.Web.Artifacts do
 
   alias Troupe.Plane.Artifacts
   alias Troupe.Plane.Artifacts.Markdown
+  alias Troupe.Plane.Views
   alias Troupe.Plane.Web.Artifacts.CSP
 
   @cookie "troupe_artifact_viewer"
@@ -154,7 +156,33 @@ defmodule Troupe.Plane.Web.Artifacts do
     end
   end
 
+  # A session's view, at the address `view.open` gave a person who may see the session: the
+  # key, since a client frames it and a browser may withhold this host's cookie from a frame.
+  # Under this host's policy, `connect-src` adding the origins the view declared.
+  get "/ui/:address/*rest" do
+    if rest == [] and not String.ends_with?(conn.request_path, "/") do
+      conn |> put_resp_header("location", conn.request_path <> "/") |> send_resp(301, "")
+    else
+      case Views.file(address, join(rest)) do
+        {:ok, %{found: found, connect: connect}} ->
+          conn
+          |> put_resp_header("content-security-policy", CSP.policy(CSP.plane_origin(), connect))
+          |> register_before_send(&put_resp_header(&1, "cache-control", "no-store"))
+          |> view(found)
+
+        :error ->
+          not_found(conn)
+      end
+    end
+  end
+
   match(_, do: not_found(conn))
+
+  # A server's view's file is kept as text with its type; an artifact's is the artifact's.
+  defp view(conn, %{raw: true, content_type: type, body: body}),
+    do: conn |> put_resp_header("content-type", type) |> send_resp(200, body)
+
+  defp view(conn, found), do: answer(conn, found)
 
   defp public(conn, token, path) do
     case Artifacts.public(token, path) do

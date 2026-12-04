@@ -20,6 +20,7 @@ import { bytes, cut, dataOf, diffOf, fenceOf, moreLines, numberedSource, saidInH
 import type { CurtainLine, Detail, Strip } from "../frames";
 import { coloursAt, drawMermaid } from "../diagram";
 import { useHighlight } from "../highlight";
+import { CallView } from "./ViewFrame";
 import type { Segment } from "../highlight";
 
 /** The time, again every `every` milliseconds while `active`: what a running call's and the curtain line's durations count from. */
@@ -622,6 +623,7 @@ export function ToolFrame({ entry, level, readBlob }: { entry: ToolEntry; level:
           <pre>{JSON.stringify(entry.args, null, 2)}</pre>
         </details>
       )}
+      <CallView entry={entry} />
     </details>
   );
 }

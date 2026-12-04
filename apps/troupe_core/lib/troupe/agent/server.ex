@@ -88,6 +88,8 @@ defmodule Troupe.Agent.Server do
   require Logger
 
   @default_tool_timeout 180_000
+  # How long a view's tool call is waited on: a tool's own longest.
+  @view_call_ms @default_tool_timeout
   @summarizer_max_tokens 2_000
 
   # -- client -----------------------------------------------------------------
@@ -212,6 +214,19 @@ defmodule Troupe.Agent.Server do
   """
   @spec goal(pid()) :: String.t() | nil
   def goal(pid), do: :gen_statem.call(pid, :goal, 5_000)
+
+  @doc """
+  Call one tool of the session's MCP server for a view (#1350), once the person approved it
+  in the client that shows the view: `call` names the `view`, the `server`, the `tool` as
+  that server names it, its `arguments` and the `command_id`. Through this agent's own gate,
+  so a tool the session's rules deny is refused, and with this agent's context, so the call
+  goes out as the session's calls do; never into the model's history. Written as
+  `view_tool_called` under `actor`. The tool's `Result`, or `{:refused, sentence}` for a
+  tool the server does not offer here or the rules deny.
+  """
+  @spec view_call(pid(), map(), Troupe.Protocol.Event.Actor.t() | nil) ::
+          {:ok, Troupe.Tool.Result.t()} | {:error, {:refused, String.t()}}
+  def view_call(pid, call, actor), do: :gen_statem.call(pid, {:view_call, call, actor}, @view_call_ms)
 
   @doc """
   Compact the conversation now, between turns: `:ok` once the summariser is asked, written
@@ -1361,6 +1376,27 @@ defmodule Troupe.Agent.Server do
       else: {:keep_state, state}
   end
 
+  defp common({:call, from}, {:view_call, call, actor}, _state_name, state) do
+    name = Troupe.MCP.tool_name(call.server, call.tool)
+    id = "view-" <> (8 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false))
+    ctx = %{base_ctx(state, id) | turn_actor: actor}
+
+    case Tools.authorize(name, state.definition, ctx, call.arguments) do
+      {:run, %Troupe.MCP.Tool{} = tool, _mode} ->
+        run = fn -> run_view_call(state, from, tool, call, ctx, actor) end
+        {:ok, _pid} = Task.Supervisor.start_child(tasks(state), run)
+        :keep_state_and_data
+
+      # A tool a person's client offers under that name is no server's: a view calls its
+      # own server's tools alone.
+      {:run, _not_a_servers, _mode} ->
+        {:keep_state_and_data, [{:reply, from, {:error, {:refused, "#{name} is not one of #{call.server}'s tools"}}}]}
+
+      {:reject, %{content: sentence}} ->
+        {:keep_state_and_data, [{:reply, from, {:error, {:refused, sentence}}}]}
+    end
+  end
+
   defp common({:call, from}, :goal, _state_name, state) do
     {:keep_state_and_data, [{:reply, from, state.goal}]}
   end
@@ -1413,6 +1449,18 @@ defmodule Troupe.Agent.Server do
   end
 
   defp common(_event_type, _event, _state_name, _state), do: {:keep_state_and_data, []}
+
+  # A view's call, off the agent's process: run, written as `view_tool_called`, answered.
+  defp run_view_call(state, from, %Troupe.MCP.Tool{server: server} = tool, call, ctx, actor) do
+    result = Tools.execute(tool, call.arguments, ctx)
+
+    data =
+      %{"view" => call.view, "server" => server, "tool" => call.tool, "ok" => result.ok?}
+      |> then(&if(call.command_id, do: Map.put(&1, "command_id", call.command_id), else: &1))
+
+    {:ok, _seq} = Log.append(state.session_id, state.agent_path, :view_tool_called, data, actor)
+    :gen_statem.reply(from, {:ok, result})
+  end
 
   defp handle_llm_down(_state_name, state, _ref, :normal), do: {:keep_state, state}
 

@@ -161,6 +161,9 @@ defmodule Troupe.Gateway.Dispatch do
     # handler asks, as `shell.run` does.
     "session.proposal.answer" => :control,
     "todo.edit" => :control,
+    # A view's tool call the person approved where the view is shown (#1350): steering the
+    # session, as input is.
+    "view.call" => :control,
     # Presence says who is here, which every attached client is entitled to say and to
     # hear. It changes nothing, so it needs no more than a seat.
     "presence.set" => :observe,
@@ -255,6 +258,8 @@ defmodule Troupe.Gateway.Dispatch do
     # the plane gives it: reading one and opening it on its host, and the owner's controls.
     "artifact.get" => :observe,
     "artifact.open" => :observe,
+    # A session's view on the artifacts host, opened as an artifact is (#1350).
+    "view.open" => :observe,
     # One text file of a version, which the terminal reads a Markdown artifact from.
     "artifact.read" => :observe,
     "artifact.share" => :control,
@@ -350,7 +355,7 @@ defmodule Troupe.Gateway.Dispatch do
   # and after a create, whose session there was no id for before.
   @work ~w(input.send commands.run session.goal.set session.loop.start session.compact)
   @invites ~w(session.invite session.uninvite session.invites session.read_sealed)
-  @forwarded_artifacts ~w(artifact.get artifact.open artifact.read artifact.share artifact.unshare artifact.access.get artifact.access.set profile.teams artifact.comments artifact.comment artifact.comment.delete artifact.comment.edit people.search artifact.rollback artifact.pin artifact.put artifact.transfer)
+  @forwarded_artifacts ~w(artifact.get artifact.open artifact.read artifact.share artifact.unshare artifact.access.get artifact.access.set profile.teams artifact.comments artifact.comment artifact.comment.delete artifact.comment.edit people.search artifact.rollback artifact.pin artifact.put artifact.transfer view.open)
 
   defp local_only("remote.offer", params, context) do
     cond do
@@ -401,7 +406,7 @@ defmodule Troupe.Gateway.Dispatch do
   # An artifact is published on the plane and listed from it, so a client in Local only, or
   # a session under it, publishes and lists nothing.
   defp local_only(method, params, context)
-       when binary_part(method, 0, 9) == "artifact." or method in ["people.search", "profile.teams"] do
+       when binary_part(method, 0, 9) == "artifact." or method in ["people.search", "profile.teams", "view.open"] do
     if context.local_only or LocalOnly.session?(params["session_id"]),
       do:
         refuse_local_only(
@@ -1234,6 +1239,31 @@ defmodule Troupe.Gateway.Dispatch do
       case Proposals.answer(session_id, id, decision, actor(context)) do
         :ok -> {:ok, %{"accepted" => true, "id" => id, "decision" => decision}}
         {:error, reason} -> {:error, Error.new(:invalid_params, %{reason: reason})}
+      end
+    end
+  end
+
+  # A view's `tools/call`, which the client that shows the view relayed once the person said
+  # yes there (#1350). The session's root runs it through its own gate, so a tool its rules
+  # deny is refused; the answer is the MCP result the view is given.
+  defp handle("view.call", params, context) do
+    with {:ok, session_id} <- fetch(params, "session_id"),
+         {:ok, view} <- fetch(params, "view"),
+         {:ok, server} <- fetch(params, "server"),
+         {:ok, tool} <- fetch(params, "tool"),
+         {:ok, arguments} <- view_arguments(params["arguments"]),
+         :ok <- activate(session_id, context) do
+      call = %{view: view, server: server, tool: tool, arguments: arguments, command_id: params["command_id"]}
+
+      case Troupe.view_call(session_id, call, actor(context)) do
+        {:ok, %{ok?: ok, content: content}} ->
+          {:ok, %{"content" => [%{"type" => "text", "text" => content}], "isError" => not ok}}
+
+        {:error, :no_session} ->
+          {:error, Error.new(:not_found, %{kind: "session", id: session_id})}
+
+        {:error, {:refused, sentence}} ->
+          {:error, Error.new(:forbidden, %{reason: sentence})}
       end
     end
   end
@@ -3345,6 +3375,12 @@ defmodule Troupe.Gateway.Dispatch do
       {:error, sentence} -> {:error, Error.new(:invalid_params, %{field: "scope", reason: sentence})}
     end
   end
+
+  defp view_arguments(nil), do: {:ok, %{}}
+  defp view_arguments(%{} = arguments), do: {:ok, arguments}
+
+  defp view_arguments(_other),
+    do: {:error, Error.new(:invalid_params, %{field: "arguments", reason: "arguments is an object"})}
 
   defp build_edit("add", params) do
     with {:ok, content} <- fetch(params, "content") do
