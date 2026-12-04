@@ -173,8 +173,7 @@ manifest of each channel, without either.
 Separate from the channels above: a platform admin tells everybody in the organisation
 something, in the client they have open: planned maintenance, a new profile, a change of
 rules. A message shows from a time you set until it is retired, and each person puts it
-away for themselves
-([the decision](../decisions/1148-platform-news-is-a-message-with-a-window-for-everybody-dismissed-per-person-on-the-plane.md)).
+away for themselves.
 What a person sees is in [the user's page](../user/notifications.md#news-from-your-organisation).
 
 ### Writing a message

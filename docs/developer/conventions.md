@@ -41,7 +41,7 @@ the same pull request as the client change that needs it.
 
 ## 2a. Seams
 
-Troupe publishes no plugin boundary before 1.0 ([Decision 1150](../decisions/1150-there-is-no-public-plugin-boundary-before-1-0-every-seam-is-an-internal-behaviour-with-a-failure-policy.md)).
+Troupe publishes no plugin boundary before 1.0.
 What a later one would be built from is a seam written to this discipline:
 
 - A seam is an Elixir behaviour (a TypeScript interface in the clients), not a `case` on

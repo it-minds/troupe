@@ -70,8 +70,9 @@ no scheduled ledger reconcile; no job that acts on a team's `erase_after_days`.
 
 1. Restore the managed instance to the last point before the incident as a **new**
    instance, as the drill does.
-2. `kubectl -n troupe-system scale deployment/troupe-plane --replicas=0`. Live sessions do
-   not notice — the plane is not in their data path — but nothing can be opened or created.
+2. `kubectl -n troupe-system scale deployment/troupe-plane --replicas=0`. Live sessions on
+   pods do not notice — the plane is not in their data path — but nothing can be opened or
+   created.
 3. Point `troupe-plane-database` at the new instance
    (`kubectl create secret … --dry-run=client -o yaml | kubectl apply -f -`) and scale back
    up, or `helm upgrade` if the schema needs migrating.

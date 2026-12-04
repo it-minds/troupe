@@ -91,8 +91,11 @@ this page: a heading, a caption or a control, which states nothing the source do
 | The same harness runs on your laptop as the daemon and on the cluster as a worker. | same |
 | Diagram 2's words | docs/diagrams/media/02-where-the-work-runs.svg |
 | The plane and the pods | docs/how-it-works/index.md#the-plane-and-the-pods |
-| The plane handles routing and permissions, and it stays completely out of the data path. | same |
-| Diagram 3's words | docs/diagrams/media/03-the-plane-and-the-pods.svg (its FIVE IMAGES row left out) |
+| The plane handles routing and permissions | docs/how-it-works/index.md#the-plane-and-the-pods |
+| and never reads a session. One exception: while its owner offers a private session for steering, what it says passes through the plane unsealed, and the plane keeps none of it. | docs/admin/security.md#what-it-never-does ("The plane never reads a session … One exception"), #9-what-is-logged-and-how-a-session-is-erased-or-kept-private ("A private session"); docs/developer/architecture-remote.md ("A laptop's session offered for steering") |
+| Diagram 3's words | docs/diagrams/media/03-the-plane-and-the-pods.svg (its FIVE IMAGES row left out), except the two below |
+| 3 · The session, directly. The plane never reads it. | docs/admin/security.md#what-it-never-does ("The plane never reads a session"), in place of the diagram's "never sees it" |
+| Offered for steering, what it says passes through the plane unsealed, and the plane keeps none of it. (the daemon's box) | docs/admin/security.md#9-what-is-logged-and-how-a-session-is-erased-or-kept-private ("A private session") |
 | A profile is the configuration | docs/diagrams/media/14-a-profile-is-the-config.svg (title) |
 | The team publishes a version. The pod enforces it. The session records it. | same (its closing line) |
 | Diagram 4's words, example names and values | docs/diagrams/media/14-a-profile-is-the-config.svg (simplified) |

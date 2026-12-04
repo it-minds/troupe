@@ -164,7 +164,7 @@ variables every client and the daemon read on [configuration](../user/configurat
 ## Part B — Helm values
 
 An empty image tag means the chart's `appVersion`. CRDs in `charts/troupe/crds/` are
-applied by hand on every upgrade, since Helm never upgrades them ([upgrading.md §2](upgrading.md#2-the-crds)). Values that only feed a variable in Part A are listed there; these are the rest.
+applied by hand on every upgrade ([upgrading.md §2](upgrading.md#2-the-crds) says why). Values that only feed a variable in Part A are listed there; these are the rest.
 
 | Value | Default | Becomes |
 |---|---|---|
@@ -375,11 +375,9 @@ from those and from operator pods.
 | `troupe-w-<profile>` | TCP 4000 from ingress namespaces | DNS to `k8s-app=kube-dns` in `kube-system`; the plane's control port; OpenBao, object storage, the LLM endpoint and MCP servers when their hosts are `*.svc`; **without Cilium only**, `0.0.0.0/0` minus private, link-local and shared (`100.64.0.0/10`) ranges on 443 and 80, and OpenBao, object storage outside the cluster and the profile's own LLM endpoint, MCP servers, MCP identities' `tokenUrl` and `egress.fqdns` entries on the port they name: an IP address as that one address (`/32`, `/128`), a name on another port as the same ranges on that port; a profile's endpoint at a loopback, unspecified, link-local or cloud metadata address gets nothing |
 | `troupe-egress` (Cilium only) | — | `toFQDNs` for the LLM endpoint, MCP servers, MCP identities' `tokenUrl`, `egress.fqdns` and `gitHosts` (an `egress.fqdns` entry written `host:port` on that port alone, a `toPorts` beside it), and for OpenBao and object storage when their hosts are not `*.svc`; `toCIDR` (`/32`, `/128`) instead for any of these given as an IP address, except a profile's at a loopback, unspecified, link-local or cloud metadata address, which gets nothing; DNS to kube-dns through Cilium's DNS proxy (a `dns` rule), which is how `toFQDNs` learns addresses; `egressDeny` of `169.254.0.0/16`, `fe80::/10`, `fd00:ec2::254` and `100.100.100.200`, and the v4 ones in NAT64's `64:ff9b::/96`, whatever name resolves there, except `169.254.20.10` (NodeLocal DNSCache) and OpenBao or object storage given as an address in them |
 
-With Cilium a worker reaches the hosts its profile names, the installation's own OpenBao
-and object store, and nothing else outside the cluster; without it, any public host on 443
-and 80, plus the ports its own endpoints name, and `allowedEgress` is a check at admission
-and reconcile, not on the wire. What that means for each kind of endpoint, and what to do
-about one a worker cannot reach, is in [profiles-and-policy.md §4](profiles-and-policy.md#4-troupepolicy).
+What a worker reaches with Cilium and without, what that means for each kind of endpoint,
+and what to do about one a worker cannot reach, is in
+[profiles-and-policy.md §4](profiles-and-policy.md#4-troupepolicy).
 
 **Ingress annotations.** Plane: 3600 s read and send timeouts, `proxy-body-size`, the rate
 limits above. A2A: buffering off, 3600 s timeouts, 2m bodies. Worker (nginx only): 3600 s

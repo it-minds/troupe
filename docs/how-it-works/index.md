@@ -20,8 +20,11 @@ Four ideas carry the rest, and each is drawn below:
 
 - **The log is the session.** A session is its append-only, hash-chained log, and every
   client view, restart and audit is a fold over it ([Sessions and profiles](sessions-and-profiles.md#actors-sessions-profiles)).
-- **The plane is not in the data path.** It routes and checks permissions; session content
-  goes from the client to the pod ([the plane and the pods](#the-plane-and-the-pods)).
+- **The plane is not in the data path, with one exception.** It routes and checks
+  permissions; session content goes from the client to the pod. The exception: while the
+  owner of a private session offers it for steering, what it says passes through the plane
+  unsealed, and the plane keeps none of it ([the plane and the pods](#the-plane-and-the-pods),
+  [security](../admin/security.md#what-it-never-does)).
 - **A laptop and a pod run the same harness.** The daemon and the worker are one codebase
   ([where the work runs](#where-the-work-runs)).
 - **There is one protocol.** The outer edge of the harness is one protocol, and
@@ -48,11 +51,11 @@ You can try everything alone on a laptop first, then run the same kind of sessio
 
 ## The plane and the pods
 
-**The plane handles routing and permissions, and it stays completely out of the data path.**
+**The plane handles routing and permissions, and it stays out of the data path, with one exception.**
 
 ![Ask the plane, the operator spawns pods per profile, then the client talks to the pod directly.](../diagrams/media/03-the-plane-and-the-pods.svg)
 
-When a client needs a session, it asks the plane. The plane assigns a pod and issues a short-lived token, and from that point on the client talks directly to the pod. We built it this way so that session content bypasses the plane entirely. The plane keeps the index, the budget and the admin audit, and it doesn't even hold a signing key, since OpenBao signs on its behalf. If the internet-facing plane gets compromised, an attacker still has to get past policy to do anything, and there are no session logs sitting there to find. A laptop skips the plane altogether; the daemon starts a session on its own.
+When a client needs a session, it asks the plane. The plane assigns a pod and issues a short-lived token, and from that point on the client talks directly to the pod. We built it this way so that session content bypasses the plane. The plane keeps the index, the budget and the admin audit, and it doesn't even hold a signing key, since OpenBao signs on its behalf. If the internet-facing plane gets compromised, an attacker still has to get past policy to do anything, and there are no session logs sitting there to find. A laptop's daemon starts a session on its own, without the plane. The exception is a private session on a laptop: while its owner offers it for steering, what it says passes through the plane unsealed, and the plane keeps none of it ([security](../admin/security.md#what-it-never-does)).
 
 ## Bring your own
 

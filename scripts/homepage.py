@@ -9,7 +9,10 @@ Writes into DIR and nowhere else; the repository is only read. In order:
      fonts kept there. The Markdown notes and the replay's data stay behind.
   2. Copies Figtree 400, 700 and 900 and their licence from `docs/assets/fonts/`, where the
      documentation already keeps them, into DIR/fonts, so no font is committed twice.
-  3. Checks that `homepage/themes.css`, which `pnpm tokens` generates in clients/gui, is there.
+  3. Checks that `homepage/themes.css`, which `pnpm tokens` generates in clients/gui, is there,
+     and that every width in a media query in `homepage/home.css`, the one length that
+     stylesheet writes out because a media query cannot read a custom property, is the
+     value of one of its `--bp-*` breakpoint tokens.
   4. Fills the page's placeholders:
        <!--inject:quick-start:sh-->, <!--inject:quick-start:powershell-->
            the first block docs/quick-start.md marks for that shell, under its heading
@@ -67,6 +70,7 @@ def main():
     themes = SOURCE / "themes.css"
     if not themes.is_file() or "Generated from" not in themes.read_text(encoding="utf-8")[:200]:
         fail("homepage/themes.css is missing or not generated: run `pnpm tokens` in clients/gui")
+    check_breakpoints(themes.read_text(encoding="utf-8"), (SOURCE / "home.css").read_text(encoding="utf-8"))
 
     out.mkdir(parents=True, exist_ok=True)
     for src in sorted(SOURCE.rglob("*")):
@@ -88,6 +92,19 @@ def copy(src, dst):
 
 
 # -- the install commands ---------------------------------------------------------------
+
+def check_breakpoints(themes, css):
+    """Every `(min-width: …)` or `(max-width: …)` in home.css is a `--bp-*` token's value."""
+    tokens = dict(re.findall(r"--bp-([\w-]+):\s*([^;]+);", themes))
+    if not tokens:
+        fail("homepage/themes.css carries no --bp-* breakpoint tokens")
+    by_value = {value.strip(): name for name, value in tokens.items()}
+    for line_no, line in enumerate(css.splitlines(), 1):
+        for width in re.findall(r"\((?:min|max)-width:\s*([^)]+)\)", line):
+            if width.strip() not in by_value:
+                known = ", ".join(f"--bp-{n} {v}" for n, v in tokens.items())
+                fail(f"homepage/home.css:{line_no}: the breakpoint {width.strip()} is no breakpoint token ({known})")
+
 
 def quick_start_block(shell):
     """The first block docs/quick-start.md marks `<!-- quick-start: <shell> -->`, under "1. Install".
@@ -235,12 +252,12 @@ def draw_approval(body, files, step):
             mark, text = line[:1], line[1:]
             if mark == "+":
                 added += 1
-                rows.append(f'<span class="a"><i aria-hidden="true">+</i>{e(text)}</span>')
+                rows.append(f'<span class="a"><i aria-hidden="true">+ </i>{e(text)}</span>')
             elif mark == "-":
                 removed += 1
-                rows.append(f'<span class="d"><i aria-hidden="true">&minus;</i>{e(text)}</span>')
+                rows.append(f'<span class="d"><i aria-hidden="true">&minus; </i>{e(text)}</span>')
             else:
-                rows.append(f'<span><i aria-hidden="true"> </i>{e(text)}</span>')
+                rows.append(f'<span><i aria-hidden="true">  </i>{e(text)}</span>')
         evidence = (
             f'<div class="diff"><div class="fhead">diff &middot; {e(args["path"])} '
             f'<span class="add">+{added}</span> <span class="del">&minus;{removed}</span></div>'
@@ -257,7 +274,7 @@ def draw_approval(body, files, step):
   {evidence}
   <div class="answers">
     <span class="answer allow">Allow once</span>
-    <span class="answer deny"><svg class="eye" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 8 Q8 2.4 14.4 8 Q8 13.6 1.6 8 Z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5 8 L11 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Deny</span>
+    <span class="answer deny"><svg class="eye" viewBox="0 0 16 16" aria-hidden="true"><path class="i-line" d="M1.6 8 Q8 2.4 14.4 8 Q8 13.6 1.6 8 Z" fill="none" stroke="currentColor"/><path class="i-mark" d="M5 8 L11 8" stroke="currentColor" stroke-linecap="round"/></svg>Deny</span>
     <span class="answer scoped">{e(call_scoped_label(tool))}</span>
   </div>
 </section>"""

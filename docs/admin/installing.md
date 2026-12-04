@@ -91,7 +91,7 @@ namespace exists before the chart (made for the Secrets of section 1, or for Ope
 Helm does not take over a namespace it did not make, and the install stops, saying so.
 Either way, uninstalling leaves the namespace and everything in it ([section 7](#7-uninstalling)).
 
-The CRDs go first because Helm does not upgrade CRDs it installed. Start from
+The CRDs go first ([why](upgrading.md#2-the-crds)). Start from
 `values.small.yaml` or `values.example.yaml` ([the overlays](configuration.md#the-overlays));
 what you cannot leave unset:
 

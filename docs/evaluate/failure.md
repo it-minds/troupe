@@ -8,8 +8,8 @@
 - **The runtime under a session dies.** Its sessions come back dormant. One that was
   mid-turn makes no model call until someone activates it
   ([failure matrix](../developer/architecture.md#14-failure-matrix)).
-- **The plane is down.** Live sessions do not notice, because the plane is not in their
-  data path. Nothing can be opened or created until it is back.
+- **The plane is down.** Live sessions on pods do not notice, because the plane is not in
+  their data path. Nothing can be opened or created until it is back.
 - **The database is lost.** Restore it from your own point-in-time backup and rebuild the
   session index from object storage. What lived only in the database after the restore
   point is lost: audit rows, runs, service principals, settings, client versions, team

@@ -21,23 +21,24 @@
   <defs>
     <clipPath id="lit-half"><rect x="24" y="0" width="24" height="48"/></clipPath>
     <!-- The mask (afterglow.tokens.json `mark`): lit from the right, the lit half filled with
-         --mark-lit, the eye on it cut out to --mark-cut, the eye on the hollow half solid. -->
+         --mark-lit, the eye on it cut out to --mark-cut, the eye on the hollow half solid. Its
+         stroke weights are the token's, set in home.css on the classes m-rim and m-seam. -->
     <symbol id="mask-lg" viewBox="0 0 48 48">
       <path d="M9 15 Q9 7 24 7 Q39 7 39 15 L39 25 Q39 35 24 43 Q9 35 9 25 Z" fill="var(--mark-lit, currentColor)" clip-path="url(#lit-half)"/>
-      <path d="M9 15 Q9 7 24 7 Q39 7 39 15 L39 25 Q39 35 24 43 Q9 35 9 25 Z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/>
-      <path d="M24 8 L24 42" stroke="currentColor" stroke-width="1.4"/>
+      <path class="m-rim" d="M9 15 Q9 7 24 7 Q39 7 39 15 L39 25 Q39 35 24 43 Q9 35 9 25 Z" fill="none" stroke="currentColor" stroke-linejoin="round"/>
+      <path class="m-seam" d="M24 8 L24 42" stroke="currentColor"/>
       <path d="M15.5 21 Q19 18.4 22.5 21 Q19 23.6 15.5 21 Z" fill="currentColor"/>
       <path d="M25.5 21 Q29 18.4 32.5 21 Q29 23.6 25.5 21 Z" fill="var(--mark-cut, var(--bg-canvas))"/>
     </symbol>
     <symbol id="mask-sm" viewBox="0 0 48 48">
       <path d="M9 15 Q9 7 24 7 Q39 7 39 15 L39 25 Q39 35 24 43 Q9 35 9 25 Z" fill="var(--mark-lit, currentColor)" clip-path="url(#lit-half)"/>
-      <path d="M9 15 Q9 7 24 7 Q39 7 39 15 L39 25 Q39 35 24 43 Q9 35 9 25 Z" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linejoin="round"/>
+      <path class="m-rim" d="M9 15 Q9 7 24 7 Q39 7 39 15 L39 25 Q39 35 24 43 Q9 35 9 25 Z" fill="none" stroke="currentColor" stroke-linejoin="round"/>
       <path d="M15.5 21 Q19 18.4 22.5 21 Q19 23.6 15.5 21 Z" fill="currentColor"/>
       <path d="M25.5 21 Q29 18.4 32.5 21 Q29 23.6 25.5 21 Z" fill="var(--mark-cut, var(--bg-canvas))"/>
     </symbol>
     <!-- An agent in a pod: the mask hollow, its eyes solid. -->
     <symbol id="mask-hollow" viewBox="0 0 48 48">
-      <path d="M9 15 Q9 7 24 7 Q39 7 39 15 L39 25 Q39 35 24 43 Q9 35 9 25 Z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>
+      <path class="m-rim" d="M9 15 Q9 7 24 7 Q39 7 39 15 L39 25 Q39 35 24 43 Q9 35 9 25 Z" fill="none" stroke="currentColor" stroke-linejoin="round"/>
       <path d="M15.5 21 Q19 18.4 22.5 21 Q19 23.6 15.5 21 Z" fill="currentColor"/>
       <path d="M25.5 21 Q29 18.4 32.5 21 Q29 23.6 25.5 21 Z" fill="currentColor"/>
     </symbol>
@@ -92,7 +93,7 @@
   </div>
   <!-- The lit half takes the cream ink, not the reserved colour, so the approval is the
        first screen's one thing in that colour. -->
-  <svg class="mask-big" role="img" aria-label="The Troupe mask"><use href="#mask-lg"/></svg>
+  <svg class="mask-big" viewBox="0 4.8 48 39.36" role="img" aria-label="The Troupe mask"><use href="#mask-lg" width="48" height="48"/></svg>
 </div>
 
 <!-- The stage floor: what the session has done, on one line, and its approval at the front edge. -->
@@ -312,8 +313,8 @@
 
   <figure class="diagram">
     <h3>The plane and the pods</h3>
-    <p>The plane handles routing and permissions, and it stays completely out of the data path.</p>
-    <div class="scroll"><svg class="dg" viewBox="0 0 1120 560" role="img" aria-label="You ask the plane for a session; the operator spawns pods per profile; then the session runs between you and the pod directly, and the plane never sees it. On your laptop, troupe-daemon runs the same harness.">
+    <p>The plane handles routing and permissions and never reads a session. One exception: while its owner offers a private session for steering, what it says passes through the plane unsealed, and the plane keeps none of it.</p>
+    <div class="scroll"><svg class="dg" viewBox="0 0 1120 580" role="img" aria-label="You ask the plane for a session; the operator spawns pods per profile; then the session runs between you and the pod directly, and the plane never reads it. On your laptop, troupe-daemon runs the same harness; a private session offered for steering passes through the plane unsealed, and the plane keeps none of it.">
       <rect class="s-frame" x="330.5" y="24.5" width="780" height="360"/>
       <text class="d-micro" x="1110" y="16" text-anchor="end">YOUR CLUSTER</text>
       <rect class="s-panel" x="360.5" y="48.5" width="400" height="104"/>
@@ -354,13 +355,14 @@
       <text class="d-code f-sec" x="308" y="186" text-anchor="end">sign in, a session please</text>
 
       <path class="s-session" d="M150 305 V420 H972 V310" marker-end="url(#arrow-run)"/>
-      <text class="d-micro f-run" x="540" y="410" text-anchor="middle">3 · THE SESSION, DIRECTLY. THE PLANE NEVER SEES IT.</text>
+      <text class="d-micro f-run" x="540" y="410" text-anchor="middle">3 · THE SESSION, DIRECTLY. THE PLANE NEVER READS IT.</text>
 
-      <rect class="s-panel" x="10.5" y="460.5" width="560" height="86"/>
-      <rect class="s-localmark" x="10" y="460" width="3" height="87"/>
+      <rect class="s-panel" x="10.5" y="460.5" width="1099" height="108"/>
+      <rect class="s-localmark" x="10" y="460" width="3" height="109"/>
       <text class="d-micro f-local" x="32" y="484">THIS MACHINE</text>
       <text class="d-head" x="32" y="512">troupe-daemon</text>
       <text class="d-note" x="32" y="536">The same harness on your laptop. A private session never touches a pod.</text>
+      <text class="d-note" x="32" y="558">Offered for steering, what it says passes through the plane unsealed, and the plane keeps none of it.</text>
     </svg></div>
     <p class="link"><a href="docs/how-it-works/#the-plane-and-the-pods">How it works: the plane and the pods</a></p>
   </figure>

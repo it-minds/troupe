@@ -112,7 +112,7 @@ runs one without giving it to the agent. Esc or Ctrl-C kills one that runs, and 
 session's `shell_timeout_ms` kills one that runs too long. There is no stdin and each
 command is a fresh shell, so nothing interactive works and `cd` does not carry over to
 the next. Only the session's owner may run one, and a platform that forbids the agent's
-shell forbids this too ([Decision 813](../decisions/0813-a-person-s-own-command-runs-where-the-session-runs.md)).
+shell forbids this too.
 
 <!-- slash-commands:begin -->
 ### Session

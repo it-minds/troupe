@@ -297,10 +297,11 @@ defmodule Troupe.Plane.Web.Index do
 
   defp map_caption(docs_url) do
     """
-    <b>This host is a switchboard, not a middleman.</b> It knows who you are and which
-        pod you may use, and hands your client an address and a short-lived token. After
-        that your client talks to the pod directly — what the session says and does never
-        passes through here.#{map_docs(docs_url)}
+    <b>This host is a switchboard.</b> It knows who you are and which pod you may use,
+        and hands your client an address and a short-lived token. After that your client
+        talks to the pod directly, and this host never reads a session. One exception: while
+        its owner offers a private session for steering, what it says passes through here
+        unsealed, and none of it is kept.#{map_docs(docs_url)}
     """
   end
 

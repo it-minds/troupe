@@ -42,6 +42,9 @@
   --measure-reading: 78ch;
   --measure-narrow: 46ch;
   --measure-lede: 32ch;
+  --measure-headline: 20ch;
+  --measure-claim: 24ch;
+  --measure-command: 760px;
 
   --space-0: 0px;
   --space-1: 4px;
@@ -73,6 +76,15 @@
   --bw-marker: 3px;
   --bw-heavy: 4px;
 
+  --stroke-icon: 1.5;
+  --stroke-icon-mark: 1.6;
+  --stroke-dash: 4 4;
+  --stroke-dash-fine: 3 4;
+  --mark-stroke-lg: 2.6;
+  --mark-stroke-md: 3;
+  --mark-stroke-sm: 3.4;
+  --mark-stroke-seam: 1.4;
+
   --dur-instant: 0ms;
   --dur-fast: 120ms;
   --dur-base: 180ms;
@@ -94,6 +106,10 @@
   --avatar-lg: 34px;
   --mark-display: 108px;
   --mark-monument: min(56vh, 500px);
+  --mark-narrow: 22vw;
+  --approval-diff-width: 440px;
+  --approval-answers-width: 300px;
+  --diagram-min-width: 760px;
 
   --bp-min: 380px;
   --bp-sm: 480px;

@@ -10,8 +10,9 @@ profile as the configuration, are on [How it works](../how-it-works/sessions-and
 ## 1. Remote
 
 A client reaches the plane over HTTPS and a session's pod over a WebSocket of its own,
-pods reach the plane over the control channel, and the plane is not in the data path
-([why](../how-it-works/index.md#the-plane-and-the-pods)):
+pods reach the plane over the control channel, and the plane is not in the data path but
+for a laptop's session offered for steering ([§1.1](#11-the-plane);
+[why](../how-it-works/index.md#the-plane-and-the-pods)):
 
 ```mermaid
 flowchart TB
@@ -66,7 +67,8 @@ sequenceDiagram
 
 ### 1.1 The plane
 
-The plane decides *what* may happen and *where*, and stays out of the data path
+The plane decides *what* may happen and *where*, and stays out of the data path but for a
+laptop's session offered for steering, below
 ([How it works](../how-it-works/index.md#the-plane-and-the-pods)). **Identity**: it is a plain OIDC relying party;
 `/auth/exchange` verifies the provider's token and mints a plane token signed through
 OpenBao's transit engine, so the plane holds no key it could leak (`kid` is the RFC 7638
@@ -181,16 +183,9 @@ knows when a pod holds nothing, has drained it and recorded that on the profile.
 
 **Egress** is default-deny: DNS, the plane's control port, OpenBao, object storage, the
 model, the profile's MCP servers and git hosts. Plain NetworkPolicy cannot name a host, so
-without Cilium the external ones are a wide rule on 443 and 80, with the installation's own
-OpenBao and object storage and the profile's own endpoints beside it on the ports they
-name, recorded rather than hidden. With Cilium the operator writes the `toFQDNs` rule the
-profile asked for (with the installation's own OpenBao and object storage in it when they
-are outside the cluster, a `toCIDR` of one address for a host given as an address), a DNS
-rule through Cilium's proxy so it can learn addresses, and no wide rule beside it, since
-Cilium admits the union of every policy on a pod. In either mode a profile's own endpoint
-at a loopback or link-local address is admitted by no rule, and is refused where it is set
-up and reported on the profile. Which mode a profile has is its `EgressByHostname`
-condition, and the plane claims egress by hostname only where that condition says so.
+only a `CiliumNetworkPolicy` can hold a worker to its hosts by name; what each mode admits,
+and the `EgressByHostname` condition that says which a profile has, are in
+[profiles-and-policy.md §4](../admin/profiles-and-policy.md#4-troupepolicy).
 
 ### 1.4 The admin surface
 

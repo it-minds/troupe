@@ -574,6 +574,18 @@
       "lede": {
         "value": "32ch",
         "description": "Line length for a lede beside a large element."
+      },
+      "headline": {
+        "value": "20ch",
+        "description": "A section's statement on the homepage, in the headline role."
+      },
+      "claim": {
+        "value": "24ch",
+        "description": "A homepage statement with its evidence under it rather than beside it: a headline given a little more line."
+      },
+      "command": {
+        "value": "760px",
+        "description": "The widest the homepage's first install command grows, under the lede and beside the monument."
       }
     }
   },
@@ -612,6 +624,13 @@
     "marker": "3px",
     "heavy": "4px",
     "$note": "marker is the left edge that flags a row or panel as needing attention; edge is the left edge of a message in the transcript (solid in the person's colour, dashed while it is held); heavy is the approval panel's top edge. Strong borders differ from hairlines by opacity, not by width."
+  },
+  "stroke": {
+    "icon": "1.5",
+    "iconMark": "1.6",
+    "dash": "4 4",
+    "dashFine": "3 4",
+    "$note": "SVG strokes, in user units. icon is a glyph's outline in its 16-unit box (the eye), iconMark the stroke inside it (Deny's bar); dash and dashFine are the dashes of a drawing's lines, dashFine under a hairline. A line's width is a border width: border.hairline, border.edge."
   },
   "motion": {
     "duration": {
@@ -679,9 +698,25 @@
     },
     "markDisplay": "108px",
     "markMonument": "min(56vh, 500px)",
+    "markNarrow": {
+      "value": "22vw",
+      "description": "The monument on a narrow screen, beside the wordmark: a share of the width, not of the height."
+    },
     "railWidth": "230px",
     "backstageWidth": "380px",
     "composerMinHeight": "52px",
+    "approvalDiffWidth": {
+      "value": "440px",
+      "description": "The diff's column in the homepage's approval, at full width."
+    },
+    "approvalAnswersWidth": {
+      "value": "300px",
+      "description": "The answers' column in the homepage's approval, at full width."
+    },
+    "diagramMinWidth": {
+      "value": "760px",
+      "description": "The narrowest a homepage drawing is drawn; below it the drawing scrolls in its own box rather than shrinking its text past reading."
+    },
     "switchTrack": {
       "value": "44px",
       "description": "Tool on/off switch track. Knob 18px, travel 18px."
@@ -701,6 +736,7 @@
     "seam": {
       "path": "M24 8 L24 42",
       "minSize": "32px",
+      "strokeWidth": "1.4",
       "description": "Drop the seam line below 32px and let the colour change be the seam."
     },
     "lightDirection": "right",

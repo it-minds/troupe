@@ -160,29 +160,9 @@ Objects carry `app.kubernetes.io/managed-by=troupe-operator` and `troupe.dev/pro
 labels and no owner references (they cannot cross namespaces); the operator prunes labelled
 objects that are no longer desired. Deleting a `WorkerProfile` deletes its namespace.
 
-### What a worker can reach
-
-A summary; the detail is where each part is set.
-
-- **The network:** what the profile's `TroupePolicy` admits ([§4](#4-troupepolicy)): its
-  `allowedEgress` names and its endpoints (the model, the MCP servers, the installation's
-  OpenBao and object store). Never a loopback, unspecified, link-local or cloud metadata
-  address (`169.254.169.254`, `fd00:ec2::254`, `100.100.100.200`), by literal address or,
-  with Cilium, by any name that resolves there; without Cilium the public rule leaves out
-  link-local, the private ranges and `100.64.0.0/10`. The plane is
-  not a worker and its egress is not restricted; a trigger's `notify_url` has checks of its
-  own ([bundles-and-triggers.md §2](bundles-and-triggers.md#2-triggers)).
-- **Kubernetes and secrets:** no ServiceAccount token is mounted; the two projected tokens
-  are for enrolment and OpenBao, where the pod reads only what its role allows
-  ([roles-and-permissions.md §8](roles-and-permissions.md#8-openbao-policies)).
-- **Commands:** every command a session runs on a pod runs in bubblewrap, and a pod that
-  cannot start it refuses the command.
-- **What a person may do there:** a session token's scopes follow the person's role on the
-  session ([roles-and-permissions.md §5](roles-and-permissions.md#5-session-roles-and-scopes)),
-  checked against the plane's access list at every command.
-- **A person's own tools** run on their machine with their token; the pod sees the names,
-  schemas, arguments and results, never the token, and `personalTools: forbid` refuses them
-  ([a profile's options](profile-options.md#a-persons-own-tools-on-a-pod)).
+What a worker pod may reach, run and hold, and what a person may do on it, is
+[security.md §3](security.md#3-a-worker-isolation-and-egress), with links to where each
+part is set.
 
 ### Status conditions
 
@@ -233,6 +213,18 @@ waits until every session on it is dormant in object storage. **Nothing then res
 removes it** unless scaling does: its readiness answers 503 and the plane lists it as
 `draining` until it is deleted. So drain, then
 `kubectl -n troupe-w-<p> delete pod troupe-w-<p>-<ordinal>`.
+
+**How a drain runs** (a scale-down, an upgrade, or `admin.pod.drain`). It stops placing on
+the pod, lets running turns finish for up to the drain timeout (300 s by default), cancels
+any still running, then puts every session to sleep one after another, each given up to
+120 s to seal and upload. The pod tells the plane before each session how many it has
+left, and the plane waits as long as it hears that, up to a ceiling of the timeout, 120 s a
+session and 30 s more: about 11.5 min for three busy sessions. A pod that goes quiet for
+150 s (and at least the timeout and 30 s) or reaches the ceiling is given up on: its
+sessions are marked dormant at their last seal, and the audit has a `pod.drain.gave_up`
+row saying which, why, the ceiling and how long the plane waited. Once the plane records a
+pod behind on an upgrade drained, the operator replaces it within seconds, if the pod has
+stopped being Ready.
 
 **A scale-down drains first**. Once a profile has wanted fewer pods for two
 minutes, the plane drains the pods above the new count, the highest ordinals, which are the

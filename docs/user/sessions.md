@@ -263,13 +263,12 @@ Backstage, `/repo add owner/name[@branch]`), cloned without a restart, and takes
 way. `/repo` lists them. Nobody else may, and a repository being pushed to is taken off
 once the push is done. The list of sessions shows the first and how many more.
 
-The agent pushes its work on each to a `troupe/*` branch of its own, opens a draft pull
-request, reads CI on it and pushes fixes, as your organisation's GitHub App and never as
-you, naming the repository where there are several; after three red CI rounds on one it
-stops there, says on the pull request what still fails, and leaves the draft for a person.
+The agent pushes its work on each to a branch of its own, opens a draft pull request,
+reads CI on it and pushes fixes, as your organisation's GitHub App and never as you,
+naming the repository where there are several, and leaves the draft for a person; where it
+may push and when it stops are [the fix loop's rules](../admin/github-runs.md#the-fix-loop).
 Each push and pull request link is in the transcript, and Backstage shows each
-repository's branch, last commit and pull request
-([the GitHub App](../admin/github-runs.md#the-fix-loop)).
+repository's branch, last commit and pull request.
 
 ## A file you and the agent both change
 

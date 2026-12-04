@@ -116,16 +116,12 @@ Phoenix's own; nothing in a deployment attaches to them.
 | Caches | ledger sums 60 s per node; settings 5 s; provider JWKS until a bad signature |
 | Fleet record | the scaler's tick every 15 s writes the profile's minute; kept `fleet_history_days` (30), swept hourly |
 
-**A drain** (a scale-down, an upgrade, or `admin.pod.drain`) stops placing on the pod, lets
-running turns finish for up to the drain timeout (300 s by default), cancels any still running, then
-puts every session to sleep one after another, each given up to 120 s to seal and upload.
-The pod tells the plane before each session how many it has left, and the plane waits as
-long as it hears that, up to a ceiling of the timeout, 120 s a session and 30 s more: about
-11.5 min for three busy sessions. A pod that goes quiet for 150 s (and at least the timeout
-and 30 s) or reaches the ceiling is given up on: its sessions are marked dormant at their
-last seal, and the audit has a `pod.drain.gave_up` row saying which, why, the ceiling and
-how long the plane waited. A pod the scale-down removed is listed *gone* once it is quiet past its lease, and the sweep forgets its row once it is quiet past the drain timeout and holds no active session. Once the plane records a pod behind on an upgrade drained, the
-operator replaces it within seconds, if the pod has stopped being Ready.
+**A drain** (a scale-down, an upgrade, or `admin.pod.drain`): how long it waits for running
+turns and for each session, when the plane gives up on a pod and the `pod.drain.gave_up`
+audit row that says so are in
+[profiles-and-policy.md §3](profiles-and-policy.md#3-upgrades-and-drains). A pod the
+scale-down removed is listed *gone* once it is quiet past its lease, and the sweep forgets
+its row once it is quiet past the drain timeout and holds no active session.
 
 ## 7. If something does not work
 

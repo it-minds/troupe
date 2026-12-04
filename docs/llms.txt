@@ -48,5 +48,4 @@ Troupe is a beta. It runs no model of its own: it calls the provider you configu
 ## Optional
 
 - [The documentation's index](https://it-minds.github.io/troupe/docs/)
-- [Decisions](https://github.com/it-minds/troupe/tree/main/docs/decisions): the judgment calls that still hold, one file each, read on GitHub
 - [Source code and releases](https://github.com/it-minds/troupe)

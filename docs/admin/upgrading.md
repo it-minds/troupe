@@ -123,7 +123,8 @@ sweeps them.
 
 1. **The rollout.** `kubectl -n troupe-system rollout status deployment/troupe-plane` and
    `deployment/troupe-operator`. A single plane replica rolls by `Recreate`: seconds without
-   a plane, and live sessions do not notice, since the plane is not in their data path.
+   a plane, and live sessions on pods do not notice, since the plane is not in their data
+   path.
 2. **The build.** `curl -sS https://<plane host>/.well-known/troupe | jq .plane.build`: the
    version and commit must be the ones you rolled, or the rollout has not finished or a tag
    did not move. `kubectl -n troupe-system get pods -o

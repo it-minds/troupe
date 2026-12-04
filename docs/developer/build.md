@@ -144,7 +144,7 @@ which is why CI never publishes a floating tag. The commands are in
 
 ### What a roll does
 
-- **CRDs** are applied before the chart every time; Helm never upgrades them.
+- **CRDs** are applied before the chart every time ([why](../admin/upgrading.md#2-the-crds)).
 - **Migrations** run in the `troupe-plane-migrate` hook Job (`pre-install,pre-upgrade`,
   weight −5, `backoffLimit: 1`), `bin/troupe_plane eval "Troupe.Plane.Release.migrate()"`
   with `TROUPE_PLANE_AUTOSTART=false` and `RELEASE_DISTRIBUTION=none`. A failed Job is kept

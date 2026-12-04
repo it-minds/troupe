@@ -3042,7 +3042,7 @@ A command outside the connection's scopes returns `forbidden` with
 A connection to a **worker pod** authenticates with a JWT in `params.auth.token` at
 `initialize`. The token is minted by the plane, signed through OpenBao's transit engine,
 and verified by the worker **offline** against a cached JWKS — the plane is not in the
-data path of a live session, so a pod that cannot reach it still decides who may attach.
+data path of a pod's live session, so a pod that cannot reach it still decides who may attach.
 
 | claim | meaning |
 | --- | --- |
@@ -3497,7 +3497,7 @@ to change it would be a second source of truth for who is in a team. A limit
 `forbidden` with `field`, `asked`, `ceiling` and `decided_by`, with `limit` and `unit`
 (the ceiling in the unit `admin.settings.list` reads the platform's setting in: `minutes`,
 `days` or `switch`) and `reason`, the refusal in the reader's words. The GitHub caps are
-[github.md's](docs/admin/github.md#9-how-far-a-run-may-go), and a trigger on a repository
+[github.md's](docs/admin/github.md#7-how-far-a-run-may-go), and a trigger on a repository
 runs as [github-runs.md](docs/admin/github-runs.md) says.
 
 **Clients and keys.** What `admin.clients.*` and `admin.signing.*` govern is in

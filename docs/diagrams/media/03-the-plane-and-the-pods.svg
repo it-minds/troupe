@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc">
 <title id="title">The plane and the pods</title>
-<desc id="desc">You ask the plane for a session. The plane decides who you are, which profile and where it runs, and hands the profile to the operator, which spawns worker pods. Then you talk to the pod directly; the plane never sees the session. On the side, troupe-daemon runs private sessions on your own machine.</desc>
+<desc id="desc">You ask the plane for a session. The plane decides who you are, which profile and where it runs, and hands the profile to the operator, which spawns worker pods. Then you talk to the pod directly, not through the plane. On the side, troupe-daemon runs private sessions on your own machine; while one is offered for steering, what it says passes through the plane unsealed.</desc>
 <style>
 .t{font-family:Figtree,'Segoe UI',system-ui,sans-serif}
 .m{font-family:'DM Mono',ui-monospace,Menlo,Consolas,monospace}
@@ -93,7 +93,7 @@
 
 <!-- 3: you talk to the pod directly -->
 <polyline points="220,500 220,640 1285,640 1285,485" fill="none" stroke="#00C6C9" stroke-width="3" marker-end="url(#arrow-cyan)"/>
-<text class="m" x="750" y="632" text-anchor="middle" font-size="13" font-weight="500" fill="#00DBD3" letter-spacing="2.5">3 · THE SESSION, DIRECTLY. THE PLANE NEVER SEES IT.</text>
+<text class="m" x="750" y="632" text-anchor="middle" font-size="13" font-weight="500" fill="#00DBD3" letter-spacing="2.5">3 · THE SESSION, DIRECTLY TO THE POD.</text>
 
 <!-- the daemon at home -->
 <rect x="96" y="706" width="460" height="110" fill="#000353"/>

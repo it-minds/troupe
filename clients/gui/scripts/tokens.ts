@@ -13,7 +13,7 @@
 // a theme swaps values and nothing else. That is enforced here rather than trusted: a
 // theme that has grown or lost a token fails the build, because a component that reads
 // `--waiting-solid` must get an answer in all four. The structure — type, space, radii,
-// borders, motion, sizes, the mark — is one design rather than a theme's to vary, so
+// borders, strokes, motion, sizes, the mark — is one design rather than a theme's to vary, so
 // every file carries the same copy and a file that drifts fails the build too.
 //
 // The output is keyed on two attributes on the document root, which are separate
@@ -140,7 +140,7 @@ function colours(tokens: Record<string, any>, mode: Mode): string[] {
 const kebab = (name: string) => name.replace(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`);
 
 /**
- * Everything a theme is not allowed to touch: type, space, radii, borders, motion,
+ * Everything a theme is not allowed to touch: type, space, radii, borders, strokes, motion,
  * sizes, breakpoints. Emitted once, from the default theme's file, because all four
  * carry identical values and a difference here would be a redesign, not a theme.
  */
@@ -176,6 +176,16 @@ function structure(tokens: Record<string, any>): string[] {
     s.put(`bw-${k}`, v);
   }
   s.blank();
+  // SVG strokes in user units, for a drawing's dashes and a glyph's lines, and the mask's
+  // own weights, so a drawing in CSS reads them rather than writing numbers in place.
+  for (const [k, v] of Object.entries<string>(tokens["stroke"])) {
+    if (k.startsWith("$")) continue;
+    s.put(`stroke-${kebab(k)}`, v);
+  }
+  const mk = tokens["mark"];
+  for (const [k, v] of Object.entries<string>(mk.strokeWidth)) s.put(`mark-stroke-${k}`, v);
+  s.put("mark-stroke-seam", mk.seam.strokeWidth);
+  s.blank();
   for (const [k, v] of Object.entries<string>(tokens["motion"].duration)) s.put(`dur-${k}`, v);
   for (const [k, v] of Object.entries<string>(tokens["motion"].easing)) s.put(`ease-${k}`, v);
   s.blank();
@@ -186,6 +196,10 @@ function structure(tokens: Record<string, any>): string[] {
   for (const [k, v] of Object.entries<string>(tokens["size"].avatar)) s.put(`avatar-${k}`, v);
   s.put("mark-display", tokens["size"].markDisplay);
   s.put("mark-monument", tokens["size"].markMonument);
+  s.put("mark-narrow", tokens["size"].markNarrow.value);
+  s.put("approval-diff-width", tokens["size"].approvalDiffWidth.value);
+  s.put("approval-answers-width", tokens["size"].approvalAnswersWidth.value);
+  s.put("diagram-min-width", tokens["size"].diagramMinWidth.value);
   s.blank();
   for (const [k, v] of Object.entries<any>(tokens["breakpoint"])) s.put(`bp-${k}`, v.value);
 
@@ -222,7 +236,7 @@ const base = themes.find((t) => t.id === DEFAULT_THEME)!;
 // The structure is emitted from the default theme alone, so the copies the other files
 // carry would drift unnoticed if nothing read them. Comparing them is cheap; a theme
 // file that disagrees about the type scale is a redesign hiding in a palette.
-const STRUCTURE = ["typography", "space", "radius", "border", "motion", "breakpoint", "zIndex", "size", "mark"];
+const STRUCTURE = ["typography", "space", "radius", "border", "stroke", "motion", "breakpoint", "zIndex", "size", "mark"];
 for (const theme of themes) {
   for (const key of STRUCTURE) {
     if (JSON.stringify(theme.tokens[key]) !== JSON.stringify(base.tokens[key])) {
@@ -263,7 +277,7 @@ const css = `/* Generated from docs/design/themes/*.tokens.json by scripts/token
 
    Four themes, one contract. Every theme exposes exactly the same token names, so a
    component reads \`--waiting-solid\` and never a hex, and never branches on a theme.
-   The structure — type, space, radii, borders, motion, sizes — is one design, emitted
+   The structure — type, space, radii, borders, strokes, motion, sizes — is one design, emitted
    once from the default theme's file; the others carry the same copy.
 
    Two attributes on the document root, because they are two questions:
@@ -421,6 +435,7 @@ export const MARK = {
   seam: ${JSON.stringify(m["seam"].path)},
   /** ${m["seam"].description} */
   seamMinSize: ${parseInt(m["seam"].minSize, 10)},
+  seamStroke: ${JSON.stringify(m["seam"].strokeWidth)},
   stroke: { lg: ${JSON.stringify(m["strokeWidth"].lg)}, md: ${JSON.stringify(m["strokeWidth"].md)}, sm: ${JSON.stringify(m["strokeWidth"].sm)} },
   lightDirection: ${JSON.stringify(m["lightDirection"])},
 } as const;

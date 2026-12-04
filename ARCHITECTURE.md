@@ -56,8 +56,10 @@ design:
   pass policy, not a cluster.
 
 Remotely, a **plane**, an **operator** and **worker pods** share the work, and the plane
-is in the data path of neither events nor storage
-([the plane and the pods](docs/how-it-works/index.md#the-plane-and-the-pods); the code is in
+is in the data path of neither events nor storage, with one exception: while the owner of
+a private session offers it for steering, what it says passes through the plane unsealed,
+and the plane keeps none of it ([security.md](docs/admin/security.md#what-it-never-does);
+[the plane and the pods](docs/how-it-works/index.md#the-plane-and-the-pods); the code is in
 [architecture-remote.md](docs/developer/architecture-remote.md#1-remote)).
 
 ## 2. Where each lives

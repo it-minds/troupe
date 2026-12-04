@@ -4,8 +4,7 @@ For whoever decides whether their organisation runs Troupe. It says what Troupe 
 person's machine and on a cluster without being asked, what it never does, where its keys
 are, how a release is proved to be the project's, and where a control is weaker than it
 looks. Each claim names the code that makes it true, or points to the page that owns it,
-so it can be checked rather than taken on trust. The reasons behind them are in
-[docs/decisions/](../decisions/README.md). Troupe is a beta.
+so it can be checked rather than taken on trust. Troupe is a beta.
 
 Troupe runs coding agents. An agent reads files, edits them and runs commands with what
 the person, or the pod, running it can reach. That is the risk to weigh; the rest of this
@@ -70,9 +69,9 @@ Troupe sends no telemetry. Nothing in it reports usage or crashes anywhere, and 
 - **It never uses your machine unasked.** Offering your own tool server to a session takes
   a deliberate confirmation, and everyone on the session sees it
   ([section 8](#8-a-persons-own-tools-on-a-teams-pods)).
-- **It never merges.** A session pushes only its own `troupe/*` branch, never with force,
-  and opens a pull request only as a draft; a person reviews and merges it. The agent's
-  shell never holds a GitHub token: the pod's own tools do the pushing
+- **It never merges.** A person reviews and merges what a session proposes; what a
+  session may push, and where, is [the fix loop's rules](github-runs.md#the-fix-loop). The
+  agent's shell never holds a GitHub token: the pod's own tools do the pushing
   ([section 3](#3-a-worker-isolation-and-egress)).
 - **It never reads another tool's files at run time.** `CLAUDE.md`, `GEMINI.md`,
   Copilot's and Cursor's rules and opencode's settings reach a session only once onboarded
@@ -133,12 +132,10 @@ How a worker pod is held, what it may reach, and what a session's agents on it m
   (#625). Until they are, a profile that must keep its key from the agent denies `shell`.
 - **Network.** Each profile's namespace has a NetworkPolicy: ingress only from the
   namespace labelled `troupe.dev/ingress=true`, egress to DNS, the plane, OpenBao, object
-  storage, the model, the MCP servers and the git hosts. **With Cilium** the profile's
-  allowlist is enforced on the wire by name, and the metadata and link-local addresses
-  above are denied whatever a name resolves to. **Without Cilium** a worker reaches any public address on 443
-  and 80 (link-local, the private ranges and `100.64.0.0/10` left out), and the allowlist is
-  checked only when a profile is admitted
-  ([profiles-and-policy.md](profiles-and-policy.md#4-troupepolicy)).
+  storage, the model, the MCP servers and the git hosts. What a worker reaches outside the
+  cluster depends on whether the cluster runs Cilium; without it the profile's allowlist is
+  checked when a profile is admitted, not on the wire. Both cases in full are in
+  [profiles-and-policy.md §4](profiles-and-policy.md#4-troupepolicy).
 - **Admission.** A cluster admin's `TroupePolicy` caps images, replicas, resources, egress
   and storage, enforced by a `ValidatingAdmissionPolicy` and again by the operator. The
   plane cannot write it and has no verb on Secrets, so a compromised plane can only submit
@@ -165,22 +162,18 @@ How a worker pod is held, what it may reach, and what a session's agents on it m
   with a secret that lasts until rotated, so over TLS only: it is given the control
   certificate's CA at registration and trusts no other, does not dial without it, and a
   secret sent in plaintext anyway is refused unread, with a sentence saying to rotate it.
-- **GitHub: a token the session never holds, its own branch, never a merge.** A session
+- **GitHub: a token the session never holds.** A session
   that names a repository is cloned with an installation token for that one repository,
   `contents: read`, for an hour, which the pod's own git takes through a credential helper;
   `.git/config`, the agent's `shell` and every tool's output have no way to it. On a
-  profile that grants it, four tools the pod runs outside the sandbox push only the
-  session's `troupe/*` branch, never with force, and open a draft pull request; no tool
-  merges or approves. Every token, push and stop is an audit entry. What else bounds a push
-  is [how far a run may go](github.md#7-how-far-a-run-may-go) and
-  [the fix loop](github-runs.md#the-fix-loop).
+  profile that grants it, four tools the pod runs outside the sandbox push and open a pull
+  request, held to [the fix loop's rules](github-runs.md#the-fix-loop) and to
+  [how far a run may go](github.md#7-how-far-a-run-may-go). Every token, push and stop is
+  an audit entry.
 - **One OpenBao role for every profile, by default.** Every worker logs in as
   `troupe-worker`. `bao.workerRolePerProfile` gives each profile a role of its own, so one
   profile's pods cannot read another's session keys
   ([roles-and-permissions.md §8](roles-and-permissions.md#8-openbao-policies)).
-
-[What a worker can reach](profiles-and-policy.md#what-a-worker-can-reach) has the same in
-one list, with links to where each part is set.
 
 ## 4. Keys and tokens
 
@@ -299,12 +292,9 @@ has each operating system's steps in full.
 ## 7. An organisation's limits are a guardrail, not a lock
 
 An organisation can set defaults for people's machines and enforce a fixed list of
-settings above everything on them, the command line included: `approvals`, `provider`,
-`base_url`, `managed_mcp_servers_only`, `managed_permission_rules_only`, `permissions`,
-`sensitive` (the managed file's only, not yet the plane's), and the ceilings `max_tokens`,
-`max_turns`, `wall_clock_ms` and `max_depth`
-([client-config.md](client-config.md#defaults-and-limits-for-peoples-machines) has what a
-machine may do with each). When a run
+settings above everything on them, the command line included; the list, and what a machine
+may do with each, is in [client-config.md](client-config.md#defaults-and-limits-for-peoples-machines).
+When a run
 reaches an enforced turn or time limit, the question that asks whether to go on cannot take
 it past (#622).
 
@@ -351,8 +341,9 @@ keyed, so it does not prove anything against someone who can rewrite the whole t
 destroys the session's key first, then every object version, which needs bucket
 versioning on ([routine-tasks.md](routine-tasks.md#erase-a-session)). One
 kind of session is erased without anybody asking: a **throwaway** one, which its owner
-chose, once it has been quiet for `throwaway_erase_after_hours` (24 by default), asleep
-with nothing waiting, through the same erasure and in the audit trail as `system:lifespan`. A team's retention period (`erase_after_days`) can be set and is shown, but nothing acts
+chose, once it has been quiet for `throwaway_erase_after_hours`, asleep with nothing
+waiting ([how long a session lasts](../user/sessions.md#how-long-a-session-lasts)), through
+the same erasure and in the audit trail as `system:lifespan`. A team's retention period (`erase_after_days`) can be set and is shown, but nothing acts
 on it yet: no job erases a normal session when it passes (#635). Nothing ever erases a
 persistent one but its owner or an administrator.
 
