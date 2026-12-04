@@ -120,6 +120,10 @@ attempts in all, ten and then thirty seconds apart; a 429 waits what its `Retry-
 where that is longer. **A URL that answers 404 or 410 to every attempt is gone**: the channel
 is marked *Gone* on the console and nothing more is posted to it until it is given a new URL,
 which clears it. Any other answer ends the delivery `undelivered` at once, with the status.
+A delivery whose plane stopped between two attempts is ended `undelivered`, with that as the
+reason, once ten minutes have passed with no attempt (the scheduler's tick does it, so within
+half a minute of a plane that is back); it is not tried again, because a chat tool may not
+take a repeated `webhook-id` as the same message.
 Each person sees their own deliveries on their **Notifications** page; an administrator sees
 nobody's.
 

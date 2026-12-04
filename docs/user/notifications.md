@@ -97,7 +97,8 @@ its name.
 - **Told**: an app or a browser of yours took it.
 - **Not told**: it was tried three times, the second about ten seconds after the first and
   the third about thirty seconds after that, and nothing took it. The reason is beside it,
-  most often that no app of yours was open then. The session's list still says what happened.
+  most often that no app of yours was open then, or that the plane was stopped before it
+  was sent. The session's list still says what happened.
 - **Gone**: the browser it was for no longer takes Web Push, and the platform has forgotten
   that browser; or the chat channel answered that it no longer exists.
 - **Being tried**: it is between two attempts.

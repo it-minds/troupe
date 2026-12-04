@@ -25,8 +25,13 @@ defmodule Troupe.Plane.Notifications.Deliveries do
   state, `delivered`, `undelivered` with the last reason, or `gone`. A channel that raises
   is a retry, never the caller's failure.
 
-  A delivery whose plane stopped between two attempts stays `pending`, which is what a
-  person's list then says of it: the plane does not know.
+  A delivery whose plane stopped between two attempts would stay `pending` for good, so the
+  scheduler's tick (`end_stale/1`, on every tick and so soon after a start) ends one no
+  attempt has touched for ten minutes (`:notification_stale_ms`), longer than the backoff
+  and the longest wait a far end may ask for, as `undelivered` with a reason that says the
+  plane stopped before it was sent. It is not tried again: a retry is not safe on a channel
+  that does not take the delivery's `id` as its own, and the person's record says so
+  honestly instead.
 
   **The person's own record.** `of/2` answers `me.notifications.deliveries`: their last
   deliveries per instance, newest first, with the state and the reason. Nobody reads
@@ -45,6 +50,7 @@ defmodule Troupe.Plane.Notifications.Deliveries do
 
   @attempts 3
   @backoff_ms 10_000
+  @stale_ms 600_000
   @tasks Troupe.Plane.Notifications.Tasks
 
   # How many of a person's deliveries `of/2` lists per instance, unless asked for fewer.
@@ -123,6 +129,33 @@ defmodule Troupe.Plane.Notifications.Deliveries do
 
       {:ok, %{"instances" => instances, "deliveries" => listed}}
     end
+  end
+
+  @doc """
+  End the deliveries left `pending` that no attempt has touched since before `now` less the
+  stale period: the task that made them died with the plane or its node. Each is
+  `undelivered`, its reason saying so. Answers how many there were.
+  """
+  @spec end_stale(DateTime.t()) :: non_neg_integer()
+  def end_stale(now \\ DateTime.utc_now()) do
+    stale = Application.get_env(:troupe_plane, :notification_stale_ms, @stale_ms)
+    cutoff = DateTime.add(now, -stale, :millisecond)
+
+    {count, _} =
+      Repo.update_all(
+        from(d in Delivery, where: d.state == "pending" and d.updated_at < ^cutoff),
+        set: [
+          state: "undelivered",
+          last_error: "the plane stopped before this was sent, and it is not tried again",
+          updated_at: now
+        ]
+      )
+
+    if count > 0 do
+      Logger.info("troupe plane: #{count} notification(s) left pending by a stop were ended")
+    end
+
+    count
   end
 
   # -- recording ------------------------------------------------------------------------
