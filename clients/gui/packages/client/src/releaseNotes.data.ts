@@ -8,6 +8,164 @@ import type { ReleaseNotes } from "./releaseNotes.js";
 
 export const RELEASES: readonly ReleaseNotes[] = [
   {
+    "version": "0.56.0-beta",
+    "date": "2026-12-04",
+    "title": "Shared files you can trust",
+    "summary": "A save can no longer land over what somebody else wrote a second earlier: a write carries the hash of what it read, and a stale one is refused with the file as it is now. An MCP server's page for a tool's result opens in the session, and a view's tool calls are yours to approve every time. A code editor opens a session's files from the Files view and saves through that check. The plane keeps a record of how a profile's pods were used, so a profile and a node pool can be sized from what happened. Five notification defects are fixed.",
+    "entries": [
+      {
+        "tag": "new",
+        "headline": "An upload carries the hash it read, and a stale one is refused with the file as it is now",
+        "detail": "`fs.upload` takes `expected_hash` and an `idempotency_key`; a write over a change made since answers `conflict` with the file's current content and hash, so the writer can merge and try again in one round trip, and a retried upload with the same key is written once. The desktop app and the terminal send the hash when they have one.",
+        "refs": [
+          1349
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "The agent's `write_file` and `edit_file` refuse a file that changed since it read it",
+        "detail": "They show it the current content so it reads again. `refuse_stale_writes: false` in a person's configuration, or `spec.refuseStaleWrites: false` on a worker profile, turns this off.",
+        "refs": [
+          1349
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "A server's page for a tool's result, in the session",
+        "detail": "When an MCP server draws a page for a tool (MCP Apps), the console and the app in a browser show it under the call with **Show its view**; the terminal shows the call's text and the view's link, and the desktop window opens the link in your browser. A view belongs to its session and goes with it.",
+        "refs": [
+          1350
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "A view's tool calls are yours to approve, every time",
+        "detail": "When a view asks to run one of its server's tools, you see the tool and its arguments, and it runs only on **Run it**, as you and under the session's rules. **Don't run** runs nothing, and no answer stands for the next call.",
+        "refs": [
+          1350
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "An agent's page can work with the session",
+        "detail": "An artifact with an `mcp-app.json` naming one of the session's servers opens as a view of that session and calls that server's tools the same way.",
+        "refs": [
+          1350
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "A session's files open in a code editor in the app",
+        "detail": "From the Files view, a file opens highlighted in a tab, saved with Ctrl+S, with find and go-to-line, in a frame granted nothing but its scripts. A save over a change the agent made meanwhile is refused and the file as it is now is shown beside the editor, with **Keep mine**, **Take the file's** and **Copy mine**. A follower's, a large, a binary or a scratchpad file opens read-only and says why. The terminal is unchanged.",
+        "refs": [
+          1351
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "The plane keeps a record of how each profile's pods were used",
+        "detail": "A row a minute with pods, places, sessions active, waiting and with a turn running, the scaler's decisions, starts and waits for a place, and each pod's memory and CPU. The console draws it on the profile's page under **How it was used**, for the last day, seven days or thirty days; `admin.fleet.history` reads it; the setting `fleet_history_days` (30 by default) says how long it is kept. Nothing is backfilled: the record starts at the upgrade.",
+        "refs": [
+          1343
+        ]
+      },
+      {
+        "tag": "changed",
+        "headline": "A session that waits, ends a turn or stops a loop now tells everyone who may read it",
+        "detail": "Each hears by their own notification choices; before, only the owner was told.",
+        "refs": [
+          1366
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A session title or team name with `&`, `<` or `>` no longer renders as a link or a mention",
+        "detail": "in a Slack or Rocket.Chat notification: each preset names how its chat tool reads markup, and values are escaped for it.",
+        "refs": [
+          1373
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "The Teams notification preset mentions the person who entered a handle",
+        "detail": "Teams then notifies them; it names nobody when no handle is set.",
+        "refs": [
+          1372
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "Removing a team removes its webhook notification channels",
+        "detail": "and their signing keys, and records each removal in the audit trail.",
+        "refs": [
+          1374
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A notification left pending when the plane stopped is ended as not told",
+        "detail": "It says why, instead of showing as pending for good.",
+        "refs": [
+          1365
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "The Tools and skills list marks a server whose results are outside text",
+        "detail": "with a chip, so the mark can be seen without opening the server.",
+        "refs": [
+          1400
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "The desktop app's Tauri packages are held to the same minors as its crates",
+        "detail": "A cheap check in CI names a pair that disagrees, so a dependency update can no longer break the native build unseen.",
+        "refs": [
+          1333
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A published page's stylesheet and script load where third-party cookies are blocked",
+        "detail": "In Firefox, Safari, Brave and Chromium with cross-site cookies off, a multi-file artifact's files were refused, since the sandboxed page's requests carried no cookie. A page now opens at an address ending in `/v<n>/~<key>/`, a key signed for the viewer and that version for an hour, and its files load from under it with no cookie; a page left open longer is told to reload.",
+        "refs": [
+          1411
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A file of an artifact asked for with no sign-in is refused with `401` and a sentence",
+        "detail": "It is no longer a redirect, so a browser's error names the cause rather than a MIME type mismatch.",
+        "refs": [
+          1411
+        ]
+      },
+      {
+        "tag": "security",
+        "headline": "The YAML library the plane, the harness and the terminal read profiles and bundles with is updated",
+        "detail": "past an advisory on alias expansion (CVE-2026-140436).",
+        "refs": [
+          1398
+        ]
+      },
+      {
+        "tag": "admin",
+        "headline": "The `WorkerProfile` CRD gains `spec.refuseStaleWrites`",
+        "detail": "Apply the chart's CRDs before the chart, as section 2 of the upgrading page says, or the API server prunes the field.",
+        "refs": [
+          1349
+        ]
+      },
+      {
+        "tag": "admin",
+        "headline": "Two migrations, both additive:",
+        "detail": "`session_views` for a server's views (#1350) and `fleet_history`, two tables and two columns on `workers`, for the record of pods (#1343); memory and CPU appear once the workers run this release. Run them before the chart, as the upgrading page says.",
+        "refs": []
+      }
+    ]
+  },
+  {
     "version": "0.55.1-beta",
     "date": "2026-12-03",
     "title": "A system's MCP call names the person behind the turn",

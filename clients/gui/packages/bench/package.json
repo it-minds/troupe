@@ -1,6 +1,6 @@
 {
   "name": "@troupe/bench",
-  "version": "0.55.1-beta",
+  "version": "0.56.0-beta",
   "license": "Apache-2.0",
   "private": true,
   "type": "module",
