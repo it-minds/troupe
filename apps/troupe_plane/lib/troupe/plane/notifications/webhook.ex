@@ -77,7 +77,7 @@ defmodule Troupe.Plane.Notifications.Webhook do
         session_title(event["session_id"])
       )
 
-    case Template.render(Instances.template(instance), values) do
+    case Template.render(Instances.template(instance), values, Instances.escape(instance)) do
       {:ok, body} -> {:ok, body}
       {:error, reason} -> {:error, "the channel's template: #{reason}"}
     end
@@ -183,12 +183,18 @@ defmodule Troupe.Plane.Notifications.Webhook do
 
   @doc """
   What a template makes of the sample event (`Template.sample/3`) for `person` and
-  `handle`, of the team `team`: the body, or why there is none.
+  `handle`, of the team `team`, its values escaped as `escape` says: the body, or why there is none.
   """
-  @spec preview(String.t(), String.t() | nil, String.t() | nil, String.t() | nil) ::
+  @spec preview(
+          String.t(),
+          String.t() | nil,
+          String.t() | nil,
+          String.t() | nil,
+          String.t() | nil
+        ) ::
           {:ok, String.t()} | {:error, String.t()}
-  def preview(template, team, person, handle),
-    do: Template.render(template, Template.sample(team, person, handle))
+  def preview(template, team, person, handle, escape \\ nil),
+    do: Template.render(template, Template.sample(team, person, handle), escape)
 
   @doc """
   Send the sample event to `instance` once, now, for `person` with `handle`: the body sent,
@@ -200,7 +206,8 @@ defmodule Troupe.Plane.Notifications.Webhook do
     team = instance.team && instance.team.name
 
     with {:ok, instance} <- usable(instance, instance.name),
-         {:ok, body} <- preview(Instances.template(instance), team, person, handle) do
+         {:ok, body} <-
+           preview(Instances.template(instance), team, person, handle, Instances.escape(instance)) do
       id = "msg_test_" <> Base.encode16(:crypto.strong_rand_bytes(8), case: :lower)
 
       case instance |> send_signed(id, body) |> answered(instance) do

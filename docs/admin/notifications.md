@@ -72,6 +72,15 @@ inside a string, and is filled JSON-escaped, so no value can end its string or a
 `{{person}}` (the display name), `{{handle}}` (what the person entered for this channel,
 empty where nothing), `{{at}}`.
 
+Beyond JSON, a preset escapes what its chat tool reads as markup, in every value but
+`{{handle}}` (how a person asks to be mentioned) and `{{link}}`. **slack** turns `&`, `<` and
+`>` into `&amp;`, `&lt;` and `&gt;`, so a session title like `<fix> & <test>` shows as written
+and never becomes a link or a mention. **rocketchat** puts a backslash before `\`, `*`, `_`,
+`~`, `` ` ``, `[`, `]` and `>`, which its Markdown reads as emphasis, code, a link or a quote.
+**troupe** and **teams** escape nothing more: their texts are not markup. A template of your
+own is filled JSON-escaped alone; where it is a copy of the Slack or Rocket.Chat preset,
+a title with markup in it shows as that chat tool reads it.
+
 A template is refused when it is saved, with the line that says which placeholder broke the
 rule or where: one outside a string (`"n": {{event}}`), one that is not on the list, one in
 a key, a document that is not JSON. **Preview** shows it filled with a sample event; **Send
