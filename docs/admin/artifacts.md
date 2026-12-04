@@ -56,6 +56,24 @@ Switching artifacts off on the plane (`artifacts_enabled`) stops views being kep
 To keep artifacts and not a particular server's view, leave the server out of the profile, or
 deny its tools: a view without its tools draws, and every call it asks for is refused.
 
+## An artifact's own addresses
+
+A person opening an artifact signs in to the artifacts host through the plane, and the host's
+cookie names them from then on. Their browser opens the artifact's plain address
+(`/a/<id>/`, or `/a/<id>/v<n>/` for a version), and the host sends it on to the version's
+keyed address, `/a/<id>/v<n>/~<key>/`
+([Decision 1165](../decisions/1165-an-artifact-page-s-files-are-read-under-a-key-in-its-version-s-address-and-a-file-no-viewer-is-named-for-is-refused-with-a-sentence.md)).
+The key is signed by the plane for that person, that artifact and that version; it opens that
+version's files to them for an hour from the page's load and nothing else, it is never
+renewed, and each request checks again that they are active and may see the artifact. A
+page's stylesheets, scripts and images are then loaded by relative paths under the key, so
+they need no cookie: browsers that keep the host's cookie from a sandboxed page's own
+requests (Firefox, Safari, Brave, and Chromium with third-party cookies blocked) load them.
+
+A file requested with neither a cookie nor a key is answered `401` with a sentence, not sent
+to sign in. A key past its hour is refused the same way for a file, and a page opened again
+under it is sent round for a fresh one. Nothing is configured.
+
 ## The code editor
 
 The same host serves the code editor the app frames over a session's files, at `/editor/`
