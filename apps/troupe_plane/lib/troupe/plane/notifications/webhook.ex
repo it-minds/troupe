@@ -77,7 +77,11 @@ defmodule Troupe.Plane.Notifications.Webhook do
         session_title(event["session_id"])
       )
 
-    case Template.render(Instances.template(instance), values, Instances.escape(instance)) do
+    case Template.render(
+           Instances.template(instance, values["handle"]),
+           values,
+           Instances.escape(instance)
+         ) do
       {:ok, body} -> {:ok, body}
       {:error, reason} -> {:error, "the channel's template: #{reason}"}
     end
@@ -207,7 +211,13 @@ defmodule Troupe.Plane.Notifications.Webhook do
 
     with {:ok, instance} <- usable(instance, instance.name),
          {:ok, body} <-
-           preview(Instances.template(instance), team, person, handle, Instances.escape(instance)) do
+           preview(
+             Instances.template(instance, handle),
+             team,
+             person,
+             handle,
+             Instances.escape(instance)
+           ) do
       id = "msg_test_" <> Base.encode16(:crypto.strong_rand_bytes(8), case: :lower)
 
       case instance |> send_signed(id, body) |> answered(instance) do

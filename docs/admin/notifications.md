@@ -87,9 +87,12 @@ a key, a document that is not JSON. **Preview** shows it filled with a sample ev
 a test** posts that sample to the URL once, signed (`admin.notification.channel.test`).
 
 A mention: Slack notifies a person only for `<@U0123ABC>`, their member ID, which they enter
-as their handle. The `teams` preset names the person by their handle in text; a real Teams
-mention needs the card's `msteams.entities`, which a template of your own can add where
-every person of the channel has entered their UPN.
+as their handle. The `teams` preset mentions a person who has entered a handle: the card
+carries the `msteams.entities` mention with the handle as the id, so it must be the e-mail
+address or UPN Teams knows them by, and names nobody in the text where none is entered. The
+plane keeps no account mapping; the handle is what the person typed. A template of your own
+is one template for everybody, so it mentions only if every person of the channel has entered
+a handle.
 
 ## The signature, for a relay
 

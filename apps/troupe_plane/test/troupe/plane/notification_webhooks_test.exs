@@ -166,6 +166,38 @@ defmodule Troupe.Plane.NotificationWebhooksTest do
       assert [%{"type" => "Action.OpenUrl", "url" => "/app#/session/s-sample"}] = card["actions"]
     end
 
+    test "teams mentions a person who has a handle, by the card's msteams.entities, and names nobody who has none" do
+      values = Template.sample("engineering", "Ada Lovelace", "ada@example.test")
+
+      card = fn handle ->
+        {:ok, body} = Template.render(Template.preset_text("teams", handle), values)
+        hd(Jason.decode!(body)["attachments"])["content"]
+      end
+
+      mentioned = card.("ada@example.test")
+      assert Template.check(Template.preset_text("teams", "ada@example.test")) == :ok
+      assert mentioned["version"] == "1.4"
+
+      assert mentioned["msteams"] == %{
+               "entities" => [
+                 %{
+                   "type" => "mention",
+                   "text" => "<at>Ada Lovelace</at>",
+                   "mentioned" => %{"id" => "ada@example.test", "name" => "Ada Lovelace"}
+                 }
+               ]
+             }
+
+      assert Enum.any?(mentioned["body"], &(&1["text"] =~ "<at>Ada Lovelace</at>"))
+
+      for none <- [nil, ""] do
+        plain = card.(none)
+        refute Map.has_key?(plain, "msteams")
+        refute inspect(plain) =~ "<at>"
+        assert plain["body"] |> Enum.map(& &1["type"]) == ~w(TextBlock TextBlock FactSet)
+      end
+    end
+
     test "slack is text and blocks of sections and contexts in mrkdwn" do
       body = filled("slack")
 
@@ -376,6 +408,12 @@ defmodule Troupe.Plane.NotificationWebhooksTest do
       assert text =~ "Waiting for you"
       assert text =~ "waiting for an answer"
       assert text =~ "bo@example.test"
+
+      assert [%{"type" => "mention", "text" => at, "mentioned" => %{"id" => "bo@example.test"}}] =
+               card["msteams"]["entities"]
+
+      assert at =~ ~r/^<at>.+<\/at>$/
+      assert Enum.any?(card["body"], &(&1["text"] =~ at))
       assert text =~ ~s(Fix the \\"login\\" page)
       assert [%{"url" => "/app#/session/s-bo"}] = card["actions"]
 

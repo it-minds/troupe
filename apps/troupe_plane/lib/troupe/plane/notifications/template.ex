@@ -78,8 +78,7 @@ defmodule Troupe.Plane.Notifications.Template do
   @doc "One preset, read from its file."
   @spec preset(String.t()) :: map()
   def preset(name) when name in @presets do
-    file = Path.join(:code.priv_dir(:troupe_plane), "notification_presets/#{name}.json")
-    data = file |> File.read!() |> Jason.decode!()
+    data = preset_file(name)
 
     %{
       "name" => data["name"],
@@ -95,16 +94,30 @@ defmodule Troupe.Plane.Notifications.Template do
   @spec escape(String.t() | nil) :: String.t() | nil
   def escape(nil), do: nil
 
-  def escape(name) when name in @presets do
-    file = Path.join(:code.priv_dir(:troupe_plane), "notification_presets/#{name}.json")
-    file |> File.read!() |> Jason.decode!() |> Map.get("escape")
-  end
+  def escape(name) when name in @presets, do: name |> preset_file() |> Map.get("escape")
 
   def escape(_name), do: nil
 
-  @doc "The template text a preset is."
-  @spec preset_text(String.t()) :: String.t()
-  def preset_text(name), do: preset(name)["template"]
+  @doc "The template text a preset is, the one for a person who has entered a `handle` where the preset has one."
+  @spec preset_text(String.t(), String.t() | nil) :: String.t()
+  def preset_text(name, handle \\ nil) do
+    data = preset_file(name)
+
+    template =
+      if is_binary(handle) and handle != "" and data["template_with_handle"],
+        do: data["template_with_handle"],
+        else: data["template"]
+
+    Jason.encode!(template, pretty: true)
+  end
+
+  defp preset_file(name) do
+    :troupe_plane
+    |> :code.priv_dir()
+    |> Path.join("notification_presets/#{name}.json")
+    |> File.read!()
+    |> Jason.decode!()
+  end
 
   # -- the rule ---------------------------------------------------------------------------
 
