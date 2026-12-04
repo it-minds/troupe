@@ -97,7 +97,7 @@ A pull request that is not into `main` (one fix into its `development-*` chunk, 
 | `apps/<app>` | the umbrella's compile, credo, boundaries, format and generated references; the suite of that app and of every app that depends on it, the legs above (`umbrella-tests.yml`) |
 | `config/`, `mix.exs`, `mix.lock`, `protocol/`, the root `test/` and `fixtures/`, `scripts/dev-up`, `scripts/test-legs`, `umbrella-tests.yml` | the same, with all eight suites |
 | `clients/tui`, or the core, gateway or protocol app | the TUI's compile, its command reference and its suite |
-| `clients/gui`, `protocol/` | the GUI's build, typecheck and suite |
+| `clients/gui`, `protocol/` | the GUI's build, typecheck and suite, and `pnpm tauri:check` (Tauri's npm packages and crates on the same minors) |
 | `clients/vscode` | the extension's typecheck and its `.vsix` |
 | what the cluster suite deploys, the credential stores' code, what signs | `cluster.yml`, `keyring.yml`, `signing.yml`, as into `main` |
 | anything (docs alone too) | the decisions' check, the citation check, the page sizes; no suite |
