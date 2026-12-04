@@ -227,7 +227,9 @@ defmodule Troupe.Gateway.Artifacts do
     # every device and app of theirs shows it.
     "artifact.keep" => ~w(id on),
     # A session's view (#1350): an address on the artifacts host that shows it to the person.
-    "view.open" => ~w(id)
+    "view.open" => ~w(id),
+    # Where the artifacts host serves the code editor for a session's files (#1351).
+    "editor.open" => []
   }
 
   @doc "The methods `forward/2` sends to the plane."

@@ -197,6 +197,46 @@ defmodule Troupe.Plane.ViewsTest do
     end
   end
 
+  describe "the code editor (#1351)" do
+    test "editor.open names its page on the artifacts host, to anybody signed in, and nothing without a host", context do
+      assert {:ok, %{"url" => "https://artifacts.example.test/editor/"}} =
+               Harness.call("editor.open", %{}, %{user: context.cy, platform_admin?: false})
+
+      assert Harness.methods()["editor.open"] == :observe
+
+      Application.put_env(:troupe_plane, :artifacts, url: "")
+
+      assert {:error, %{message: "unavailable", data: %{reason: reason}}} =
+               Harness.call("editor.open", %{}, %{user: context.ada, platform_admin?: false})
+
+      assert reason =~ "artifacts host"
+    end
+
+    test "is served there under the artifacts' policy, its script a classic one, and nothing else under /editor/", context do
+      {:ok, %{"url" => url}} = Harness.call("editor.open", %{}, %{user: context.ada, platform_admin?: false})
+
+      page = get(context, url)
+      assert page.status == 200
+      assert header(page, "content-type") =~ "text/html"
+      assert header(page, "content-security-policy") == CSP.policy("https://plane.example.test")
+      refute header(page, "content-security-policy") =~ "allow-same-origin"
+      assert page.body =~ ~s(<script src="editor.js" defer></script>)
+      refute page.body =~ ~s(type="module")
+
+      script = get(context, url <> "editor.js")
+      assert script.status == 200
+      assert header(script, "content-type") =~ "javascript"
+      assert header(script, "cache-control") == "no-cache"
+      assert script.body =~ "troupe/fs.upload"
+
+      assert get(context, url <> "editor.css").status == 200
+      assert get(context, url <> "../ui/x/").status == 404
+      assert get(context, url <> "secrets.json").status == 404
+      assert get(context, url <> "editor.js/x").status == 404
+      assert get(context, String.trim_trailing(url, "/")).status == 301
+    end
+  end
+
   describe "the policy's declared origins" do
     test "an origin is a scheme, a host and a port, and a subdomain pattern covers subdomains alone" do
       assert CSP.origin("https://API.example.test/") == {:ok, "https://api.example.test"}

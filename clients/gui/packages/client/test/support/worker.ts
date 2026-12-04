@@ -280,7 +280,7 @@ export class FakeWorker {
           // (troupe #932), which reaches no file of the laptop's.
           capabilities: token.relayed
             ? { blobs: true, tools: true, remote: true, relayed: true, relayed_allow_session: this.relayedAllowSession, checkpoints: true }
-            : { blobs: true, tools: true, fs_upload_artifact: true, checkpoints: true },
+            : { blobs: true, tools: true, fs_upload_artifact: true, checkpoints: true, fs_upload_expected_hash: true },
           principal: { subject: token.sub, display_name: token.name, kind: "user" },
           scopes: token.scopes,
           limits: { max_message_bytes: 1_048_576 },
@@ -818,7 +818,21 @@ export class FakeWorker {
         };
         const folder = String(params["path"] ?? "session:/").replace(/^session:\/?/, "");
         if (folder.includes("..")) return reply(ws, id, null, { code: -32004, message: "forbidden" });
-        if (typeof params["artifact"] !== "string") return reply(ws, id, put(folder, String(params["content"] ?? "")));
+        if (typeof params["artifact"] !== "string") {
+          // Held to what was read (troupe #1349): a file that holds anything else now is not
+          // written, and the answer is `conflict` with what it holds.
+          const content = String(params["content"] ?? "");
+          const current = session.files.get(folder);
+          const expected = params["expected_hash"];
+          if (typeof expected === "string" && (current === undefined || hashOf(current) !== expected)) {
+            const data =
+              current === undefined
+                ? { reason: `${folder} is gone since it was read; nothing was written`, path: folder, hash: null, size: null }
+                : { reason: `${folder} changed since it was read; nothing was written`, path: folder, hash: hashOf(current), size: Buffer.byteLength(current), content: current };
+            return reply(ws, id, null, { code: -32006, message: "conflict", data });
+          }
+          return reply(ws, id, { ...put(folder, content), hash: hashOf(content) });
+        }
         if (!this.artifactSource) return reply(ws, id, null, { code: -32010, message: "unavailable", data: { reason: "the plane could not be reached from this pod; try again later" } });
         const version = typeof params["version"] === "number" ? params["version"] : undefined;
         const found = this.artifactSource(client.token.sub, params["artifact"], version);
@@ -903,6 +917,7 @@ export class FakeWorker {
     if (text.startsWith("show:")) return this.showNotes(session, text.slice("show:".length).trim());
     if (text.startsWith("spend:")) return this.spendBudget(session);
     if (text.startsWith("report:")) return this.report(session, text.slice("report:".length).trim());
+    if (text.startsWith("write:")) return this.writeFile(session, text.slice("write:".length).trim());
     const quiet = text.startsWith("quiet:");
 
     const answer = quiet ? `(silently) ${text.slice("quiet:".length)}` : `You said: ${text}`;
@@ -913,6 +928,21 @@ export class FakeWorker {
       }
     }
     this.respond(session, answer);
+    this.setStatus(session, "idle");
+  }
+
+  /**
+   * The agent writes a file, as its `write_file` would (troupe #1351): `write: notes.md some
+   * text` puts the text after the path into the session's file, recorded as the root's
+   * `fs_changed`, so a client with the file open sees the agent's change arrive.
+   */
+  private writeFile(session: Session, what: string): void {
+    const space = what.indexOf(" ");
+    const path = space < 0 ? what : what.slice(0, space);
+    const content = `${space < 0 ? "" : what.slice(space + 1)}\n`;
+    session.files.set(path, content);
+    session.log.append("fs_changed", { path, hash: hashOf(content), size: Buffer.byteLength(content) }, { kind: "session" });
+    this.respond(session, `Wrote ${path}.`);
     this.setStatus(session, "idle");
   }
 
@@ -1131,4 +1161,8 @@ function notify(ws: WebSocket, method: string, params: unknown): void {
 
 export function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
+}
+
+function hashOf(content: string): string {
+  return `sha256:${createHash("sha256").update(content).digest("hex")}`;
 }

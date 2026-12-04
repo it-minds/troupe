@@ -279,3 +279,26 @@ changed since it last read it, and show it what the file holds now, so it writes
 change rather than over it. On your own computer `refuse_stale_writes: false` in your
 `config.yaml` turns that off; on the platform a worker profile's `refuseStaleWrites: false`
 does ([profile options](../admin/profile-options.md)).
+
+### Editing a file in the app
+
+In the desktop app, and in the app in a browser, a file chosen under *Files* opens in a code
+editor beside the list: its language highlighted, each file in a tab of its own, a dot on a
+tab with changes not yet saved. **Ctrl+S** (**Cmd+S** on a Mac) saves, **Ctrl+F** finds,
+**Ctrl+G** goes to a line, and **Ctrl+K** still opens the command palette while the editor
+has the keys.
+
+A save goes only over the file you opened. If the agent, or somebody else on the session,
+changed it since, nothing is saved: the file as it is now is shown under the editor, yours
+stays in the editor, and you choose. **Keep mine** saves yours over that change; **Take the
+file's** puts the file as it is now in the editor and drops yours; **Copy mine** puts yours
+on the clipboard first. Nothing is merged for you. When the agent changes a file you have
+open without changes of yours, the editor shows the new text at once; when you have
+changes, the tab is marked and offers to reload it.
+
+A file opens read-only, and the editor says why, when you follow the session rather than
+steer it, when it is past 1 MiB, when it is not text, and for the scratchpad's documents.
+The editor is a page of its own: in a browser it comes from the platform's artifacts host,
+like a published page, and reads and saves only through the app, never holding your
+sign-in. A platform with no artifacts host shows files as text, read-only. The terminal
+client is unchanged: `/upload` and `/save` as above.

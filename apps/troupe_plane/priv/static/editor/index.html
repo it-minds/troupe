@@ -1,0 +1,17 @@
+<!doctype html>
+<!-- The code editor for a session's files (troupe #1351). It is framed by the Troupe app's
+     Files view, sandboxed, and speaks only to that frame's parent over postMessage: it
+     holds no token, reaches no server and keeps nothing. A classic script, deferred, since
+     a module script cannot be read by a page whose origin is null. -->
+<html lang="en" data-theme="afterglow">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Editor</title>
+    <link rel="stylesheet" href="editor.css" />
+    <script src="editor.js" defer></script>
+  </head>
+  <body>
+    <main id="editor" aria-label="Editor"></main>
+  </body>
+</html>

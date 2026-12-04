@@ -183,6 +183,21 @@ defmodule Troupe.Plane.Views do
   def open(id, _user), do: {:error, Error.new(:not_found, %{id: id})}
 
   @doc """
+  Where the artifacts host serves the code editor a client frames over a session's files
+  (#1351): one static page for everybody, `/editor/`, that holds nothing of anybody's and
+  reads and saves a file only by asking the client that framed it, over the bridge. So the
+  address is not signed, and artifacts being off does not take it away: it shows the
+  session's own files, which the person reads with `fs.read` either way. `unavailable` where
+  this plane has no artifacts host.
+  """
+  @spec editor() :: {:ok, %{String.t() => String.t()}} | {:error, Error.t()}
+  def editor do
+    with host when is_binary(host) <- Artifacts.host_url() || no_host() do
+      {:ok, %{"url" => "#{host}/editor/"}}
+    end
+  end
+
+  @doc """
   A file of the view an address from `open/3` names, for the artifacts host: its content
   type and body, and the origins its policy adds to `connect-src`; `nil` path is its page.
   `:error` for an address that is forged or past its two hours, a person no longer active or

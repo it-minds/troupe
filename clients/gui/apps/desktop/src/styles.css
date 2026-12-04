@@ -3646,6 +3646,57 @@ details.advanced > summary {
   padding: var(--space-4);
   font: var(--t-code);
 }
+/* The code editor's frame fills the viewer; a refused save's choice sits under it, the file
+   as the session holds it now in a sunken block that scrolls on its own, so the editor
+   above keeps its height. */
+.files .file-editor {
+  flex: 1 1 320px;
+  min-height: 320px;
+  width: 100%;
+  border: none;
+  background: var(--bg-panel);
+}
+.files .file-refused {
+  border-top: var(--bw-strong) solid var(--offline-bd);
+  background: var(--offline-bg);
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.files .file-refused h4 {
+  margin: 0;
+  font: var(--t-body-strong);
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.files .file-refused p {
+  margin: 0;
+}
+.files .viewer .file-refused pre {
+  margin: 0;
+  max-height: 40vh;
+  overflow: auto;
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-sunken);
+  border: var(--bw-hairline) solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  font: var(--t-code-small);
+}
+.files .file-refused .answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.files .file-refused .answers button {
+  min-height: var(--touch-target);
+}
+.files .viewer .said {
+  padding: var(--space-2) var(--space-3);
+  margin: 0;
+}
 .files .viewer .note,
 .files .tree .note {
   padding: var(--space-3);

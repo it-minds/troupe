@@ -49,7 +49,7 @@ function context(): ViewContext {
 }
 
 /** The desktop app's own window, as `main.tsx` tells it, without loading the shell's code. */
-function inTheApp(): boolean {
+export function inTheApp(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 

@@ -41,6 +41,7 @@
     "commands/config.set.json",
     "commands/context.get.json",
     "commands/daemon.stop.json",
+    "commands/editor.open.json",
     "commands/fs.list.json",
     "commands/fs.read.json",
     "commands/fs.upload.json",

@@ -56,6 +56,35 @@ describe("an upload carries the hash it read (troupe #1349)", () => {
     assert.equal(uploads().at(-1)?.["expected_hash"], agentHash("both\n"));
   });
 
+  it("writes over the change a person saw and chose to keep theirs over, and not over a later one (troupe #1351)", async () => {
+    await start();
+    const session = daemon.seed("/home/ada/repo");
+    daemon.files.set("notes.md", "as read\n");
+    const view = await client.open(session.id, {}, () => undefined);
+    await view.fsRead("notes.md");
+    daemon.files.set("notes.md", "the agent's\n");
+    const seen = await view.fsUpload("notes.md", "mine\n").then(
+      () => assert.fail("the upload went over the agent's change"),
+      (e: unknown) => uploadConflict(e)!,
+    );
+
+    // The agent writes again before the person chooses: what they saw is not what is there.
+    daemon.files.set("notes.md", "the agent's, again\n");
+    const again = await view.fsUpload("notes.md", "mine\n", { over: seen.hash }).then(
+      () => assert.fail("the upload went over a change the person did not see"),
+      (e: unknown) => uploadConflict(e)!,
+    );
+    assert.equal(uploads().at(-1)?.["expected_hash"], seen.hash);
+    assert.equal(again.content, "the agent's, again\n");
+
+    const kept = await view.fsUpload("notes.md", "mine\n", { over: again.hash });
+    assert.equal(kept.hash, agentHash("mine\n"));
+    assert.equal(daemon.files.get("notes.md"), "mine\n");
+    // And the next save is held to what was written.
+    await view.fsUpload("notes.md", "mine, more\n");
+    assert.equal(uploads().at(-1)?.["expected_hash"], agentHash("mine\n"));
+  });
+
   it("sends a new file no hash, nor any file to a server that does not name the capability", async () => {
     await start({ blobs: true, tools: true });
     const session = daemon.seed("/home/ada/repo");

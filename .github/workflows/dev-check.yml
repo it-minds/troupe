@@ -115,6 +115,7 @@ jobs:
               - apps/troupe_protocol/**
             gui:
               - clients/gui/**
+              - apps/troupe_plane/priv/static/editor/**
               - protocol/**
               - docs/releases/**
             vscode:
@@ -330,6 +331,8 @@ jobs:
       - run: pnpm tauri:check
       # `build` typechecks the desktop app against the freshly built protocol client.
       - run: pnpm build
+      # The plane's committed copy of the code editor is its build (`pnpm editor`).
+      - run: pnpm editor:check
       - run: pnpm test
 
   # The `.vsix` it builds is the run's artifact, so a pull request's extension can be

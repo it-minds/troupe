@@ -260,6 +260,8 @@ defmodule Troupe.Gateway.Dispatch do
     "artifact.open" => :observe,
     # A session's view on the artifacts host, opened as an artifact is (#1350).
     "view.open" => :observe,
+    # The code editor's address on the artifacts host, for the Files view (#1351).
+    "editor.open" => :observe,
     # One text file of a version, which the terminal reads a Markdown artifact from.
     "artifact.read" => :observe,
     "artifact.share" => :control,
@@ -355,7 +357,7 @@ defmodule Troupe.Gateway.Dispatch do
   # and after a create, whose session there was no id for before.
   @work ~w(input.send commands.run session.goal.set session.loop.start session.compact)
   @invites ~w(session.invite session.uninvite session.invites session.read_sealed)
-  @forwarded_artifacts ~w(artifact.get artifact.open artifact.read artifact.share artifact.unshare artifact.access.get artifact.access.set profile.teams artifact.comments artifact.comment artifact.comment.delete artifact.comment.edit people.search artifact.rollback artifact.pin artifact.put artifact.transfer view.open)
+  @forwarded_artifacts ~w(artifact.get artifact.open artifact.read artifact.share artifact.unshare artifact.access.get artifact.access.set profile.teams artifact.comments artifact.comment artifact.comment.delete artifact.comment.edit people.search artifact.rollback artifact.pin artifact.put artifact.transfer view.open editor.open)
 
   defp local_only("remote.offer", params, context) do
     cond do
@@ -406,7 +408,7 @@ defmodule Troupe.Gateway.Dispatch do
   # An artifact is published on the plane and listed from it, so a client in Local only, or
   # a session under it, publishes and lists nothing.
   defp local_only(method, params, context)
-       when binary_part(method, 0, 9) == "artifact." or method in ["people.search", "profile.teams", "view.open"] do
+       when binary_part(method, 0, 9) == "artifact." or method in ["people.search", "profile.teams", "view.open", "editor.open"] do
     if context.local_only or LocalOnly.session?(params["session_id"]),
       do:
         refuse_local_only(

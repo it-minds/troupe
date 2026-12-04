@@ -48,3 +48,7 @@ dev/toolbox/entrypoint text eol=lf
 # Signed bytes: the release's test vectors reach every checkout exactly as they were
 # signed, or every signature in them fails (Decision 865).
 test/fixtures/release/** -text
+
+# The code editor's build, which the plane serves from its artifacts host: written by
+# `pnpm editor` in clients/gui from apps/editor, and held to that build by `pnpm editor:check`.
+apps/troupe_plane/priv/static/editor/** linguist-generated=true

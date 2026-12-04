@@ -12,6 +12,7 @@ defmodule Troupe.Plane.Web.Artifacts do
       GET /p/<nonce>/[<path>]         an edit's preview, which the console frames
       GET /t/<token>                  a version's picture for a gallery card (`thumbnail_url`)
       GET /ui/<address>/[<path>]      a session's view, framed by a client (`Troupe.Plane.Views`)
+      GET /editor/[<file>]            the code editor a client frames over a session's files
       GET /_/document.css             the stylesheet a Markdown artifact's page uses
       GET /healthz                    liveness
 
@@ -55,6 +56,7 @@ defmodule Troupe.Plane.Web.Artifacts do
   alias Troupe.Plane.Web.Artifacts.CSP
 
   @cookie "troupe_artifact_viewer"
+  @editor_files ~w(index.html editor.js editor.css)
 
   plug(CSP)
   plug(Plug.Head)
@@ -176,6 +178,26 @@ defmodule Troupe.Plane.Web.Artifacts do
     end
   end
 
+  # The code editor (#1351): the same three files for everybody, built from the GUI's
+  # `apps/editor` and committed under `priv/static/editor`, served under this host's policy
+  # like any page here. It holds nothing of anybody's: a client frames it and hands it a
+  # session's file over the bridge, so no cookie or address is asked for. Its file names
+  # change with no release, so a browser asks again each time.
+  get "/editor/*rest" do
+    case rest do
+      [] ->
+        if String.ends_with?(conn.request_path, "/"),
+          do: editor(conn, "index.html"),
+          else: conn |> put_resp_header("location", conn.request_path <> "/") |> send_resp(301, "")
+
+      [file] when file in @editor_files ->
+        editor(conn, file)
+
+      _other ->
+        not_found(conn)
+    end
+  end
+
   match(_, do: not_found(conn))
 
   # A server's view's file is kept as text with its type; an artifact's is the artifact's.
@@ -183,6 +205,13 @@ defmodule Troupe.Plane.Web.Artifacts do
     do: conn |> put_resp_header("content-type", type) |> send_resp(200, body)
 
   defp view(conn, found), do: answer(conn, found)
+
+  defp editor(conn, file) do
+    conn
+    |> put_resp_header("content-type", MIME.from_path(file) <> "; charset=utf-8")
+    |> put_resp_header("cache-control", "no-cache")
+    |> send_file(200, Path.join([:code.priv_dir(:troupe_plane), "static", "editor", file]))
+  end
 
   defp public(conn, token, path) do
     case Artifacts.public(token, path) do

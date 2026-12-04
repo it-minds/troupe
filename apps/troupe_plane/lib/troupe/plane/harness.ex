@@ -301,7 +301,9 @@ defmodule Troupe.Plane.Harness do
     "artifact.redeem" => :observe,
     # A session's view (#1350): an address on the artifacts host that shows it, signed for a
     # person who may see the session, to frame with the bridge.
-    "view.open" => :observe
+    "view.open" => :observe,
+    # Where the artifacts host serves the code editor for a session's files (#1351).
+    "editor.open" => :observe
   }
 
   @doc "Every method the plane answers, and the scope each needs."
@@ -820,6 +822,8 @@ defmodule Troupe.Plane.Harness do
 
   defp handle("view.open", _params, _context),
     do: {:error, Error.new(:invalid_params, %{field: "id", reason: "view.open takes a view's id"})}
+
+  defp handle("editor.open", _params, _context), do: Views.editor()
 
   defp handle("artifact.publish", params, %{user: user} = context) do
     Artifacts.publish(user, params,

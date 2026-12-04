@@ -79,7 +79,7 @@ defmodule Troupe.Worker.Auth do
                     me.notifications.handle.set me.notifications.test
                     me.notifications.channel.put me.notifications.channel.delete
                     me.notifications.channel.test
-                    me.news me.news.dismiss view.open)
+                    me.news me.news.dismiss view.open editor.open)
 
   @enforce_keys [:worker_id]
   defstruct [:worker_id, :issuer, jwks: %{"keys" => []}, acl: %{}, revoked: MapSet.new()]
