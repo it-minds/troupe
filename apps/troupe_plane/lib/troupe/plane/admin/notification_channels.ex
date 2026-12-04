@@ -168,6 +168,26 @@ defmodule Troupe.Plane.Admin.NotificationChannels do
     end
   end
 
+  @doc """
+  Forget every instance of `team` as `channel.delete` forgets one, key included, before the
+  team's row goes (the database would delete the rows and leave their keys in OpenBao).
+  Each is audited under `subject` as `notification.channel.delete` with the reason.
+  """
+  @spec delete_of_team(Troupe.Plane.Identity.Team.t(), String.t()) :: :ok
+  def delete_of_team(team, subject) do
+    for instance <- Instances.of_team(team) do
+      :ok = Instances.delete(instance)
+
+      {:ok, _} =
+        Audit.record(subject, "notification.channel.delete", instance.name, %{
+          "team" => team.name,
+          "reason" => "team removed"
+        })
+    end
+
+    :ok
+  end
+
   defp deletable(actor, %Instance{resource_generation: generation} = instance)
        when not is_nil(generation) do
     if Gitops.enabled?() do
