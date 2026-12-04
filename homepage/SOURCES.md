@@ -15,7 +15,7 @@ this page: a heading, a caption or a control, which states nothing the source do
 | Theme / Mode legends; Dark / Light | **new label** |
 | Afterglow, Signal, Footlight, Limelight | clients/gui/docs/design/themes/*.tokens.json `name` |
 | troupe (wordmark) | the name |
-| An agent reads your code, changes it and runs commands, asking first, in a session that outlives the window you started it from. | origin/main:docs/README.md#troupe |
+| An agent reads your code, changes it and runs commands in a session that outlives the window you started it from. | origin/main:docs/README.md#troupe, its "asking first" left out: every agent harness asks |
 | On Linux or macOS / On Windows, in PowerShell | docs/quick-start.md#1-install |
 | The two install commands | injected at build from docs/quick-start.md#1-install (`<!-- quick-start: sh -->`, `<!-- quick-start: powershell -->`) |
 | Copy / Copied | **new label** |
@@ -97,7 +97,7 @@ this page: a heading, a caption or a control, which states nothing the source do
 | 3 · The session, directly. The plane never reads it. | docs/admin/security.md#what-it-never-does ("The plane never reads a session"), in place of the diagram's "never sees it" |
 | Offered for steering, what it says passes through the plane unsealed, and the plane keeps none of it. (the daemon's box) | docs/admin/security.md#9-what-is-logged-and-how-a-session-is-erased-or-kept-private ("A private session") |
 | A profile is the configuration | docs/diagrams/media/14-a-profile-is-the-config.svg (title) |
-| The team publishes a version. The pod enforces it. The session records it. | same (its closing line) |
+| Usually each laptop decides its own model, tools and approvals. On a team's plane an administrator decides them once, in a profile, and each session is pinned to the version it started on, so an audit can say months later which agents and tools applied to a turn. | docs/how-it-works/sessions-and-profiles.md (the bundle paragraph: pinned, the audit months later; the laptop-layers paragraph: each machine decides its own model, approvals and tools) |
 | Diagram 4's words, example names and values | docs/diagrams/media/14-a-profile-is-the-config.svg (simplified) |
 | How it works: sessions and profiles / where the work runs / the plane and the pods / policy, profile, bundle (links) | **new label**, after the target headings |
 | Diagram descriptions (aria-label) | **new label**, each restating its diagram |

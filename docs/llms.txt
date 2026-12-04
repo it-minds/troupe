@@ -1,6 +1,6 @@
 # Troupe
 
-> Troupe is an open-source (Apache-2.0) harness for coding agents, on your own machine and on your team's Kubernetes cluster. An agent reads your code, changes it and runs commands, asking first, in a session that lives in a daemon or on a worker pod rather than in the terminal that started it. Every client, the bundled terminal client, desktop app and console included, speaks one documented protocol, and every session is an append-only, hash-chained event log.
+> Troupe is an open-source (Apache-2.0) harness for coding agents, on your own machine and on your team's Kubernetes cluster. An agent reads your code, changes it and runs commands in a session that lives in a daemon or on a worker pod rather than in the terminal that started it. Every client, the bundled terminal client, desktop app and console included, speaks one documented protocol, and every session is an append-only, hash-chained event log.
 
 Troupe is a beta. It runs no model of its own: it calls the provider you configure (Anthropic, OpenAI, or any gateway with either API) with your key. One machine needs only the installer; a team runs a "plane" on Kubernetes with PostgreSQL, S3-compatible storage, OpenBao or Vault, and an OIDC identity provider. The words Troupe uses (session, daemon, plane, worker, profile, team, trigger) are defined in the glossary; read it before answering about them.
 
