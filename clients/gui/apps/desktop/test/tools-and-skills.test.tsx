@@ -41,6 +41,23 @@ function rowOf(name: string): HTMLLIElement | undefined {
   return [...document.querySelectorAll<HTMLLIElement>("li.cx-row")].find((r) => r.querySelector("h3")?.textContent === name);
 }
 
+// Opens a server's Edit drawer through its row, and closes it again where the box named has
+// not been ticked yet because the list had not been redrawn from the daemon when it opened.
+async function reopenEditShowing(name: string, box: string): Promise<void> {
+  const ticked = (): boolean => document.querySelector<HTMLInputElement>(`[aria-label="${box}"]`)?.checked === true;
+  const until = Date.now() + 10_000;
+  for (;;) {
+    const row = await waitFor(() => rowOf(name), "the row");
+    if (![...row.querySelectorAll("button")].some((b) => b.textContent === "Edit")) (await seesButton("Details", row)).click();
+    (await seesButton("Edit", row)).click();
+    await waitFor(() => document.querySelector(`[aria-label="${box}"]`), "the drawer");
+    if (ticked()) return;
+    if (Date.now() > until) throw new Error(`timed out waiting for the box ticked`);
+    document.querySelector<HTMLButtonElement>('.cx-drawer button[aria-label="Close"]')!.click();
+    await waitFor(() => !document.querySelector(".cx-drawer"), "the drawer closed");
+  }
+}
+
 const SETTINGS = "/home/ada/.config/troupe/mcp.json";
 
 describe("tools and skills", () => {
@@ -149,10 +166,11 @@ describe("tools and skills", () => {
     await sees("Saved docs.");
     expect(daemon.written).toEqual([{ name: "docs", scope: "user", server: { returns: "outside_text", outside_text: ["search", "get_document"] } }]);
 
-    // The entry as listed starts the form again, and unticking it takes both keys out.
-    (await seesButton("Details", await waitFor(() => rowOf("docs"), "the row"))).click();
-    (await seesButton("Edit", await waitFor(() => rowOf("docs"), "the row"))).click();
-    await waitFor(() => document.querySelector<HTMLInputElement>('[aria-label="Results are outside text"]')?.checked, "the box ticked");
+    // The entry as listed starts the form again, and unticking it takes both keys out. The
+    // form starts from the entry the list holds when Edit is pressed, and the list is read
+    // again after the write, so Edit is opened as a person opens it until the form shows
+    // the saved state, which is the list having been redrawn.
+    await reopenEditShowing("docs", "Results are outside text");
     await waitFor(() => field("Tools that return outside text").value === "search, get_document", "the tools it names");
     field("Results are outside text").click();
     (await seesButton("Save")).click();
