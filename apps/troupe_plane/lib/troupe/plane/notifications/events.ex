@@ -35,7 +35,7 @@ defmodule Troupe.Plane.Notifications.Events do
   alias Troupe.Plane.Identity.Team
   alias Troupe.Plane.Notifications
   alias Troupe.Plane.Notifications.Deliveries
-  alias Troupe.Plane.Repo
+  alias Troupe.Plane.{Repo, Sessions}
   alias Troupe.Plane.Sessions.Session
 
   @session_events ~w(waiting turn_ended loop_stopped)
@@ -47,7 +47,9 @@ defmodule Troupe.Plane.Notifications.Events do
 
   @doc """
   A pod's `session.lifecycle` report: `{session_id, epoch, event, key, state, reason}`.
-  Told to the session's owner, where it is a person; a report from a pod on an older epoch
+  Told to everybody who may read the session (`Troupe.Plane.Sessions.readers/1`: its owner,
+  those on its ACL, and its team's members where it is given to the team), each under their
+  own choices, one delivery to each on each instance; a report from a pod on an older epoch
   than the session's, about a session the plane does not have, or of an event that is not
   one of the three, is dropped.
   """
@@ -68,7 +70,7 @@ defmodule Troupe.Plane.Notifications.Events do
         "at" => DateTime.to_iso8601(DateTime.utc_now())
       }
 
-      Deliveries.tell(payload, Enum.reject([session.owner_subject], &is_nil/1))
+      Deliveries.tell(payload, Sessions.readers(session))
     end
   end
 
