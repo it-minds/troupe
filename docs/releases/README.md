@@ -8,6 +8,7 @@ at the launcher's foot and at the foot of the console's map opens them again
 
 | Release | Day | |
 |---|---|---|
+| [0.57.0-beta](0.57.0-beta.md) | 4 December 2026 | Troupe in your pocket |
 | [0.56.0-beta](0.56.0-beta.md) | 4 December 2026 | Shared files you can trust |
 | [0.55.1-beta](0.55.1-beta.md) | 3 December 2026 | A system's MCP call names the person behind the turn |
 | [0.55.0-beta](0.55.0-beta.md) | 3 December 2026 | Chat tools reached through one webhook channel, and a webhook of your own |
