@@ -531,6 +531,11 @@ export class FakePlane {
   /** Refuse a version without signing the refusal, though the plane signs (#657). */
   unsignedRefusals = false;
 
+  /** What `me.client_defaults` answers from now on, so a file can sign in once and vary this per test. */
+  setClientDefaults(defaults: Record<string, unknown>): void {
+    this.opts.clientDefaults = defaults;
+  }
+
   private constructor(opts: PlaneOptions) {
     this.opts = opts;
     for (const [subject, text] of Object.entries(opts.own ?? {})) {
