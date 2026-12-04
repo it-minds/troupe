@@ -8003,6 +8003,14 @@ details.under-hood[open] > summary::before {
 
 /* -- a person's own triggers (troupe #1235) ---------------------------------------- */
 
+/* The schedules on this computer (troupe #1282) use the same rows, inset as the head is. */
+.listing.local-schedules {
+  padding-inline: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
 .own-trigger-list {
   list-style: none;
   margin: 0;

@@ -53,6 +53,14 @@ defmodule Troupe.Gateway.LocalOnly do
   def worked(pid, session_id) when is_pid(pid) and is_binary(session_id),
     do: call({:worked, pid, session_id}, :ok)
 
+  @doc """
+  A run of a schedule on this computer (`Troupe.Schedules.Clock`): under Local only from
+  before it starts, whatever any client is in, since no client gave it its work. It stays
+  there until a client that is not in Local only gives it work, as any session does.
+  """
+  @spec scheduled(String.t()) :: :ok
+  def scheduled(session_id) when is_binary(session_id), do: call({:scheduled, session_id}, :ok)
+
   @doc "Whether the client on this connection is in Local only."
   @spec client?(pid()) :: boolean()
   def client?(pid) when is_pid(pid), do: call({:client?, pid}, false)
@@ -117,6 +125,9 @@ defmodule Troupe.Gateway.LocalOnly do
 
     {:reply, :ok, %{state | sessions: sessions}}
   end
+
+  def handle_call({:scheduled, session_id}, _from, state),
+    do: {:reply, :ok, %{state | sessions: Map.put(state.sessions, session_id, :schedule)}}
 
   def handle_call({:client?, pid}, _from, state), do: {:reply, local_only?(state, pid), state}
 

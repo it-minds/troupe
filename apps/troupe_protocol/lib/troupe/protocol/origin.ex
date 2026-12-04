@@ -118,6 +118,38 @@ defmodule Troupe.Protocol.Origin do
   def source(_origin), do: nil
 
   @doc """
+  A schedule on a person's own computer firing: its name, the minute it fired for (the
+  key, so two sessions of one minute are one firing twice), the digest of the prompt it
+  sent, and whose computer it is. `kind` is `schedule`, not `trigger`: no plane document
+  decided it, so there is no revision, and a reader groups it apart from a plane's runs.
+  """
+  @spec schedule(String.t(), keyword()) :: map()
+  def schedule(name, opts) do
+    %{
+      "kind" => "schedule",
+      "schedule" => name,
+      "source" => "schedule",
+      "idempotency_key" => "schedule:#{name}:#{Keyword.fetch!(opts, :at)}",
+      "payload_digest" => Keyword.fetch!(opts, :payload_digest),
+      "principal" => Principal.to_json(Keyword.fetch!(opts, :principal))
+    }
+  end
+
+  @doc """
+  What a session's row says started it, where something did: `%{"kind", "schedule"}` for
+  a schedule on this computer, `%{"kind", "trigger"}` for a plane's trigger; `nil` for a
+  session a person started, and for any other origin, whose row says nothing of it.
+  """
+  @spec row(map() | nil) :: map() | nil
+  def row(%{"kind" => "schedule", "schedule" => name}) when is_binary(name),
+    do: %{"kind" => "schedule", "schedule" => name}
+
+  def row(%{"kind" => "trigger", "trigger" => name}) when is_binary(name),
+    do: %{"kind" => "trigger", "trigger" => name}
+
+  def row(_origin), do: nil
+
+  @doc """
   The `trigger_fired` data for this origin, or `nil` where nothing fired it.
 
   Tolerant of what was written before there were seven sources: a trigger origin from

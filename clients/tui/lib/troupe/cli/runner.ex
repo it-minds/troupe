@@ -147,6 +147,10 @@ defmodule Troupe.CLI.Runner do
       {:ok, %{mode: :profiles} = args} ->
         Troupe.CLI.Profiles.run(args.profiles)
 
+      # The schedules on this computer, kept and run by this machine's daemon (root #1282).
+      {:ok, %{mode: :schedule} = args} ->
+        Troupe.CLI.Schedule.run(args.schedule)
+
       {:ok, %{mode: :models} = args} ->
         case models_report(args) do
           {:ok, report} ->

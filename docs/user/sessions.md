@@ -35,6 +35,11 @@ On the platform, *Only me, until I invite people* (`/new --only-me`, `troupe run
 [invite people](sessions-shared.md#starting-it-as-only-you). What a profile gives the session is on [profiles](profiles.md), and the terminal's screen
 for it on [a new session](terminal-screen.md#a-new-session).
 
+A session is started by a person, or by something on their behalf: a [trigger](reruns.md)
+on the platform, another agent, or a [schedule on this computer](daemon.md#schedules-on-this-computer).
+A row a schedule started says *on a schedule: NAME* in the terminal's list and *On a
+schedule: NAME* in the desktop app's.
+
 ## How long a session lasts
 
 A session is **Normal** unless you say otherwise: it sleeps when nothing runs, wakes when

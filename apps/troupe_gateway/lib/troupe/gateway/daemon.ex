@@ -23,6 +23,7 @@ defmodule Troupe.Gateway.Daemon do
       ├── Memory        the organisation's memory, asked for again while a token is held
       ├── Policy        the plane's word on this machine, asked for again while a token is held
       ├── Lifespan      erases the throwaway sessions here whose window has passed
+      ├── Schedules     the clock that starts a session on each schedule here at its minute
       └── MCPSessions   the MCP sessions a connection's `mcp.tools` and `mcp.call` hold
 
   `Troupe.Sessions` and the session trees themselves live in `troupe_core`'s own
@@ -46,6 +47,7 @@ defmodule Troupe.Gateway.Daemon do
     Plane,
     Policy,
     Remote,
+    Schedules,
     Setup
   }
 
@@ -119,6 +121,14 @@ defmodule Troupe.Gateway.Daemon do
       # The throwaway sessions on this computer whose window has passed, erased every ten
       # minutes; it serves nobody, so a restart of it restarts nothing a client uses.
       {Lifespan, Keyword.get(opts, :lifespan, [])},
+      # The schedules on this computer, each a session started at its minute while the
+      # daemon is up (#1282). A run is under Local only from before it starts, and the
+      # clients attached hear each change; a restart of it restarts nothing a client uses.
+      {Troupe.Schedules.Clock,
+       Keyword.merge(
+         [on_start: &LocalOnly.scheduled/1, on_change: &Schedules.changed/0],
+         Keyword.get(opts, :schedules, [])
+       )},
       # Last, so a restart of it restarts nothing else, and so it stops first: each
       # connection's MCP sessions are ended while the daemon goes, a short wait at most.
       MCPSessions

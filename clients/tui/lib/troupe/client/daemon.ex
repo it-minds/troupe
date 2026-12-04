@@ -1962,9 +1962,14 @@ defmodule Troupe.Client.Daemon do
       # Sensitive since when and by what (root #1239); nil from a daemon from before.
       sensitive: Troupe.Client.Sensitive.of(row["sensitive"]),
       # A daemon from before archiving says nothing, and archived nothing.
-      archived: row["archived"] == true
+      archived: row["archived"] == true,
+      # The schedule on this computer that started it (root #1282), or nil.
+      schedule: scheduled_by(row["origin"])
     }
   end
+
+  defp scheduled_by(%{"kind" => "schedule", "schedule" => name}) when is_binary(name), do: name
+  defp scheduled_by(_origin), do: nil
 
   # A branch as its parent's row counts it, with what the daemon's listing says of it:
   # `waiting` while it asks something of a person, and its log's last word once it sleeps
