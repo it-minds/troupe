@@ -138,7 +138,7 @@ function SideGroup({ id, heading, side, children }: { id: string; heading: strin
 
 function ConnectionRow({ where, side, onOpen }: { where: string; side: SideState; onOpen: () => void }): JSX.Element {
   return (
-    <button type="button" className={side.mood} aria-label={`${where}: ${side.word}`} title={side.why} onClick={onOpen}>
+    <button type="button" className={side.mood} aria-label={`${where}: ${side.word}`} aria-haspopup="dialog" title={side.why} onClick={onOpen}>
       <span className="dot" aria-hidden="true" />
       <span className="where">{where}</span>
       <span className="state">{side.word}</span>
@@ -160,7 +160,7 @@ export interface RailProps {
   here: number;
   /** Unfinished setup's progress; `finished` once the daemon says so; null while not known. */
   setup: SetupProgress | "finished" | null;
-  /** Each row opens the page that explains its side. The details of a connection (the daemon's version, the plane's URL, who is signed in) are a later issue. */
+  /** Each row opens its connection's details: a panel beside the rail, with that side's actions at its foot. */
   onLocalRow: () => void;
   onPlaneRow: () => void;
   /** Who you are, at the foot. */
