@@ -197,6 +197,7 @@ nav:
       - Deployment: developer/deployment.md
       - Tech stack: developer/tech-stack.md
       - Fixing issues: developer/fixing-issues.md
+      - "Spike: a co-edited document through y_ex": developer/spikes/1353-co-edited-document-through-y-ex.md
       - Decisions:
           - decisions/README.md
           - The TUI's: decisions/tui/README.md
