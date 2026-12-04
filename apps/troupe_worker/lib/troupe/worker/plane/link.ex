@@ -43,6 +43,7 @@ defmodule Troupe.Worker.Plane.Link do
   alias Troupe.Protocol.{Error, JSONRPC}
   alias Troupe.Worker.Auth
   alias Troupe.Worker.Bundles
+  alias Troupe.Worker.Cgroup
   alias Troupe.Worker.Disk
   alias Troupe.Worker.Drain
   alias Troupe.Worker.Plane.Commands
@@ -73,6 +74,7 @@ defmodule Troupe.Worker.Plane.Link do
     :ca,
     :server_name,
     :refused,
+    :cpu_sample,
     transport: :gen_tcp,
     buffer: "",
     next_id: 1,
@@ -225,7 +227,15 @@ defmodule Troupe.Worker.Plane.Link do
   def handle_info(:reconnect, state), do: {:noreply, connect(%{state | reconnect_timer: nil})}
 
   def handle_info(:heartbeat, %{status: :enrolled} = state) do
-    {:noreply, state |> notify("heartbeat", heartbeat_params(state)) |> schedule_heartbeat()}
+    # The container's memory and CPU where its cgroup says, the CPU as a rate since the
+    # last heartbeat's reading.
+    {cgroup, cpu_sample} =
+      Cgroup.figures(state.cpu_sample, Keyword.get(state.opts, :cgroup_root, "/sys/fs/cgroup"))
+
+    params = Map.merge(heartbeat_params(state), cgroup)
+
+    {:noreply,
+     %{state | cpu_sample: cpu_sample} |> notify("heartbeat", params) |> schedule_heartbeat()}
   end
 
   def handle_info(:heartbeat, state), do: {:noreply, state}

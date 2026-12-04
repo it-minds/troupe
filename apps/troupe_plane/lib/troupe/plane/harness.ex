@@ -53,7 +53,7 @@ defmodule Troupe.Plane.Harness do
   }
 
   alias Troupe.Plane.Control.Router
-  alias Troupe.Plane.Fleet.{Extends, Scaler}
+  alias Troupe.Plane.Fleet.{Extends, History, Scaler}
   alias Troupe.Plane.Identity.User
   alias Troupe.Plane.Memory.InEffect
   alias Troupe.Plane.Provision
@@ -340,7 +340,7 @@ defmodule Troupe.Plane.Harness do
          {:ok, %{worker: worker}} <- Placement.reserve(session.profile, session.id),
          {:ok, _restored} <-
            restore_on_pod(worker, Sessions.get(session.id), on_failure: :requeue),
-         {:ok, _session} <- admitted(session, worker) do
+         {:ok, _session} <- admitted(session, worker, true) do
       Logger.info("troupe plane: #{session.id} waited to wake and is now on #{worker.pod_name}")
       {:ok, %{session_id: session.id, worker: worker.id}}
     else
@@ -365,7 +365,7 @@ defmodule Troupe.Plane.Harness do
            start_on_pod(worker, session, team, session.agent, session.pending_prompt,
              on_failure: :requeue
            ),
-         {:ok, _session} <- admitted(session, worker) do
+         {:ok, _session} <- admitted(session, worker, true) do
       Logger.info("troupe plane: #{session.id} waited and is now on #{worker.pod_name}")
       {:ok, %{session_id: session.id, worker: worker.id}}
     else
@@ -392,21 +392,29 @@ defmodule Troupe.Plane.Harness do
   # Erased while its pod was starting it. The erasure gave its slot back and told the pod
   # it was on, perhaps before that pod had it, so the pod is told again now that it has;
   # the row stays erased rather than being written back to `active` with no pod behind it.
-  defp admitted(session, worker) do
+  #
+  # Running, it is counted into its profile's minute with how long it took from its create or
+  # its wake, which is when the row's `last_active_at` was written: `waited` for one that had
+  # to wait for a place, rather than only for its pod to start it.
+  defp admitted(session, worker, waited) do
     case Sessions.admitted(session.id) do
       {:error, :erased} ->
         Placement.release(session.profile, session.id)
         Erasure.tell_pod(worker, session)
         {:error, :erased}
 
+      {:ok, _running} = result ->
+        History.started(session.profile, session.last_active_at, waited)
+        result
+
       result ->
         result
     end
   end
 
-  # `admitted/2` for a client waiting on the answer, which is told the session is gone.
+  # `admitted/3` for a client waiting on the answer, which is told the session is gone.
   defp on_its_pod(session, worker) do
-    case admitted(session, worker) do
+    case admitted(session, worker, false) do
       {:ok, placed} -> {:ok, placed}
       {:error, :erased} -> {:error, gone(session.id)}
       {:error, :not_found} -> {:error, Error.new(:not_found, %{session_id: session.id})}
@@ -3376,6 +3384,7 @@ defmodule Troupe.Plane.Harness do
 
     if profile && not Scaler.within_ceiling?(profile) do
       unwind(session)
+      History.refused(profile.name)
       {:error, at_the_ceiling(profile)}
     else
       placed_or_waiting(session, prompt, profile)
@@ -3891,6 +3900,7 @@ defmodule Troupe.Plane.Harness do
 
       not Scaler.within_ceiling?(profile) ->
         Drain.rest(session)
+        History.refused(profile.name)
         {:error, at_the_ceiling(profile)}
 
       true ->

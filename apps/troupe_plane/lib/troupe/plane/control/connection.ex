@@ -443,6 +443,10 @@ defmodule Troupe.Plane.Control.Connection do
       active_sessions: params["active_sessions"] || 0,
       disk_used_bytes: params["disk_used_bytes"] || 0,
       disk_total_bytes: params["disk_total_bytes"] || state.worker.disk_total_bytes,
+      # The pod's own cgroup figures, sent only where it has them: one that stops sending
+      # them is not left showing its last.
+      memory_bytes: figure(params["memory_bytes"]),
+      cpu_millicores: figure(params["cpu_millicores"]),
       bundle_hash: params["bundle_hash"],
       version: params["version"],
       # A heartbeat may raise the flag, never lower it: the plane raises it first when
@@ -1524,4 +1528,8 @@ defmodule Troupe.Plane.Control.Connection do
 
   defp setopts(%{transport: :ssl} = state, opts), do: :ssl.setopts(state.socket, opts)
   defp setopts(state, opts), do: :inet.setopts(state.socket, opts)
+
+  # A count a heartbeat may carry: a whole number, none below zero, or nothing.
+  defp figure(value) when is_integer(value) and value >= 0, do: value
+  defp figure(_absent_or_odd), do: nil
 end

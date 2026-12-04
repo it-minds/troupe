@@ -435,6 +435,78 @@ export interface FleetOverview {
 }
 
 /**
+ * A step of a profile's record of use (`admin.fleet.history`): the most seen in it of each
+ * figure, and the sums of what happened in it. `pods` heartbeating, `wanted` the pods the
+ * scaler asked for, `capacity` the places on pods taking sessions, `turns` the sessions
+ * with a turn running.
+ */
+export interface FleetMinute {
+  at: string;
+  minutes: number;
+  pods: number;
+  wanted: number | null;
+  capacity: number;
+  active: number;
+  pending: number;
+  turns: number;
+  ceiling: number | null;
+  scale_ups: number;
+  scale_downs: number;
+  waits: number;
+  wait_ms_max: number | null;
+  refused: number;
+}
+
+/** What a profile's record comes to over the period asked for. */
+export interface FleetSummary {
+  minutes: number;
+  peak_active: number;
+  typical_active: number;
+  peak_turns: number;
+  typical_turns: number;
+  peak_pods: number;
+  minutes_at_ceiling: number;
+  pod_hours: number;
+  session_hours: number;
+  turn_hours: number;
+  /** Session-minutes over place-minutes; null where no pod had a place. */
+  fill: number | null;
+  scale_ups: number;
+  scale_downs: number;
+  /** Placed at once: from the create or the wake until the pod had the session. */
+  starts: number;
+  start_ms_typical: number | null;
+  start_ms_max: number;
+  /** Had to wait for a place. */
+  waits: number;
+  wait_ms_typical: number | null;
+  wait_ms_max: number;
+  refused: number;
+}
+
+/** A pod's memory and CPU, as its cgroup said, with this many sessions on it. */
+export interface FleetBySessions {
+  sessions: number;
+  pod_minutes: number;
+  memory_bytes_peak: number | null;
+  memory_bytes_typical: number | null;
+  cpu_millicores_peak: number | null;
+  cpu_millicores_typical: number | null;
+}
+
+/** How a profile's pods were used over a period, from the plane's record of a row a minute. */
+export interface FleetHistory {
+  profile: string;
+  from: string;
+  to: string;
+  step_minutes: number;
+  kept_days: number;
+  minutes: FleetMinute[];
+  summary: FleetSummary;
+  by_sessions: FleetBySessions[];
+}
+
+/**
  * One thing the plane does with its OpenBao credential, checked look-only: whether its
  * role holds it, the sentence that says so, and for one it lacks the paths and the `bao`
  * lines an OpenBao administrator runs to grant it. `required: false` is the GitHub App's.
@@ -1855,6 +1927,14 @@ export class AdminApi {
    */
   profileAgents(name: string): Promise<ProfileAgents> {
     return this.rpc<ProfileAgents>("admin.profile.agents", { name });
+  }
+
+  /**
+   * How a profile's pods were used from `from` to `to` (ISO 8601), from the plane's record
+   * of a row a minute. A team admin reads the profiles their teams are granted.
+   */
+  fleetHistory(profile: string, from: string, to: string): Promise<FleetHistory> {
+    return this.rpc<FleetHistory>("admin.fleet.history", { profile, from, to });
   }
 
   /** Every profile, the cluster policy and every trigger as a repository would hold them. A platform admin's. */

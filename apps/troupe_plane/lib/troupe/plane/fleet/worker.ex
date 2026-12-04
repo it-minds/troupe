@@ -4,15 +4,15 @@ defmodule Troupe.Plane.Fleet.Worker do
 
   A pod enrols by presenting its projected ServiceAccount token; the namespace in the
   answer decides the profile, so a pod can only enrol as its own. After that it
-  heartbeats capacity, active sessions, disk use and its loaded bundle hash, and the
-  plane stops placing on it the moment it goes quiet.
+  heartbeats capacity, active sessions, disk use, its loaded bundle hash and, where its
+  cgroup says, its memory and CPU, and the plane stops placing on it the moment it goes
+  quiet.
 
   `namespace` and `pod_name` together are the identity: a pod that comes back after a
   restart is the same pod, with the same ordinal and the same PVC. `pod_uid` tells one
-  incarnation of it from the next, which only an upgrade has to (Decision 726), and
-  `upgrade_pending` is whether the operator last said this one runs an older revision.
-  `retiring` is whether it drains because the scaler is removing it (Decision 731), and
-  only a draining pod is.
+  incarnation of it from the next, which only an upgrade has to, and `upgrade_pending` is
+  whether the operator last said this one runs an older revision. `retiring` is whether it
+  drains because the scaler is removing it, and only a draining pod is.
   """
 
   use Ecto.Schema
@@ -41,6 +41,8 @@ defmodule Troupe.Plane.Fleet.Worker do
     field :active_sessions, :integer, default: 0
     field :disk_used_bytes, :integer, default: 0
     field :disk_total_bytes, :integer, default: 0
+    field :memory_bytes, :integer
+    field :cpu_millicores, :integer
     field :bundle_hash, :string
     field :version, :string
 
@@ -67,6 +69,8 @@ defmodule Troupe.Plane.Fleet.Worker do
     :active_sessions,
     :disk_used_bytes,
     :disk_total_bytes,
+    :memory_bytes,
+    :cpu_millicores,
     :bundle_hash,
     :version
   ]

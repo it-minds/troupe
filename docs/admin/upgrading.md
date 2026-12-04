@@ -111,6 +111,14 @@ the organisation's channels: it lists them to administrators by host, offers the
 and posts everybody's events to one its owner made on by default. Delete them first where you
 roll back: `DELETE FROM notification_channels WHERE user_id IS NOT NULL`.
 
+**A migration that adds two tables and two columns.** `fleet_history` (#1343) adds the
+plane's record of how each profile's pods were used, `fleet_minutes` and
+`fleet_pod_minutes`, and `workers.memory_bytes` and `workers.cpu_millicores`; nothing that
+was there changes. The record starts empty at the upgrade and fills a minute at a time; a
+worker from before the upgrade sends no memory or CPU until it is replaced. Rolled back,
+the old plane ignores both tables and records nothing; the rows stay until the next upgrade
+sweeps them.
+
 ## 4. What to watch
 
 1. **The rollout.** `kubectl -n troupe-system rollout status deployment/troupe-plane` and

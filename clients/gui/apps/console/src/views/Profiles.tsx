@@ -47,6 +47,9 @@
 // pattern checked as typed by the plane's reading, and sends only the lists that hold a
 // rule. A profile that extends another has its parent's rules and adds its own: its editor
 // edits only what it wrote, and its page says which profile each rule in effect came from.
+//
+// Under its pods, how they were used over the last day, week or thirty days, from the
+// plane's record of a row a minute (`FleetUse`).
 
 import { useState } from "react";
 import type { JSX } from "react";
@@ -56,6 +59,7 @@ import { href } from "../route";
 import { describeError, recorded, show, useConsole, useLoad } from "../console";
 import { AuditNote, Empty, Field, Fields, GitopsProblem, Loaded, Locked, Preview, Region, Status, count, linesOf, modeOf, useChange } from "./bits";
 import type { DiffLine, Done } from "./bits";
+import { FleetUse } from "./FleetUse";
 import { MemberView } from "./MemberView";
 import { MemoryEditor } from "./Memory";
 import { ProfileAgentsList } from "./ProfileAgents";
@@ -238,6 +242,7 @@ export function Profile({ name }: { name: string }): JSX.Element {
               )}
               {done && <AuditNote action={done.action} subject={done.subject} detail={done.detail} />}
               {!editing && <ProfileReading detail={detail} granted={granted} />}
+              {!busy && <FleetUse name={name} />}
               {!busy && <ProfileAgentsList name={name} />}
               {!busy && <MemberView name={name} />}
               {!busy && !locked && (
