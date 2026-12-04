@@ -386,6 +386,7 @@ defmodule Troupe.Worker.Session.Restore do
       |> Keyword.put_new(:fs_events, true)
       |> Keyword.merge(contract(terms))
       |> Keyword.merge(personal_tools(Keyword.get(opts, :personal_tools), context.profile))
+      |> Keyword.merge(stale_writes(Keyword.get(opts, :refuse_stale_writes)))
       |> Keyword.merge(
         rules(profile_rules(Keyword.get(opts, :permission_rules)), trigger_rules(allow, Keyword.get(opts, :origin)))
       )
@@ -463,6 +464,12 @@ defmodule Troupe.Worker.Session.Restore do
     do: [personal_tools_forbidden_by: profile || "of this pod"]
 
   defp personal_tools(_setting, _profile), do: []
+
+  # Whether the agent's `write_file` and `edit_file` refuse a file changed since it read it:
+  # the worker profile's `spec.refuseStaleWrites`, sent beside the pin as `personalTools` is.
+  # Only `false` turns the check off; a plane that says nothing leaves it on.
+  defp stale_writes(false), do: [refuse_stale_writes: false]
+  defp stale_writes(_setting), do: []
 
   # The worker profile's `spec.sensitive` in effect, which the plane reads at every
   # activation and sends beside the pin: which calls mark the session sensitive and which a

@@ -50,7 +50,7 @@ defmodule Troupe.Gateway.Dispatch do
   alias Troupe.Protocol.Digest
   alias Troupe.Protocol.Error
   alias Troupe.Protocol.Event
-  alias Troupe.Session.{ClientTools, Log, Proposals}
+  alias Troupe.Session.{ClientTools, Log, Proposals, Writers}
   alias Troupe.Session.MCP, as: LocalMCP
   alias Troupe.Sessions.{Index, Title, Unseen}
   alias Troupe.Sessions.Lifespan, as: Lasting
@@ -610,29 +610,33 @@ defmodule Troupe.Gateway.Dispatch do
     end
   end
 
+  # `expected_hash` is the hash of the file as the client read it: a file that holds anything
+  # else now, or is gone, is not written over, and the answer is `conflict` with what it
+  # holds, the compare and the write one step. An `idempotency_key` sent again with the same
+  # upload answers what the first answered and writes nothing; a pod and a daemon keep a
+  # session's keys an hour, in memory.
   defp handle("fs.upload", params, context) do
     with {:ok, session_id} <- fetch(params, "session_id"),
          {:ok, path} <- fetch(params, "path"),
          {:ok, content} <- fetch(params, "content"),
+         {:ok, expected} <- optional_string(params, "expected_hash"),
+         {:ok, key} <- optional_string(params, "idempotency_key"),
          {:ok, workspace} <- workspace_of(session_id),
-         {:ok, resolved} <- resolve_path(workspace, path, :write),
-         :ok <- write_file(resolved, content) do
-      # Recorded by the actor who uploaded it, not by the session: a file that appeared
-      # in a workspace should name the person who put it there.
-      Log.append(
-        session_id,
-        ["root"],
-        :fs_changed,
-        %{
-          "path" => Workspace.relative(workspace, resolved),
-          "hash" =>
-            Digest.tagged(content),
-          "size" => byte_size(content)
-        },
-        actor(context)
-      )
+         {:ok, resolved} <- resolve_path(workspace, path, :write) do
+      asked = {resolved, expected, Digest.tagged(content)}
+      upload = fn -> upload(session_id, workspace, resolved, content, expected, context) end
 
-      {:ok, %{"path" => Workspace.relative(workspace, resolved), "bytes" => byte_size(content)}}
+      case Writers.once(session_id, key, asked, upload) do
+        {:error, :key_reused} ->
+          {:error,
+           Error.new(:invalid_params, %{
+             field: "idempotency_key",
+             reason: "this idempotency_key was sent with another upload in this session"
+           })}
+
+        answer ->
+          answer
+      end
     end
   end
 
@@ -2919,12 +2923,90 @@ defmodule Troupe.Gateway.Dispatch do
     end
   end
 
+  # Under the path's lock that every writer holding a hash takes, so this write never lands
+  # between another's compare and its write.
   defp write_file(path, content) do
-    File.mkdir_p!(Path.dirname(path))
+    case write_if(path, content, nil) do
+      {:ok, _previous} -> :ok
+      {:error, %Error{}} = error -> error
+    end
+  end
 
-    case File.write(path, content) do
-      :ok -> :ok
-      {:error, reason} -> {:error, Error.new(:internal_error, %{reason: to_string(reason)})}
+  # In place, so a file keeps its mode, as the agent's own file tools write.
+  defp write_if(path, content, expected) do
+    put = fn path, content ->
+      with :ok <- File.mkdir_p(Path.dirname(path)), do: File.write(path, content)
+    end
+
+    case Troupe.Paths.write_if(path, content, expected, write: put) do
+      {:error, reason} when is_atom(reason) ->
+        {:error, Error.new(:internal_error, %{reason: to_string(reason)})}
+
+      answer ->
+        answer
+    end
+  end
+
+  defp upload(session_id, workspace, resolved, content, expected, context) do
+    relative = Workspace.relative(workspace, resolved)
+
+    case write_if(resolved, content, expected) do
+      {:ok, _previous} ->
+        hash = Digest.tagged(content)
+
+        # Recorded by the actor who uploaded it, not by the session: a file that appeared
+        # in a workspace should name the person who put it there.
+        Log.append(
+          session_id,
+          ["root"],
+          :fs_changed,
+          %{"path" => relative, "hash" => hash, "size" => byte_size(content)},
+          actor(context)
+        )
+
+        {:ok, %{"path" => relative, "bytes" => byte_size(content), "hash" => hash}}
+
+      {:error, {:changed, current}} ->
+        Logger.info("troupe: fs.upload of #{relative} in #{session_id} refused: conflict")
+        {:error, Error.new(:conflict, conflict(relative, current))}
+
+      {:error, %Error{}} = error ->
+        error
+    end
+  end
+
+  # What a refused upload answers: the file as it is now, so the writer can merge and send
+  # again with this `hash`; its bytes only where they are text of at most a mebibyte, else
+  # `fs.read` reads them. A file that is gone has no hash and no size.
+  @conflict_content_max 1_048_576
+
+  defp conflict(relative, nil) do
+    %{
+      reason: "#{relative} is gone since it was read; nothing was written",
+      path: relative,
+      hash: nil,
+      size: nil
+    }
+  end
+
+  defp conflict(relative, current) do
+    data = %{
+      reason: "#{relative} changed since it was read; nothing was written",
+      path: relative,
+      hash: Digest.tagged(current),
+      size: byte_size(current)
+    }
+
+    if String.valid?(current) and byte_size(current) <= @conflict_content_max,
+      do: Map.put(data, :content, current),
+      else: data
+  end
+
+  defp optional_string(params, key) do
+    case Map.get(params, key) do
+      nil -> {:ok, nil}
+      value when is_binary(value) and value != "" -> {:ok, value}
+      _other -> {:error, Error.new(:invalid_params, %{field: key, reason: "#{key} must be a non-empty string"})}
     end
   end
 

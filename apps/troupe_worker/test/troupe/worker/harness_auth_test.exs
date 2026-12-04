@@ -132,6 +132,46 @@ defmodule Troupe.Worker.HarnessAuthTest do
       assert refused.data["reason"] =~ "worker profile's"
     end
 
+    # #1349: on a pod as on a daemon, two writers read one file; the second to write with the
+    # hash it read is refused with the first's content, and a retried key is written once.
+    test "the second of two writers that read one file is refused with the first's content", context do
+      assert {:ok, _} = activate(context)
+      sid = context.session_id
+      {:ok, first} = connect(context, token(context, role: "owner", session_id: sid))
+      {:ok, second} = connect(context, token(context, role: "owner", session_id: sid))
+
+      assert Client.info(first).capabilities["fs_upload_expected_hash"] == true
+
+      assert {:ok, _} =
+               Client.call(first, "fs.upload", %{"session_id" => sid, "path" => "plan.md", "content" => "as read\n"})
+
+      {:ok, %{"hash" => read}} = Client.call(first, "fs.read", %{"session_id" => sid, "path" => "plan.md"})
+      {:ok, %{"hash" => ^read}} = Client.call(second, "fs.read", %{"session_id" => sid, "path" => "plan.md"})
+
+      upload = fn client, content, key ->
+        Client.call(client, "fs.upload", %{
+          "session_id" => sid,
+          "path" => "plan.md",
+          "content" => content,
+          "expected_hash" => read,
+          "idempotency_key" => key
+        })
+      end
+
+      assert {:ok, written} = upload.(first, "the first writer's\n", "k-first")
+
+      assert {:error, conflict} = upload.(second, "the second writer's\n", "k-second")
+      assert conflict.message == "conflict"
+      assert conflict.data["content"] == "the first writer's\n"
+      assert conflict.data["hash"] == written["hash"]
+
+      # The first writer's retry, after the refusal, answers what it answered and writes nothing.
+      assert {:ok, ^written} = upload.(first, "the first writer's\n", "k-first")
+
+      assert {:ok, %{"content" => "the first writer's\n"}} =
+               Client.call(second, "fs.read", %{"session_id" => sid, "path" => "plan.md"})
+    end
+
     test "an artifact is fetched over the control link for the person who asked, and refused without one",
          context do
       assert {:ok, _} = activate(context)

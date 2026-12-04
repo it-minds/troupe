@@ -4832,6 +4832,7 @@ defmodule Troupe.Plane.Harness do
       pin
       |> Map.put("repository_overrides_bundle", repository_overrides?(profile))
       |> Map.put("personal_tools", personal_tools(profile))
+      |> Map.put("refuse_stale_writes", refuse_stale_writes?(profile))
       # The per-tool rules of the profile and of every profile above it, each with the one
       # that wrote it: an enforced layer for every session on its pods. Read again at every
       # activation like the two above, so a rule reaches a session at its next wake and
@@ -4953,6 +4954,11 @@ defmodule Troupe.Plane.Harness do
   # activation, so a change reaches a session when it next wakes and restarts no pod.
   defp personal_tools(%{spec: %{"personalTools" => "forbid"}}), do: "forbid"
   defp personal_tools(_profile), do: "allow"
+
+  # Whether the agent's `write_file` and `edit_file` refuse a file changed since it read it:
+  # `spec.refuseStaleWrites`, on unless it is `false`. Sent beside the pin as the switch above.
+  defp refuse_stale_writes?(%{spec: %{"refuseStaleWrites" => false}}), do: false
+  defp refuse_stale_writes?(_profile), do: true
 
   defp team_name(%{team_id: nil}), do: nil
 

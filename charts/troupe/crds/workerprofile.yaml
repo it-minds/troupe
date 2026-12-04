@@ -450,6 +450,14 @@ spec:
                     Absent or true, the setting decides. A parent's false holds for every
                     profile that extends it. The plane reads it at each proposal; no pod
                     restarts.
+                refuseStaleWrites:
+                  type: boolean
+                  description: >-
+                    Whether the write_file and edit_file of an agent on this profile's pods
+                    refuse a file that changed since the agent last read it, telling the
+                    agent what the file holds now. Absent or true, they refuse it. false,
+                    they write over it, as before this setting. The plane reads it at every
+                    activation; no pod restarts.
                 teams:
                   type: array
                   description: >-

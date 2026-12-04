@@ -12,6 +12,7 @@ defmodule Troupe.Gateway.FilesTest do
   use ExUnit.Case, async: false
 
   alias Troupe.Gateway.Dispatch
+  alias Troupe.Protocol.Digest
   alias Troupe.Protocol.Event
   alias Troupe.Watch.FileSystemBackend
 
@@ -154,6 +155,89 @@ defmodule Troupe.Gateway.FilesTest do
 
     event = await_fs_changed(context.session.id, "uploaded.txt")
     assert event.actor.subject == "someone@example.test"
+  end
+
+  # #1349: two writers read the same file; the first to write wins, and the second, carrying
+  # the hash it read, is refused with what the first wrote, so it can merge and send again.
+  test "the second of two writers that read one file is refused with the first's content", context do
+    File.write!(Path.join(context.workspace, "shared.md"), "as both read it\n")
+
+    read = fn ->
+      {:ok, file} = Dispatch.call("fs.read", %{"session_id" => context.session.id, "path" => "shared.md"}, context(:observe))
+      file["hash"]
+    end
+
+    {first, second} = {read.(), read.()}
+    assert first == second
+
+    upload = fn content, hash ->
+      Dispatch.call(
+        "fs.upload",
+        %{"session_id" => context.session.id, "path" => "shared.md", "content" => content, "expected_hash" => hash},
+        context(:control)
+      )
+    end
+
+    assert {:ok, written} = upload.("the first writer's\n", first)
+    assert written["hash"] == Digest.tagged("the first writer's\n")
+
+    assert {:error, conflict} = upload.("the second writer's\n", second)
+    assert conflict.message == "conflict"
+    assert conflict.data.content == "the first writer's\n"
+    assert conflict.data.hash == written["hash"]
+    assert conflict.data.size == byte_size("the first writer's\n")
+    assert conflict.data.reason =~ "shared.md changed since it was read"
+    assert File.read!(Path.join(context.workspace, "shared.md")) == "the first writer's\n"
+
+    # Merged and sent again with the hash the refusal gave, it is written.
+    assert {:ok, _} = upload.("both writers'\n", conflict.data.hash)
+    assert File.read!(Path.join(context.workspace, "shared.md")) == "both writers'\n"
+  end
+
+  test "an upload whose file is gone since it was read is refused, and one past text says its hash only", context do
+    path = Path.join(context.workspace, "moving.bin")
+    File.write!(path, "first")
+    hash = Digest.tagged("first")
+    File.rm!(path)
+
+    params = %{"session_id" => context.session.id, "path" => "moving.bin", "content" => "x", "expected_hash" => hash}
+
+    assert {:error, gone} = Dispatch.call("fs.upload", params, context(:control))
+    assert gone.message == "conflict"
+    assert %{hash: nil, size: nil} = gone.data
+    refute Map.has_key?(gone.data, :content)
+    refute File.exists?(path)
+
+    File.write!(path, <<0xFF, 0xFE, 0x00>>)
+
+    assert {:error, binary} = Dispatch.call("fs.upload", params, context(:control))
+    assert binary.data.hash == Digest.tagged(<<0xFF, 0xFE, 0x00>>)
+    assert binary.data.size == 3
+    refute Map.has_key?(binary.data, :content)
+  end
+
+  test "an upload sent again with its idempotency_key is written once", context do
+    params = %{
+      "session_id" => context.session.id,
+      "path" => "once.md",
+      "content" => "sent twice",
+      "idempotency_key" => "k-1"
+    }
+
+    assert {:ok, first} = Dispatch.call("fs.upload", params, context(:control))
+
+    # Changed since by someone else: the retry must not put the upload back over it.
+    File.write!(Path.join(context.workspace, "once.md"), "changed since")
+
+    assert {:ok, ^first} = Dispatch.call("fs.upload", params, context(:control))
+    assert File.read!(Path.join(context.workspace, "once.md")) == "changed since"
+
+    assert {:error, reused} =
+             Dispatch.call("fs.upload", %{params | "content" => "something else"}, context(:control))
+
+    assert reused.message == "invalid_params"
+    assert reused.data.field == "idempotency_key"
+    assert File.read!(Path.join(context.workspace, "once.md")) == "changed since"
   end
 
   # #620: a path with a prefix that is no mount here is refused with the ones there are,

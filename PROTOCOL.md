@@ -209,6 +209,7 @@ The server's `capabilities`:
 | `sensitive` | every session row carries `sensitive` (`{at, by, how}` or `null`), `session.sensitive.set` marks a session here by hand and `session.create` takes `sensitive: true` (a daemon; the plane says the same at its `initialize`). A session here is marked by the rules of the organisation's enforced file and the person's own `config.yaml` ([sensitive sessions](docs/admin/sensitive-sessions.md#on-peoples-own-computers)) |
 | `approval_allow_always` | `approval.respond` takes `allow_always`, which writes the person's own rule for the tool (a daemon's; a pod's rules are its worker profile's, and a relayed connection's the laptop's) |
 | `fs_upload_artifact` | `fs.upload` takes `artifact` in place of `content`, and the server fetches the artifact's files from the plane itself (a daemon and a pod) |
+| `fs_upload_expected_hash` | `fs.upload` takes `expected_hash` and refuses a file changed since with `conflict` and what it holds now, takes `idempotency_key`, and answers the `hash` it wrote (a daemon and a pod) |
 | `checkpoints` | `subscribe` takes `from: "checkpoint"`, and `session.events` pages back through a session's history (a daemon, a pod and a relayed connection) |
 
 `private_sessions` is computed at every `initialize`, never compiled in, and it is what
@@ -1548,13 +1549,34 @@ its `scratch_updated` carries.
 ```json
 {"command_id": "c-9", "session_id": "s-9f", "path": "notes.md", "content": "…"}
 ```
-→ `{"path", "bytes"}`: the path relative to the workspace, and how many bytes were
-written.
+→ `{"path", "bytes", "hash"}`: the path relative to the workspace, how many bytes were
+written, and their `sha256:…` (from a server that names `fs_upload_expected_hash`).
 
 Needs `control`: putting a file into a workspace is steering the session. The write is
 recorded as an `fs_changed` event, carrying the file's `hash` and `size`, whose actor is
 the client that uploaded it, not the session. `scratch:/` is read-only to it: only the
 agent's `show` and `patch` write the scratchpad.
+
+**A write held to what was read** (Decision 1160), where the server named
+`fs_upload_expected_hash` at `initialize`:
+
+```json
+{"command_id": "c-11", "session_id": "s-9f", "path": "notes.md", "content": "…",
+ "expected_hash": "sha256:3a7b…", "idempotency_key": "u-41"}
+```
+
+`expected_hash` is the `hash` of the file as the client last read it (`fs.read`, or the
+answer to its own last upload). A file that holds anything else now, or is gone, is not
+written, and the answer is `conflict` with `data` `{"reason", "path", "hash", "size",
+"content"}`: the file as it is now, `content` only where it is text of at most 1 MiB (else
+`fs.read` reads it), and `hash` and `size` `null` where it is gone. The compare and the
+write are one step on the server, and the agent's own writes take the same lock. A writer
+merges and sends again with that `hash`. Without `expected_hash` an upload writes whatever
+is there, as before; a client that offers editing sends it. An `idempotency_key` sent again
+with the same `path`, `expected_hash` and bytes answers what the first answered and writes
+nothing; with another upload it is `invalid_params`. Keys are kept per session for an hour,
+in the server's memory. The agent's `write_file` and `edit_file` follow the same rule
+against what the agent last read.
 
 Where it lands is `session:/`, the directory the session works in (Decision 896). On a pod
 that is the session's own, erased with it. On a daemon it is the checkout the session

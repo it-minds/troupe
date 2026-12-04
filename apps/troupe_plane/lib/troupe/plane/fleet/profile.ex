@@ -183,6 +183,17 @@ defmodule Troupe.Plane.Fleet.Profile do
           []
       end
 
+    # `refuseStaleWrites: false` has the agent's file tools write over a file changed since
+    # it read it. A string `"false"` would leave them refusing, so it is refused too.
+    stale =
+      case Map.fetch(spec, "refuseStaleWrites") do
+        {:ok, value} when not is_boolean(value) ->
+          [spec: "refuseStaleWrites must be true or false, not #{inspect(value)}"]
+
+        _absent_or_boolean ->
+          []
+      end
+
     # `sensitive` says which calls make a session on the pods sensitive and which a
     # sensitive one is refused: rules the pods read as they read `permissions`, so one they
     # could not read is refused, and `markedBy` without `deny` is refused with what to add.
@@ -191,6 +202,7 @@ defmodule Troupe.Plane.Fleet.Profile do
     overrides ++
       personal ++
       proposals ++
+      stale ++
       github ++
       llm_problems(Map.get(spec, "llm")) ++
       rule_problems(Map.get(spec, "permissions")) ++

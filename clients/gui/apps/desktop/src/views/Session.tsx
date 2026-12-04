@@ -36,6 +36,7 @@ import {
   nameOrSubject,
   presentMembers,
   repairable,
+  uploadConflict,
   severalSteer,
   rootState,
   scratchVersion,
@@ -3236,7 +3237,11 @@ function Composer({
       await view.send(message);
       onSent();
     } catch (e) {
+      // A file this app read or uploaded before, and somebody changed in the session since,
+      // is not written over: said in words, and the message waits with its files.
+      const changed = uploadConflict(e);
       if (repairable(e)) setUnreadable(reasonOf(e));
+      else if (changed) setError(`${changed.path} changed in the session since this app last read it, so it was not uploaded and the message was not sent. Open it under Files to see what it holds now.`);
       else setError(errorText(e));
       setDraft((d) => d || words);
     } finally {

@@ -60,8 +60,8 @@ export {
   whoCanOpen,
 } from "./newSession.js";
 export type { AutoPick, MessageTokens, NewSessionWhere, ProfileRoom, ProfileRoomRow, TokenNames } from "./newSession.js";
-export { ALLOW_ALWAYS, RELAYED_ALLOW_SESSION, UPLOAD_ARTIFACT, SessionView, createLocalSession, turnCompleted } from "./session.js";
-export type { ApprovalDecision, ArtifactAttached, SessionViewHooks, TurnResult } from "./session.js";
+export { ALLOW_ALWAYS, RELAYED_ALLOW_SESSION, UPLOAD_ARTIFACT, UPLOAD_EXPECTED_HASH, SessionView, createLocalSession, turnCompleted, uploadConflict } from "./session.js";
+export type { ApprovalDecision, ArtifactAttached, FsConflict, FsUploaded, SessionViewHooks, TurnResult } from "./session.js";
 export { AuthSession, PlaneUnreachableError, memoryReachedMarks, memoryTokenStore, unregisteredRedirect, webTokenStore } from "./auth.js";
 export type { AuthSessionOptions, ReachedMarks, SignInProgress, TokenStore, UnreachableContext } from "./auth.js";
 export { beginRedirect, completeRedirect, hasRedirectAnswer, scrubRedirect, idpMetadata, pkcePair } from "./pkce.js";

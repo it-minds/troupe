@@ -28,6 +28,9 @@ defmodule Troupe.Application do
       # A repository's facts, one process each, started on first use (Decision 838).
       {DynamicSupervisor, name: Troupe.Memory.Facts.Stores, strategy: :one_for_one},
       Troupe.Sessions.Index,
+      # What each session's writers last read, and the uploads answered by key, so a write
+      # made on a stale read is refused and a retried one is not made twice.
+      Troupe.Session.Writers,
       Troupe.Sessions
     ]
 

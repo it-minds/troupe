@@ -613,6 +613,14 @@
       ],
       "minimum": 1
     },
+    "refuse_stale_writes": {
+      "description": "write_file and edit_file refuse a file that changed since the agent last read it, and show what it holds now.",
+      "default": true,
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
     "scratch_max_bytes": {
       "description": "Bytes one document `show` puts on the session's scratchpad may hold.",
       "default": 262144,

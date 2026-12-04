@@ -1,4 +1,5 @@
 import type { AgentDefinition, AgentRow, AgentSkippedFile, ProfileSwitch } from "./agents.js";
+import { TroupeRpcError } from "./connection.js";
 import type { TroupeConnection } from "./connection.js";
 import type { SessionConfig } from "./config.js";
 import type { InstructionsContext } from "./instructions.js";
@@ -20,7 +21,7 @@ import type {
   SubscribeResult,
   TroupeEvent,
 } from "./types.js";
-import { isDurable } from "./types.js";
+import { ErrorCodes, isDurable } from "./types.js";
 import { CHECKPOINTS, EARLIER_PAGE, isCheckpoint } from "./opening.js";
 
 /**
@@ -45,6 +46,54 @@ export const RELAYED_ALLOW_SESSION = "relayed_allow_session";
  * a pod over its control link and a daemon with its sign-in (troupe #920).
  */
 export const UPLOAD_ARTIFACT = "fs_upload_artifact";
+
+/**
+ * The capability a server names at `initialize` when `fs.upload` takes `expected_hash`, the
+ * hash of the file as the client read it, and refuses an upload over a file that holds
+ * anything else with `conflict`, and takes `idempotency_key` (troupe #1349).
+ */
+export const UPLOAD_EXPECTED_HASH = "fs_upload_expected_hash";
+
+/** What `fs.upload` of bytes answers; `hash` from a server that names `UPLOAD_EXPECTED_HASH`. */
+export interface FsUploaded {
+  path: string;
+  bytes: number;
+  hash?: string;
+}
+
+/**
+ * An `fs.upload` refused because the file changed since it was read (`conflict`): the file as
+ * it is now, its `content` only where it is text of at most a mebibyte, and `hash` and `size`
+ * null where it is gone. An upload that means to replace it sends that `hash` again.
+ */
+export interface FsConflict {
+  reason: string;
+  path: string;
+  hash: string | null;
+  size: number | null;
+  content?: string;
+}
+
+/** The conflict an `fs.upload` was refused with, or null for any other failure. */
+export function uploadConflict(e: unknown): FsConflict | null {
+  if (!(e instanceof TroupeRpcError) || e.method !== "fs.upload" || e.code !== ErrorCodes.conflict || !e.data) return null;
+  const d = e.data;
+  if (typeof d["path"] !== "string") return null;
+  return {
+    reason: typeof d["reason"] === "string" ? d["reason"] : e.message,
+    path: d["path"],
+    hash: typeof d["hash"] === "string" ? d["hash"] : null,
+    size: typeof d["size"] === "number" ? d["size"] : null,
+    ...(typeof d["content"] === "string" ? { content: d["content"] } : {}),
+  };
+}
+
+// `session:/notes.md` and `notes.md` are one file of the session.
+function fileKey(path: string): string {
+  if (path.startsWith("session:/")) return fileKey(path.slice("session:/".length));
+  if (path.startsWith("./")) return fileKey(path.slice(2));
+  return path;
+}
 
 /** What `fs.upload` with `artifact` answers: the version it put, and where each file landed. */
 export interface ArtifactAttached {
@@ -98,6 +147,11 @@ export class SessionView {
   private generation = 0;
 
   private connection: TroupeConnection | null = null;
+  /**
+   * What this view last read or wrote of each of the session's files, path to hash: `fs.read`'s
+   * answers and its own uploads'. An upload of the same path carries it as `expected_hash`.
+   */
+  private readonly readHashes = new Map<string, string>();
   private readonly hooks: SessionViewHooks;
   private readonly waiters: Array<(e: TroupeEvent) => boolean> = [];
   private readonly listeners = new Set<(e: TroupeEvent) => void>();
@@ -496,17 +550,26 @@ export class SessionView {
     return this.conn.call<FsListing>("fs.list", { session_id: this.sessionId, path });
   }
 
-  fsRead(path: string): Promise<FsFile> {
-    return this.conn.call<FsFile>("fs.read", { session_id: this.sessionId, path });
+  async fsRead(path: string): Promise<FsFile> {
+    const file = await this.conn.call<FsFile>("fs.read", { session_id: this.sessionId, path });
+    if (typeof file.hash === "string") this.readHashes.set(fileKey(file.path), file.hash);
+    return file;
   }
 
   /**
    * `fs.upload`: a text file into the session's workspace, at `session:/<name>` as the
    * terminal client's `/upload` puts it: the checkout of a session on a daemon, the
-   * session's own directory on a pod. Needs `control`.
+   * session's own directory on a pod. Needs `control`. Where the server names
+   * `UPLOAD_EXPECTED_HASH`, it carries the hash of what this view last read or wrote of the
+   * file, so one over somebody else's change since is refused with `conflict` (`isConflict`).
    */
-  fsUpload(path: string, content: string): Promise<{ path: string; bytes: number }> {
-    return this.conn.call<{ path: string; bytes: number }>("fs.upload", { command_id: this.conn.nextCommandId(), session_id: this.sessionId, path, content });
+  async fsUpload(path: string, content: string): Promise<FsUploaded> {
+    const params: Record<string, unknown> = { command_id: this.conn.nextCommandId(), session_id: this.sessionId, path, content };
+    const known = this.capabilities[UPLOAD_EXPECTED_HASH] === true ? this.readHashes.get(fileKey(path)) : undefined;
+    if (known !== undefined) params["expected_hash"] = known;
+    const written = await this.conn.call<FsUploaded>("fs.upload", params);
+    if (typeof written.hash === "string") this.readHashes.set(fileKey(written.path), written.hash);
+    return written;
   }
 
   /**

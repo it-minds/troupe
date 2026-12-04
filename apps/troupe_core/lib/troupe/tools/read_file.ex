@@ -11,7 +11,7 @@ defmodule Troupe.Tools.ReadFile do
   @behaviour Troupe.Tool
 
   alias Troupe.{Config, Scratch, Tool, Workspace}
-  alias Troupe.Tools.Output
+  alias Troupe.Tools.{Output, Stale}
 
   @default_limit 2_000
 
@@ -47,6 +47,8 @@ defmodule Troupe.Tools.ReadFile do
     with {:ok, path} <- Tool.fetch_string(args, "path"),
          {:ok, resolved} <- resolve(path, ctx),
          {:ok, contents} <- read(resolved) do
+      # What the agent's next write of the file is held to, a range read as much as a whole.
+      :ok = Stale.seen(ctx, resolved, contents)
       offset = max(Tool.fetch_int(args, "offset", 1), 1)
       limit = max(Tool.fetch_int(args, "limit", @default_limit), 1)
       {:ok, render(contents, offset, limit, ctx.config)}

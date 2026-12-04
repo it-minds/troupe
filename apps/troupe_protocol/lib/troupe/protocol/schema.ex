@@ -1227,11 +1227,16 @@ defmodule Troupe.Protocol.Schema do
       },
       # `content` at `path`; or, in its place, one of the person's artifacts (`artifact`, its
       # `version`, one `file` of it), whose files the server fetches from the plane into the
-      # folder `path` names (`session:/` where none is).
+      # folder `path` names (`session:/` where none is). With `content`, `expected_hash` is
+      # the file's hash as the client read it: a file that holds anything else is not
+      # written over, and the answer is `conflict` with what it holds. `idempotency_key`
+      # sent again with the same upload answers what the first answered.
       "fs.upload" => %{
         "session_id" => required(:string),
         "path" => optional(:string),
         "content" => optional(:string),
+        "expected_hash" => optional(:string),
+        "idempotency_key" => optional(:string),
         "artifact" => optional(:string),
         "version" => optional(:integer),
         "file" => optional(:string),

@@ -11,6 +11,8 @@ defmodule Troupe.Paths do
   `write_atomic/3`.
   """
 
+  alias Troupe.Protocol.Digest
+
   @app "troupe"
 
   @doc """
@@ -103,6 +105,53 @@ defmodule Troupe.Paths do
         error
     end
   end
+
+  @doc """
+  Write `content` to `path` only if the file still holds what its writer last read:
+  `expected` is the `"sha256:<hex>"` of those bytes, as `Troupe.Protocol.Digest.tagged/1`
+  writes it, or `nil` to write whatever the file holds. Answers `{:ok, previous}`, the
+  bytes the file held before (`nil` where there were none), or `{:error, {:changed,
+  current}}` with what it holds now (`nil` where it is gone) and nothing written, or the
+  `File` error that stopped the write.
+
+  The compare and the write are one step: every writer that comes through here holds the
+  path's lock from its read to its write, so no other write through here lands between
+  them, the ones that compare nothing included. `:write` puts the bytes on disk,
+  `write_atomic/2` unless given; `:before` runs once the check has passed, just before the
+  write.
+  """
+  @spec write_if(Path.t(), iodata(), String.t() | nil, keyword()) ::
+          {:ok, binary() | nil} | {:error, {:changed, binary() | nil}} | {:error, File.posix()}
+  def write_if(path, content, expected, opts \\ []) do
+    write = Keyword.get(opts, :write, &write_atomic/2)
+    before = Keyword.get(opts, :before, fn -> :ok end)
+
+    :global.trans({{__MODULE__, Path.expand(path)}, self()}, fn ->
+      current =
+        case File.read(path) do
+          {:ok, bytes} -> bytes
+          {:error, _reason} -> nil
+        end
+
+      if stale?(current, expected) do
+        {:error, {:changed, current}}
+      else
+        _ = before.()
+        put(write, path, content, current)
+      end
+    end)
+  end
+
+  defp put(write, path, content, current) do
+    case write.(path, content) do
+      :ok -> {:ok, current}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp stale?(_current, nil), do: false
+  defp stale?(nil, _expected), do: true
+  defp stale?(current, expected), do: Digest.tagged(current) != expected
 
   # A rename, or across volumes a copy and then the original removed.
   defp move(from, to) do

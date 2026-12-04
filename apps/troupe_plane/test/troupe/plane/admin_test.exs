@@ -1252,6 +1252,27 @@ defmodule Troupe.Plane.AdminTest do
       assert Fleet.get_profile("tools-dev").spec["personalTools"] == "allow"
     end
 
+    # #1349: whether the agent's file tools refuse a file changed since it was read, a boolean
+    # and nothing else, since only `false` turns the check off.
+    test "refuseStaleWrites is kept when it is a boolean and refused otherwise", context do
+      profile = %{"name" => "writes-dev", "image" => "ghcr.io/troupe/worker:1"}
+
+      for value <- [true, false] do
+        sent = Map.put(profile, "spec", %{"refuseStaleWrites" => value})
+        assert {:ok, _} = Admin.profile_put(context.root, sent)
+        assert Fleet.get_profile("writes-dev").spec["refuseStaleWrites"] == value
+      end
+
+      for value <- ["false", 0, nil] do
+        sent = Map.put(profile, "spec", %{"refuseStaleWrites" => value})
+        assert {:error, error} = Admin.profile_put(context.root, sent)
+        assert error.message == "invalid_params"
+        assert error.data.reason =~ "refuseStaleWrites must be true or false"
+      end
+
+      assert Fleet.get_profile("writes-dev").spec["refuseStaleWrites"] == false
+    end
+
     # Whether the profile's sessions may propose to a team's or the organisation's memory
     # (#965): a boolean and nothing else, since only `false` switches them off and a
     # "false" saved as text would leave them proposing.
@@ -1340,6 +1361,19 @@ defmodule Troupe.Plane.AdminTest do
 
       assert field["type"] == "string"
       assert field["enum"] == ["allow", "forbid"]
+      refute Map.has_key?(field, "default")
+    end
+
+    test "the WorkerProfile resource declares refuseStaleWrites as a boolean with no default" do
+      crd =
+        "../../../../../charts/troupe/crds/workerprofile.yaml"
+        |> Path.expand(__DIR__)
+        |> YamlElixir.read_from_file!()
+
+      [%{"schema" => %{"openAPIV3Schema" => schema}}] = crd["spec"]["versions"]
+      field = schema["properties"]["spec"]["properties"]["refuseStaleWrites"]
+
+      assert field["type"] == "boolean"
       refute Map.has_key?(field, "default")
     end
 

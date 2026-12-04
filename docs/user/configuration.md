@@ -277,6 +277,7 @@ a key by, in the desktop app and the TUI alike.
 |---|---|---|---|---|---|
 | `shell_timeout_ms` | integer ≥ 1 | `120000` | any | shell timeout (ms) | How long a shell command may run before it, and everything it started, is stopped. |
 | `tool_output_limit` | integer ≥ 1 | `32768` | any | tool output limit | Bytes of a tool's output the model sees; the rest is kept, and read_output pages it back. |
+| `refuse_stale_writes` | boolean | `true` | any |  | write_file and edit_file refuse a file that changed since the agent last read it, and show what it holds now. |
 | `scratch_max_bytes` | integer ≥ 1 | `262144` | any |  | Bytes one document `show` puts on the session's scratchpad may hold. |
 | `scratch_max_documents` | integer ≥ 1 | `50` | any |  | Documents one session's scratchpad may hold. |
 | `tool_failures_note_at` | integer ≥ 0 | `5` | any |  | Failures of one tool in a row after which the model is told to stop and reconsider; 0 never. |
