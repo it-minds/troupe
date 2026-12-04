@@ -666,6 +666,13 @@ order, forever.
 `from_seq: 0` replays everything. Omitting `from_seq` starts live from `head_seq`
 with no replay.
 
+A pod may hold a dormant session's log from a later seq: its reader restores it from the
+segment holding the latest checkpoint on and fetches what lies before when a read reaches
+there. Then `from_seq: 0` replays from the first event it holds and the answer says which,
+`first_seq` (absent when the replay starts at seq 1), and a client pages back before it with
+`session.events`. Any other `from_seq`, and every page of `session.events`, is answered in
+full, the earlier segments fetched first, or refused `unavailable` where they cannot be.
+
 `from: "checkpoint"` in place of `from_seq` (a server with the `checkpoints` capability)
 starts from the session's latest [`checkpoint`](#checkpoints) in a shape the server reads:
 the answer carries it whole and the cursor it replays from, its `through`, and the replay is
