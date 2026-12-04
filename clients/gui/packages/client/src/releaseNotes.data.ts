@@ -8,6 +8,30 @@ import type { ReleaseNotes } from "./releaseNotes.js";
 
 export const RELEASES: readonly ReleaseNotes[] = [
   {
+    "version": "0.55.1-beta",
+    "date": "2026-12-03",
+    "title": "A system's MCP call names the person behind the turn",
+    "summary": "One change: a profile that calls an MCP server as itself can tell that server who each call is for, in an assertion the plane signs, so the server shows the system only what that person may see.",
+    "entries": [
+      {
+        "tag": "new",
+        "headline": "A system's MCP call names the person behind the turn",
+        "detail": "On a server the profile calls as itself, turn on **Name the person behind the turn** (`actingFor: true` on the server's entry, `acting_for` in a bundle). Each call in a turn then carries `X-Acting-For-Assertion`, a short-lived JWT the plane signs, naming the person whose input started the turn (their subject, e-mail, username and groups), an own trigger's owner, or a team trigger's groups alone; a repository trigger's calls name nobody and carry no header. The server verifies it against the plane's JWKS at `/.well-known/jwks.json` under the plane's own address as the issuer. It narrows what a server shows and never widens it: a call that should carry the header and cannot get one is not made. The server's team reads how to verify it in the administrator's guide.",
+        "refs": [
+          1385
+        ]
+      },
+      {
+        "tag": "admin",
+        "headline": "The `WorkerProfile` CRD gains `spec.mcpServers[].actingFor`",
+        "detail": "Apply the chart's CRDs before the chart, as section 2 of the upgrading page says, or the API server prunes the field. No migration. A server's team configures the plane's address as the issuer and `<address>/.well-known/jwks.json` as the key set; after a key rotation the old version stays listed for at least ten minutes.",
+        "refs": [
+          1385
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.55.0-beta",
     "date": "2026-12-03",
     "title": "Chat tools reached through one webhook channel, and a webhook of your own",
