@@ -64,6 +64,10 @@ class RpcError extends Error {
   }
 }
 
+// The handshake names the app's version, which the host does not read. It is a constant, not
+// the package's version: the committed build must not change when a release bumps that.
+const HANDSHAKE_VERSION = "1";
+
 const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
 /** Start the editor in `root`, speaking to its host through `port`. */
@@ -116,7 +120,7 @@ export class Editor {
     try {
       const r = (await this.request("ui/initialize", {
         protocolVersion: MCP_APPS_VERSION,
-        appInfo: { name: "troupe-editor", version: __TROUPE_VERSION__ },
+        appInfo: { name: "troupe-editor", version: HANDSHAKE_VERSION },
         appCapabilities: {},
       })) as { hostContext?: { theme?: string }; hostCapabilities?: Record<string, unknown> };
       this.applyTheme(r.hostContext?.theme);

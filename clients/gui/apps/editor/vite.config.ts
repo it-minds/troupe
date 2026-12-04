@@ -18,7 +18,6 @@ export default defineConfig({
       "@troupe/client/views": fileURLToPath(new URL("../../packages/client/src/views.ts", import.meta.url)),
     },
   },
-  define: { __TROUPE_VERSION__: JSON.stringify(process.env["npm_package_version"] ?? "dev") },
   build: {
     target: "es2022",
     outDir: "dist",

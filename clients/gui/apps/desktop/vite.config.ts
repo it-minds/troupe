@@ -1,4 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import type { Plugin } from "vite";
@@ -38,6 +39,38 @@ function editorFrame(): Plugin {
   };
 }
 
+// The release, for the launcher's footer and the service worker. pnpm sets it for every
+// script it runs; anything else building this is a development build.
+const version = process.env["npm_package_version"] ?? "dev";
+
+// The service worker (`public/sw.js`) names its app-shell cache by the release, so a new
+// release's worker drops the last one's cache as it takes over (troupe #1420). The worker is
+// a plain file beside the bundle, which the bundler does not read, so the release is written
+// over its token in the copy the build puts out and in what the development server serves.
+const WORKER_TOKEN = "__TROUPE_VERSION__";
+const workerSource = fileURLToPath(new URL("./public/sw.js", import.meta.url));
+
+function workerRelease(base: string): Plugin {
+  const stamped = (): string => readFileSync(workerSource, "utf8").replaceAll(WORKER_TOKEN, version.replace(/[^\w.+-]/g, "_"));
+  let outDir = "";
+  return {
+    name: "troupe-worker-release",
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    configureServer(server) {
+      server.middlewares.use(`${base}sw.js`, (_req, res) => {
+        res.setHeader("content-type", "text/javascript; charset=utf-8");
+        res.setHeader("cache-control", "no-cache");
+        res.end(stamped());
+      });
+    },
+    writeBundle() {
+      writeFileSync(resolve(outDir, "sw.js"), stamped());
+    },
+  };
+}
+
 // A plain web build. The same bundle is what a Tauri or Electron shell would load, so
 // nothing here assumes Node APIs in the renderer.
 //
@@ -54,10 +87,8 @@ const base = raw === "" || raw === "/" ? "/" : `/${raw.replace(/^\/+|\/+$/g, "")
 
 export default defineConfig({
   base,
-  plugins: [react(), editorFrame()],
-  // The package's version, for the launcher's footer. pnpm sets it for every script it
-  // runs; anything else building this is a development build.
-  define: { __TROUPE_VERSION__: JSON.stringify(process.env["npm_package_version"] ?? "dev") },
+  plugins: [react(), editorFrame(), workerRelease(base)],
+  define: { __TROUPE_VERSION__: JSON.stringify(version) },
   resolve: {
     alias: {
       // The client is resolved to its source, not its `dist`. Without this a change to
