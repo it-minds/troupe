@@ -14,6 +14,7 @@ import { when } from "./remote.js";
 import { foldScratch, scratchDocumentOf } from "./scratch.js";
 import { sensitiveLine, sensitiveOf } from "./sensitive.js";
 import { countCall, noCalls } from "./toolCounts.js";
+import { type ToolView, toolViewOf } from "./views.js";
 import type { ToolCounts } from "./toolCounts.js";
 import type { SensitiveMark } from "./sensitive.js";
 import type { DurableEvent, LlmDeltaData, LoopInfo, ScratchDocument, TroupeEvent } from "./types.js";
@@ -85,6 +86,13 @@ export type Entry =
        * harness's sentence. Absent from every other result.
        */
       refused?: string;
+      /**
+       * The call's view (troupe #1350): a page its server made for this result, which a
+       * client frames with `view.open`. Absent from a call with none.
+       */
+      view?: ToolView;
+      /** Why a view the call had was not kept, in the harness's words. */
+      viewError?: string;
     }
   /**
    * What the model thought before it answered, kept where the reply it came before lands
@@ -1154,6 +1162,8 @@ function systemText(d: DurableEvent): string {
       return taintedText(d);
     case "tools_unregistered":
       return unregisteredText(d);
+    case "view_tool_called":
+      return viewCalledText(d);
     default:
       return d.type;
   }
@@ -1360,7 +1370,16 @@ const SYSTEM_TYPES = new Set([
   "fs_changed",
   "session_tainted",
   "tools_unregistered",
+  "view_tool_called",
 ]);
+
+// A call a view made, which its person approved (troupe #1350): said, never read by the model.
+function viewCalledText(d: DurableEvent): string {
+  const who = d.actor?.kind === "user" ? str(d.actor["display_name"], str(d.actor.subject)) : "";
+  const call = `${str(d.data["server"], "a server")}'s ${str(d.data["tool"], "tool")}`;
+  const by = who ? ` (approved by ${who})` : "";
+  return d.data["ok"] === false ? `a view's call of ${call} failed${by}` : `a view ran ${call}${by}`;
+}
 
 /** Add an optimistic entry for an input this client has just sent. */
 export function addPending(state: TranscriptState, commandId: string, text: string): TranscriptState {
@@ -1761,12 +1780,14 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
       const id = str(d.data["call_id"]);
       const ok = Boolean(d.data["ok"]);
       const refused = str(d.data["refused"]) || undefined;
+      const view = toolViewOf(d.data["view"]);
+      const viewError = str(d.data["view_error"]) || undefined;
       return {
         ...next,
         toolCounts: countCall(next.toolCounts, d.data),
         entries: changed(state.entries, callKey(id), (en) =>
           en.kind === "tool" && en.callId === id
-            ? { ...en, ok, content: contentOf(d.data["content"]), endedAt: writtenAt(d), ...(refused ? { refused } : {}) }
+            ? { ...en, ok, content: contentOf(d.data["content"]), endedAt: writtenAt(d), ...(refused ? { refused } : {}), ...(view ? { view } : {}), ...(viewError ? { viewError } : {}) }
             : en.kind === "scratch" && en.callId === id
               ? { ...en, ok, error: ok ? undefined : errorOf(d.data["content"]) }
               : (en.kind === "approval" || en.kind === "question") && en.callId === id

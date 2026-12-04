@@ -3,6 +3,7 @@ import type { TroupeConnection } from "./connection.js";
 import type { SessionConfig } from "./config.js";
 import type { InstructionsContext } from "./instructions.js";
 import type { GateAnswer } from "./transcript.js";
+import type { ViewCallAsk, ViewCallResult, ViewOpened } from "./views.js";
 import type {
   BlobResponse,
   CommandsList,
@@ -395,6 +396,29 @@ export class SessionView {
       action,
       ...params,
     });
+  }
+
+  /**
+   * `view.call`: a tool call a view asked for, which the person approved where it is shown.
+   * It runs as the session's other calls do, under its rules, and is answered here with its
+   * text; the model never reads it.
+   */
+  async viewCall(call: ViewCallAsk): Promise<ViewCallResult> {
+    const r = await this.conn.call<{ content?: Array<{ type?: string; text?: string }>; isError?: boolean }>("view.call", {
+      command_id: this.conn.nextCommandId(),
+      session_id: this.sessionId,
+      view: call.view,
+      server: call.server,
+      tool: call.tool,
+      arguments: call.arguments,
+    });
+    const text = (r.content ?? []).map((c) => c.text ?? "").join("\n");
+    return { text, isError: r.isError === true };
+  }
+
+  /** `view.open`: where to frame one of this session's views, as the person who asks. */
+  openView(id: string): Promise<ViewOpened> {
+    return this.conn.call<ViewOpened>("view.open", { id });
   }
 
   /** Say who is looking. Costs a seat and nothing else. */

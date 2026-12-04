@@ -1169,6 +1169,7 @@ defmodule Troupe.UI.TUI.Model do
       |> String.slice(0, @result_cap)
       |> sanitize()
       |> String.trim_trailing()
+      |> with_view(d[:view])
 
     status = if d.ok, do: :ok, else: :error
     t = %{t | status: status, result: result, lines: String.split(result, "\n")}
@@ -1179,6 +1180,12 @@ defmodule Troupe.UI.TUI.Model do
   end
 
   defp complete_tool(entry, _d, _ts), do: entry
+
+  # The text a call answered, then the line about its view: its link, or why it was not kept.
+  defp with_view(result, view) when is_binary(view),
+    do: String.trim_leading(result <> "\n" <> sanitize(view))
+
+  defp with_view(result, _view), do: result
 
   # How long the reasoning that ends with this message took, when its first delta said
   # when it began; a replayed log has no deltas, and so no duration.

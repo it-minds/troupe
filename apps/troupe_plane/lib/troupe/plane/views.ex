@@ -286,19 +286,20 @@ defmodule Troupe.Plane.Views do
 
   defp take_out(part, scripts) do
     case Regex.run(@inline, part) do
-      [^part, attributes, body] ->
-        type = attribute(attributes, "type")
+      [^part, attributes, body] -> take_out(part, attributes, body, scripts)
+      _text -> {part, scripts}
+    end
+  end
 
-        if attribute(attributes, "src") || not Regex.match?(@runs, type || "") do
-          {part, scripts}
-        else
-          path = "script-#{length(scripts) + 1}.js"
-          defer = if module?(type) or attribute(attributes, "defer"), do: " defer", else: ""
-          {~s(<script src="./#{path}"#{defer}></script>), [entry(path, "text/javascript; charset=utf-8", body) | scripts]}
-        end
+  defp take_out(part, attributes, body, scripts) do
+    type = attribute(attributes, "type")
 
-      _text ->
-        {part, scripts}
+    if attribute(attributes, "src") || not Regex.match?(@runs, type || "") do
+      {part, scripts}
+    else
+      path = "script-#{length(scripts) + 1}.js"
+      defer = if module?(type) or attribute(attributes, "defer"), do: " defer", else: ""
+      {~s(<script src="./#{path}"#{defer}></script>), [entry(path, "text/javascript; charset=utf-8", body) | scripts]}
     end
   end
 

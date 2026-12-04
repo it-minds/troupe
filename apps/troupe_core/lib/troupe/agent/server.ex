@@ -1382,19 +1382,9 @@ defmodule Troupe.Agent.Server do
     ctx = %{base_ctx(state, id) | turn_actor: actor}
 
     case Tools.authorize(name, state.definition, ctx, call.arguments) do
-      {:run, %Troupe.MCP.Tool{server: server} = tool, _mode} ->
-        {:ok, _pid} =
-          Task.Supervisor.start_child(tasks(state), fn ->
-            result = Tools.execute(tool, call.arguments, ctx)
-
-            data =
-              %{"view" => call.view, "server" => server, "tool" => call.tool, "ok" => result.ok?}
-              |> then(&if(call.command_id, do: Map.put(&1, "command_id", call.command_id), else: &1))
-
-            {:ok, _seq} = Log.append(state.session_id, state.agent_path, :view_tool_called, data, actor)
-            :gen_statem.reply(from, {:ok, result})
-          end)
-
+      {:run, %Troupe.MCP.Tool{} = tool, _mode} ->
+        run = fn -> run_view_call(state, from, tool, call, ctx, actor) end
+        {:ok, _pid} = Task.Supervisor.start_child(tasks(state), run)
         :keep_state_and_data
 
       # A tool a person's client offers under that name is no server's: a view calls its
@@ -1459,6 +1449,18 @@ defmodule Troupe.Agent.Server do
   end
 
   defp common(_event_type, _event, _state_name, _state), do: {:keep_state_and_data, []}
+
+  # A view's call, off the agent's process: run, written as `view_tool_called`, answered.
+  defp run_view_call(state, from, %Troupe.MCP.Tool{server: server} = tool, call, ctx, actor) do
+    result = Tools.execute(tool, call.arguments, ctx)
+
+    data =
+      %{"view" => call.view, "server" => server, "tool" => call.tool, "ok" => result.ok?}
+      |> then(&if(call.command_id, do: Map.put(&1, "command_id", call.command_id), else: &1))
+
+    {:ok, _seq} = Log.append(state.session_id, state.agent_path, :view_tool_called, data, actor)
+    :gen_statem.reply(from, {:ok, result})
+  end
 
   defp handle_llm_down(_state_name, state, _ref, :normal), do: {:keep_state, state}
 

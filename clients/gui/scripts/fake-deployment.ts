@@ -11,7 +11,7 @@ import { FakeDaemon, exampleFacts, exampleOnboarding } from "../packages/client/
 import { FakeIdp } from "../packages/client/test/support/idp.js";
 import { keptBy } from "../packages/client/test/support/kept.js";
 import { longSession } from "../packages/client/test/support/long.js";
-import { FakePlane, GATEWAY_DEFAULTS, SAMPLE_PICTURE } from "../packages/client/test/support/plane.js";
+import { FakePlane, GATEWAY_DEFAULTS, GREETING_VIEW, SAMPLE_PICTURE } from "../packages/client/test/support/plane.js";
 import { exampleProfiles } from "../packages/client/test/support/profiles.js";
 import { FakeWorker } from "../packages/client/test/support/worker.js";
 
@@ -120,6 +120,38 @@ const record = plane.seed("alice@example.com", {
     ok: false,
     refused: "sensitive",
     content: "This session is sensitive since mcp.records.lookup read from it: publish_artifact is refused in a sensitive session by the profile dev (deny publish_artifact). It did not run. Say what is left undone; do not try to get around it.",
+  });
+}
+// A tool's view (#1350): a call of a server's `greet` whose result has a page, framed under
+// the call by "Show its view" at an address this fake serves; ui/initialize is answered with
+// the theme, and its "Greet Bo" asks the person before it runs, every time. Its link,
+// #/views/vw_fake_greeting in the console, opens it on its own page.
+const greeting = plane.seed("alice@example.com", { title: "Greet the team", profile: "dev" });
+plane.viewPages.set("greeting", GREETING_VIEW);
+{
+  const opened = {
+    id: "vw_fake_greeting",
+    kind: "server",
+    server: "stub",
+    tool: "greet",
+    call_id: "call_greet",
+    title: "Greeting",
+    session_id: greeting.id,
+    url: `${plane.baseUrl}/ui/greeting/`,
+    link: `${plane.baseUrl}/console#/views/vw_fake_greeting`,
+    blocked: [],
+    expires_in: 7200,
+  };
+  worker.views.set(opened.id, opened);
+  plane.views.set(opened.id, opened);
+  const log = worker.sessions.get(greeting.id)!.log;
+  log.append("tool_call_started", { call_id: "call_greet", name: "mcp.stub.greet", args: { name: "Ada" } });
+  log.append("tool_call_completed", {
+    call_id: "call_greet",
+    name: "mcp.stub.greet",
+    ok: true,
+    content: "Hello, Ada!",
+    view: { id: opened.id, server: "stub", link: opened.link, blocked: [] },
   });
 }
 // A report built from a fetched page and published, which the harness proposes to rerun

@@ -491,6 +491,13 @@ export class FakePlane {
   readonly artifacts = new Map<string, FakeArtifact>();
   /** Card pictures this fake serves at `/t/<id>/<n>` for artifacts a keeper answers for, in base64 by id. */
   readonly pictures = new Map<string, string>();
+  /**
+   * Sessions' views by id, as `view.open` answers them to anybody who may see the session
+   * (troupe #1350): a test sets one with the session it is in.
+   */
+  readonly views = new Map<string, Record<string, unknown> & { session_id: string }>();
+  /** Pages this fake serves at `/ui/<name>/` as the artifacts host serves a view, for a walk through one. */
+  readonly viewPages = new Map<string, string>();
   /** Every `artifact.open` asked, in order, with the link it answered. */
   readonly opened: Array<{ subject: string; id: string; version: number | null; url: string }> = [];
   /** The artifacts each person keeps at the top of their own gallery, by subject. */
@@ -1658,6 +1665,14 @@ export class FakePlane {
       res.end(JSON.stringify(payload));
     };
 
+    // A view's page, sandboxed with no origin of its own, as the artifacts host serves one.
+    const page = /^\/ui\/([^/]+)\/$/.exec(path);
+    if (page && this.viewPages.has(page[1]!)) {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "content-security-policy": "sandbox allow-scripts", "cache-control": "no-store" });
+      res.end(this.viewPages.get(page[1]!));
+      return;
+    }
+
     if (path === "/.well-known/troupe") {
       return json(200, {
         issuer: this.opts.idp.issuer,
@@ -2530,6 +2545,12 @@ export class FakePlane {
         return { result: { ...this.artifactJson(a, subject), versions: this.artifactVersions(a) } };
       }
 
+      case "view.open": {
+        const v = this.views.get(String(params["id"] ?? ""));
+        if (!v) return { error: { code: -32005, message: "not_found", data: { id: params["id"] } } };
+        return { result: { ...v, expires_in: 7200 } };
+      }
+
       case "artifact.open": {
         const a = this.artifacts.get(String(params["id"] ?? ""));
         if (!a || !this.mayRead(a, subject)) return { error: { code: -32005, message: "not_found" } };
@@ -3021,3 +3042,28 @@ export function browserFetch(origin: string, base: typeof fetch = globalThis.fet
     return res;
   };
 }
+
+/**
+ * A view as the test server's `greet` makes one (troupe #1350): it asks the host for
+ * `ui/initialize`, shows the theme it was told and the greeting it is handed, and greets Bo
+ * through the host when its button is pressed.
+ */
+export const GREETING_VIEW = `<!doctype html><html><head><title>Greeting</title></head><body>
+<p id="said">Waiting for the host.</p><p id="theme"></p><button id="again">Greet Bo</button>
+<script>
+let next = 1;
+const ask = (method, params) => parent.postMessage({ jsonrpc: "2.0", id: next++, method, params }, "*");
+addEventListener("message", (e) => {
+  const m = e.data;
+  if (m.id === 1 && m.result) {
+    document.getElementById("theme").textContent = "Theme: " + m.result.hostContext.theme;
+    parent.postMessage({ jsonrpc: "2.0", method: "ui/notifications/initialized" }, "*");
+  }
+  if (m.method === "ui/notifications/tool-result" || (m.id > 1 && m.result)) {
+    document.getElementById("said").textContent = (m.params || m.result).content[0].text;
+  }
+  if (m.id > 1 && m.error) document.getElementById("said").textContent = m.error.message;
+});
+document.getElementById("again").onclick = () => ask("tools/call", { name: "greet", arguments: { name: "Bo" } });
+ask("ui/initialize", { protocolVersion: "2026-01-26", appInfo: { name: "stub", version: "1" }, appCapabilities: {} });
+</script></body></html>`;
