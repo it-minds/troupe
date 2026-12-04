@@ -1,0 +1,6 @@
+deps/
+_build/
+assets/node_modules/
+priv/static/app.js
+priv/static/app.js.map
+tmp/
