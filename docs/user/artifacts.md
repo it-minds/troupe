@@ -303,6 +303,10 @@ shows only its own files". Publish the image with the document and point to it r
 Opening one signs you in to that host through the plane, until an hour after the last page
 or file you read there. If you open an artifact's address, or follow a link to one, while signed out, you are sent to the console to
 sign in first, and it brings you straight back to the artifact.
+The address then ends in `/v<n>/~<key>/`: a key for you to that version's files, so its
+stylesheet and script load in every browser, cookies blocked or not. The key lasts an hour
+from when the page was loaded. A page left open longer that loads another file is refused
+it ("This page's key to its files has expired"); reload the page for a fresh key.
 
 **In the desktop app**, *Artifacts* in the rail is the same gallery, read from the plane the
 app is signed in to, or through this computer's daemon and its sign-in when the app is not:
