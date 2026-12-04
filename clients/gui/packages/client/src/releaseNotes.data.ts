@@ -126,6 +126,22 @@ export const RELEASES: readonly ReleaseNotes[] = [
         ]
       },
       {
+        "tag": "fixed",
+        "headline": "A published page's stylesheet and script load where third-party cookies are blocked",
+        "detail": "In Firefox, Safari, Brave and Chromium with cross-site cookies off, a multi-file artifact's files were refused, since the sandboxed page's requests carried no cookie. A page now opens at an address ending in `/v<n>/~<key>/`, a key signed for the viewer and that version for an hour, and its files load from under it with no cookie; a page left open longer is told to reload.",
+        "refs": [
+          1411
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A file of an artifact asked for with no sign-in is refused with `401` and a sentence",
+        "detail": "It is no longer a redirect, so a browser's error names the cause rather than a MIME type mismatch.",
+        "refs": [
+          1411
+        ]
+      },
+      {
         "tag": "security",
         "headline": "The YAML library the plane, the harness and the terminal read profiles and bundles with is updated",
         "detail": "past an advisory on alias expansion (CVE-2026-140436).",
