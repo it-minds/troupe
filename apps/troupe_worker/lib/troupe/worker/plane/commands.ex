@@ -77,6 +77,8 @@ defmodule Troupe.Worker.Plane.Commands do
             prompt: params["prompt"],
             terms: terms_of(params["terms"]) |> with_managed(params["managed"]),
             personal_tools: params["personal_tools"],
+            # Whether the agent's file tools refuse a file changed since it read it.
+            refuse_stale_writes: params["refuse_stale_writes"],
             # The worker profile's per-tool rules, each with the profile that wrote it.
             permission_rules: params["permission_rules"],
             # What makes the session sensitive and what a sensitive one is refused: the

@@ -162,6 +162,80 @@ defmodule Troupe.Tools.FileToolsTest do
     end
   end
 
+  # #1349: a file the agent read and somebody changed since is not written over; the tool
+  # says what it holds now, which then counts as read.
+  describe "a write after somebody else's change" do
+    setup %{root: root, ctx: ctx} do
+      File.write!(Path.join(root, "plan.md"), "one\ntwo\n")
+      assert {:ok, _} = ReadFile.run(%{"path" => "plan.md"}, ctx)
+      File.write!(Path.join(root, "plan.md"), "one\ntwo\nthe person's line\n")
+      :ok
+    end
+
+    test "edit_file is refused with the file as it is now, and goes through from it", %{root: root, ctx: ctx} do
+      ctx = %{ctx | watcher: self()}
+      edit = %{"path" => "plan.md", "old_string" => "two", "new_string" => "TWO"}
+
+      assert {:error, refused} = EditFile.run(edit, ctx)
+      assert refused =~ "plan.md changed since you last read it, so nothing was written"
+      assert refused =~ "one\ntwo\nthe person's line\n"
+      assert File.read!(Path.join(root, "plan.md")) == "one\ntwo\nthe person's line\n"
+      refute_received {:expect_write, _path, _hash}
+
+      assert {:ok, _} = EditFile.run(edit, ctx)
+      assert File.read!(Path.join(root, "plan.md")) == "one\nTWO\nthe person's line\n"
+    end
+
+    test "write_file is refused too, and the agent's own write is what it read next", %{root: root, ctx: ctx} do
+      assert {:error, refused} = WriteFile.run(%{"path" => "plan.md", "content" => "mine"}, ctx)
+      assert refused =~ "changed since you last read it"
+      assert File.read!(Path.join(root, "plan.md")) == "one\ntwo\nthe person's line\n"
+
+      assert {:ok, _} = WriteFile.run(%{"path" => "plan.md", "content" => "mine"}, ctx)
+      assert {:ok, _} = EditFile.run(%{"path" => "plan.md", "old_string" => "mine", "new_string" => "ours"}, ctx)
+      assert File.read!(Path.join(root, "plan.md")) == "ours"
+    end
+
+    test "a file too large to show is refused by its size and hash, to be read again", %{ctx: ctx} do
+      ctx = %{ctx | config: %Troupe.Config{tool_output_limit: 8}}
+
+      assert {:error, refused} = WriteFile.run(%{"path" => "plan.md", "content" => "mine"}, ctx)
+      assert refused =~ "It is 26 bytes now (sha256:"
+      assert refused =~ "Read it again with read_file before you write."
+      refute refused =~ "the person's line"
+
+      # Not shown, so not read: refused again until it is.
+      assert {:error, _again} = WriteFile.run(%{"path" => "plan.md", "content" => "mine"}, ctx)
+      assert {:ok, _} = ReadFile.run(%{"path" => "plan.md"}, ctx)
+      assert {:ok, _} = WriteFile.run(%{"path" => "plan.md", "content" => "mine"}, ctx)
+    end
+
+    test "a file removed since is refused once, then made anew", %{root: root, ctx: ctx} do
+      File.rm!(Path.join(root, "plan.md"))
+
+      assert {:error, refused} = WriteFile.run(%{"path" => "plan.md", "content" => "anew"}, ctx)
+      assert refused =~ "plan.md was removed since you last read it"
+      refute File.exists?(Path.join(root, "plan.md"))
+
+      assert {:ok, _} = WriteFile.run(%{"path" => "plan.md", "content" => "anew"}, ctx)
+      assert File.read!(Path.join(root, "plan.md")) == "anew"
+    end
+
+    test "refuse_stale_writes: false writes over it as before", %{root: root, ctx: ctx} do
+      ctx = %{ctx | config: %Troupe.Config{refuse_stale_writes: false}}
+
+      assert {:ok, _} = WriteFile.run(%{"path" => "plan.md", "content" => "mine"}, ctx)
+      assert File.read!(Path.join(root, "plan.md")) == "mine"
+    end
+
+    test "another agent's read is its own", %{root: root, ctx: ctx} do
+      other = %{ctx | agent_path: ["root", "helper"]}
+
+      assert {:ok, _} = WriteFile.run(%{"path" => "plan.md", "content" => "the helper's"}, other)
+      assert File.read!(Path.join(root, "plan.md")) == "the helper's"
+    end
+  end
+
   describe "list_files" do
     test "globs and skips ignored paths", %{root: root, ctx: ctx} do
       File.write!(Path.join(root, ".gitignore"), "_build/\n*.beam\n")

@@ -103,7 +103,7 @@ tools included.
 
 ## The GUI and the VS Code extension (pnpm)
 
-340 packages, from `clients/gui/pnpm-lock.yaml` and `clients/vscode/pnpm-lock.yaml`,
+376 packages, from `clients/gui/pnpm-lock.yaml` and `clients/vscode/pnpm-lock.yaml`,
 build and test tools included; the VS Code extension's are all build and test tools. A
 package's builds for one operating system and processor, such as esbuild's, are checked
 and not listed: each is under its parent's licence, and which of them are installed
@@ -129,6 +129,24 @@ depends on the machine.
 | `@braintree/sanitize-url` | MIT |
 | `@bramus/specificity` | MIT |
 | `@chevrotain/types` | Apache-2.0 |
+| `@codemirror/autocomplete` | MIT |
+| `@codemirror/commands` | MIT |
+| `@codemirror/lang-css` | MIT |
+| `@codemirror/lang-go` | MIT |
+| `@codemirror/lang-html` | MIT |
+| `@codemirror/lang-javascript` | MIT |
+| `@codemirror/lang-json` | MIT |
+| `@codemirror/lang-markdown` | MIT |
+| `@codemirror/lang-python` | MIT |
+| `@codemirror/lang-rust` | MIT |
+| `@codemirror/lang-yaml` | MIT |
+| `@codemirror/language` | MIT |
+| `@codemirror/legacy-modes` | MIT |
+| `@codemirror/lint` | MIT |
+| `@codemirror/search` | MIT |
+| `@codemirror/state` | MIT |
+| `@codemirror/streamparser` | MIT |
+| `@codemirror/view` | MIT |
 | `@csstools/color-helpers` | MIT-0 |
 | `@csstools/css-calc` | MIT |
 | `@csstools/css-color-parser` | MIT |
@@ -145,6 +163,19 @@ depends on the machine.
 | `@jridgewell/resolve-uri` | MIT |
 | `@jridgewell/sourcemap-codec` | MIT |
 | `@jridgewell/trace-mapping` | MIT |
+| `@lezer/common` | MIT |
+| `@lezer/css` | MIT |
+| `@lezer/go` | MIT |
+| `@lezer/highlight` | MIT |
+| `@lezer/html` | MIT |
+| `@lezer/javascript` | MIT |
+| `@lezer/json` | MIT |
+| `@lezer/lr` | MIT |
+| `@lezer/markdown` | MIT |
+| `@lezer/python` | MIT |
+| `@lezer/rust` | MIT |
+| `@lezer/yaml` | MIT |
+| `@marijn/find-cluster-break` | MIT |
 | `@mermaid-js/parser` | MIT |
 | `@napi-rs/keyring` | MIT |
 | `@oxc-project/types` | MIT |
@@ -232,9 +263,11 @@ depends on the machine.
 | `cli-cursor` | MIT |
 | `cli-spinners` | MIT |
 | `cockatiel` | MIT |
+| `codemirror-lang-elixir` | Apache-2.0 |
 | `commander` | MIT |
 | `core-util-is` | MIT |
 | `cose-base` | MIT |
+| `crelt` | MIT |
 | `css-tree` | MIT |
 | `csstype` | MIT |
 | `cytoscape` | MIT |
@@ -340,6 +373,7 @@ depends on the machine.
 | `katex` | MIT |
 | `khroma` | Unknown |
 | `layout-base` | MIT |
+| `lezer-elixir` | Apache-2.0 |
 | `lie` | MIT |
 | `lightningcss` | MPL-2.0 |
 | `lodash-es` | MIT |
@@ -417,6 +451,7 @@ depends on the machine.
 | `string_decoder` | MIT |
 | `strip-ansi` | MIT |
 | `structured-source` | BSD-2-Clause |
+| `style-mod` | MIT |
 | `stylis` | MIT |
 | `textextensions` | Artistic-2.0 |
 | `tinybench` | MIT |
@@ -441,6 +476,7 @@ depends on the machine.
 | `version-range` | Artistic-2.0 |
 | `vite` | MIT |
 | `vitest` | MIT |
+| `w3c-keyname` | MIT |
 | `w3c-xmlserializer` | MIT |
 | `webidl-conversions` | BSD-2-Clause |
 | `whatwg-mimetype` | MIT |

@@ -20,6 +20,12 @@ defmodule Troupe.Plane.Web.Artifacts.CSP do
 
   What a page may load is also read at publish (`sources/1`), so a page that loads what this
   policy blocks is named to its publisher from these same lists, never from a second copy.
+
+  **A view** (`Troupe.Plane.Views`), the page an MCP server's `ui://` resource is, runs under
+  this same policy with one difference: `connect-src` also names the origins the resource
+  declared (`connectDomains`), as `policy/2` writes it and `connects?/2` reads it. Nothing
+  else widens: no script, style, image, frame or sandbox flag from a declaration, and a view
+  that declares nothing has this policy exactly.
   """
 
   @behaviour Plug
@@ -46,15 +52,72 @@ defmodule Troupe.Plane.Web.Artifacts.CSP do
   # and this host answers none readably.
   @sandbox ["allow-scripts", "allow-popups", "allow-popups-to-escape-sandbox", "allow-downloads"]
 
-  @doc "The policy, as the header carries it, framed by `plane` (an origin) or by nothing."
-  @spec policy(String.t() | nil) :: String.t()
-  def policy(plane) do
-    (@loads ++
-       [
-         {"frame-ancestors", [plane || "'none'"]},
-         {"sandbox", @sandbox}
-       ])
+  @doc """
+  The policy, as the header carries it, framed by `plane` (an origin) or by nothing; with
+  `connect`, a view's declared origins added to `connect-src` and nothing else changed.
+  """
+  @spec policy(String.t() | nil, [String.t()]) :: String.t()
+  def policy(plane, connect \\ []) do
+    @loads
+    |> List.keyreplace("connect-src", 0, {"connect-src", sources("connect-src") ++ connect})
+    |> Kernel.++([{"frame-ancestors", [plane || "'none'"]}, {"sandbox", @sandbox}])
     |> Enum.map_join("; ", fn {directive, sources} -> Enum.join([directive | sources], " ") end)
+  end
+
+  @doc """
+  An origin a view may declare for `connect-src`: `https://` or `wss://`, a host and an
+  optional port, nothing after it; a host may start with `*.` for its subdomains, as the
+  MCP Apps specification allows. `:error` for anything else, which a publish refuses with
+  the declaration named: a scheme alone, `*`, a path, `http:` (but on this machine), a
+  quote or a space would each widen the policy past one site or break the header.
+  """
+  @host ~r/\A(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\z/
+
+  @spec origin(term()) :: {:ok, String.t()} | :error
+  def origin(declared) when is_binary(declared) do
+    with %URI{scheme: scheme, host: host, port: port, path: path} = uri <-
+           declared |> String.trim() |> String.downcase() |> URI.parse(),
+         %URI{query: nil, fragment: nil, userinfo: nil} <- uri,
+         true <- scheme in ~w(https wss) or (scheme in ~w(http ws) and local?(host)),
+         true <- path in [nil, "", "/"],
+         true <- is_binary(host) and Regex.match?(@host, host) do
+      at = if port && port != URI.default_port(scheme), do: ":#{port}", else: ""
+      {:ok, "#{scheme}://#{host}#{at}"}
+    else
+      _no -> :error
+    end
+  end
+
+  def origin(_declared), do: :error
+
+  defp local?(host), do: host in ["localhost", "127.0.0.1"]
+
+  @doc """
+  Whether a view whose `connect-src` adds `declared` (each from `origin/1`) may connect to
+  `address` as a browser reads the header: the same scheme and host, or a subdomain of a
+  `*.` host, and the same port.
+  """
+  @spec connects?([String.t()], String.t()) :: boolean()
+  def connects?(declared, address) when is_binary(address) do
+    case URI.parse(address) do
+      %URI{scheme: scheme, host: host, port: port} when is_binary(scheme) and is_binary(host) ->
+        Enum.any?(declared, &covers?(&1, String.downcase(scheme), String.downcase(host), port))
+
+      _other ->
+        false
+    end
+  end
+
+  def connects?(_declared, _address), do: false
+
+  defp covers?(declared, scheme, host, port) do
+    %URI{scheme: own, host: pattern, port: own_port} = URI.parse(declared)
+
+    own == scheme and own_port == port and
+      case pattern do
+        "*." <> parent -> String.ends_with?(host, "." <> parent)
+        exact -> exact == host
+      end
   end
 
   @doc """

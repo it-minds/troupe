@@ -791,11 +791,21 @@ jobs:
       - name: The committed desktop icons are the mask
         run: pnpm icons:check
 
+      # A native build refuses an npm package of Tauri and its crate on different minors,
+      # and says so a quarter of an hour in; the two lockfiles say it at once.
+      - name: Tauri's npm packages and crates are on the same minors
+        run: pnpm tauri:check
+
       - run: pnpm typecheck
 
       # The protocol client has to be built before the app typechecks against its types
       # in a clean checkout, and building it is most of what `pnpm build` does anyway.
       - run: pnpm build
+
+      # The plane serves the code editor from files committed beside it, since its image has
+      # no Node: an editor changed without `pnpm editor` would reach a deployment stale.
+      - name: The plane's copy of the code editor is the editor's build
+        run: pnpm editor:check
 
       - run: pnpm test
         id: test

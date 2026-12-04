@@ -47,6 +47,7 @@ COPY packages/bench/package.json packages/bench/
 COPY packages/test-support/package.json packages/test-support/
 COPY apps/desktop/package.json apps/desktop/
 COPY apps/console/package.json apps/console/
+COPY apps/editor/package.json apps/editor/
 RUN pnpm install --frozen-lockfile
 
 COPY . .

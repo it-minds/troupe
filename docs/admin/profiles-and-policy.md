@@ -51,6 +51,7 @@ gitops mode a manifest names its image, and a release reaches the workers with a
 | `repositoryOverridesBundle` | `true` lets a working copy's agents and skills replace the bundle's, and Troupe's built-in agents, of the same name ([a profile's options](profile-options.md#a-repositorys-agents-and-skills-on-a-pod)) |
 | `personalTools` | `allow` (the default) or `forbid`: whether a person may offer a session on these pods the tools of MCP servers they signed in to on their own machine ([a profile's options](profile-options.md#a-persons-own-tools-on-a-pod)) |
 | `memoryProposals` | `false` refuses every proposal its sessions make to a team's or the organisation's memory; absent, the platform setting decides ([a profile's options](profile-options.md#proposals-to-shared-memory-from-a-pod)) |
+| `refuseStaleWrites` | `false` has an agent's `write_file` and `edit_file` on these pods write over a file that changed since it last read it; absent or `true`, such a write is refused and the agent shown what the file holds now ([sessions](../user/sessions.md#a-file-you-and-the-agent-both-change)). Read at every activation, like `personalTools`: no pod restarts |
 | `permissions` | per-tool `deny`, `ask` and `allow` rules every session on these pods obeys ([a profile's options](profile-options.md#per-tool-rules-on-a-profile)) |
 | `agents` | which agents exist on these pods, built-ins included: `allow` and `deny` lists of names, a grant narrowing only what they leave ([a profile's options](profile-options.md#which-agents-a-profile-has)) |
 | `github.*` | what a session's token may do on GitHub beyond cloning (`permissions`, [github.md §5](github.md#5-let-a-profile-reach-github)) and how far the fix loop goes (`allowPublic`, `denyPaths`, `maxPushes`, `maxRuns`, `maxAttempts`, [github.md §7](github.md#7-how-far-a-run-may-go)), and how many repositories a session holds (`maxRepositories`, [§6](github.md#6-name-a-repository)) |
@@ -379,6 +380,10 @@ repository, what a manifest may and may not hold, and how to switch a running pl
 
 - **Sessions per pod** sizes everything: a pod holds a process tree per *active* session
   and nothing per dormant one. The size class sets it.
+- **Size from what happened.** A profile's page, under *How it was used*, says for the last
+  day, week or thirty days how many sessions ran at once, how long it stood at its ceiling,
+  how full its pods were, how long people waited, and a pod's memory and CPU by the sessions
+  on it ([monitoring.md](monitoring.md#how-a-profiles-pods-were-used)).
 - **Disk**: placement skips a pod above 80 % disk; the worker evicts caches above 70 %.
 - **`+Q`**: every BEAM here sets its port table by hand (`*.maxPorts`, 65536), because a
   container runtime's `RLIMIT_NOFILE` would make it 1.5 GB.

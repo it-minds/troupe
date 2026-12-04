@@ -1,0 +1,34 @@
+{
+  "$id": "https://troupe.dev/schema/v1/commands/view.call.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "arguments": {
+      "type": "object"
+    },
+    "command_id": {
+      "type": "string"
+    },
+    "server": {
+      "type": "string"
+    },
+    "session_id": {
+      "type": "string"
+    },
+    "tool": {
+      "type": "string"
+    },
+    "view": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "command_id",
+    "server",
+    "session_id",
+    "tool",
+    "view"
+  ],
+  "title": "view.call",
+  "type": "object"
+}

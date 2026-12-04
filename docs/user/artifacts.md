@@ -303,6 +303,10 @@ shows only its own files". Publish the image with the document and point to it r
 Opening one signs you in to that host through the plane, until an hour after the last page
 or file you read there. If you open an artifact's address, or follow a link to one, while signed out, you are sent to the console to
 sign in first, and it brings you straight back to the artifact.
+The address then ends in `/v<n>/~<key>/`: a key for you to that version's files, so its
+stylesheet and script load in every browser, cookies blocked or not. The key lasts an hour
+from when the page was loaded. A page left open longer that loads another file is refused
+it ("This page's key to its files has expired"); reload the page for a fresh key.
 
 **In the desktop app**, *Artifacts* in the rail is the same gallery, read from the plane the
 app is signed in to, or through this computer's daemon and its sign-in when the app is not:
@@ -360,6 +364,25 @@ installation points npm at its mirror (`npm config set registry <url>`, or
 `registry=` in an `.npmrc`). The three packages are MIT-licensed, as is Vite, which the
 template does not use (each package's registry metadata, read on 2026-12-03). They are
 dependencies of the agent's workspace, not of Troupe.
+
+## A page that works with the session
+
+Some MCP servers draw a page for a tool's result (MCP Apps, specification 2026-01-26): a form,
+a chart, a list to pick from. Under such a call the console and the app in a browser show
+**Show its view**, which frames the page under the call; the terminal shows the call's text
+and a line with the view's link, and the desktop window opens the link in your browser. A
+view belongs to its session: it is not in the gallery, and it goes when the session goes.
+
+A view may ask to run one of its server's tools. Each time it asks, you see the tool, its
+server and the arguments, and it runs only on **Run it**, as you and under the session's
+rules; **Don't run** runs nothing and tells the page so. No answer stands for the next call.
+What a view ran is a line in the transcript, never something the agent reads.
+
+An agent's page can do the same: an artifact with an `mcp-app.json` beside its `index.html`,
+`{"bridge": "mcp-apps", "server": "<one of the session's servers>"}`, is opened as a view of
+its session as well, and its calls go to that server. The page speaks MCP Apps over
+`postMessage`; its scripts are its own files, as for any page here. What a view may reach is
+in [the administrator's page on views](../admin/artifacts.md).
 
 ## Where a file goes
 

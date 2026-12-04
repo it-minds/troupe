@@ -46,7 +46,7 @@ defmodule Troupe.Worker.Auth do
   @session_methods ~w(
     subscribe unsubscribe session.list session.events
     session.get commands.list commands.run
-    input.send turn.cancel profile.switch approval.respond question.answer todo.edit
+    input.send turn.cancel profile.switch approval.respond question.answer todo.edit view.call
     session.proposal.answer
     shell.run shell.cancel
     session.goal.set session.goal.get session.goal.clear
@@ -79,7 +79,7 @@ defmodule Troupe.Worker.Auth do
                     me.notifications.handle.set me.notifications.test
                     me.notifications.channel.put me.notifications.channel.delete
                     me.notifications.channel.test
-                    me.news me.news.dismiss)
+                    me.news me.news.dismiss view.open editor.open)
 
   @enforce_keys [:worker_id]
   defstruct [:worker_id, :issuer, jwks: %{"keys" => []}, acl: %{}, revoked: MapSet.new()]

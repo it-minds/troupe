@@ -41,7 +41,8 @@ helm show crds "$chart" --version "$version" | kubectl apply --server-side --for
 
 Until they are applied, the API server does not know a profile field the release adds, such
 as `spec.sensitive` ([sensitive sessions](sensitive-sessions.md)) or a server's `actingFor` in
-`spec.mcpServers` ([naming the person behind an MCP call](mcp-acting-for.md)), and prunes it from every
+`spec.mcpServers` ([naming the person behind an MCP call](mcp-acting-for.md)) or
+`spec.refuseStaleWrites` ([profiles and policy](profiles-and-policy.md#1-what-an-administrator-sets)), and prunes it from every
 resource written: a repository's manifest that sets it loses it. A CRD the API server refuses fails here, before anything
 else changes, with the rule it refused. Fix nothing by hand: a refusal is a defect in the release; stay where you are and
 report it.
@@ -109,6 +110,14 @@ grant above; nothing more to do. Rolled back, the old plane takes a person's own
 the organisation's channels: it lists them to administrators by host, offers them to everybody,
 and posts everybody's events to one its owner made on by default. Delete them first where you
 roll back: `DELETE FROM notification_channels WHERE user_id IS NOT NULL`.
+
+**A migration that adds two tables and two columns.** `fleet_history` (#1343) adds the
+plane's record of how each profile's pods were used, `fleet_minutes` and
+`fleet_pod_minutes`, and `workers.memory_bytes` and `workers.cpu_millicores`; nothing that
+was there changes. The record starts empty at the upgrade and fills a minute at a time; a
+worker from before the upgrade sends no memory or CPU until it is replaced. Rolled back,
+the old plane ignores both tables and records nothing; the rows stay until the next upgrade
+sweeps them.
 
 ## 4. What to watch
 

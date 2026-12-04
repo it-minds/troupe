@@ -1,0 +1,143 @@
+/* The editor's page: the app's design tokens (the desktop app's generated `tokens.css`, one
+   source for every colour), its code face and its UI face, and the frame's layout: the open
+   files along the top, a line for what needs saying, the text, and a foot that says where
+   the cursor is and whether the file is saved. The fonts are inlined into this file by the
+   build, since a page whose origin is null cannot read a font file in CORS mode. */
+
+@import "@fontsource/dm-mono/latin-400.css";
+@import "@fontsource/figtree/latin-400.css";
+@import "@fontsource/figtree/latin-600.css";
+@import "../../desktop/src/tokens.css";
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: var(--bg-panel);
+  color: var(--text-body);
+  font: var(--t-ui);
+}
+
+.editor {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-px);
+  background: var(--bg-sunken);
+  border-bottom: var(--bw-hairline) solid var(--border-hairline);
+}
+.tabs:empty {
+  display: none;
+}
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-1) 0 0;
+  border-bottom: var(--bw-marker) solid transparent;
+  max-width: 100%;
+}
+.tab[data-active="true"] {
+  background: var(--bg-panel);
+  border-bottom-color: var(--frame-accent);
+}
+.tab button {
+  font: var(--t-ui-small);
+  color: var(--text-secondary);
+  background: none;
+  border: none;
+  min-height: 30px;
+  cursor: pointer;
+}
+.tab[data-active="true"] .tab-name {
+  color: var(--text-primary);
+}
+.tab-name {
+  padding: 0 var(--space-1) 0 var(--space-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tab-close {
+  padding: 0 var(--space-1);
+  color: var(--text-muted);
+}
+.tab button:hover {
+  color: var(--text-primary);
+}
+.tab button:focus-visible,
+.notice button:focus-visible {
+  outline: var(--bw-focus) solid var(--focus);
+  outline-offset: -2px;
+}
+.mark {
+  font: var(--t-micro);
+  color: var(--text-muted);
+}
+.mark.dirty {
+  color: var(--frame-accent);
+}
+.mark.outside {
+  color: var(--offline-fg);
+}
+
+.notice {
+  padding: var(--space-2) var(--space-3);
+  background: var(--offline-bg);
+  color: var(--offline-fg);
+  border-bottom: var(--bw-hairline) solid var(--offline-bd);
+  font: var(--t-ui-small);
+}
+.notice p {
+  margin: 0;
+}
+.notice button {
+  font: var(--t-ui-small);
+  color: var(--text-primary);
+  background: var(--bg-raised);
+  border: var(--bw-hairline) solid var(--border-strong);
+  border-radius: var(--radius-xs);
+  padding: var(--space-half) var(--space-2);
+  margin-left: var(--space-1);
+  cursor: pointer;
+}
+
+.cm-host {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.cm-host[hidden] {
+  display: none;
+}
+
+.empty {
+  flex: 1;
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--text-muted);
+  font: var(--t-ui);
+}
+.empty[hidden] {
+  display: none;
+}
+
+.foot {
+  padding: var(--space-1) var(--space-3);
+  background: var(--bg-sunken);
+  border-top: var(--bw-hairline) solid var(--border-hairline);
+  color: var(--text-muted);
+  font: var(--t-ui-small);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.foot:empty {
+  display: none;
+}

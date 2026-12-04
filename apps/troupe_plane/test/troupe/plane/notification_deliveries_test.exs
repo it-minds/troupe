@@ -13,8 +13,8 @@ defmodule Troupe.Plane.NotificationDeliveriesTest do
 
   import Phoenix.ConnTest
 
-  alias Troupe.Plane.{FakeWatch, Notifications, OIDC, Sessions, Tokens}
-  alias Troupe.Plane.Notifications.{Delivery, Events}
+  alias Troupe.Plane.{FakeWatch, Identity, Notifications, OIDC, Sessions, Tokens}
+  alias Troupe.Plane.Notifications.{Deliveries, Delivery, Events}
   alias Troupe.Plane.Remote.Watch
   alias Troupe.Protocol.Token
 
@@ -55,6 +55,47 @@ defmodule Troupe.Plane.NotificationDeliveriesTest do
       end
 
       assert eventually(fn -> states(context.bo) == ~w(delivered delivered delivered) end)
+    end
+
+    test "of a session given to the team are told to each member and each person invited, never to others",
+         context do
+      ada = person("ada@example.test", ["engineering"])
+      eve = person("eve@example.test", ["docs"])
+      cy = person("cy@example.test", ["docs"])
+      team = Identity.get_team("engineering")
+
+      {:ok, _} =
+        Sessions.create(%{
+          id: "s-shared",
+          owner_subject: context.bo.subject,
+          profile: "dev",
+          team_id: team.id,
+          visibility: "team"
+        })
+
+      {:ok, _} = Sessions.grant_access("s-shared", eve.subject, "collaborator")
+
+      for user <- [context.bo, ada, eve, cy], do: FakeWatch.open(user.subject)
+
+      assert :ok =
+               Events.session(%{
+                 "session_id" => "s-shared",
+                 "epoch" => 1,
+                 "event" => "waiting",
+                 "key" => "call:c-9",
+                 "state" => "waiting",
+                 "reason" => "question"
+               })
+
+      for subject <- ~w(bo@example.test ada@example.test eve@example.test) do
+        assert_receive {:told, ^subject, "notifications.event",
+                        %{"id" => "s-shared:call:c-9", "session_id" => "s-shared"}},
+                       5_000
+      end
+
+      refute_receive {:told, "cy@example.test", _, _}, 300
+      assert eventually(fn -> Repo.aggregate(Delivery, :count) == 3 end)
+      assert Sessions.readers(Sessions.get("s-bo")) == ["bo@example.test"]
     end
 
     test "wait for an app of theirs to open, and are delivered once it takes them", context do
@@ -212,6 +253,48 @@ defmodule Troupe.Plane.NotificationDeliveriesTest do
 
       assert {:error, :invalid} = Events.session(report("said_something", "seq:1", "idle", nil))
       assert Repo.aggregate(Delivery, :count) == 0
+    end
+  end
+
+  describe "a delivery left pending by a stop" do
+    test "is ended undelivered with the reason once nothing has touched it for the stale period",
+         context do
+      now = DateTime.utc_now()
+
+      row = fn key, touched ->
+        %{
+          id: Ecto.UUID.generate(),
+          user_id: context.bo.id,
+          key: key,
+          event: "waiting",
+          instance: "app",
+          session_id: "s-bo",
+          team: "engineering",
+          payload: %{},
+          state: "pending",
+          attempts: 1,
+          inserted_at: touched,
+          updated_at: touched
+        }
+      end
+
+      # The task that was making the attempts died with the plane; the other is still being
+      # tried, its last attempt a moment ago.
+      Repo.insert_all(Delivery, [
+        row.("s-bo:dead", DateTime.add(now, -11 * 60, :second)),
+        row.("s-bo:live", DateTime.add(now, -20, :second))
+      ])
+
+      assert Deliveries.end_stale(now) == 1
+      assert Deliveries.end_stale(now) == 0
+
+      assert %{"result" => %{"deliveries" => listed}} =
+               rpc(context.bo, "me.notifications.deliveries", %{})
+
+      by_state = Map.new(listed, &{&1["state"], &1})
+      assert %{"reason" => reason} = by_state["undelivered"]
+      assert reason =~ "the plane stopped before this was sent"
+      assert %{"reason" => nil} = by_state["pending"]
     end
   end
 

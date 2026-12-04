@@ -166,6 +166,38 @@ defmodule Troupe.Plane.NotificationWebhooksTest do
       assert [%{"type" => "Action.OpenUrl", "url" => "/app#/session/s-sample"}] = card["actions"]
     end
 
+    test "teams mentions a person who has a handle, by the card's msteams.entities, and names nobody who has none" do
+      values = Template.sample("engineering", "Ada Lovelace", "ada@example.test")
+
+      card = fn handle ->
+        {:ok, body} = Template.render(Template.preset_text("teams", handle), values)
+        hd(Jason.decode!(body)["attachments"])["content"]
+      end
+
+      mentioned = card.("ada@example.test")
+      assert Template.check(Template.preset_text("teams", "ada@example.test")) == :ok
+      assert mentioned["version"] == "1.4"
+
+      assert mentioned["msteams"] == %{
+               "entities" => [
+                 %{
+                   "type" => "mention",
+                   "text" => "<at>Ada Lovelace</at>",
+                   "mentioned" => %{"id" => "ada@example.test", "name" => "Ada Lovelace"}
+                 }
+               ]
+             }
+
+      assert Enum.any?(mentioned["body"], &(&1["text"] =~ "<at>Ada Lovelace</at>"))
+
+      for none <- [nil, ""] do
+        plain = card.(none)
+        refute Map.has_key?(plain, "msteams")
+        refute inspect(plain) =~ "<at>"
+        assert plain["body"] |> Enum.map(& &1["type"]) == ~w(TextBlock TextBlock FactSet)
+      end
+    end
+
     test "slack is text and blocks of sections and contexts in mrkdwn" do
       body = filled("slack")
 
@@ -184,6 +216,45 @@ defmodule Troupe.Plane.NotificationWebhooksTest do
                body["attachments"]
 
       assert Enum.all?(fields, &match?(%{"short" => true, "title" => _, "value" => _}, &1))
+    end
+
+    test "each names the escape its text needs, and a title with & < > is filled by it" do
+      assert Template.escape("slack") == "slack-mrkdwn"
+      assert Template.escape("rocketchat") == "rocketchat-markdown"
+      assert Template.escape("teams") == nil
+      assert Template.escape("troupe") == nil
+
+      title = "<fix> & <test> *bold* [x](y)"
+      handle = "<@U123>"
+      link = "https://example.test/app?a=1&b=2"
+
+      values =
+        Map.merge(Template.sample("engineering", "Sam", handle), %{
+          "session_title" => title,
+          "link" => link
+        })
+
+      fill = fn preset ->
+        {:ok, body} =
+          Template.render(Template.preset_text(preset), values, Template.escape(preset))
+
+        body
+      end
+
+      slack = fill.("slack")
+      assert slack =~ "&lt;fix&gt; &amp; &lt;test&gt;"
+      refute slack =~ "<fix>"
+      assert slack =~ "<@U123>"
+      assert slack =~ link
+
+      rocket = Jason.decode!(fill.("rocketchat"))
+      assert hd(rocket["attachments"])["text"] =~ ~S|<fix\> & <test\> \*bold\* \[x\](y)|
+      assert hd(rocket["attachments"])["title_link"] == link
+      assert rocket["text"] =~ handle
+
+      for plain <- ~w(troupe teams) do
+        assert fill.(plain) =~ "<fix> & <test>"
+      end
     end
 
     test "troupe carries every placeholder under its own name" do
@@ -275,6 +346,45 @@ defmodule Troupe.Plane.NotificationWebhooksTest do
       assert Jason.decode!(sent)["event"] == "waiting"
     end
 
+    test "removing a team removes its channels, their keys and their choices, and says so in the audit",
+         context do
+      assert {:ok, %{"channel" => %{"name" => "docs-chat"}}} =
+               keep(context.root, %{
+                 "name" => "docs-chat",
+                 "url" => context.url <> "/docs",
+                 "team" => "docs"
+               })
+
+      assert {:ok, %{"channel" => %{"name" => "everyone"}}} =
+               keep(context.root, %{"name" => "everyone", "url" => context.url <> "/all"})
+
+      %Instance{} = docs = Instances.get("docs-chat")
+      kept = Instances.get("everyone")
+      key = Instances.transit_name(docs)
+      assert {:ok, _} = TransitHmac.hmac(key, "probe")
+
+      rpc(context.di, "me.notifications.set", %{
+        "event" => "waiting",
+        "instance" => "docs-chat",
+        "enabled" => true
+      })
+
+      assert {:ok, _} = Admin.team_disable(context.root, "docs")
+
+      assert Instances.get("docs-chat") == nil
+      assert {:error, _} = TransitHmac.hmac(key, "probe")
+      refute Repo.exists?(from(p in Preference, where: p.instance == "docs-chat"))
+
+      # An organisation's channel is no team's and stays, with its key.
+      assert %Instance{} = Instances.get("everyone")
+      assert {:ok, _} = TransitHmac.hmac(Instances.transit_name(kept), "probe")
+
+      assert Enum.any?(Audit.list(), fn entry ->
+               entry.action == "notification.channel.delete" and entry.subject_id == "docs-chat" and
+                 entry.detail["reason"] == "team removed"
+             end)
+    end
+
     test "deletes one, with everybody's choices and handles for it and its key", context do
       {:ok, _} =
         keep(context.root, %{"name" => "everyone", "url" => context.url})
@@ -337,6 +447,12 @@ defmodule Troupe.Plane.NotificationWebhooksTest do
       assert text =~ "Waiting for you"
       assert text =~ "waiting for an answer"
       assert text =~ "bo@example.test"
+
+      assert [%{"type" => "mention", "text" => at, "mentioned" => %{"id" => "bo@example.test"}}] =
+               card["msteams"]["entities"]
+
+      assert at =~ ~r/^<at>.+<\/at>$/
+      assert Enum.any?(card["body"], &(&1["text"] =~ at))
       assert text =~ ~s(Fix the \\"login\\" page)
       assert [%{"url" => "/app#/session/s-bo"}] = card["actions"]
 

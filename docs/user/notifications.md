@@ -23,9 +23,10 @@ them.
 
 ## Who sends them
 
-- **Your platform sends its own.** A session on the platform tells its owner that it waits
-  for them, ended a turn or stopped a loop, and a trigger's run tells the people it names
-  that it ended. The platform says so itself, whether or not an app of yours has that
+- **Your platform sends its own.** A session on the platform tells everyone who may read it
+  (its owner, the people it was shared with, and its team's members where it is given to the
+  team) that it waits, ended a turn or stopped a loop, each by their own choices, and a
+  trigger's run tells the people it names that it ended. The platform says so itself, whether or not an app of yours has that
   session open, so an app that is open anywhere hears it, and a browser of yours that takes
   Web Push hears it with the app closed, where your platform has Web Push on
   ([web-push.md](../admin/web-push.md)). An app reading the session does not say it a
@@ -97,7 +98,8 @@ its name.
 - **Told**: an app or a browser of yours took it.
 - **Not told**: it was tried three times, the second about ten seconds after the first and
   the third about thirty seconds after that, and nothing took it. The reason is beside it,
-  most often that no app of yours was open then. The session's list still says what happened.
+  most often that no app of yours was open then, or that the plane was stopped before it
+  was sent. The session's list still says what happened.
 - **Gone**: the browser it was for no longer takes Web Push, and the platform has forgotten
   that browser; or the chat channel answered that it no longer exists.
 - **Being tried**: it is between two attempts.

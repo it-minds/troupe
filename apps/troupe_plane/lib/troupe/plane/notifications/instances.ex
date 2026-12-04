@@ -51,6 +51,11 @@ defmodule Troupe.Plane.Notifications.Instances do
   def list,
     do: Repo.all(from(i in Instance, where: is_nil(i.user_id), order_by: i.name, preload: :team))
 
+  @doc "The instances of one team, by name: administrators' and people's own are never a team's."
+  @spec of_team(Team.t()) :: [Instance.t()]
+  def of_team(%Team{id: id}),
+    do: Repo.all(from(i in Instance, where: i.team_id == ^id, order_by: i.name, preload: :team))
+
   @doc "Those of `teams` and the organisation's, by name: what a team admin administers."
   @spec list_for([Team.t()]) :: [Instance.t()]
   def list_for(teams) do
@@ -342,12 +347,21 @@ defmodule Troupe.Plane.Notifications.Instances do
     :ok
   end
 
-  @doc "The template an instance posts: its own, or its preset's."
-  @spec template(Instance.t()) :: String.t()
-  def template(%Instance{template: template}) when is_binary(template), do: template
+  @doc """
+  The template an instance posts: its own, or its preset's, which for a person with a
+  `handle` may be the one that mentions them (the `teams` preset).
+  """
+  @spec template(Instance.t(), String.t() | nil) :: String.t()
+  def template(instance, handle \\ nil)
+  def template(%Instance{template: template}, _handle) when is_binary(template), do: template
 
-  def template(%Instance{preset: preset}),
-    do: Template.preset_text(preset || Template.default_preset())
+  def template(%Instance{preset: preset}, handle),
+    do: Template.preset_text(preset || Template.default_preset(), handle)
+
+  @doc "The escape an instance's values are filled with: its preset's, none for a template of its own."
+  @spec escape(Instance.t()) :: String.t() | nil
+  def escape(%Instance{template: template}) when is_binary(template), do: nil
+  def escape(%Instance{preset: preset}), do: Template.escape(preset || Template.default_preset())
 
   # -- a person's handle ------------------------------------------------------------------
 

@@ -135,16 +135,21 @@ export function visit(hash: string): void {
  */
 export function opener(deployment: () => FakeDeployment, props: AppProps = {}): { open(hash: string, who?: Person): Promise<void>; close(): void } {
   let unmount: (() => void) | null = null;
+  const close = (): void => {
+    unmount?.();
+    unmount = null;
+  };
   return {
     async open(hash, who = PEOPLE.alice) {
+      // A test that opens the console again (as another person, say) must not leave the
+      // first one mounted: it would keep reading a plane the test then stops, show its
+      // error in the page the next test reads, and answer that test's lookups first.
+      close();
       await signedInAs(deployment(), who);
       visit(hash);
       unmount = render(createElement<AppProps>(App, props)).unmount;
     },
-    close() {
-      unmount?.();
-      unmount = null;
-    },
+    close,
   };
 }
 

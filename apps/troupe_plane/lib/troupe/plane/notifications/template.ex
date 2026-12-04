@@ -30,6 +30,17 @@ defmodule Troupe.Plane.Notifications.Template do
   code: `troupe` (each placeholder under its own name, the default), `slack`, `teams` and
   `rocketchat`. Each says which vendor format it follows, as of when, and where that is
   documented; an instance names one, or carries a copy of one edited into its own.
+
+  ## Escaping
+
+  Filling escapes a value as JSON always. A chat tool reads more than JSON in a text, so a
+  preset may name a second escape, `"escape"` in its file: `slack-mrkdwn` turns `&`, `<`
+  and `>` into `&amp;`, `&lt;` and `&gt;`, which Slack reads as markup (`<url|text>` a link,
+  `<@id>` a mention), and `rocketchat-markdown` puts a backslash before the characters
+  Rocket.Chat's Markdown reads as emphasis, code, a link or a quote. It is applied to every
+  value but `handle`, which is how a person asks to be mentioned, and `link`, a URL the
+  plane wrote. `troupe` and `teams` name none: their texts are not markup. A template of an
+  instance's own is filled with JSON escaping alone.
   """
 
   alias Troupe.Plane.Notifications.Events
@@ -38,6 +49,7 @@ defmodule Troupe.Plane.Notifications.Template do
   @presets ~w(troupe slack teams rocketchat)
   @default "troupe"
   @max_bytes 16_384
+  @unescaped ~w(handle link)
 
   @doc "Every placeholder a template may use, in the order a reader would want them."
   @spec placeholders() :: [String.t()]
@@ -66,8 +78,7 @@ defmodule Troupe.Plane.Notifications.Template do
   @doc "One preset, read from its file."
   @spec preset(String.t()) :: map()
   def preset(name) when name in @presets do
-    file = Path.join(:code.priv_dir(:troupe_plane), "notification_presets/#{name}.json")
-    data = file |> File.read!() |> Jason.decode!()
+    data = preset_file(name)
 
     %{
       "name" => data["name"],
@@ -79,9 +90,34 @@ defmodule Troupe.Plane.Notifications.Template do
     }
   end
 
-  @doc "The template text a preset is."
-  @spec preset_text(String.t()) :: String.t()
-  def preset_text(name), do: preset(name)["template"]
+  @doc "The escape a preset names for its values (`\"slack-mrkdwn\"`), or `nil` where it names none."
+  @spec escape(String.t() | nil) :: String.t() | nil
+  def escape(nil), do: nil
+
+  def escape(name) when name in @presets, do: name |> preset_file() |> Map.get("escape")
+
+  def escape(_name), do: nil
+
+  @doc "The template text a preset is, the one for a person who has entered a `handle` where the preset has one."
+  @spec preset_text(String.t(), String.t() | nil) :: String.t()
+  def preset_text(name, handle \\ nil) do
+    data = preset_file(name)
+
+    template =
+      if is_binary(handle) and handle != "" and data["template_with_handle"],
+        do: data["template_with_handle"],
+        else: data["template"]
+
+    Jason.encode!(template, pretty: true)
+  end
+
+  defp preset_file(name) do
+    :troupe_plane
+    |> :code.priv_dir()
+    |> Path.join("notification_presets/#{name}.json")
+    |> File.read!()
+    |> Jason.decode!()
+  end
 
   # -- the rule ---------------------------------------------------------------------------
 
@@ -183,26 +219,40 @@ defmodule Troupe.Plane.Notifications.Template do
   The body a template makes of `values` (placeholder to text): every string filled, and the
   document written out as JSON. The template is one `check/1` passed.
   """
-  @spec render(String.t(), %{String.t() => String.t() | nil}) ::
+  @spec render(String.t(), %{String.t() => String.t() | nil}, String.t() | nil) ::
           {:ok, String.t()} | {:error, String.t()}
-  def render(text, values) do
+  def render(text, values, escape \\ nil) do
     with :ok <- check(text) do
-      {:ok, text |> Jason.decode!() |> fill(values) |> Jason.encode!()}
+      {:ok, text |> Jason.decode!() |> fill(values, escape) |> Jason.encode!()}
     end
   end
 
-  defp fill(%{} = map, values),
-    do: Map.new(map, fn {key, value} -> {key, fill(value, values)} end)
+  defp fill(%{} = map, values, escape),
+    do: Map.new(map, fn {key, value} -> {key, fill(value, values, escape)} end)
 
-  defp fill(list, values) when is_list(list), do: Enum.map(list, &fill(&1, values))
+  defp fill(list, values, escape) when is_list(list),
+    do: Enum.map(list, &fill(&1, values, escape))
 
-  defp fill(string, values) when is_binary(string) do
+  defp fill(string, values, escape) when is_binary(string) do
     Regex.replace(~r/\{\{([a-z_]+)\}\}/, string, fn _whole, name ->
-      to_string(Map.get(values, name) || "")
+      value = to_string(Map.get(values, name) || "")
+      if name in @unescaped, do: value, else: escaped(value, escape)
     end)
   end
 
-  defp fill(other, _values), do: other
+  defp fill(other, _values, _escape), do: other
+
+  defp escaped(value, "slack-mrkdwn") do
+    value
+    |> String.replace("&", "&amp;")
+    |> String.replace("<", "&lt;")
+    |> String.replace(">", "&gt;")
+  end
+
+  defp escaped(value, "rocketchat-markdown"),
+    do: Regex.replace(~r/[\\*_~`\[\]>]/, value, "\\\\\\0")
+
+  defp escaped(value, _none), do: value
 
   @doc """
   The values one event fills a template with, for `person` (their display name) and their

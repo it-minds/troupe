@@ -23,6 +23,9 @@
     "icons": "tsx scripts/icons.ts",
     "social-card": "tsx scripts/social-card.ts",
     "icons:check": "tsx scripts/icons.ts --check",
+    "tauri:check": "tsx scripts/tauri-versions.ts",
+    "editor": "pnpm --filter @troupe/editor build && tsx scripts/editor-plane.ts",
+    "editor:check": "pnpm --filter @troupe/editor build && tsx scripts/editor-plane.ts --check",
     "first-token": "tsx scripts/first-token.ts"
   },
   "devDependencies": {

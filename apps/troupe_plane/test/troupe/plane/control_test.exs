@@ -514,6 +514,56 @@ defmodule Troupe.Plane.ControlTest do
                call(mine, "session.artifact.about", %{"session_id" => "s-elsewhere"})
     end
 
+    # Issue #1350: a tool's `ui://` page, read by the pod from its server, kept as a view of a
+    # session this pod holds; and a page published with the bridge's manifest, a view too.
+    test "keeps a view for a session this pod holds, and an artifact with the manifest is one", %{port: port} do
+      Application.put_env(:troupe_plane, :base_url, "https://plane.example.test")
+      on_exit(fn -> Application.delete_env(:troupe_plane, :base_url) end)
+
+      mine = enrolled(port, "dev-token", "troupe-w-dev-0")
+      answer_index(mine, [])
+      [here] = Fleet.list_workers("dev")
+
+      team = team_with_grant("engineering", "dev", name: "engineering")
+      ada = person("ada@example.test", ["engineering"])
+      {:ok, _} = Sessions.create(%{id: "s-ada-v", owner_subject: ada.subject, profile: "dev", team_id: team.id})
+      {:ok, _} = started_on("s-ada-v", here)
+
+      view = %{
+        "session_id" => "s-ada-v",
+        "server" => "notes",
+        "tool" => "show_notes",
+        "call_id" => "call-1",
+        "uri" => "ui://notes/board",
+        "html" => "<p>Notes</p>",
+        "connect_domains" => ["https://api.example.test"]
+      }
+
+      assert {:ok, %{"id" => "vw_" <> _ = id, "link" => link, "blocked" => []}} =
+               call(mine, "session.view.publish", view)
+
+      assert link == "https://plane.example.test/console#/views/#{id}"
+
+      assert {:error, %{"message" => "not_found"}} =
+               call(mine, "session.view.publish", Map.put(view, "session_id", "s-elsewhere"))
+
+      assert {:error, %{"message" => "conflict"}} =
+               call(mine, "session.view.publish", Map.put(view, "epoch", 9))
+
+      page = %{
+        "session_id" => "s-ada-v",
+        "title" => "Board",
+        "kind" => "html",
+        "files" => [
+          %{"path" => "index.html", "bytes" => Base.encode64("<h1>Board</h1>")},
+          %{"path" => "mcp-app.json", "bytes" => Base.encode64(~s({"bridge": "mcp-apps", "server": "notes"}))}
+        ]
+      }
+
+      assert {:ok, %{"view" => %{"id" => "vw_" <> _, "server" => "notes"}}} =
+               call(mine, "session.artifact.publish", page)
+    end
+
     # Issue #920: a person attaching one of their artifacts to a message in a pod's session.
     # The files go down to the pod for the session's workspace, read as the person who asked,
     # and only for someone who steers the session.

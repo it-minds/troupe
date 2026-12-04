@@ -795,7 +795,7 @@ evoked where nothing is set and there was a sign-in. */
     this.token = opts.token ?? "daemon-token";
     // A daemon writes a person's lasting rule from an approval and fetches an artifact into a
     // session's workspace from its plane (troupe #920).
-    this.capabilities = opts.capabilities ?? { blobs: true, tools: true, approval_allow_always: true, fs_upload_artifact: true, checkpoints: true, lifespans: true };
+    this.capabilities = opts.capabilities ?? { blobs: true, tools: true, approval_allow_always: true, fs_upload_artifact: true, fs_upload_expected_hash: true, checkpoints: true, lifespans: true };
     this.osUser = opts.osUser ?? "ada";
     this.modelSettings = opts.modelSettings ?? true;
     this.overrides = opts.overrides ?? [];
@@ -1949,7 +1949,7 @@ evoked where nothing is set and there was a sign-in. */
         if (!session) return reply(ws, id, null, { code: -32005, message: "not_found" });
         const path = String(params["path"] ?? "");
         const file = this.files.get(path);
-        const doc = session.scratch.read(path) ?? (file === undefined ? null : { path, content: file, size: file.length, hash: "sha256:fake" });
+        const doc = session.scratch.read(path) ?? (file === undefined ? null : { path, content: file, size: file.length, hash: agentHash(file) });
         return doc ? reply(ws, id, doc) : reply(ws, id, null, { code: -32005, message: "not_found" });
       }
 
@@ -1975,10 +1975,21 @@ evoked where nothing is set and there was a sign-in. */
         }
         const path = String(params["path"] ?? "");
         const content = String(params["content"] ?? "");
-        this.uploads.push({ session: sessionId, path, content });
         const relative = path.replace(/^session:\//, "");
+        // With `expected_hash` (troupe #1349), a file that holds anything else is not written
+        // over: `conflict` with what it holds now.
+        const expected = params["expected_hash"];
+        const current = this.files.get(relative);
+        if (typeof expected === "string" && (current === undefined || agentHash(current) !== expected)) {
+          const data =
+            current === undefined
+              ? { reason: `${relative} is gone since it was read; nothing was written`, path: relative, hash: null, size: null }
+              : { reason: `${relative} changed since it was read; nothing was written`, path: relative, hash: agentHash(current), size: current.length, content: current };
+          return reply(ws, id, null, { code: -32006, message: "conflict", data });
+        }
+        this.uploads.push({ session: sessionId, path, content });
         this.files.set(relative, content);
-        return reply(ws, id, { path: relative, bytes: new TextEncoder().encode(content).length });
+        return reply(ws, id, { path: relative, bytes: new TextEncoder().encode(content).length, hash: agentHash(content) });
       }
 
       case "commands.list":

@@ -522,6 +522,14 @@ defmodule Troupe.Config.Schema do
           field: :tool_output_limit,
           label: "tool output limit"
         ),
+        spec(
+          "refuse_stale_writes",
+          :boolean,
+          "write_file and edit_file refuse a file that changed since the agent last read it, " <>
+            "and show what it holds now.",
+          default: true,
+          field: :refuse_stale_writes
+        ),
         spec("scratch_max_bytes", {:integer, 1}, "Bytes one document `show` puts on the session's scratchpad may hold.",
           default: 262_144,
           field: :scratch_max_bytes

@@ -23,7 +23,9 @@
 // one of their sessions on a worker; Client versions two of their clients' versions; Memory
 // the organisation's memory, and Ada's and Carol's own for a platform admin to read.
 // OFFER_AFTER_MS (15000 by default) later, a second laptop session is offered, which the list
-// shows as it is pushed; OFFER_AFTER_MS=0 for none. Artifacts has four: a page of the person's
+// shows as it is pushed; OFFER_AFTER_MS=0 for none. A profile's page draws How it was used from
+// a record made up for the period asked: busy in the working day, quiet at night, its pods'
+// places running out around midday. Artifacts has four: a page of the person's
 // own in two versions, a Markdown document of theirs to edit and share, somebody else's
 // Markdown the core team reads, and Ada's private page, on Every artifact. Who reads the
 // person's own is the Who reads it menu on its page (troupe #1238): the dev profile is granted
@@ -32,7 +34,7 @@
 import { readFileSync } from "node:fs";
 import { exampleAdmin } from "../packages/client/test/support/admin.js";
 import { FakeIdp } from "../packages/client/test/support/idp.js";
-import { FakePlane, SAMPLE_PICTURE, artifact } from "../packages/client/test/support/plane.js";
+import { FakePlane, GREETING_VIEW, SAMPLE_PICTURE, artifact } from "../packages/client/test/support/plane.js";
 import { FakeWorker } from "../packages/client/test/support/worker.js";
 
 const PEOPLE: Record<string, { subject: string; displayName: string }> = {
@@ -147,6 +149,39 @@ if (as.subject !== PEOPLE["carol"]!.subject) {
 }
 const everySession = admin.sessions.find((s) => s.id === "s-7f3a9c21");
 if (everySession) everySession.sensitive = { at: sensitiveAt, by: "mcp.records.lookup", how: "call" };
+// A tool's view (#1350): a call of a server's `greet` whose result has a page, framed under
+// the call by "Show its view" at an address this fake serves; ui/initialize is answered with
+// the theme, and its "Greet Bo" asks the person before it runs, every time. Its link,
+// #/views/vw_fake_greeting in the console, opens it on its own page.
+const greeting = plane.seed("ada@example.com", { title: "Greet the team", profile: "dev" });
+plane.invite(greeting.id, as.subject, "control", "ada@example.com", { ownerName: "Ada" });
+plane.viewPages.set("greeting", GREETING_VIEW);
+{
+  const opened = {
+    id: "vw_fake_greeting",
+    kind: "server",
+    server: "stub",
+    tool: "greet",
+    call_id: "call_greet",
+    title: "Greeting",
+    session_id: greeting.id,
+    url: `${plane.baseUrl}/ui/greeting/`,
+    link: `${plane.baseUrl}/console#/views/vw_fake_greeting`,
+    blocked: [],
+    expires_in: 7200,
+  };
+  worker.views.set(opened.id, opened);
+  plane.views.set(opened.id, opened);
+  const log = worker.sessions.get(greeting.id)!.log;
+  log.append("tool_call_started", { call_id: "call_greet", name: "mcp.stub.greet", args: { name: "Ada" } });
+  log.append("tool_call_completed", {
+    call_id: "call_greet",
+    name: "mcp.stub.greet",
+    ok: true,
+    content: "Hello, Ada!",
+    view: { id: opened.id, server: "stub", link: opened.link, blocked: [] },
+  });
+}
 const offerAfter = Number(process.env["OFFER_AFTER_MS"] ?? 15_000);
 if (offerAfter > 0) {
   setTimeout(() => plane.relay("ada@example.com", { id: "s-laptop-ledger", ownerName: "Ada", workspace: "ledger", shares: [{ subject: as.subject, role: "observe" }] }), offerAfter).unref?.();

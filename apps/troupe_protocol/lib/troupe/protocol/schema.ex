@@ -203,6 +203,16 @@ defmodule Troupe.Protocol.Schema do
         # what it meant to every reader written before there were two halves.
         "principal" => optional(:object)
       },
+      # A view's tool call the person approved (#1350): the server and its name for the tool,
+      # the view it came from, and whether it succeeded; never the arguments or the result,
+      # which the view alone was given.
+      "view_tool_called" => %{
+        "view" => required(:string),
+        "server" => required(:string),
+        "tool" => required(:string),
+        "ok" => required(:boolean),
+        "command_id" => optional(:string)
+      },
       "tool_call_completed" => %{
         "call_id" => required(:string),
         "name" => required(:string),
@@ -221,6 +231,12 @@ defmodule Troupe.Protocol.Schema do
         # A `publish_artifact`'s: what it published on the plane (#62), `id`, `version`,
         # `url`, `title` and `visibility`.
         "artifact" => optional(:object),
+        # A call that gave a view (#1350): an MCP tool whose `ui://` resource was kept on the
+        # plane, or a page published with the bridge's manifest. `id`, `server` (whose tools
+        # it calls), `link` (the console's page for it) and `blocked`. `view_error` instead
+        # where the view could not be kept, in a sentence.
+        "view" => optional(:object),
+        "view_error" => optional(:string),
         # Why a call that did not run was refused, where a client shows it apart from a
         # failure: `sensitive`, a sensitive session's rule. Absent on every other result.
         "refused" => optional(:string),
@@ -1214,6 +1230,18 @@ defmodule Troupe.Protocol.Schema do
         "id" => optional(:string),
         "content" => optional(:string)
       },
+      # A view's `tools/call` (#1350), relayed by the client that frames the view once the
+      # person approved it there: the tool of the session's MCP server `server` named
+      # `tool`, as that server names it, with `arguments`. `control`; the session's rules
+      # still refuse a tool they deny. Answers the MCP result, `content` and `isError`.
+      "view.call" => %{
+        "command_id" => required(:string),
+        "session_id" => required(:string),
+        "view" => required(:string),
+        "server" => required(:string),
+        "tool" => required(:string),
+        "arguments" => optional(:object)
+      },
       # Files, resolved through the session's mount table and scope-checked like every
       # other command. Reading is `observe`; putting a file into a workspace is steering
       # the session and needs `control`.
@@ -1227,11 +1255,16 @@ defmodule Troupe.Protocol.Schema do
       },
       # `content` at `path`; or, in its place, one of the person's artifacts (`artifact`, its
       # `version`, one `file` of it), whose files the server fetches from the plane into the
-      # folder `path` names (`session:/` where none is).
+      # folder `path` names (`session:/` where none is). With `content`, `expected_hash` is
+      # the file's hash as the client read it: a file that holds anything else is not
+      # written over, and the answer is `conflict` with what it holds. `idempotency_key`
+      # sent again with the same upload answers what the first answered.
       "fs.upload" => %{
         "session_id" => required(:string),
         "path" => optional(:string),
         "content" => optional(:string),
+        "expected_hash" => optional(:string),
+        "idempotency_key" => optional(:string),
         "artifact" => optional(:string),
         "version" => optional(:integer),
         "file" => optional(:string),
@@ -1564,6 +1597,11 @@ defmodule Troupe.Protocol.Schema do
       # `share` or `person`; a rollback to `version`; a pin of `version`, null for the newest.
       "artifact.get" => %{"id" => required(:string)},
       "artifact.open" => %{"id" => required(:string), "version" => optional(:integer)},
+      # A session's view (#1350), the plane's method sent on with the daemon's sign-in: an
+      # address on the artifacts host that shows it, for a person who may see the session.
+      "view.open" => %{"id" => required(:string)},
+      # Where the artifacts host serves the code editor for a session's files (#1351).
+      "editor.open" => %{},
       # One text file of a version (its entry where no path is named), for the terminal's frame.
       "artifact.read" => %{
         "id" => required(:string),

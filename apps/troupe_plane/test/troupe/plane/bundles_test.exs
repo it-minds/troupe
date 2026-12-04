@@ -509,6 +509,23 @@ defmodule Troupe.Plane.BundlesTest do
       assert pushed(pod, later, user)["personal_tools"] == "forbid"
     end
 
+    # #1349: whether the agent's file tools refuse a file changed since it was read rides the
+    # same way: on unless the profile says `refuseStaleWrites: false`.
+    test "the push says whether the profile's agents refuse a stale write", context do
+      {:ok, v1} = Bundles.publish("stable", %{"agents" => ["build"]}, announce: false)
+      pod = fake_pod(context.port, "dev-token", "troupe-w-dev-0")
+      user = granted_user()
+      before = dormant_session(user, "dev", v1.version)
+      later = dormant_session(user, "dev", v1.version)
+
+      assert pushed(pod, before, user)["refuse_stale_writes"] == true
+
+      spec = Map.put(Fleet.get_profile("dev").spec, "refuseStaleWrites", false)
+      {:ok, _} = Fleet.put_profile(%{name: "dev", spec: spec})
+
+      assert pushed(pod, later, user)["refuse_stale_writes"] == false
+    end
+
     # The team's idle timeout rides the same way, as the ladder resolves it, which is what
     # a client is told: a change reaches a session at its next wake, and a team row wider
     # than the platform now allows goes out at the platform's.

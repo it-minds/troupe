@@ -1,8 +1,10 @@
 # Monitoring and troubleshooting
 
 What the deployment tells you about itself, and the failures already seen. Health probes,
-Kubernetes conditions, the console, the audit log and JSON logs exist. **No metrics
-exporter, Prometheus endpoint or ServiceMonitor exists** anywhere in the repository.
+Kubernetes conditions, the console, the plane's own record of how each profile's pods were
+used, the audit log and JSON logs exist. **No metrics exporter, Prometheus endpoint or
+ServiceMonitor exists** anywhere in the repository; one is a later slice, reading the same
+figures as the record below.
 
 ## 1. Health endpoints
 
@@ -38,6 +40,30 @@ per profile its pods and load, per team its spend against its budget, and sessio
 read again every ten seconds. Pods, sessions, bundles (with adoption per pod),
 triggers, audit and settings each have a screen. Every screen is a call into
 `Troupe.Plane.Admin`, and `admin.overview` returns the same map to `/rpc` and `/mcp`.
+
+### How a profile's pods were used
+
+The plane keeps a row a profile a minute, and a row a pod a minute, for the days the
+setting *How long the record of the pods' use is kept* (`fleet_history_days`, 30 by
+default, 1 to 366) says; an hourly pass deletes what is older. A profile's minute holds,
+each the most the scaler saw in its four looks that minute: its pods heartbeating, the pods
+the scaler asked for, the places on pods taking sessions, sessions running, waiting and
+with a turn running (thinking or acting), and its ceiling; and, counted into the minute
+they happened in, scale-ups and scale-downs, sessions started at once and how long from the
+create or wake until the pod had them, sessions that waited for a place and how long, and
+sessions refused at the ceiling. A pod's minute holds its sessions and turns and its
+memory, CPU and disk as its heartbeat said; a worker reads memory and CPU from its
+container's cgroup v2 files (`memory.current`, `usage_usec` in `cpu.stat`) and sends none
+where they are not there. No person, session or team is in a row.
+
+A profile's page draws it under *How it was used*, for the last day, week or thirty days:
+sessions running against the places the pods had, the peak and typical sessions at once,
+the time at the ceiling, pod-hours, session-hours, how full the pods were, the starts,
+waits and refusals, and a pod's memory and CPU by the sessions on it, which is what a size
+class's requests and its sessions per pod are set from. `admin.fleet.history` answers the
+same for a period you name, to a platform admin for any profile and to a team admin for the
+profiles their teams are granted. About 1,440 rows a day for each profile and each pod:
+thirty days of ten profiles with three pods each is about 1.7 million small rows.
 
 ## 4. Audit log
 
@@ -80,7 +106,7 @@ Phoenix's own; nothing in a deployment attaches to them.
 
 | Mechanism | Numbers |
 |---|---|
-| Worker heartbeat | every 5 s over the control channel: capacity, bundle hash, version, active sessions, disk, draining |
+| Worker heartbeat | every 5 s over the control channel: capacity, bundle hash, version, active sessions, disk, draining, and memory and CPU where the container's cgroup says |
 | Lease | no heartbeat for 15 s and a pod is unhealthy and not placed on |
 | Placement | healthy, not draining, disk below 80 % |
 | Scale-down | after 2 min wanting fewer pods: the pods above the new count drained, turns given up to 5 min, the count lowered once they hold no active session |
@@ -88,6 +114,7 @@ Phoenix's own; nothing in a deployment attaches to them.
 | Worker disk | caches evicted above 70 %, checked every 30 s |
 | Dormancy | a session sleeps on the pod after its team's idle timeout (30 min unless the team or the platform sets another); sealed every 60 s and at a turn's end |
 | Caches | ledger sums 60 s per node; settings 5 s; provider JWKS until a bad signature |
+| Fleet record | the scaler's tick every 15 s writes the profile's minute; kept `fleet_history_days` (30), swept hourly |
 
 **A drain** (a scale-down, an upgrade, or `admin.pod.drain`) stops placing on the pod, lets
 running turns finish for up to the drain timeout (300 s by default), cancels any still running, then

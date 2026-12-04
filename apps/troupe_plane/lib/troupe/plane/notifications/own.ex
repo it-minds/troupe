@@ -149,18 +149,18 @@ defmodule Troupe.Plane.Notifications.Own do
 
   def test(%User{} = user, %{"preset" => preset}) when is_binary(preset) do
     if preset in Template.preset_names(),
-      do: preview(Template.preset_text(preset), user),
+      do: preview(Template.preset_text(preset), user, Template.escape(preset)),
       else: refused("preset", "is one of #{Enum.join(Template.preset_names(), ", ")}")
   end
 
   def test(%User{} = user, %{"template" => template}) when is_binary(template),
-    do: preview(template, user)
+    do: preview(template, user, nil)
 
   def test(_user, _params),
     do: refused("name", "names your channel to test, or give a preset or a template instead")
 
-  defp preview(template, user) do
-    case Webhook.preview(template, nil, Webhook.person(user), nil) do
+  defp preview(template, user, escape) do
+    case Webhook.preview(template, nil, Webhook.person(user), nil, escape) do
       {:ok, body} -> {:ok, %{"preview" => body, "delivered" => false, "reason" => nil}}
       {:error, reason} -> refused("template", reason)
     end

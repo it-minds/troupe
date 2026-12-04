@@ -50,7 +50,7 @@ defmodule Troupe.Gateway.Dispatch do
   alias Troupe.Protocol.Digest
   alias Troupe.Protocol.Error
   alias Troupe.Protocol.Event
-  alias Troupe.Session.{ClientTools, Log, Proposals}
+  alias Troupe.Session.{ClientTools, Log, Proposals, Writers}
   alias Troupe.Session.MCP, as: LocalMCP
   alias Troupe.Sessions.{Index, Title, Unseen}
   alias Troupe.Sessions.Lifespan, as: Lasting
@@ -161,6 +161,9 @@ defmodule Troupe.Gateway.Dispatch do
     # handler asks, as `shell.run` does.
     "session.proposal.answer" => :control,
     "todo.edit" => :control,
+    # A view's tool call the person approved where the view is shown (#1350): steering the
+    # session, as input is.
+    "view.call" => :control,
     # Presence says who is here, which every attached client is entitled to say and to
     # hear. It changes nothing, so it needs no more than a seat.
     "presence.set" => :observe,
@@ -255,6 +258,10 @@ defmodule Troupe.Gateway.Dispatch do
     # the plane gives it: reading one and opening it on its host, and the owner's controls.
     "artifact.get" => :observe,
     "artifact.open" => :observe,
+    # A session's view on the artifacts host, opened as an artifact is (#1350).
+    "view.open" => :observe,
+    # The code editor's address on the artifacts host, for the Files view (#1351).
+    "editor.open" => :observe,
     # One text file of a version, which the terminal reads a Markdown artifact from.
     "artifact.read" => :observe,
     "artifact.share" => :control,
@@ -350,7 +357,7 @@ defmodule Troupe.Gateway.Dispatch do
   # and after a create, whose session there was no id for before.
   @work ~w(input.send commands.run session.goal.set session.loop.start session.compact)
   @invites ~w(session.invite session.uninvite session.invites session.read_sealed)
-  @forwarded_artifacts ~w(artifact.get artifact.open artifact.read artifact.share artifact.unshare artifact.access.get artifact.access.set profile.teams artifact.comments artifact.comment artifact.comment.delete artifact.comment.edit people.search artifact.rollback artifact.pin artifact.put artifact.transfer)
+  @forwarded_artifacts ~w(artifact.get artifact.open artifact.read artifact.share artifact.unshare artifact.access.get artifact.access.set profile.teams artifact.comments artifact.comment artifact.comment.delete artifact.comment.edit people.search artifact.rollback artifact.pin artifact.put artifact.transfer view.open editor.open)
 
   defp local_only("remote.offer", params, context) do
     cond do
@@ -401,7 +408,7 @@ defmodule Troupe.Gateway.Dispatch do
   # An artifact is published on the plane and listed from it, so a client in Local only, or
   # a session under it, publishes and lists nothing.
   defp local_only(method, params, context)
-       when binary_part(method, 0, 9) == "artifact." or method in ["people.search", "profile.teams"] do
+       when binary_part(method, 0, 9) == "artifact." or method in ["people.search", "profile.teams", "view.open", "editor.open"] do
     if context.local_only or LocalOnly.session?(params["session_id"]),
       do:
         refuse_local_only(
@@ -610,29 +617,33 @@ defmodule Troupe.Gateway.Dispatch do
     end
   end
 
+  # `expected_hash` is the hash of the file as the client read it: a file that holds anything
+  # else now, or is gone, is not written over, and the answer is `conflict` with what it
+  # holds, the compare and the write one step. An `idempotency_key` sent again with the same
+  # upload answers what the first answered and writes nothing; a pod and a daemon keep a
+  # session's keys an hour, in memory.
   defp handle("fs.upload", params, context) do
     with {:ok, session_id} <- fetch(params, "session_id"),
          {:ok, path} <- fetch(params, "path"),
          {:ok, content} <- fetch(params, "content"),
+         {:ok, expected} <- optional_string(params, "expected_hash"),
+         {:ok, key} <- optional_string(params, "idempotency_key"),
          {:ok, workspace} <- workspace_of(session_id),
-         {:ok, resolved} <- resolve_path(workspace, path, :write),
-         :ok <- write_file(resolved, content) do
-      # Recorded by the actor who uploaded it, not by the session: a file that appeared
-      # in a workspace should name the person who put it there.
-      Log.append(
-        session_id,
-        ["root"],
-        :fs_changed,
-        %{
-          "path" => Workspace.relative(workspace, resolved),
-          "hash" =>
-            Digest.tagged(content),
-          "size" => byte_size(content)
-        },
-        actor(context)
-      )
+         {:ok, resolved} <- resolve_path(workspace, path, :write) do
+      asked = {resolved, expected, Digest.tagged(content)}
+      upload = fn -> upload(session_id, workspace, resolved, content, expected, context) end
 
-      {:ok, %{"path" => Workspace.relative(workspace, resolved), "bytes" => byte_size(content)}}
+      case Writers.once(session_id, key, asked, upload) do
+        {:error, :key_reused} ->
+          {:error,
+           Error.new(:invalid_params, %{
+             field: "idempotency_key",
+             reason: "this idempotency_key was sent with another upload in this session"
+           })}
+
+        answer ->
+          answer
+      end
     end
   end
 
@@ -1230,6 +1241,31 @@ defmodule Troupe.Gateway.Dispatch do
       case Proposals.answer(session_id, id, decision, actor(context)) do
         :ok -> {:ok, %{"accepted" => true, "id" => id, "decision" => decision}}
         {:error, reason} -> {:error, Error.new(:invalid_params, %{reason: reason})}
+      end
+    end
+  end
+
+  # A view's `tools/call`, which the client that shows the view relayed once the person said
+  # yes there (#1350). The session's root runs it through its own gate, so a tool its rules
+  # deny is refused; the answer is the MCP result the view is given.
+  defp handle("view.call", params, context) do
+    with {:ok, session_id} <- fetch(params, "session_id"),
+         {:ok, view} <- fetch(params, "view"),
+         {:ok, server} <- fetch(params, "server"),
+         {:ok, tool} <- fetch(params, "tool"),
+         {:ok, arguments} <- view_arguments(params["arguments"]),
+         :ok <- activate(session_id, context) do
+      call = %{view: view, server: server, tool: tool, arguments: arguments, command_id: params["command_id"]}
+
+      case Troupe.view_call(session_id, call, actor(context)) do
+        {:ok, %{ok?: ok, content: content}} ->
+          {:ok, %{"content" => [%{"type" => "text", "text" => content}], "isError" => not ok}}
+
+        {:error, :no_session} ->
+          {:error, Error.new(:not_found, %{kind: "session", id: session_id})}
+
+        {:error, {:refused, sentence}} ->
+          {:error, Error.new(:forbidden, %{reason: sentence})}
       end
     end
   end
@@ -2919,12 +2955,90 @@ defmodule Troupe.Gateway.Dispatch do
     end
   end
 
+  # Under the path's lock that every writer holding a hash takes, so this write never lands
+  # between another's compare and its write.
   defp write_file(path, content) do
-    File.mkdir_p!(Path.dirname(path))
+    case write_if(path, content, nil) do
+      {:ok, _previous} -> :ok
+      {:error, %Error{}} = error -> error
+    end
+  end
 
-    case File.write(path, content) do
-      :ok -> :ok
-      {:error, reason} -> {:error, Error.new(:internal_error, %{reason: to_string(reason)})}
+  # In place, so a file keeps its mode, as the agent's own file tools write.
+  defp write_if(path, content, expected) do
+    put = fn path, content ->
+      with :ok <- File.mkdir_p(Path.dirname(path)), do: File.write(path, content)
+    end
+
+    case Troupe.Paths.write_if(path, content, expected, write: put) do
+      {:error, reason} when is_atom(reason) ->
+        {:error, Error.new(:internal_error, %{reason: to_string(reason)})}
+
+      answer ->
+        answer
+    end
+  end
+
+  defp upload(session_id, workspace, resolved, content, expected, context) do
+    relative = Workspace.relative(workspace, resolved)
+
+    case write_if(resolved, content, expected) do
+      {:ok, _previous} ->
+        hash = Digest.tagged(content)
+
+        # Recorded by the actor who uploaded it, not by the session: a file that appeared
+        # in a workspace should name the person who put it there.
+        Log.append(
+          session_id,
+          ["root"],
+          :fs_changed,
+          %{"path" => relative, "hash" => hash, "size" => byte_size(content)},
+          actor(context)
+        )
+
+        {:ok, %{"path" => relative, "bytes" => byte_size(content), "hash" => hash}}
+
+      {:error, {:changed, current}} ->
+        Logger.info("troupe: fs.upload of #{relative} in #{session_id} refused: conflict")
+        {:error, Error.new(:conflict, conflict(relative, current))}
+
+      {:error, %Error{}} = error ->
+        error
+    end
+  end
+
+  # What a refused upload answers: the file as it is now, so the writer can merge and send
+  # again with this `hash`; its bytes only where they are text of at most a mebibyte, else
+  # `fs.read` reads them. A file that is gone has no hash and no size.
+  @conflict_content_max 1_048_576
+
+  defp conflict(relative, nil) do
+    %{
+      reason: "#{relative} is gone since it was read; nothing was written",
+      path: relative,
+      hash: nil,
+      size: nil
+    }
+  end
+
+  defp conflict(relative, current) do
+    data = %{
+      reason: "#{relative} changed since it was read; nothing was written",
+      path: relative,
+      hash: Digest.tagged(current),
+      size: byte_size(current)
+    }
+
+    if String.valid?(current) and byte_size(current) <= @conflict_content_max,
+      do: Map.put(data, :content, current),
+      else: data
+  end
+
+  defp optional_string(params, key) do
+    case Map.get(params, key) do
+      nil -> {:ok, nil}
+      value when is_binary(value) and value != "" -> {:ok, value}
+      _other -> {:error, Error.new(:invalid_params, %{field: key, reason: "#{key} must be a non-empty string"})}
     end
   end
 
@@ -3263,6 +3377,12 @@ defmodule Troupe.Gateway.Dispatch do
       {:error, sentence} -> {:error, Error.new(:invalid_params, %{field: "scope", reason: sentence})}
     end
   end
+
+  defp view_arguments(nil), do: {:ok, %{}}
+  defp view_arguments(%{} = arguments), do: {:ok, arguments}
+
+  defp view_arguments(_other),
+    do: {:error, Error.new(:invalid_params, %{field: "arguments", reason: "arguments is an object"})}
 
   defp build_edit("add", params) do
     with {:ok, content} <- fetch(params, "content") do

@@ -11,8 +11,9 @@ defmodule Troupe.Tools.WriteFile do
   @behaviour Troupe.Tool
 
   alias Troupe.Protocol.Digest
-  alias Troupe.{Session, Tool, Watch, Workspace}
+  alias Troupe.{Session, Tool, Workspace}
   alias Troupe.Session.Log
+  alias Troupe.Tools.Stale
 
   @impl Troupe.Tool
   def name, do: "write_file"
@@ -47,16 +48,19 @@ defmodule Troupe.Tools.WriteFile do
     with {:ok, path} <- Tool.fetch_string(args, "path"),
          {:ok, content} <- Tool.fetch_string(args, "content"),
          {:ok, resolved} <- Workspace.resolve(ctx.workspace, path, :write) do
-      # Tell the watcher before touching disk, or our own write triggers us.
-      Watch.expect_write(ctx.watcher, resolved, content)
+      # The watcher is told before the bytes touch disk, or our own write triggers us; a
+      # file that changed since the agent read it is not written over.
+      case Stale.write(ctx, resolved, content) do
+        :ok ->
+          relative = Workspace.relative(ctx.workspace, resolved)
+          :ok = maybe_ready(args["deliverable"], ctx, relative, resolved, content)
+          {:ok, "Wrote #{relative} (#{byte_size(content)} bytes)."}
 
-      with :ok <- File.mkdir_p(Path.dirname(resolved)),
-           :ok <- File.write(resolved, content) do
-        relative = Workspace.relative(ctx.workspace, resolved)
-        :ok = maybe_ready(args["deliverable"], ctx, relative, resolved, content)
-        {:ok, "Wrote #{relative} (#{byte_size(content)} bytes)."}
-      else
-        {:error, reason} -> {:error, "Could not write #{path}: #{:file.format_error(reason)}"}
+        {:error, changed} when is_binary(changed) ->
+          {:error, changed}
+
+        {:error, reason} ->
+          {:error, "Could not write #{path}: #{:file.format_error(reason)}"}
       end
     end
   end

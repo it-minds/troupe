@@ -722,6 +722,14 @@ const SETTINGS: Setting[] = [
     summary: "How many days an artifact is kept after it was last opened, published or changed, before it is removed whole. 0 is off: it is kept.",
     consequence: "Checked every hour; opening it starts the count again. It goes as a delete would, in the audit trail.",
   },
+  {
+    key: "fleet_history_days",
+    group: "fleet",
+    type: "integer",
+    fallback: 30,
+    summary: "How many days the plane keeps its record of each profile's pods and sessions, a row a minute, which each profile's page draws for sizing it.",
+    consequence: "Checked every hour: a minute older than this is deleted and cannot be had back. From 1 to 366 days.",
+  },
   { key: "issuer", group: "sign_in", type: "string", summary: "The identity provider's issuer URL.", consequence: "Wrong, and nobody signs in. Saved behind a check; reset puts the deployment's back." },
   { key: "client_id", group: "sign_in", type: "string", summary: "This plane's client id at the provider.", consequence: "The provider refuses a sign-in for a client it does not know." },
   { key: "client_secret", group: "sign_in", type: "string", secret: true, summary: "The client's secret, for the console's code exchange.", consequence: "Never shown. A blank field keeps it." },
@@ -806,6 +814,7 @@ const NAMING: Record<string, { label: string; unit: string; choices?: Array<{ va
   artifacts_public_links: { label: "Public links to artifacts", unit: "switch" },
   artifacts_keep_versions_days: { label: "Old versions of an artifact kept", unit: "days_or_off" },
   artifacts_keep_unopened_days: { label: "An artifact nobody opens kept", unit: "days_or_off" },
+  fleet_history_days: { label: "How long the record of the pods' use is kept", unit: "days" },
   issuer: { label: "Identity provider's issuer", unit: "url" },
   client_id: { label: "Client ID", unit: "text" },
   client_secret: { label: "Client secret", unit: "text" },
@@ -842,6 +851,7 @@ const GROUPS = [
   },
   { key: "sessions", title: "What a new session runs with", blurb: "Defaults for work started after the change." },
   { key: "artifacts", title: "What people may publish", blurb: "Pages and files people and their agents publish, for the organisation or a profile's people to open." },
+  { key: "fleet", title: "What the plane remembers of its pods", blurb: "A record of each profile's pods and sessions, a row a minute, that its page draws. No person, session or team is in it." },
   { key: "sign_in", title: "Where people sign in", blurb: "The identity provider, on its own screen." },
   { key: "deployment", title: "What this plane was deployed with", blurb: "Read-only here on purpose. Change them in the deployment and roll it." },
 ];
@@ -1234,6 +1244,8 @@ export class FakeAdmin {
   readonly audit: AuditEntry[] = [];
   /** Platform news: the messages written for everybody, which the fake plane's `me.news` reads too. */
   readonly news = new FakeNews();
+  /** An answer of a test's own to `admin.fleet.history`, by profile; the rest are made up. */
+  fleetRecords: Record<string, Record<string, unknown>> = {};
   /** The webhook notification channels, which the fake plane's `me.notifications` reads too. */
   readonly channels = new FakeChannels();
   /** Answer this method with this error instead: how a test sees a screen's error state. */
@@ -1597,6 +1609,16 @@ export class FakeAdmin {
 
       case "admin.profiles.list":
         return admin ? { result: this.profilesFor(subject).map((p) => this.profileJson(p)) } : notAdmin;
+
+      case "admin.fleet.history": {
+        if (!admin) return notAdmin;
+        const p = this.profilesFor(subject).find((x) => x.name === params["profile"]);
+        if (!p) return refuse(NOT_FOUND, "not_found", { profile: params["profile"] });
+        const from = Date.parse(String(params["from"] ?? ""));
+        const to = Date.parse(String(params["to"] ?? ""));
+        if (!Number.isFinite(from) || !Number.isFinite(to) || from >= to) return refuse(INVALID_PARAMS, "invalid_params", { reason: "from must be an ISO 8601 time before to" });
+        return { result: this.fleetHistory(p, from, to) };
+      }
 
       case "admin.provisioning.mode":
         return admin ? { result: { mode: this.mode, triggers: this.triggersHeld() ? "repository" : "plane" } } : notAdmin;
@@ -3242,6 +3264,86 @@ export class FakeAdmin {
   }
 
   // -- profiles and sessions --------------------------------------------------------
+
+  /**
+   * A profile's record of use, as `admin.fleet.history` answers it: made up rather than
+   * kept, the same for the same period, busy in the working day and quiet at night, the
+   * pods' places running out around midday, when a session waits. A profile with no pod
+   * has a record of nothing running. `fleetRecords` holds an answer of a test's own by profile.
+   */
+  private fleetHistory(p: FakeProfile, fromMs: number, toMs: number): Record<string, unknown> {
+    const kept = this.fleetRecords[p.name];
+    if (kept) return kept;
+    const minute = 60_000;
+    const start = Math.floor(fromMs / minute) * minute;
+    const span = Math.max(Math.floor((Math.floor(toMs / minute) * minute - start) / minute), 1);
+    const step = Math.max(Math.ceil(span / 1440), 1);
+    const perPod = p.sessions_per_pod || 4;
+    const pods = p.pods.filter((x) => !x.gone).length;
+    const places = pods * perPod;
+    const ceiling = p.max_sessions ?? null;
+    const minutes = [];
+    let sessionMinutes = 0;
+    let podMinutes = 0;
+    let atCeiling = 0;
+    let waits = 0;
+    for (let at = start; at < start + span * minute; at += step * minute) {
+      const hour = new Date(at).getUTCHours() + new Date(at).getUTCMinutes() / 60;
+      const day = hour >= 8 && hour < 17 ? Math.sin(((hour - 8) / 9) * Math.PI) : 0;
+      const active = places === 0 ? 0 : Math.min(places, Math.round(day * places * 1.1));
+      const full = places > 0 && active >= places;
+      const pending = full ? 1 : 0;
+      const waited = pending * step;
+      minutes.push({ at: new Date(at).toISOString(), minutes: step, pods, wanted: pods, capacity: places, active, pending, turns: Math.round(active / 3), ceiling, scale_ups: 0, scale_downs: 0, waits: waited, wait_ms_max: waited ? 41_000 : null, refused: 0 });
+      sessionMinutes += active * step;
+      podMinutes += pods * step;
+      if (ceiling !== null && active + pending >= ceiling) atCeiling += step;
+      waits += waited;
+    }
+    const actives = minutes.map((m) => m.active).sort((a, b) => a - b);
+    const peak = actives[actives.length - 1] ?? 0;
+    return {
+      profile: p.name,
+      from: new Date(start).toISOString(),
+      to: new Date(start + span * minute).toISOString(),
+      step_minutes: step,
+      kept_days: 30,
+      minutes,
+      summary: {
+        minutes: span,
+        peak_active: peak,
+        typical_active: actives[Math.floor((actives.length - 1) / 2)] ?? 0,
+        peak_turns: Math.round(peak / 3),
+        typical_turns: Math.round((actives[Math.floor((actives.length - 1) / 2)] ?? 0) / 3),
+        peak_pods: pods,
+        minutes_at_ceiling: atCeiling,
+        pod_hours: Math.round((podMinutes / 60) * 10) / 10,
+        session_hours: Math.round((sessionMinutes / 60) * 10) / 10,
+        turn_hours: Math.round((sessionMinutes / 180) * 10) / 10,
+        fill: places === 0 ? null : Math.round((sessionMinutes / (podMinutes * perPod)) * 1000) / 1000,
+        scale_ups: 0,
+        scale_downs: 0,
+        starts: Math.round(sessionMinutes / 45),
+        start_ms_typical: sessionMinutes ? 4_200 : null,
+        start_ms_max: sessionMinutes ? 9_800 : 0,
+        waits,
+        wait_ms_typical: waits ? 32_000 : null,
+        wait_ms_max: waits ? 41_000 : 0,
+        refused: 0,
+      },
+      by_sessions:
+        pods === 0
+          ? []
+          : Array.from({ length: perPod + 1 }, (_, n) => ({
+              sessions: n,
+              pod_minutes: Math.round(podMinutes / (perPod + 1)),
+              memory_bytes_peak: (520 + n * 410) * 1_048_576,
+              memory_bytes_typical: (480 + n * 350) * 1_048_576,
+              cpu_millicores_peak: 60 + n * 380,
+              cpu_millicores_typical: 25 + n * 140,
+            })),
+    };
+  }
 
   /** Every profile for a platform admin; a team admin's teams' granted ones for a team admin. */
   private profilesFor(subject: string): FakeProfile[] {

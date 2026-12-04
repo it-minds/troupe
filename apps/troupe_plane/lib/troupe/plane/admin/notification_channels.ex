@@ -168,6 +168,26 @@ defmodule Troupe.Plane.Admin.NotificationChannels do
     end
   end
 
+  @doc """
+  Forget every instance of `team` as `channel.delete` forgets one, key included, before the
+  team's row goes (the database would delete the rows and leave their keys in OpenBao).
+  Each is audited under `subject` as `notification.channel.delete` with the reason.
+  """
+  @spec delete_of_team(Troupe.Plane.Identity.Team.t(), String.t()) :: :ok
+  def delete_of_team(team, subject) do
+    for instance <- Instances.of_team(team) do
+      :ok = Instances.delete(instance)
+
+      {:ok, _} =
+        Audit.record(subject, "notification.channel.delete", instance.name, %{
+          "team" => team.name,
+          "reason" => "team removed"
+        })
+    end
+
+    :ok
+  end
+
   defp deletable(actor, %Instance{resource_generation: generation} = instance)
        when not is_nil(generation) do
     if Gitops.enabled?() do
@@ -211,7 +231,7 @@ defmodule Troupe.Plane.Admin.NotificationChannels do
 
       if send == false do
         team = instance.team && instance.team.name
-        preview(Instances.template(instance), team, person)
+        preview(Instances.template(instance), team, person, Instances.escape(instance))
       else
         {:ok, Webhook.test(instance, person, nil)}
       end
@@ -221,20 +241,21 @@ defmodule Troupe.Plane.Admin.NotificationChannels do
   def test(actor, nil, preset, nil, _send) when is_binary(preset) do
     with :ok <- admin(actor) do
       if preset in Template.preset_names(),
-        do: preview(Template.preset_text(preset), nil, actor_person(actor)),
+        do:
+          preview(Template.preset_text(preset), nil, actor_person(actor), Template.escape(preset)),
         else: refused("preset", "is one of #{Enum.join(Template.preset_names(), ", ")}")
     end
   end
 
   def test(actor, nil, nil, template, _send) when is_binary(template) do
-    with :ok <- admin(actor), do: preview(template, nil, actor_person(actor))
+    with :ok <- admin(actor), do: preview(template, nil, actor_person(actor), nil)
   end
 
   def test(_actor, _name, _preset, _template, _send),
     do: refused("name", "names the instance to test, or give a preset or a template instead")
 
-  defp preview(template, team, person) do
-    case Webhook.preview(template, team, person, nil) do
+  defp preview(template, team, person, escape) do
+    case Webhook.preview(template, team, person, nil, escape) do
       {:ok, body} -> {:ok, %{"preview" => body, "delivered" => false, "reason" => nil}}
       {:error, reason} -> refused("template", reason)
     end

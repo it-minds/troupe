@@ -94,6 +94,9 @@ defmodule Troupe.Plane.Artifacts do
   # The artifacts host's own sign-in, which a viewer renews by opening another from the
   # plane: an hour, and every request still checks who they are now.
   @viewer_seconds 3600
+  # A version's key to its files, in the address its page was answered at: an hour from the
+  # page's load, never renewed, so a page open longer is reloaded for a fresh one.
+  @files_seconds 3600
 
   @doc "The kinds an artifact may be."
   @spec kinds() :: [String.t()]
@@ -2802,6 +2805,55 @@ defmodule Troupe.Plane.Artifacts do
 
   def viewer(_cookie), do: :error
 
+  @files_salt "troupe artifact files"
+
+  @doc """
+  The key to one version of an artifact for `user`, made when their cookie (or a ticket, or a
+  link) names them at the version's entry: the version's number and a token signed for
+  `{user, artifact, version}`, which the artifacts host puts in the version's address so the
+  page's relative references carry it and its files need no cookie. `version` is a number or
+  `:current`, which the key pins to the number in force now. `:error` for an artifact `user`
+  may not see and a version that is not there.
+  """
+  @spec files_key(String.t(), pos_integer() | :current, User.t()) ::
+          {:ok, pos_integer(), String.t()} | :error
+  def files_key(id, version, %User{} = user) do
+    with {:ok, artifact} <- visible(id, user, platform_admin?(user)),
+         %Version{n: n} <- version_of(artifact, version) do
+      claims = %{"s" => user.subject, "a" => artifact.id, "v" => n}
+      {:ok, n, Plug.Crypto.sign(secret(), @files_salt, claims)}
+    else
+      _no -> :error
+    end
+  end
+
+  @doc """
+  Who a key from `files_key/3` names, for version `n` of artifact `id`: the viewer while they
+  are active, `:expired` for a genuine key past `files_seconds/0`, and `:error` for one that
+  is forged or made for another artifact or version. Whether the viewer may still see the
+  artifact is for `fetch/4` to read, at every request.
+  """
+  @spec files_viewer(String.t(), String.t(), pos_integer()) :: {:ok, User.t()} | :expired | :error
+  def files_viewer(key, id, n) when is_binary(key) do
+    case Plug.Crypto.verify(secret(), @files_salt, key, max_age: @files_seconds) do
+      {:ok, %{"s" => subject, "a" => ^id, "v" => ^n}} ->
+        case Identity.get_user(subject) do
+          %User{active: active} = user when active != false -> {:ok, user}
+          _gone -> :error
+        end
+
+      {:error, :expired} ->
+        :expired
+
+      _other ->
+        :error
+    end
+  end
+
+  @doc "How long a version's key from `files_key/3` opens its files, in seconds."
+  @spec files_seconds() :: pos_integer()
+  def files_seconds, do: @files_seconds
+
   @thumbnail_salt "troupe artifact thumbnail"
 
   # A card's picture address: signed for `user` and the version in force, under a salt of
@@ -2844,12 +2896,15 @@ defmodule Troupe.Plane.Artifacts do
 
   defp nonce, do: 16 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false)
 
-  # The plane's own secret, with salts of these two alone, so neither a ticket nor the
-  # artifacts host's cookie is anything the plane's own cookies would take, or the other way.
+  # The plane's own secret, with a salt for each thing signed with it, so no ticket, cookie,
+  # version's key or picture's address is anything the plane's own cookies would take, or
+  # another of them, or the other way.
   # The endpoint's name is only the key its config is under, so it is made from a string:
   # named as a module, it would tie this module to the endpoint, which compiles against the
-  # router, which reaches this module.
-  defp secret do
+  # router, which reaches this module. A session's view's address (`Troupe.Plane.Views`) is
+  # signed with it too, under a salt of its own.
+  @doc false
+  def secret do
     :troupe_plane
     |> Application.get_env(Module.concat(["Troupe.Plane.Web.Endpoint"]), [])
     |> Keyword.fetch!(:secret_key_base)

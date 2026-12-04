@@ -11,7 +11,7 @@ tool, holds no bot token and maps no accounts (Decision 1155).
 ## What is sent
 
 The same events the app is told of, for the people who chose the channel: a session waiting
-for its owner, a turn that ended, a loop that stopped, a trigger's run that ended or failed.
+for the people who may read it, a turn that ended, a loop that stopped, a trigger's run that ended or failed.
 **Lifecycle, never content**: what happened, in a line the plane writes, the session's team,
 id and title, a link that opens it, the person's name and their handle on the channel, and
 when. Never anything a session said.
@@ -72,15 +72,27 @@ inside a string, and is filled JSON-escaped, so no value can end its string or a
 `{{person}}` (the display name), `{{handle}}` (what the person entered for this channel,
 empty where nothing), `{{at}}`.
 
+Beyond JSON, a preset escapes what its chat tool reads as markup, in every value but
+`{{handle}}` (how a person asks to be mentioned) and `{{link}}`. **slack** turns `&`, `<` and
+`>` into `&amp;`, `&lt;` and `&gt;`, so a session title like `<fix> & <test>` shows as written
+and never becomes a link or a mention. **rocketchat** puts a backslash before `\`, `*`, `_`,
+`~`, `` ` ``, `[`, `]` and `>`, which its Markdown reads as emphasis, code, a link or a quote.
+**troupe** and **teams** escape nothing more: their texts are not markup. A template of your
+own is filled JSON-escaped alone; where it is a copy of the Slack or Rocket.Chat preset,
+a title with markup in it shows as that chat tool reads it.
+
 A template is refused when it is saved, with the line that says which placeholder broke the
 rule or where: one outside a string (`"n": {{event}}`), one that is not on the list, one in
 a key, a document that is not JSON. **Preview** shows it filled with a sample event; **Send
 a test** posts that sample to the URL once, signed (`admin.notification.channel.test`).
 
 A mention: Slack notifies a person only for `<@U0123ABC>`, their member ID, which they enter
-as their handle. The `teams` preset names the person by their handle in text; a real Teams
-mention needs the card's `msteams.entities`, which a template of your own can add where
-every person of the channel has entered their UPN.
+as their handle. The `teams` preset mentions a person who has entered a handle: the card
+carries the `msteams.entities` mention with the handle as the id, so it must be the e-mail
+address or UPN Teams knows them by, and names nobody in the text where none is entered. The
+plane keeps no account mapping; the handle is what the person typed. A template of your own
+is one template for everybody, so it mentions only if every person of the channel has entered
+a handle.
 
 ## The signature, for a relay
 
@@ -108,6 +120,10 @@ attempts in all, ten and then thirty seconds apart; a 429 waits what its `Retry-
 where that is longer. **A URL that answers 404 or 410 to every attempt is gone**: the channel
 is marked *Gone* on the console and nothing more is posted to it until it is given a new URL,
 which clears it. Any other answer ends the delivery `undelivered` at once, with the status.
+A delivery whose plane stopped between two attempts is ended `undelivered`, with that as the
+reason, once ten minutes have passed with no attempt (the scheduler's tick does it, so within
+half a minute of a plane that is back); it is not tried again, because a chat tool may not
+take a repeated `webhook-id` as the same message.
 Each person sees their own deliveries on their **Notifications** page; an administrator sees
 nobody's.
 

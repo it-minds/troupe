@@ -38,6 +38,12 @@
     },
     "timed_out": {
       "type": "boolean"
+    },
+    "view": {
+      "type": "object"
+    },
+    "view_error": {
+      "type": "string"
     }
   },
   "required": [

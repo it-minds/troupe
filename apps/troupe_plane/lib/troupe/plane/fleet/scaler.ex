@@ -61,12 +61,19 @@ defmodule Troupe.Plane.Fleet.Scaler do
 
   The clock lives on the row rather than in this process, so a failover does not reset it
   and leave a worker up for ever.
+
+  ## What each tick leaves behind
+
+  Every tick writes what it saw and decided into the profile's minute of the fleet's
+  record (`Troupe.Plane.Fleet.History`): the sessions and pods it counted, the pods it asked
+  for and from what, and whether that moved the count. Sizing a profile is then a question
+  about what happened rather than about what is running when somebody looks.
   """
 
   use GenServer
 
   alias Troupe.Plane.{ClusterPolicy, Fleet, Harness, Provision, Sessions, Singleton}
-  alias Troupe.Plane.Fleet.{Hosts, Profile, Provisioner, ScaleDown, SizeClass, Upgrade}
+  alias Troupe.Plane.Fleet.{History, Hosts, Profile, Provisioner, ScaleDown, SizeClass, Upgrade}
 
   require Logger
 
@@ -200,24 +207,43 @@ defmodule Troupe.Plane.Fleet.Scaler do
     plan = plan(profile, now)
     mark_smaller(profile, plan, now)
 
-    # Down only past pods that have been drained and hold nothing (Decision 731).
+    # Down only past pods that have been drained and hold nothing, so no session is ever
+    # taken away with the pod it was on.
     scale_down = ScaleDown.step(profile, plan)
     count = count(plan, scale_down)
     changed = (count != plan.have or unsent?(profile, count)) and write(profile, plan, count)
 
     # Before admitting, so placement already knows which pods are behind on an upgrade
-    # and puts a waiting session on a current one (Decision 726).
+    # and puts a waiting session on a current one.
     upgrade = Upgrade.step(profile)
 
     # Before the scaling and after it: a worker that came up two ticks ago has room now,
     # and a session that has been waiting for it should not wait another fifteen seconds
     # because this tick happened to change nothing.
+    admitted = admit(profile)
+    record(profile, plan, count, scaled(changed, count, plan.have), now)
+
     Map.merge(plan, %{
       changed: changed,
       scale_down: scale_down,
       upgrade: upgrade,
-      admitted: admit(profile)
+      admitted: admitted
     })
+  end
+
+  defp scaled(true, count, have) when count > have, do: :up
+  defp scaled(true, count, have) when count < have, do: :down
+  defp scaled(_changed, _count, _have), do: nil
+
+  # The profile's minute in the fleet's record, from what this tick decided on. A record that
+  # cannot be written is said, and the scaling it describes stands.
+  defp record(profile, plan, count, scaled, now) do
+    History.sample(profile, plan, count, scaled, now)
+  rescue
+    exception ->
+      Logger.warning(
+        "troupe plane: could not record #{profile.name}'s minute: #{Exception.message(exception)}"
+      )
   end
 
   # The count the profile may have now. Where a lower count removes no machine it is what

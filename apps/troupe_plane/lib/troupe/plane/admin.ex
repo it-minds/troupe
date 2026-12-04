@@ -58,7 +58,7 @@ defmodule Troupe.Plane.Admin do
 
   alias Troupe.Plane.Admin.{MCPCall, NotificationChannels}
   alias Troupe.Plane.Control.TLS
-  alias Troupe.Plane.Fleet.{Bundle, Extends, Provisioner, Scaler, SizeClass, Sweeper, Worker}
+  alias Troupe.Plane.Fleet.{Bundle, Extends, History, Provisioner, Scaler, SizeClass, Sweeper, Worker}
   alias Troupe.Plane.GitHub.Issue, as: GitHubIssue
   alias Troupe.Plane.GitHub.Issues, as: GitHubIssues
   alias Troupe.Plane.GitHub.Policy, as: GitHubPolicy
@@ -755,6 +755,59 @@ defmodule Troupe.Plane.Admin do
   """
   @spec size_classes() :: [String.t()]
   def size_classes, do: SizeClass.names()
+
+  @doc """
+  How a profile's pods were used from `from` to `to` (ISO 8601; the last day when both are
+  absent), from the plane's per-minute record (`Fleet.History`): the minutes, gathered into
+  steps of `step_minutes` so an answer has at most 1,440; what the period comes to (peak and
+  typical sessions, minutes at the ceiling, pod-hours, session-hours, how full the pods were,
+  starts, waits and refusals, scale-ups and scale-downs); and a pod's memory and CPU by the
+  sessions on it. A platform admin reads any profile, a team admin those their teams are
+  granted; another is not found, as `admin.profiles.list` leaves it out.
+  """
+  @spec fleet_history(actor(), String.t() | nil, String.t() | nil, String.t() | nil) :: result()
+  def fleet_history(actor, name, from, to) do
+    with :ok <- require_admin(actor),
+         {:ok, profile} <- readable_profile(actor, name),
+         {:ok, from, to} <- period(from, to) do
+      {:ok, History.read(profile.name, from, to)}
+    end
+  end
+
+  defp readable_profile(actor, name) when is_binary(name) do
+    case Enum.find(profiles_for(actor), &(&1.name == name)) do
+      nil -> {:error, Error.new(:not_found, %{profile: name})}
+      profile -> {:ok, profile}
+    end
+  end
+
+  defp readable_profile(_actor, _name),
+    do: {:error, Error.new(:invalid_params, %{reason: "profile names the profile to read"})}
+
+  # Both or neither; to after from. Neither is the day up to now.
+  defp period(nil, nil) do
+    to = DateTime.utc_now()
+    {:ok, DateTime.add(to, -86_400, :second), to}
+  end
+
+  defp period(from, to) do
+    with {:ok, from} <- instant(from, "from"),
+         {:ok, to} <- instant(to, "to") do
+      if DateTime.compare(from, to) == :lt,
+        do: {:ok, from, to},
+        else: {:error, Error.new(:invalid_params, %{reason: "from must be before to"})}
+    end
+  end
+
+  defp instant(text, name) when is_binary(text) do
+    case DateTime.from_iso8601(text) do
+      {:ok, at, _offset} -> {:ok, at}
+      {:error, _} -> {:error, Error.new(:invalid_params, %{reason: "#{name} is not an ISO 8601 time"})}
+    end
+  end
+
+  defp instant(_absent, name),
+    do: {:error, Error.new(:invalid_params, %{reason: "#{name} is needed when the other is given"})}
 
   @doc """
   What a profile's fields may be, from the lists the plane checks against: each provider
@@ -1901,8 +1954,9 @@ defmodule Troupe.Plane.Admin do
   Destructive, confirmed by typing the team's name. Every grant is revoked first, the way
   `team_revoke/3` does it — the team's sessions on each profile go read-only and the
   profile's projection of who may use it is re-rendered — and then the row goes, taking
-  the administrators, principals, triggers and group links with it. The people stay
-  people, the groups stay groups, and the sessions stay sessions with no team.
+  the administrators, principals, triggers, webhook notification channels (their signing
+  keys too) and group links with it. The people stay people, the groups stay groups, and
+  the sessions stay sessions with no team.
   `team_disable_preview/2` says how many of each and is meant to be shown first.
   """
   @spec team_disable(actor(), String.t()) :: result()
@@ -1920,6 +1974,7 @@ defmodule Troupe.Plane.Admin do
       # — that restriction is deliberate and this is not the place to lift it — and the
       # team's principals go with the team, so the triggers have to be gone first.
       Enum.each(Triggers.list(team), &Triggers.delete/1)
+      :ok = NotificationChannels.delete_of_team(team, actor.subject)
 
       case Identity.disable_team(team) do
         {:ok, _team} ->

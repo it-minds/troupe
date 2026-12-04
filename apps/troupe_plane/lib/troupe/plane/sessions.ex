@@ -1244,6 +1244,39 @@ defmodule Troupe.Plane.Sessions do
     |> Repo.all()
   end
 
+  @doc """
+  The subjects who may read `session`, the people `visible_to/2` would list it for: its
+  owner, everybody on its ACL, and, where it is given to its team, the team's members
+  (through the team's links, once each). A service principal is never among them: it has no
+  membership and the ACL names people.
+  """
+  @spec readers(Session.t()) :: [String.t()]
+  def readers(%Session{} = session) do
+    invited =
+      Repo.all(from(a in ACL, where: a.session_id == ^session.id, select: a.subject))
+
+    members =
+      if session.visibility == "team" and is_binary(session.team_id) do
+        Repo.all(
+          from(u in "users",
+            join: m in "memberships",
+            on: m.user_id == u.id,
+            join: l in "team_group_links",
+            on: l.group_id == m.group_id,
+            where: l.team_id == type(^session.team_id, :binary_id),
+            distinct: true,
+            select: u.subject
+          )
+        )
+      else
+        []
+      end
+
+    [session.owner_subject | invited ++ members]
+    |> Enum.reject(&(is_nil(&1) or String.starts_with?(&1, "svc:")))
+    |> Enum.uniq()
+  end
+
   # The teams whose shared sessions a user may see. A person's come from the identity
   # provider's groups; a service principal's is the one team that owns it, and it has no
   # `users` row to join through.

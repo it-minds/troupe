@@ -101,6 +101,24 @@ defmodule Troupe.Worker.PlaneLinkTest do
         end
       end, 10_000)
     end
+
+    test "a heartbeat carries the container's memory and CPU as its cgroup counts them", context do
+      cgroup = Path.join(context.base, "cgroup")
+      File.mkdir_p!(cgroup)
+      File.write!(Path.join(cgroup, "memory.current"), "536870912\n")
+      File.write!(Path.join(cgroup, "cpu.stat"), "usage_usec 1000000\n")
+
+      link = start_link!(context, heartbeat_ms: 100, cgroup_root: cgroup)
+      eventually(fn -> Link.connected?(link) end, 10_000)
+
+      # Memory from the first heartbeat; the CPU from the second, a rate since the first.
+      eventually(fn ->
+        case Fleet.list_workers("dev") do
+          [%{memory_bytes: 536_870_912, cpu_millicores: cpu}] when is_integer(cpu) -> true
+          _ -> false
+        end
+      end, 10_000)
+    end
   end
 
   describe "sealed heads" do
@@ -381,7 +399,7 @@ defmodule Troupe.Worker.PlaneLinkTest do
            "disk_total_bytes" => 1_000_000,
            "version" => "test"
          }
-       ] ++ Keyword.take(opts, [:heartbeat_ms, :store])}
+       ] ++ Keyword.take(opts, [:heartbeat_ms, :store, :cgroup_root])}
     )
   end
 

@@ -50,6 +50,24 @@ defmodule Troupe.WorkerCommandsTest do
     assert File.read!(Path.join(ws, "notes.md")) == "from this machine"
   end
 
+  # #1349: an upload carries the hash of what this terminal last read or wrote of the file,
+  # so one over somebody else's change since is refused, in words, until it is read again.
+  test "fs.upload over a file changed since this terminal read it is refused, and goes after a read" do
+    {sid, _, ws} = start_session!(script: [])
+    eventually(fn -> Client.capability(sid).up? end)
+
+    assert :ok = Client.fs_upload(sid, "session:/notes.md", "mine")
+    File.write!(Path.join(ws, "notes.md"), "the agent's")
+
+    assert {:error, reason} = Client.fs_upload(sid, "session:/notes.md", "mine again")
+    assert reason =~ "session:/notes.md changed in the session since this terminal last read it"
+    assert File.read!(Path.join(ws, "notes.md")) == "the agent's"
+
+    assert {:ok, "the agent's"} = Client.fs_read(sid, "notes.md")
+    assert :ok = Client.fs_upload(sid, "session:/notes.md", "both")
+    assert File.read!(Path.join(ws, "notes.md")) == "both"
+  end
+
   # The contract carries a file as a JSON string, so bytes that are not UTF-8 have no
   # spelling in it. They are refused here, before the frame is built, rather than
   # crashing the connection that would have had to encode them.
@@ -196,6 +214,30 @@ defmodule Troupe.WorkerCommandsTest do
 
       eventually(fn -> screen_text(pid, session) =~ "uploaded" end)
       assert File.read!(Path.join(ws, "notes.md")) == "from this machine"
+    end
+
+    test "/upload over a file the session changed since says so, and writes nothing" do
+      {sid, _, ws} = start_session!(script: [])
+      eventually(fn -> Client.capability(sid).up? end)
+
+      path = Path.join(tmp_workspace(), "notes.md")
+      File.write!(path, "from this machine")
+
+      {pid, session} = start_tui(sid)
+      type(pid, "/upload " <> path)
+      press(pid, "enter")
+      eventually(fn -> screen_text(pid, session) =~ "uploaded" end)
+
+      File.write!(Path.join(ws, "notes.md"), "the agent's")
+      type(pid, "/upload " <> path)
+      press(pid, "enter")
+
+      eventually(fn ->
+        screen_text(pid, session) =~ "changed in the session since this terminal"
+      end)
+
+      assert screen_text(pid, session) =~ "not uploaded"
+      assert File.read!(Path.join(ws, "notes.md")) == "the agent's"
     end
 
     # As the audit ran it: a 20 MB `/upload` said "the daemon is not reachable".

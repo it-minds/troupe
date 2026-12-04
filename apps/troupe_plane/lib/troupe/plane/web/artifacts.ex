@@ -7,10 +7,13 @@ defmodule Troupe.Plane.Web.Artifacts do
       GET /a/<id>/                    the current version
       GET /a/<id>/<path>              a file of the current version
       GET /a/<id>/v<n>/[<path>]       a version, and its files
+      GET /a/<id>/v<n>/~<key>/[<path>]  the same under the viewer's key, where a page is read
       GET /s/<token>                  a link: its role for the viewer signed in here, then the artifact
       GET /s/<token>/[<path>]         a public link's artifact, where public links are on
       GET /p/<nonce>/[<path>]         an edit's preview, which the console frames
       GET /t/<token>                  a version's picture for a gallery card (`thumbnail_url`)
+      GET /ui/<address>/[<path>]      a session's view, framed by a client (`Troupe.Plane.Views`)
+      GET /editor/[<file>]            the code editor a client frames over a session's files
       GET /_/document.css             the stylesheet a Markdown artifact's page uses
       GET /healthz                    liveness
 
@@ -32,6 +35,16 @@ defmodule Troupe.Plane.Web.Artifacts do
   version), which signs them in and comes straight back here with a fresh ticket, rather
   than to the artifact's page in the console, which is a page about it and not it.
 
+  **A page's files need no cookie.** A sandboxed page is a document of no site, and a browser
+  that keeps cookies to the site a page is opened from (or blocks those of another) does not
+  send this host's cookie with the page's own stylesheet and script. So a page opened at its
+  plain address, the cookie naming the viewer, is sent on to its version's keyed address,
+  `/a/<id>/v<n>/~<key>/`: the key, signed for that viewer, that artifact and that version, is
+  in the path, so every relative reference carries it. It opens that version's files to that
+  viewer for an hour from the page's load and nothing else, is never renewed, and is checked
+  as the cookie is, at every request. A file asked for with no viewer named is a 401 with a
+  sentence, never the sign-in redirect, which a browser would report as a file of no type.
+
   **A link** (`/s/<token>`) is the same door: a viewer signed in here is given its role and
   opens the artifact; anybody else is sent to the console with the link, which signs them in
   at the plane and spends it for them there. Only a public link, which exists while an
@@ -50,9 +63,11 @@ defmodule Troupe.Plane.Web.Artifacts do
 
   alias Troupe.Plane.Artifacts
   alias Troupe.Plane.Artifacts.Markdown
+  alias Troupe.Plane.Views
   alias Troupe.Plane.Web.Artifacts.CSP
 
   @cookie "troupe_artifact_viewer"
+  @editor_files ~w(index.html editor.js editor.css)
 
   plug(CSP)
   plug(Plug.Head)
@@ -102,7 +117,10 @@ defmodule Troupe.Plane.Web.Artifacts do
         conn |> put_resp_header("location", conn.request_path <> "/") |> send_resp(301, "")
 
       true ->
-        serve(conn, id, rest)
+        case keyed_address(rest) do
+          {:ok, n, key, path} -> keyed(conn, id, n, key, path)
+          :plain -> serve(conn, id, rest)
+        end
     end
   end
 
@@ -154,7 +172,60 @@ defmodule Troupe.Plane.Web.Artifacts do
     end
   end
 
+  # A session's view, at the address `view.open` gave a person who may see the session: the
+  # key, since a client frames it and a browser may withhold this host's cookie from a frame.
+  # Under this host's policy, `connect-src` adding the origins the view declared.
+  get "/ui/:address/*rest" do
+    if rest == [] and not String.ends_with?(conn.request_path, "/") do
+      conn |> put_resp_header("location", conn.request_path <> "/") |> send_resp(301, "")
+    else
+      case Views.file(address, join(rest)) do
+        {:ok, %{found: found, connect: connect}} ->
+          conn
+          |> put_resp_header("content-security-policy", CSP.policy(CSP.plane_origin(), connect))
+          |> register_before_send(&put_resp_header(&1, "cache-control", "no-store"))
+          |> view(found)
+
+        :error ->
+          not_found(conn)
+      end
+    end
+  end
+
+  # The code editor (#1351): the same three files for everybody, built from the GUI's
+  # `apps/editor` and committed under `priv/static/editor`, served under this host's policy
+  # like any page here. It holds nothing of anybody's: a client frames it and hands it a
+  # session's file over the bridge, so no cookie or address is asked for. Its file names
+  # change with no release, so a browser asks again each time.
+  get "/editor/*rest" do
+    case rest do
+      [] ->
+        if String.ends_with?(conn.request_path, "/"),
+          do: editor(conn, "index.html"),
+          else: conn |> put_resp_header("location", conn.request_path <> "/") |> send_resp(301, "")
+
+      [file] when file in @editor_files ->
+        editor(conn, file)
+
+      _other ->
+        not_found(conn)
+    end
+  end
+
   match(_, do: not_found(conn))
+
+  # A server's view's file is kept as text with its type; an artifact's is the artifact's.
+  defp view(conn, %{raw: true, content_type: type, body: body}),
+    do: conn |> put_resp_header("content-type", type) |> send_resp(200, body)
+
+  defp view(conn, found), do: answer(conn, found)
+
+  defp editor(conn, file) do
+    conn
+    |> put_resp_header("content-type", MIME.from_path(file) <> "; charset=utf-8")
+    |> put_resp_header("cache-control", "no-cache")
+    |> send_file(200, Path.join([:code.priv_dir(:troupe_plane), "static", "editor", file]))
+  end
 
   defp public(conn, token, path) do
     case Artifacts.public(token, path) do
@@ -189,12 +260,23 @@ defmodule Troupe.Plane.Web.Artifacts do
 
   # -- serving ------------------------------------------------------------------------
 
+  # A plain address, which the cookie names the viewer at. A page opened there (the entry, or
+  # any file navigated to) is sent on to its version's keyed address, so what it loads by a
+  # relative reference carries the key and needs no cookie: a browser that keeps this host's
+  # cookie from a sandboxed page's own requests still loads its stylesheet and script. A file
+  # asked for with the cookie, by a page opened before there were keys, is served as it was.
+  # Signed out, a page is sent to sign in, and a file is refused with a sentence: a redirect
+  # to the console answering a stylesheet is reported by the browser as a wrong type.
   defp serve(conn, id, rest) do
     conn = Plug.Conn.fetch_cookies(conn)
+    {version, path} = address(rest)
+    page? = is_nil(path) or navigation?(conn)
 
     case Artifacts.viewer(conn.cookies[@cookie]) do
+      {:ok, viewer} when page? ->
+        conn |> renew(viewer) |> to_key(id, version, path, viewer)
+
       {:ok, viewer} ->
-        {version, path} = address(rest)
         conn = renew(conn, viewer)
 
         case Artifacts.fetch(id, version, path, viewer) do
@@ -202,11 +284,69 @@ defmodule Troupe.Plane.Web.Artifacts do
           {:error, :not_found} -> not_found(conn)
         end
 
-      :error ->
-        {version, _path} = address(rest)
+      :error when page? ->
         sign_in(conn, id, version)
+
+      :error ->
+        text(
+          conn,
+          401,
+          "This file is served to a signed-in viewer only: open the artifact's address again to sign in."
+        )
     end
   end
+
+  defp to_key(conn, id, version, path, viewer) do
+    case Artifacts.files_key(id, version, viewer) do
+      {:ok, n, key} ->
+        conn
+        |> put_resp_header("location", "/a/#{id}/v#{n}/~#{key}/#{path}")
+        |> send_resp(303, "")
+
+      :error ->
+        not_found(conn)
+    end
+  end
+
+  # A version's keyed address: the key names the viewer, so no cookie is read. Whether they
+  # are active and may see the artifact is read at every request, as the cookie's viewer's
+  # is. A key past its hour is never renewed: a page opened again goes round by its plain
+  # address (the cookie, else sign-in) for a fresh one, and a file the old page asks for is
+  # refused with the reason. A key forged or made for another artifact or version is a 404.
+  defp keyed(conn, id, n, key, path) do
+    with {:ok, viewer} <- Artifacts.files_viewer(key, id, n),
+         {:ok, found} <- Artifacts.fetch(id, n, join(path), viewer) do
+      answer(conn, found)
+    else
+      :expired ->
+        if path == [] or navigation?(conn),
+          do: serve(conn, id, ["v#{n}" | path]),
+          else:
+            text(
+              conn,
+              401,
+              "This page's key to its files has expired: reload the page to read them again."
+            )
+
+      _no ->
+        not_found(conn)
+    end
+  end
+
+  # `["v3", "~<key>", ...]` is version 3's keyed address; anything else is a plain one.
+  defp keyed_address(["v" <> n, "~" <> key | path]) do
+    case Integer.parse(n) do
+      {number, ""} when number > 0 and key != "" -> {:ok, number, key, path}
+      _not_a_version -> :plain
+    end
+  end
+
+  defp keyed_address(_rest), do: :plain
+
+  # A page the browser is opening, as against a file a page loads: its fetch metadata says
+  # so. A request without it (an older browser, a command line) asking for a file is taken
+  # for a file.
+  defp navigation?(conn), do: get_req_header(conn, "sec-fetch-mode") == ["navigate"]
 
   # `[]` is the current version's entry, `["v3"]` version 3's, `["v3", ...]` a file of it,
   # and anything else a file of the current version. A path never starts with `v<n>`: a
@@ -224,6 +364,7 @@ defmodule Troupe.Plane.Web.Artifacts do
 
   defp directory?([]), do: true
   defp directory?(["v" <> n]), do: match?({number, ""} when number > 0, Integer.parse(n))
+  defp directory?([_version, "~" <> _key] = rest), do: match?({:ok, _, _, []}, keyed_address(rest))
   defp directory?(_path), do: false
 
   defp join([]), do: nil

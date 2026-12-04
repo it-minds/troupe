@@ -64,7 +64,8 @@ defmodule Troupe.Plane.Control.Connection do
     Sessions,
     TeamBudget,
     Tokens,
-    Triggers
+    Triggers,
+    Views
   }
 
   alias Troupe.Plane.Control.{Connections, Refusals, Replay, TLS}
@@ -442,6 +443,10 @@ defmodule Troupe.Plane.Control.Connection do
       active_sessions: params["active_sessions"] || 0,
       disk_used_bytes: params["disk_used_bytes"] || 0,
       disk_total_bytes: params["disk_total_bytes"] || state.worker.disk_total_bytes,
+      # The pod's own cgroup figures, sent only where it has them: one that stops sending
+      # them is not left showing its last.
+      memory_bytes: figure(params["memory_bytes"]),
+      cpu_millicores: figure(params["cpu_millicores"]),
       bundle_hash: params["bundle_hash"],
       version: params["version"],
       # A heartbeat may raise the flag, never lower it: the plane raises it first when
@@ -921,11 +926,28 @@ defmodule Troupe.Plane.Control.Connection do
         )
 
       case artifact do
-        {:ok, published} -> {:ok, published, state}
+        {:ok, published} -> {:ok, with_view(published, session, owner), state}
         {:error, %Error{} = error} -> {:error, error, state}
       end
     else
       refused -> pod_artifact_refusal(refused, params, state)
+    end
+  end
+
+  # A tool call on this pod whose tool names a `ui://` resource: the resource the pod read
+  # from the server, kept as a view of the session (`Views.publish/2`) for its clients to
+  # frame. What crosses is the server's page, which the session asked for, and the call's
+  # names; never the call's arguments or its result.
+  defp dispatch("session.view.publish", params, state) do
+    with %Session{} = session <- session_of(params["session_id"], state.worker),
+         :ok <- at_epoch(session, params["epoch"]) do
+      case Views.publish(session, Map.drop(params, ["session_id", "epoch"])) do
+        {:ok, view} -> {:ok, view, state}
+        {:error, %Error{} = error} -> {:error, error, state}
+      end
+    else
+      :stale_epoch -> {:error, Error.new(:conflict, %{reason: "stale epoch"}), state}
+      nil -> {:error, Error.new(:not_found, %{session_id: params["session_id"]}), state}
     end
   end
 
@@ -1136,6 +1158,15 @@ defmodule Troupe.Plane.Control.Connection do
 
   # A pod may ask about the sessions it is holding and no others. Enrolment decided which
   # pod this is; the index decides which sessions are its.
+  # A page the agent published with the bridge's manifest is a view of the session too
+  # (`Views.from_artifact/3`), which its client frames with the bridge beside the call.
+  defp with_view(published, session, owner) do
+    case Views.from_artifact(session, owner, published) do
+      nil -> published
+      view -> Map.put(published, "view", view)
+    end
+  end
+
   defp session_of(session_id, worker) when is_binary(session_id) do
     case Sessions.get(session_id) do
       %Session{worker_id: held} = session when held == worker.id -> session
@@ -1497,4 +1528,8 @@ defmodule Troupe.Plane.Control.Connection do
 
   defp setopts(%{transport: :ssl} = state, opts), do: :ssl.setopts(state.socket, opts)
   defp setopts(state, opts), do: :inet.setopts(state.socket, opts)
+
+  # A count a heartbeat may carry: a whole number, none below zero, or nothing.
+  defp figure(value) when is_integer(value) and value >= 0, do: value
+  defp figure(_absent_or_odd), do: nil
 end

@@ -2,6 +2,7 @@ defmodule Troupe.PathsTest do
   use ExUnit.Case, async: true
 
   alias Troupe.Paths
+  alias Troupe.Protocol.Digest
 
   describe "glob_escape/1" do
     test "a Windows directory is written with forward slashes, which is how a glob separates" do
@@ -45,6 +46,38 @@ defmodule Troupe.PathsTest do
     test "anywhere else a path is shown as it is" do
       assert Paths.display("/home/me/.config/troupe/config.yaml", {:unix, :linux}) ==
                "/home/me/.config/troupe/config.yaml"
+    end
+  end
+
+  describe "write_if/4" do
+    setup do
+      dir = Path.join(System.tmp_dir!(), "troupe-write-if-#{System.unique_integer([:positive])}")
+      File.mkdir_p!(dir)
+      on_exit(fn -> File.rm_rf!(dir) end)
+      %{shared: Path.join(dir, "shared.txt")}
+    end
+
+    test "of many writers that read the same bytes, exactly one writes", %{shared: file} do
+      File.write!(file, "as read")
+      read = Digest.tagged("as read")
+
+      answers =
+        1..20
+        |> Enum.map(fn n -> Task.async(fn -> Paths.write_if(file, "writer #{n}", read) end) end)
+        |> Enum.map(&Task.await/1)
+
+      assert [{:ok, "as read"}] = Enum.filter(answers, &match?({:ok, _}, &1))
+      assert Enum.count(answers, &match?({:error, {:changed, "writer " <> _}}, &1)) == 19
+      assert {:ok, "writer " <> _} = File.read(file)
+    end
+
+    test "nil writes whatever is there, and a file that is gone is a change", %{shared: file} do
+      assert {:ok, nil} = Paths.write_if(file, "first", nil)
+      assert {:ok, "first"} = Paths.write_if(file, "second", nil)
+
+      File.rm!(file)
+      assert {:error, {:changed, nil}} = Paths.write_if(file, "third", Digest.tagged("second"))
+      refute File.exists?(file)
     end
   end
 

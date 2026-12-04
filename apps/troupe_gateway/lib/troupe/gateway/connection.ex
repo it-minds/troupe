@@ -597,6 +597,9 @@ defmodule Troupe.Gateway.Connection do
       # `fs.upload` takes `artifact` in place of bytes: the plane sends its files down the
       # control link, for the person who asked.
       "fs_upload_artifact" => true,
+      # `fs.upload` takes `expected_hash`, refusing a stale write with `conflict`, and
+      # `idempotency_key`.
+      "fs_upload_expected_hash" => true,
       # `subscribe` takes `from: "checkpoint"` and `session.events` pages back before it.
       "checkpoints" => true
     }
@@ -644,6 +647,7 @@ defmodule Troupe.Gateway.Connection do
       # `fs.upload` takes `artifact` in place of bytes, which this daemon fetches from its
       # plane with its sign-in.
       "fs_upload_artifact" => true,
+      "fs_upload_expected_hash" => true,
       # `subscribe` takes `from: "checkpoint"` and `session.events` pages back before it.
       "checkpoints" => true
     }

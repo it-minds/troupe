@@ -1,6 +1,42 @@
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
+import type { Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+
+// The code editor the Files view frames (troupe #1351), carried beside the app under
+// `editor/` rather than in its bundle: the window frames it from the app's own origin,
+// sandboxed and granted nothing, where a session's files are edited without the plane's
+// artifacts host. Built by `@troupe/editor` (this package's `build` builds it first); the
+// development server serves the same files at the same path.
+const EDITOR_FILES = ["index.html", "editor.js", "editor.css"];
+const editorDist = fileURLToPath(new URL("../editor/dist/", import.meta.url));
+const TYPES: Record<string, string> = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8" };
+
+function editorFrame(): Plugin {
+  return {
+    name: "troupe-editor-frame",
+    configureServer(server) {
+      server.middlewares.use("/editor/", (req, res) => {
+        const name = (req.url ?? "/").split("?")[0]!.replace(/^\//, "") || "index.html";
+        if (!EDITOR_FILES.includes(name) || !existsSync(`${editorDist}${name}`)) {
+          res.statusCode = 404;
+          res.end(EDITOR_FILES.includes(name) ? "The editor is not built: pnpm --filter @troupe/editor build\n" : "Not found\n");
+          return;
+        }
+        res.setHeader("content-type", TYPES[name.split(".").pop() ?? ""] ?? "application/octet-stream");
+        res.end(readFileSync(`${editorDist}${name}`));
+      });
+    },
+    generateBundle() {
+      for (const name of EDITOR_FILES) {
+        const path = `${editorDist}${name}`;
+        if (!existsSync(path)) this.error(`The editor is not built (${path}): pnpm --filter @troupe/editor build`);
+        this.emitFile({ type: "asset", fileName: `editor/${name}`, source: readFileSync(path) });
+      }
+    },
+  };
+}
 
 // A plain web build. The same bundle is what a Tauri or Electron shell would load, so
 // nothing here assumes Node APIs in the renderer.
@@ -18,7 +54,7 @@ const base = raw === "" || raw === "/" ? "/" : `/${raw.replace(/^\/+|\/+$/g, "")
 
 export default defineConfig({
   base,
-  plugins: [react()],
+  plugins: [react(), editorFrame()],
   // The package's version, for the launcher's footer. pnpm sets it for every script it
   // runs; anything else building this is a development build.
   define: { __TROUPE_VERSION__: JSON.stringify(process.env["npm_package_version"] ?? "dev") },

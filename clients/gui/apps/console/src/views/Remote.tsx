@@ -33,6 +33,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
+import { CallView } from "./ViewFrame";
 import {
   artifactAccessWords,
   offeredTeams,
@@ -414,6 +415,16 @@ function QuestionForm({ entry, steer, onAnswer }: { entry: QuestionEntry; steer:
   );
 }
 
+/** The attachment's session, or why a view cannot reach it yet. */
+function viewOf(a: SessionAttachment | null): SessionAttachment["view"] {
+  if (!a) throw new Error("the session is not open yet");
+  return a.view;
+}
+
+function isArgs(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
 export function RemoteSession({ id, pod }: { id: string; pod?: { mode: "read" | "activate"; whose: string } }): JSX.Element {
   const { auth, me } = useConsole();
   const [state, setState] = useState<TranscriptState>(emptyTranscript);
@@ -652,6 +663,16 @@ export function RemoteSession({ id, pod }: { id: string; pod?: { mode: "read" | 
                     <span aria-hidden="true">{toolGlyph(e.ok)}</span> <span className="mono">{e.name}</span>
                     {toolTarget(e.name, e.args) ? <span className="mono"> {toolTarget(e.name, e.args)}</span> : null}
                     {toolOutcome(e) ? <span className="outcome"> · {toolOutcome(e)}</span> : null}
+                    {e.view && (
+                      <CallView
+                        open={() => viewOf(attachment.current).openView(e.view!.id)}
+                        call={(c) => viewOf(attachment.current).viewCall(c)}
+                        canCall={steer === true}
+                        {...(isArgs(e.args) ? { input: e.args } : {})}
+                        {...(typeof e.content === "string" ? { result: { text: e.content, isError: e.ok === false } } : {})}
+                      />
+                    )}
+                    {e.viewError && <p className="meta">{e.viewError.charAt(0).toUpperCase() + e.viewError.slice(1)}.</p>}
                   </li>
                 ) : e.kind === "approval" ? (
                   <li key={e.seq} className={`decision ${e.decision === "deny" ? "denied" : "allowed"}`}>

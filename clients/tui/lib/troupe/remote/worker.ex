@@ -403,6 +403,10 @@ defmodule Troupe.Remote.Worker do
       from_checkpoint?: true,
       scopes: [],
       capabilities: %{},
+      # What this terminal last read or wrote of each of the session's files, path to hash:
+      # `fs.read`'s answers and its own uploads'. An upload of the same path carries it as
+      # `expected_hash`, so one made over somebody else's change since is refused.
+      read_hashes: %{},
       # The largest message the server takes, as `initialize` says (`limits`); nil before.
       max_message: nil,
       memory: Translate.memory(Keyword.get(opts, :isolation, :remote), Keyword.get(opts, :profile)),
@@ -668,11 +672,16 @@ defmodule Troupe.Remote.Worker do
   # process on the frame that could not encode them.
   def handle_call({:upload, path, content}, from, state) do
     if String.valid?(content) do
-      activating(state, from, "fs.upload", %{
-        path: path,
-        content: content,
-        command_id: RPC.command_id()
-      })
+      params = %{path: path, content: content, command_id: RPC.command_id()}
+
+      params =
+        case state.capabilities["fs_upload_expected_hash"] == true &&
+               state.read_hashes[file_key(path)] do
+          hash when is_binary(hash) -> Map.put(params, :expected_hash, hash)
+          _none -> params
+        end
+
+      activating(state, from, "fs.upload", params)
     else
       {:reply, {:error, "the file for #{path} is not UTF-8 text; an upload carries text only"},
        state}
@@ -1042,7 +1051,8 @@ defmodule Troupe.Remote.Worker do
         %{state | pending: pending}
 
       {{from, method, _params}, pending} ->
-        reply_and(%{state | pending: pending}, from, command_result(method, result))
+        state = read_hash(%{state | pending: pending}, method, result)
+        reply_and(state, from, command_result(method, result))
     end
   end
 
@@ -1124,10 +1134,34 @@ defmodule Troupe.Remote.Worker do
   defp command_result(_method, %{"accepted" => true}), do: :ok
   defp command_result(_method, result), do: {:ok, result}
 
+  # The hash of what this terminal read or wrote last, by the path the session answered.
+  defp read_hash(state, method, %{"path" => path, "hash" => hash})
+       when method in ["fs.read", "fs.upload"] and is_binary(path) and is_binary(hash),
+       do: %{state | read_hashes: Map.put(state.read_hashes, file_key(path), hash)}
+
+  defp read_hash(state, _method, _result), do: state
+
+  # `session:/notes.md` and `notes.md` are one file of the session.
+  defp file_key("session:/" <> path), do: file_key(path)
+  defp file_key("./" <> path), do: file_key(path)
+  defp file_key(path), do: path
+
   defp failed(state, from, method, params, error) do
     cond do
       not_here?(state, error) ->
         not_here(state, from, method, params, error)
+
+      # An upload over a file that changed since this terminal read it: said in words, and
+      # nothing more is offered; reading it again is what lets the next one through.
+      method == "fs.upload" and RPC.reason(error) == :conflict ->
+        path = params[:path]
+
+        reply_and(
+          state,
+          from,
+          {:error,
+           "#{path} changed in the session since this terminal last read it; /save #{path} reads what it holds now"}
+        )
 
       RPC.reason(error) == :unauthenticated ->
         state = reply_and(state, from, {:error, RPC.describe(error)})
