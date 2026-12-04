@@ -125,6 +125,12 @@ How a worker pod is held, what it may reach, and what a session's agents on it m
   bubblewrap make its namespaces and mount the sandbox, and no more; what each allows and
   denies, and the one new privilege their loader takes, is
   [the workers' sandbox](worker-sandbox.md).
+- **What a command inherits.** The sandbox does not clear the environment: bubblewrap runs
+  without `--clearenv`, so a command the agent runs in `shell` sees the worker's variables,
+  the profile's model key (`TROUPE_API_KEY`), the object-store keys and the secrets of the
+  profile's MCP servers among them (`Troupe.Operator.Resources`). A
+  cleared environment and a network namespace of the sandbox's own are not built yet
+  (#625). Until they are, a profile that must keep its key from the agent denies `shell`.
 - **Network.** Each profile's namespace has a NetworkPolicy: ingress only from the
   namespace labelled `troupe.dev/ingress=true`, egress to DNS, the plane, OpenBao, object
   storage, the model, the MCP servers and the git hosts. **With Cilium** the profile's

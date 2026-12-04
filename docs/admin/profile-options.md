@@ -264,7 +264,7 @@ publish.
 
 A profile may carry the per-tool rules a person's config carries
 ([permissions](../user/configuration/permissions.md)), and every session on its pods obeys
-them (Decision 913, #724):
+them:
 
 ```yaml
 spec:
@@ -274,8 +274,9 @@ spec:
     allow: ["shell(mix test)"]
 ```
 
-They are an enforced layer, the `profile` scope: of every rule that matches a call the
-strictest holds, `deny` over `ask` over `allow`, so nothing in a repository's
+They are an enforced layer, the `profile` scope. Within one scope the most specific rule
+that matches a call decides; across scopes the strictest holds, `deny` over `ask` over
+`allow`, so nothing in a repository's
 `.troupe/config.yaml` loosens them, and a profile's `allow` stands under
 `managed_permission_rules_only` as the organisation's does. A refused call names the rule
 and the profile ("refused by the rule deny shell(curl), from the worker profile fixing"),
