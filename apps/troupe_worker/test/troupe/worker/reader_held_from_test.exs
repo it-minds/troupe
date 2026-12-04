@@ -2,14 +2,15 @@ defmodule Troupe.Worker.ReaderHeldFromTest do
   @moduledoc """
   A reader restores a long session from its latest checkpoint's segment on, and fetches the
   segments before only when a read reaches there (#1194). Against the real durable tier: the
-  recorded log `manual` (checkpoints at 33 and 46) sealed in segments of ten (the last eleven), and the reader
-  as the core's history source, as a pod configures it. `fetched` is the segments the reader
-  read from storage, in the order it read them.
+  recorded log `manual` (checkpoints at 33 and 46) sealed in segments of ten (the last
+  eleven), and the reader as the core's history source, as a pod configures it. `fetched` is
+  the segments the reader read from storage, in the order it read them.
   """
 
   use Troupe.Worker.SessionCase, async: false
 
   alias Troupe.Session.{Checkpoint, History}
+  alias Troupe.Worker.Plane.Commands
   alias Troupe.Worker.Session.{Reader, Restore}
 
   @moduletag timeout: 180_000
@@ -106,6 +107,22 @@ defmodule Troupe.Worker.ReaderHeldFromTest do
     assert Checkpoint.facts(Checkpoint.fold_all(after_it, start)) ==
              Checkpoint.facts(Checkpoint.fold_all(context.events))
 
+    assert fetched(context) == [List.last(context.segments)]
+  end
+
+  test "the plane's session.read hands the reader the row's checkpoint seq", context do
+    Application.put_env(:troupe_worker, :session_defaults, reading(context))
+    on_exit(fn -> Application.delete_env(:troupe_worker, :session_defaults) end)
+
+    params = %{
+      "session_id" => context.session_id,
+      "team" => context.team,
+      "epoch" => 1,
+      "checkpoint_seq" => 46
+    }
+
+    assert {:ok, %{"last_seq" => 51}} = Commands.handle("session.read", params)
+    assert Troupe.first_held(context.session_id) == 41
     assert fetched(context) == [List.last(context.segments)]
   end
 
