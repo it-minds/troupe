@@ -39,9 +39,12 @@ defmodule Troupe.Sessions.Index do
 
   use GenServer
 
+  require Logger
+
   alias Troupe.{Config, Events, Paths, Registry, Session}
   alias Troupe.Protocol.Event
   alias Troupe.Session.{Approvals, Log, Questions, Sensitive, Summary, Watcher}
+  alias Troupe.Session.Log.Source
   alias Troupe.Sessions.{Archive, Lifespan, Pin, Title, Unseen}
 
   @type meta :: %{
@@ -115,9 +118,23 @@ defmodule Troupe.Sessions.Index do
     GenServer.cast(__MODULE__, {:observe, session_id, tokens, cost_micros})
   end
 
-  @doc "One session's metadata, live or dormant, or `nil`."
+  @doc """
+  One session's metadata, live or dormant, or `nil`.
+
+  A dormant row is a fold of the whole log, so a log a pod's reader holds from a later seq
+  is extended to seq 1 before it is read (`Troupe.Session.Log.Source`): the wait allows for
+  that fetch, which a laptop never makes.
+  """
   @spec get(String.t()) :: meta() | nil
-  def get(session_id), do: GenServer.call(__MODULE__, {:get, session_id})
+  def get(session_id), do: GenServer.call(__MODULE__, {:get, session_id}, 120_000)
+
+  @doc """
+  Whether a session is here, live or with a log on disk, without reading its row: what a
+  read that serves the log itself asks, so a pod's reader holding the log from a later seq
+  fetches nothing for it.
+  """
+  @spec known?(String.t()) :: boolean()
+  def known?(session_id), do: GenServer.call(__MODULE__, {:known, session_id})
 
   @doc """
   Every session this daemon knows about, newest first.
@@ -617,6 +634,13 @@ defmodule Troupe.Sessions.Index do
     read(state, from, &(live(&1, session_id) || from_disk(&1, session_id)))
   end
 
+  def handle_call({:known, session_id}, from, state) do
+    read(state, from, fn view ->
+      Map.has_key?(view.live, session_id) or
+        Enum.any?(present(view), &(logs(&1, Paths.glob_escape(session_id)) != []))
+    end)
+  end
+
   def handle_call({:list, filter}, from, state) do
     read(state, from, fn view ->
       view |> all() |> apply_filter(filter) |> Enum.map(&(live(view, &1.id, &1) || &1))
@@ -834,10 +858,11 @@ defmodule Troupe.Sessions.Index do
   # A dormant session's row, read from its log only when the log is new here or has changed
   # since it was read: by its size and time, and by the `seen` mark beside it, whose value
   # is read each time, a few bytes. A listing of thousands of dormant sessions reads none
-  # of their logs again (Decision 855). Whether a client is attached is asked every time,
+  # of their logs again. Whether a client is attached is asked every time,
   # since that is not on disk.
   defp dormant(view, root, path) do
     dir = Path.dirname(path)
+    whole(Path.basename(dir))
     mark = Unseen.mark(dir)
     stamp = {file_stamp(path), mark}
 
@@ -870,6 +895,20 @@ defmodule Troupe.Sessions.Index do
           lifespan: lifespan
       }
     )
+  end
+
+  # The row is a fold of the whole log: workspace and owner from `session_created`, tokens and
+  # cost summed from the first reply, the status from the root's every call. A checkpoint
+  # carries some of these but not by these rules, so a log held from a later seq is extended
+  # to seq 1 first. One that cannot be is read as it is held and said here.
+  defp whole(session_id) do
+    case Source.reach(session_id, 1) do
+      :ok ->
+        :ok
+
+      {:error, reason} ->
+        Logger.warning("troupe: the row of #{session_id} is read from part of its log: #{inspect(reason)}")
+    end
   end
 
   defp file_stamp(path) do

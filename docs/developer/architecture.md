@@ -289,16 +289,16 @@ again from the log. Protocol schemas are add-only within version 1, enforced by
 `mix troupe.schema.diff`.
 
 A `checkpoint` event is cache in the chain (PROTOCOL.md, Checkpoints). After each root
-`compacted`, `Session.Checkpoints` waits for the root's next rest and appends the facts of
-the log up to it (`Troupe.Session.Checkpoint`, a pure fold), naming that rest as
-`through`; a compaction left owed by a crash is written when the tree comes back to a rest.
-The contract is that a checkpoint's facts plus the fold of the events after `through` equal
-the fold of the whole log: a property test holds it over generated logs, and
-`test/fixtures/checkpoints/` (manual, threshold and overflow compactions, a background
-child's approval held across one) is read by the core, the TUI and `@troupe/client`.
-`subscribe {from: "checkpoint"}` and `session.events` read through the offsets, so neither
-decodes more than it answers; the writer starts from the latest checkpoint too. A seal
-report names the latest sealed (`checkpoint_seq`), which the plane keeps on the row.
+`compacted`, `Session.Checkpoints` appends the facts of the log (`Troupe.Session.Checkpoint`,
+a pure fold) at the root's next rest, its `through`, a crash's owed one when the tree rests.
+Its facts plus the fold of the events after `through` equal the fold of the whole log: a
+property test and `test/fixtures/checkpoints/`, read by the core, the TUI and `@troupe/client`,
+hold it. `subscribe {from: "checkpoint"}` and `session.events` read through the offsets. A
+seal report names the latest sealed (`checkpoint_seq`), kept on the plane's row and handed to
+a pod's reader with `session.read`: it restores the segments from the one holding it on, and
+every off-disk read asks it first (`Troupe.Session.Log.Source`), so one reaching before its
+first event has it fetch the segments back to the one needed, in front of the log, and keep
+them; `from_seq: 0` replays from that first event, saying `first_seq`; the row reaches seq 1.
 
 ## 6. The daemon
 
