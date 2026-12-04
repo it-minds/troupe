@@ -647,6 +647,8 @@ export {
   installOffer,
   webAppLink,
   webAppOf,
+  docsOf,
+  PUBLIC_DOCS_URL,
 } from "./deeplink.js";
 export type { AppDownloads, AppLink, BannerPlatform, InstallOffer, LinkElsewhere, OpenWatch, RefusedLink } from "./deeplink.js";
 export { EDITOR_CONFLICT, EDITOR_FILES, EDITOR_METHODS, MCP_APPS_VERSION, VIEW_CALL_DECLINED, ViewBridge, keyMatches, toolViewOf, viewCallWords, viewIdOfLink } from "./views.js";

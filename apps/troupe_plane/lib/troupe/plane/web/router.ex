@@ -3,7 +3,7 @@ defmodule Troupe.Plane.Web.Router do
   The plane's HTTP surface, which is deliberately small.
 
       GET  /                           the connection guide, for a browser
-      GET  /docs                       what Troupe is, for a browser
+      GET  /docs                       how to sign in to this plane, for a browser
       GET  /admin, /admin/<page>       where the console the plane once served went
       GET  /healthz                    liveness, for Kubernetes
       GET  /.well-known/troupe         where to log in, and what to call this plane
@@ -104,6 +104,7 @@ defmodule Troupe.Plane.Web.Router do
         name: config(:plane_name, "troupe"),
         url: base_url(conn),
         app_url: app_url(),
+        docs_url: docs_url(),
         cli_url: cli_url(),
         console_url: Index.console_url()
       )
@@ -111,16 +112,20 @@ defmodule Troupe.Plane.Web.Router do
   end
 
   # The other half of the front door. `/` says what this host is and how to point a client
-  # at it; this says what any of that means, in pictures, for the person who was handed
-  # the URL and has not decided to read anything yet. It discloses nothing `/` does not —
-  # the concepts are the product's, and the only surface it names is the one the endpoint
-  # table on `/` already lists.
+  # at it; this is the sign-in steps written against this plane, with one link to the
+  # documentation and this build's release notes. It discloses nothing `/` does not.
   get "/docs" do
     conn
     |> put_resp_content_type("text/html")
     |> send_resp(
       200,
-      Docs.render(name: config(:plane_name, "troupe"), url: base_url(conn), app_url: app_url())
+      Docs.render(
+        name: config(:plane_name, "troupe"),
+        url: base_url(conn),
+        app_url: app_url(),
+        docs_url: docs_url(),
+        version: Build.version()
+      )
     )
   end
 
@@ -164,6 +169,10 @@ defmodule Troupe.Plane.Web.Router do
         # Where the console is, as the same kind of address, for a link to one of its pages
         # copied from the desktop app beside the app's own `troupe://` one; null without one.
         "console" => console_address(conn),
+        # Where the documentation is, as the same kind of address, so a client can send a
+        # person to the docs of the organisation that runs this plane rather than to a
+        # hard-coded site; null where the deployment says it has none.
+        "docs" => docs_address(conn),
         # What a web page offers to install the desktop app from: the recommended version
         # and its three installers, from where this plane says releases are.
         "downloads" => ClientVersions.downloads(),
@@ -737,6 +746,23 @@ defmodule Troupe.Plane.Web.Router do
   # a browser resolves the index's door.
   defp app_address(conn) do
     case app_url() do
+      nil -> nil
+      url -> URI.to_string(URI.merge(base_url(conn) <> "/", url))
+    end
+  end
+
+  # Where the documentation is: the public site unless the deployment points elsewhere,
+  # and `TROUPE_DOCS_URL=""` is how a plane says it has none rather than offering a door
+  # to a site it does not stand behind.
+  defp docs_url do
+    case Application.get_env(:troupe_plane, :docs_url, "https://it-minds.github.io/troupe/docs/") do
+      "" -> nil
+      url -> url
+    end
+  end
+
+  defp docs_address(conn) do
+    case docs_url() do
       nil -> nil
       url -> URI.to_string(URI.merge(base_url(conn) <> "/", url))
     end

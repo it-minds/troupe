@@ -4098,6 +4098,15 @@ With no recommended version the three are null and `page` is the latest release'
 which version is offered and nothing of which are refused, and nothing installs from it: the
 desktop app's own update still reads the signed `me.client_versions`.
 
+**Where the documentation is** is the plane's to say too: `/.well-known/troupe` names
+`plane.docs`, an absolute address, or null for a plane whose deployment has none
+(`TROUPE_DOCS_URL`, the Helm value `plane.docsUrl`; the public documentation site by
+default). A client that offers a link to the documentation, such as the desktop app's
+launcher, takes it from the plane it is signed in to and falls back to the public site
+when it has no plane or the plane says nothing. The field is additive: a plane from before
+it omits it, and no client may require it. A release's notes are at
+`<docs>/releases/<plane version>/`; the documentation itself is not pinned to a version.
+
 ### The plane's signing key
 
 A plane signs what it tells people's machines with an Ed25519 key of its own (#657), held

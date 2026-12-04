@@ -3,7 +3,7 @@ defmodule Troupe.Plane.Web.Page do
   The shell both public pages are poured into, and the one stylesheet they share.
 
   `/` and `/docs` are two halves of one front door: the first is this plane — its URL,
-  its doors, its commands — and the second is what any of that means. They are the only
+  its doors, its commands — and the second is how to sign in to it. They are the only
   two documents a person can read before they have an account, so they wear the same
   bar, the same footer and the same type, and neither is allowed a look of its own.
 
@@ -20,17 +20,18 @@ defmodule Troupe.Plane.Web.Page do
   specifies, the fallback stack is a real one, and a plane with no route to Google
   renders in the system's own sans and mono rather than waiting for it. Their stylesheet
   is switched on by `/static/webfonts.js`, this plane's own file, rather than an `onload`
-  attribute: the origin runs no inline script (Decision 803).
+  attribute: the origin runs no inline script.
 
   **No colour of its own.** Every value here is a custom property from `theme.css`, which
   `mix troupe.theme` generates from `clients/gui/docs/design/themes/signal.tokens.json`:
-  Signal's colours on the structure every theme shares (root Decisions 702 and 716). A
+  Signal's colours on the structure every theme shares. A
   literal hex anywhere in either document fails `front_page_assets_test.exs`.
 
   **The reserved colour means one thing.** Magenta in Signal means *stopped, a person
   must decide* (`clients/gui/docs/design/themes/THEMES.md`). It is spent on the mask's
-  filled half, and — on `/docs` alone — on the approval figure, which is a drawing of
-  that exact sentence. Nothing else on either page may have it, and the test pins both.
+  filled half, and nowhere else: no figure on either page draws an approval, so no rule
+  for the hue travels with a page. Nothing else on either page may have it, and the test
+  pins that.
   """
 
   alias Troupe.Plane.Build
@@ -111,7 +112,7 @@ defmodule Troupe.Plane.Web.Page do
       <a class="lockup" href="/">#{mark()}<span class="wordmark">troupe</span></a>
       <nav class="bar-nav" aria-label="This site">
         #{nav_item(nav == :index, "/", "This plane")}
-        #{nav_item(nav == :docs, "/docs", "What it is")}
+        #{nav_item(nav == :docs, "/docs", "Sign in")}
       </nav>
       <span class="bar-meta">plane · #{e(name)}</span>
     </header>
@@ -355,15 +356,7 @@ defmodule Troupe.Plane.Web.Page do
     .d-edge-live { stroke: var(--color-status-running-fg); stroke-width: 2; fill: none; }
     .d-edge-ctl { stroke: var(--color-text-muted); stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
     .d-live { fill: var(--color-status-running-fg); }
-    .d-dormant { fill: var(--color-status-dormant-fg); }
     .d-lock { fill: none; stroke: var(--color-text-secondary); stroke-width: 1.4; }
-
-    /* The rules for the approval figure are deliberately *not* here. They spend the
-       reserved hue, and a page that cannot draw an approval should not carry the means
-       to: `Troupe.Plane.Web.Diagrams.approval_css/0` travels with the one figure
-       licensed to use it, and arrives through `:extra_css`. So `/` contains no reference
-       to the hue beyond the mask, and that is a property of the document rather than a
-       habit — `front_page_assets_test.exs` checks it. */
 
     /* -- hero ----------------------------------------------------------------- */
 
@@ -486,39 +479,6 @@ defmodule Troupe.Plane.Web.Page do
     }
     .card p { margin: 0 0 var(--space-4); color: var(--color-text-secondary); }
     .card p:last-child { margin-bottom: 0; }
-
-    /* -- glossary ------------------------------------------------------------- */
-
-    /* The suite's definition list, which reads as a wall, re-set as a grid of terms. */
-    .glossary {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
-      gap: var(--space-4);
-    }
-    .term {
-      margin: 0;
-      padding: var(--space-5);
-      border: var(--border-hairline) solid var(--color-border-hairline);
-      border-radius: var(--radius-lg);
-      background: var(--color-bg-panel);
-    }
-    .term dt { font: var(--typography-role-subheading); margin-bottom: var(--space-2); }
-    .term dd { margin: 0; color: var(--color-text-secondary); font: var(--typography-role-ui-small); }
-
-    /* -- promises ------------------------------------------------------------- */
-
-    /* Four sentences that begin "it never". They are the trust story and they were three
-       screens down in the suite; here they are one block and read as a set. Four of them,
-       so the floor lands on two columns rather than three and an orphan. */
-    .promises {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
-      gap: var(--space-6) var(--space-7);
-      margin-top: var(--space-8);
-    }
-    .promise { border-left: var(--border-marker) solid var(--color-border-strong); padding-left: var(--space-5); }
-    .promise h3 { font: var(--typography-role-subheading); margin: 0 0 var(--space-2); }
-    .promise p { margin: 0; color: var(--color-text-secondary); font: var(--typography-role-ui-small); }
 
     /* -- spacing helpers ------------------------------------------------------ */
 

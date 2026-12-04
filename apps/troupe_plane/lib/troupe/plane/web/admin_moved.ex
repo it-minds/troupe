@@ -123,7 +123,7 @@ defmodule Troupe.Plane.Web.AdminMoved do
         <code>troupe admin</code> uses; <code>/.well-known/troupe</code> says whether this
         plane has one.
       </p>
-      <p style="opacity: 0.75;"><a href="/">This plane</a> · <a href="/docs">What it is</a></p>
+      <p style="opacity: 0.75;"><a href="/">This plane</a> · <a href="/docs">Sign in</a></p>
     </body></html>
     """
   end

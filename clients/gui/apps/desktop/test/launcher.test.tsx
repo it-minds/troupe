@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WebSocket as NodeWebSocket } from "ws";
 import { App } from "../src/App";
+import { Launcher } from "../src/views/Launcher";
 import { FakeDaemon } from "../../../packages/client/test/support/daemon.js";
 import { button, nav, render, says, type, waitFor } from "./support";
 
@@ -181,5 +182,66 @@ describe("the launcher's recent rows", () => {
     restart();
     await waitFor(() => recent("/home/ada/tilbud"), "the launcher again");
     expect(recent("/home/ada/tilbud")!.querySelector(".pill.new")).toBeNull();
+  });
+});
+
+describe("the launcher's documentation tile", () => {
+  const props = {
+    rows: [],
+    auth: null,
+    daemon: { status: "connected" as const, user: null },
+    planeUrl: "",
+    offline: false,
+    localOnly: true,
+    onNew: () => undefined,
+    onSessions: () => undefined,
+    onApprovals: () => undefined,
+    onSettings: () => undefined,
+    onOpen: () => undefined,
+  };
+
+  /** A shell that records what it was asked to open in the browser. */
+  function shellOpening(): string[] {
+    const opened: string[] = [];
+    window.troupe = { name: "Test shell", version: "0", signInFlow: "device", openExternal: async (url: string) => void opened.push(url) };
+    return opened;
+  }
+
+  afterEach(() => {
+    delete window.troupe;
+  });
+
+  it("opens the public documentation in the browser where there is no plane to ask", async () => {
+    await start();
+    restart();
+    await waitFor(launcher, "the launcher");
+    const opened = shellOpening();
+
+    const tile = button("04")!;
+    expect(tile.textContent).toContain("Documentation");
+    tile.click();
+    await waitFor(() => opened.length > 0 || null, "the documentation opened");
+    expect(opened).toEqual(["https://it-minds.github.io/troupe/docs/"]);
+  });
+
+  it("opens the plane's own documentation where the plane signed in to names one", async () => {
+    await start();
+    const opened = shellOpening();
+    unmount = render(<Launcher {...props} docs="https://docs.example.test/troupe/" />).unmount;
+    await waitFor(launcher, "the launcher");
+
+    button("04")!.click();
+    await waitFor(() => opened.length > 0 || null, "the documentation opened");
+    expect(opened).toEqual(["https://docs.example.test/troupe/"]);
+  });
+
+  it("has no tile where the plane says it has no documentation", async () => {
+    await start();
+    unmount = render(<Launcher {...props} docs={null} />).unmount;
+    await waitFor(launcher, "the launcher");
+
+    expect(says("Documentation")).toBe(false);
+    expect(button("04")).toBeNull();
+    expect(button("03")).not.toBeNull();
   });
 });

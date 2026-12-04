@@ -26,5 +26,5 @@ test("a missing troupe is one sentence that says where", () => {
 });
 
 test("the link is the install instructions on the documentation site", () => {
-  assert.equal(INSTALL_URL, "https://it-minds.github.io/troupe/quick-start/#1-install");
+  assert.equal(INSTALL_URL, "https://it-minds.github.io/troupe/docs/quick-start/#1-install");
 });

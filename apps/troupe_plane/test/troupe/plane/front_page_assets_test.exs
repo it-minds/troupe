@@ -10,9 +10,7 @@ defmodule Troupe.Plane.FrontPageAssetsTest do
   document and files of its own under `/admin/static`, is gone; these two pages are the
   only documents the plane serves with a stylesheet.
 
-  Every check runs over **both** documents. When `/docs` was added, the asset and colour
-  checks here knew only about `Troupe.Plane.Web.Index`, which would have left the second
-  public page — the one written for the reader who knows least — with no cover at all.
+  Every check runs over **both** documents, so neither public page is left without cover.
 
   ## The colour rules
 
@@ -21,16 +19,10 @@ defmodule Troupe.Plane.FrontPageAssetsTest do
   **meaning**, not a count. A page that spends the hue on a heading or a button spends
   the meaning too, and the loss is invisible until somebody misses a real approval.
 
-  So there are two licensed uses and the tests below pin each to its place:
-
-  1. **The mark**, on both pages, in `--color-status-waiting-solid`. The mask's filled
-     half is the brand, and it is the only thing on `/` that has the hue at all.
-  2. **The approval figure**, on `/docs` only, in the `waiting` status *trio*
-     (`-bg`, `-border`, `-fg`) — the same tokens an approval pill wears in the console.
-     That drawing is the reserved meaning itself, which is the one thing the rule exists
-     to protect rather than something it forbids.
-
-  Anything else with the hue, on either page, fails here.
+  There is one licensed use, and the tests below pin it to its place: **the mark**, on both
+  pages, in `--color-status-waiting-solid`. The mask's filled half is the brand. No page
+  draws an approval, so neither carries the status trio either; anything else with the
+  hue, on either page, fails here.
   """
 
   use ExUnit.Case, async: true
@@ -89,9 +81,9 @@ defmodule Troupe.Plane.FrontPageAssetsTest do
       assert "brand/apple-touch-icon.png" in assets
 
       # The mask still appears in the `og:image`, which is what a link preview shows, but
-      # nothing on the page itself is a bitmap: every picture on `/docs` is inline SVG, so
-      # the page renders whole on a connection that can reach the plane and nothing else.
-      refute docs() =~ ~s(<img), "every picture on /docs is drawn, not fetched"
+      # nothing on the page itself is a bitmap: the page draws nothing, so
+      # it renders whole on a connection that can reach the plane and nothing else.
+      refute docs() =~ ~s(<img), "/docs has no picture to fetch"
     end
 
     test "every asset either page names exists on disk and is not empty" do
@@ -234,54 +226,25 @@ defmodule Troupe.Plane.FrontPageAssetsTest do
       end
     end
 
-    test "the front page does not touch the waiting status trio at all" do
-      # `/` has no approval figure, so it has no licensed use of the trio. A rule or an
-      # element that acquires one here is the failure this whole file is about: the hue
+    test "neither page touches the waiting status trio at all" do
+      # Neither page draws an approval, so neither has a licensed use of the trio. A rule or
+      # an element that acquires one is the failure this whole file is about: the hue
       # leaking out of its meaning and into decoration.
-      for token <- ~w(bg border fg) do
-        refute index() =~ "--color-status-waiting-#{token}", """
-        `/` uses --color-status-waiting-#{token}. The front page's only licensed use of the
-        reserved hue is the mask's filled half, in the solid variant.
+      for {path, document} <- documents(), token <- ~w(bg border fg) do
+        refute document =~ "--color-status-waiting-#{token}", """
+        #{path} uses --color-status-waiting-#{token}. A public page's only licensed use of
+        the reserved hue is the mask's filled half, in the solid variant.
         """
       end
-    end
-
-    test "on the docs page the waiting trio appears only in the approval figure" do
-      # Two licensed homes, and this strips both before looking for leaks: the `.d-stop*`
-      # rules that style the figure, and the figure's own SVG (its marker names the border
-      # token as an attribute, because a class on a marker's path does not inherit the
-      # referencing element's context in every engine).
-      remainder =
-        docs()
-        |> String.replace(~r/^\s*\.d-stop[^\n]*$/m, "")
-        |> String.replace(
-          ~r|<svg viewBox="0 0 880 250" role="img" aria-labelledby="appr-t".*?</svg>|s,
-          ""
-        )
-
-      for token <- ~w(bg border fg) do
-        refute remainder =~ "--color-status-waiting-#{token}", """
-        /docs uses --color-status-waiting-#{token} outside the approval figure and the
-        `.d-stop` rules that style it.
-
-        The figure is licensed because it draws the reserved meaning itself — stopped, a
-        person must decide. Nothing else on the page may borrow the hue.
-        """
-      end
-    end
-
-    test "the approval figure is actually there to justify the licence" do
-      assert docs() =~ ~s(class="d-stop"), "the licensed figure is missing its stop node"
-      assert docs() =~ "a person must decide"
     end
   end
 
   describe "the two pages as one site" do
     test "each names the other in the bar, and marks itself as current" do
       assert index() =~ ~s(<span aria-current="page">This plane</span>)
-      assert index() =~ ~s(<a href="/docs">What it is</a>)
+      assert index() =~ ~s(<a href="/docs">Sign in</a>)
 
-      assert docs() =~ ~s(<span aria-current="page">What it is</span>)
+      assert docs() =~ ~s(<span aria-current="page">Sign in</span>)
       assert docs() =~ ~s(<a href="/">This plane</a>)
     end
 
@@ -319,13 +282,15 @@ defmodule Troupe.Plane.FrontPageAssetsTest do
 
     test "every diagram is labelled for a reader who cannot see it" do
       # `aria-labelledby` pointing at a `<title>` is what makes a drawing readable at all;
-      # a diagram that loses it is invisible rather than merely undescribed.
-      for svg <- Regex.scan(~r|<svg(?![^>]*class="mark")[^>]*>|, docs()) |> List.flatten() do
-        assert svg =~ "aria-labelledby", "a diagram on /docs has no accessible name: #{svg}"
+      # a diagram that loses it is invisible rather than merely undescribed. The sign-in
+      # page draws nothing, and the front page has its one map.
+      assert Regex.scan(~r|<svg(?![^>]*class="mark")[^>]*>|, docs()) == []
+
+      for svg <- Regex.scan(~r|<svg(?![^>]*class="mark")[^>]*>|, index()) |> List.flatten() do
+        assert svg =~ "aria-labelledby", "a diagram on / has no accessible name: #{svg}"
       end
 
-      titles = Regex.scan(~r|<title id="([^"]+)"|, docs()) |> List.flatten()
-      assert length(titles) >= 5, "expected a title per diagram on /docs"
+      assert [_title] = Regex.scan(~r|<title id="([^"]+)"|, index())
     end
   end
 end

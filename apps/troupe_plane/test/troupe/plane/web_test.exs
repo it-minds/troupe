@@ -129,6 +129,48 @@ defmodule Troupe.Plane.WebTest do
       refute body =~ ~s(href="/admin")
     end
 
+    # The documentation lives on its own site, so the door that used to explain the
+    # product goes there, and the page that is this plane's own is the way to sign in.
+    test "has a Documentation door to the documentation, and a door to the sign-in steps",
+         context do
+      assert {:ok, %{status: 200, body: body}} = get(context, "/")
+
+      assert body =~
+               ~r{<a class="door" href="https://it-minds.github.io/troupe/docs/">\s*<span class="door-title">Documentation</span>}
+
+      assert body =~
+               ~r{<a class="door" href="/docs">\s*<span class="door-title">Sign in from a terminal</span>}
+
+      refute body =~ ~s(<span class="door-title">What Troupe is</span>)
+    end
+
+    test "points the Documentation door wherever the deployment says", context do
+      Application.put_env(:troupe_plane, :docs_url, "https://docs.example.test/troupe")
+      on_exit(fn -> Application.delete_env(:troupe_plane, :docs_url) end)
+
+      assert {:ok, %{body: body}} = get(context, "/")
+
+      assert body =~
+               ~r{<a class="door" href="https://docs.example.test/troupe">\s*<span class="door-title">Documentation</span>}
+
+      refute body =~ "it-minds.github.io"
+    end
+
+    test "offers no Documentation door where the deployment has none", context do
+      Application.put_env(:troupe_plane, :docs_url, "")
+      Application.put_env(:troupe_plane, :app_url, "")
+      on_exit(fn -> Application.delete_env(:troupe_plane, :docs_url) end)
+
+      assert {:ok, %{body: body}} = get(context, "/")
+
+      refute body =~ ~s(<span class="door-title">Documentation</span>)
+      refute body =~ "it-minds.github.io"
+
+      # With nothing else to explain the place, the sign-in steps are the primary door.
+      assert body =~
+               ~r{<a class="door door-primary" href="/docs">\s*<span class="door-title">Sign in from a terminal</span>}
+    end
+
     test "follows the console to wherever the deployment mounts it", context do
       Application.put_env(:troupe_plane, :console_url, "/admin-console")
       on_exit(fn -> Application.delete_env(:troupe_plane, :console_url) end)
@@ -239,52 +281,91 @@ defmodule Troupe.Plane.WebTest do
     end
   end
 
-  # The other half of the front door. `/` is this host; `/docs` is what any of it means.
-  # What matters here is that the route answers and that the two pages point at each
-  # other — a front door with one half missing is how a link in the bar becomes a 404.
+  # The other half of the front door. `/` is this host; `/docs` is how to sign in to it,
+  # and the one link to the documentation, which lives on its own site. What matters here
+  # is that the route answers, that the steps are written against this plane, and that the
+  # documentation link follows the deployment's setting.
   describe "the docs page" do
     setup do
-      on_exit(fn -> Application.delete_env(:troupe_plane, :app_url) end)
+      on_exit(fn ->
+        Application.delete_env(:troupe_plane, :app_url)
+        Application.delete_env(:troupe_plane, :docs_url)
+      end)
     end
 
-    test "answers, in html, with the pictures on it", context do
+    test "answers, in html, with the sign-in steps", context do
       assert {:ok, %{status: 200, body: body, headers: headers}} = get(context, "/docs")
 
       assert ["text/html" <> _] = headers["content-type"]
       assert body =~ "<!DOCTYPE html>"
-      assert body =~ "Five pictures and a glossary"
-
-      # Five figures, each an inline SVG. A count rather than a list, because what would
-      # break this is the body losing a section, not a caption being reworded.
-      assert length(Regex.scan(~r|<figure class="fig">|, body)) == 5
+      assert body =~ "Sign in to this plane"
+      assert body =~ "troupe login " <> context.url
+      assert body =~ "Step one"
+      assert body =~ "Step two"
+      assert body =~ "Step three"
+      assert body =~ "Ask your administrator where your"
     end
 
-    test "draws its pictures rather than loading a library to draw them", context do
+    test "links the documentation once, and this release's notes beside it", context do
       assert {:ok, %{body: body}} = get(context, "/docs")
 
-      # The suite's diagrams are Mermaid, which renders in the browser from a CDN. This
-      # page may not: the root of a plane has to render on a network that reaches the
-      # plane and nothing else, so every picture here is SVG already in the document.
-      # The one script is the plane's own file that switches the webfonts on, which was
-      # an `onload` attribute until the origin stopped running inline script (Decision 803).
+      assert body =~
+               ~s(<a href="https://it-minds.github.io/troupe/docs/">Read the Troupe documentation</a>)
+
+      version = Build.version()
+
+      assert body =~
+               ~s(<a href="https://it-minds.github.io/troupe/docs/releases/#{version}/">what changed in it</a>)
+
+      assert body =~ "This plane runs version #{version}"
+    end
+
+    test "follows the documentation to wherever the deployment points it", context do
+      Application.put_env(:troupe_plane, :docs_url, "https://docs.example.test/troupe")
+
+      assert {:ok, %{body: body}} = get(context, "/docs")
+
+      assert body =~ ~s(<a href="https://docs.example.test/troupe">)
+      assert body =~ ~s(href="https://docs.example.test/troupe/releases/#{Build.version()}/")
+      refute body =~ "it-minds.github.io"
+    end
+
+    test "is the sign-in steps and nothing else where there is no documentation", context do
+      Application.put_env(:troupe_plane, :docs_url, "")
+
+      assert {:ok, %{status: 200, body: body}} = get(context, "/docs")
+
+      assert body =~ "troupe login " <> context.url
+      refute body =~ "Documentation"
+      refute body =~ "what changed in it"
+      refute body =~ "/releases/"
+      refute body =~ "it-minds.github.io"
+    end
+
+    test "no longer tells the product's story", context do
+      assert {:ok, %{body: body}} = get(context, "/docs")
+
+      refute body =~ "Five pictures and a glossary"
+      refute body =~ "Words you will meet"
+      refute body =~ "It never reads your session"
+      refute body =~ ~s(<figure class="fig">)
+      refute body =~ "<svg viewBox="
+    end
+
+    test "carries only the one script, the plane's own file that switches the webfonts on",
+         context do
+      assert {:ok, %{body: body}} = get(context, "/docs")
+
       assert List.flatten(Regex.scan(~r/<script[^>]*>/, body)) ==
                [~s(<script defer src="/static/webfonts.js">)]
-
-      assert body =~ "<svg viewBox="
     end
 
     test "the two pages name each other in the bar", context do
       assert {:ok, %{body: index}} = get(context, "/")
       assert {:ok, %{body: docs}} = get(context, "/docs")
 
-      assert index =~ ~s(<a href="/docs">What it is</a>)
+      assert index =~ ~s(<a href="/docs">Sign in</a>)
       assert docs =~ ~s(<a href="/">This plane</a>)
-    end
-
-    test "writes its commands against the plane's own URL", context do
-      assert {:ok, %{body: body}} = get(context, "/docs")
-
-      assert body =~ "troupe login " <> context.url
     end
 
     test "offers the browser only where an app is mounted", context do
@@ -343,6 +424,31 @@ defmodule Troupe.Plane.WebTest do
       Application.put_env(:troupe_plane, :app_url, "")
       assert {:ok, %{body: %{"plane" => plane}}} = get(context, "/.well-known/troupe")
       assert Map.fetch(plane, "app") == {:ok, nil}
+    end
+
+    # Where the documentation is is the deployment's to say (`TROUPE_DOCS_URL`), so a
+    # client takes it from the plane it is signed in to; null where there is none.
+    test "says where the documentation is", context do
+      on_exit(fn ->
+        Application.delete_env(:troupe_plane, :base_url)
+        Application.delete_env(:troupe_plane, :docs_url)
+      end)
+
+      assert {:ok, %{body: body}} = get(context, "/.well-known/troupe")
+      assert body["plane"]["docs"] == "https://it-minds.github.io/troupe/docs/"
+
+      Application.put_env(:troupe_plane, :docs_url, "https://docs.example.test/troupe/")
+      assert {:ok, %{body: body}} = get(context, "/.well-known/troupe")
+      assert body["plane"]["docs"] == "https://docs.example.test/troupe/"
+
+      Application.put_env(:troupe_plane, :base_url, "https://plane.example.test/")
+      Application.put_env(:troupe_plane, :docs_url, "/handbook/")
+      assert {:ok, %{body: body}} = get(context, "/.well-known/troupe")
+      assert body["plane"]["docs"] == "https://plane.example.test/handbook/"
+
+      Application.put_env(:troupe_plane, :docs_url, "")
+      assert {:ok, %{body: %{"plane" => plane}}} = get(context, "/.well-known/troupe")
+      assert Map.fetch(plane, "docs") == {:ok, nil}
     end
 
     # A web page's banner offers the desktop app from here (#959): the version this plane

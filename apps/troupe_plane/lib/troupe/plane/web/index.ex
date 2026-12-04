@@ -23,8 +23,9 @@ defmodule Troupe.Plane.Web.Index do
   under "Build against it". Nothing was deleted; the page stopped opening with its
   reference section.
 
-  The other half of the change is `Troupe.Plane.Web.Docs` at `/docs`, which carries the
-  concepts this page used to have to explain in asides.
+  The other half is `Troupe.Plane.Web.Docs` at `/docs`, the sign-in steps for this plane.
+  What Troupe is, and every concept this page used to explain in asides, is in the
+  documentation, which the "Documentation" door names (`TROUPE_DOCS_URL`).
 
   ## The brand
 
@@ -48,9 +49,12 @@ defmodule Troupe.Plane.Web.Index do
   door that would be a 404 or a link to a download that is not there.
 
   The plane serves neither of them. The chart serves the GUI beside it and names it in
-  `:app_url` (Decision 670), and the terminal client is published with a release; either
+  `:app_url`, and the terminal client is published with a release; either
   may equally be somebody else's client, which is why each is a URL the deployment gives
   rather than something the plane discovers.
+
+  `:docs_url` is where the documentation is, or `nil` for none, and the page then has no
+  documentation door and says nothing of one.
   """
   @spec render(keyword()) :: String.t()
   def render(opts) do
@@ -59,6 +63,7 @@ defmodule Troupe.Plane.Web.Index do
     app_url = Keyword.get(opts, :app_url)
     cli_url = Keyword.get(opts, :cli_url)
     console_url = Keyword.get(opts, :console_url)
+    docs_url = Keyword.get(opts, :docs_url)
 
     Page.render(
       title: "#{name} — Troupe plane",
@@ -68,7 +73,7 @@ defmodule Troupe.Plane.Web.Index do
       url: url,
       name: name,
       nav: :index,
-      body: body(name, url, app_url, cli_url, console_url)
+      body: body(name, url, app_url, cli_url, console_url, docs_url)
     )
   end
 
@@ -90,10 +95,10 @@ defmodule Troupe.Plane.Web.Index do
     end
   end
 
-  defp body(name, url, app_url, cli_url, console_url) do
+  defp body(name, url, app_url, cli_url, console_url, docs_url) do
     """
-    #{hero(name, url)}
-    #{doors(app_url, console_url)}
+    #{hero(name, url, docs_url)}
+    #{doors(app_url, console_url, docs_url)}
 
       <h2>Start in one minute</h2>
 
@@ -111,7 +116,7 @@ defmodule Troupe.Plane.Web.Index do
 
       <h2>Where that actually runs</h2>
 
-      #{Diagrams.figure(Diagrams.map(plane_label: "THIS HOST"), map_caption())}
+      #{Diagrams.figure(Diagrams.map(plane_label: "THIS HOST"), map_caption(docs_url))}
 
       <h2>Build against it</h2>
 
@@ -131,7 +136,7 @@ defmodule Troupe.Plane.Web.Index do
 
   # -- the hero ---------------------------------------------------------------
 
-  defp hero(name, url) do
+  defp hero(name, url, docs_url) do
     """
       <section class="hero">
         <div class="hero-copy">
@@ -148,8 +153,7 @@ defmodule Troupe.Plane.Web.Index do
           </p>
           <p class="lede">
             Behind the costume: this host runs your team's coding agents on machines it
-            looks after. Pick a door below, or read
-            <a href="/docs">what any of that means</a> first.
+            looks after. Pick a door below#{hero_docs(docs_url)}.
           </p>
         </div>
 
@@ -166,35 +170,62 @@ defmodule Troupe.Plane.Web.Index do
   # -- the doors --------------------------------------------------------------
 
   # The row a person reads first. With a GUI mounted the app is the primary door, because
-  # it is the one thing here that needs nothing installed; without one, the page that
-  # explains the place takes that weight rather than sending a newcomer to the console.
-  defp doors(nil, console_url) do
+  # it is the one thing here that needs nothing installed. Without one, the documentation
+  # takes that weight where this plane has any, and the sign-in page where it does not,
+  # rather than sending a newcomer to the console.
+  defp doors(app_url, console_url, docs_url) do
     """
       <nav class="doors" aria-label="Ways in">
-        #{docs_door(primary: true)}
+        #{app_door(app_url)}
+        #{documentation_door(docs_url, primary: app_url == nil)}
+        #{signin_door(primary: app_url == nil and docs_url == nil)}
         #{admin_door(console_url)}
       </nav>
     """
   end
 
-  defp doors(app_url, console_url) do
-    """
-      <nav class="doors" aria-label="Ways in">
-        #{Page.door(app_url, "Open the app", "Start a session, watch it work and answer it, in a browser. Nothing to install. Sign in with your usual company account.", primary: true)}
-        #{docs_door([])}
-        #{admin_door(console_url)}
-      </nav>
-    """
-  end
+  defp app_door(nil), do: ""
 
-  defp docs_door(opts) do
+  defp app_door(app_url) do
     Page.door(
-      "/docs",
-      "What Troupe is",
-      "Five pictures: where your work runs, what survives a closed laptop, where it stops to ask you, and what this host keeps.",
+      app_url,
+      "Open the app",
+      "Start a session, watch it work and answer it, in a browser. Nothing to install. Sign in with your usual company account.",
+      primary: true
+    )
+  end
+
+  # Where this plane's deployment says the documentation is, which is the public site
+  # unless it was pointed elsewhere; a plane told it has none offers no door to one.
+  defp documentation_door(nil, _opts), do: ""
+
+  defp documentation_door(docs_url, opts) do
+    Page.door(
+      docs_url,
+      "Documentation",
+      "What Troupe is, how to use it, and how to run it for a team: the guides, the reference and the release notes.",
       opts
     )
   end
+
+  defp signin_door(opts) do
+    Page.door(
+      "/docs",
+      "Sign in from a terminal",
+      "The three steps, written against this plane's address: get the client, log in once, give it something to do.",
+      opts
+    )
+  end
+
+  defp hero_docs(nil), do: ""
+
+  defp hero_docs(docs_url),
+    do: ~s(, or read <a href="#{Page.e(docs_url)}">the documentation</a> first)
+
+  defp map_docs(nil), do: ""
+
+  defp map_docs(docs_url),
+    do: ~s( <a href="#{Page.e(docs_url)}">The rest of the picture</a>.)
 
   # The console door goes to the console, where there is one. On a plane without it the
   # door is the page at `/admin`, which says how such a plane is administered.
@@ -264,12 +295,12 @@ defmodule Troupe.Plane.Web.Index do
     """
   end
 
-  defp map_caption do
+  defp map_caption(docs_url) do
     """
     <b>This host is a switchboard, not a middleman.</b> It knows who you are and which
         pod you may use, and hands your client an address and a short-lived token. After
         that your client talks to the pod directly — what the session says and does never
-        passes through here. <a href="/docs">The rest of the picture</a>.
+        passes through here.#{map_docs(docs_url)}
     """
   end
 
@@ -364,7 +395,7 @@ defmodule Troupe.Plane.Web.Index do
   # -- plumbing ---------------------------------------------------------------
 
   @endpoints [
-    {"GET", "/docs", "what this is, for a person who was handed the URL"},
+    {"GET", "/docs", "how to sign in to this plane, for a person who was handed the URL"},
     {"GET", "/.well-known/troupe", "where to log in, and what this plane calls itself"},
     {"GET", "/.well-known/jwks.json", "the keys a worker verifies session tokens against"},
     {"GET", "/.well-known/oauth-protected-resource",
