@@ -13,12 +13,17 @@ import type { FakeDeployment } from "./support";
 import { exampleAdmin } from "../../../packages/client/test/support/admin.js";
 
 let fake: FakeDeployment;
+// The deployment this test started, if it started one: a test of the editor's mapping alone
+// starts none, and stopping `fake` after it would stop the test before's again, or nothing
+// at all when it is the first to run.
+let started: FakeDeployment | null = null;
 let unmount: (() => void) | null = null;
 
 const BY_CALL = { at: "2026-11-28T10:14:00Z", by: "mcp.records.lookup", how: "call" as const };
 
 async function deployment(plane: Parameters<typeof startFake>[1] = {}): Promise<void> {
   fake = await startFake(exampleAdmin(), { memberOf: { [PEOPLE.carol.subject]: ["design"] }, teamAdmins: [PEOPLE.bob.subject], ...plane });
+  started = fake;
 }
 
 beforeEach(() => {
@@ -29,7 +34,8 @@ afterEach(async () => {
   unmount?.();
   unmount = null;
   close();
-  await fake.stop();
+  await started?.stop();
+  started = null;
 });
 
 const { open, close } = opener(() => fake);

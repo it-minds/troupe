@@ -49,6 +49,10 @@ async function rowMenu(text: string): Promise<HTMLElement> {
 const menu = sessionCard;
 
 async function run(command: string): Promise<void> {
+  // The command before is done when its palette closes, after the list's refresh that
+  // follows a rename or a keep: a "/" pressed while that one is still open opens no other,
+  // and the rows waited for below would be the closing palette's.
+  await waitFor(() => palette() === null, "the palette before closed");
   const composer = await waitFor(() => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]'), "the composer");
   key(composer, "/");
   const dialog = await waitFor(palette, "the palette");
@@ -124,6 +128,9 @@ describe("a session on this computer", () => {
     const notes = daemon.seed("/home/ada/notes");
     unmount = render(<App />).unmount;
     await open("/home/ada/notes");
+    // A busy machine on purpose: the head shows the name before the list's refresh is in,
+    // and the palette closes only then.
+    daemon.delayMs["session.list"] = 300;
 
     await run("rename Ledger notes");
     await waitFor(() => headTitle() === "Ledger notes", "the head under its new name");

@@ -334,6 +334,11 @@ jobs:
       # The plane's committed copy of the code editor is its build (`pnpm editor`).
       - run: pnpm editor:check
       - run: pnpm test
+      # Once more under load: every suite at once, each at every core, the apps' files and
+      # tests shuffled (`pnpm test:load`, which prints the seed a failure reruns with). A
+      # test that waits on a proxy fails here, in its own pull request, rather than one run
+      # in six in a release.
+      - run: pnpm test:load 1
 
   # The `.vsix` it builds is the run's artifact, so a pull request's extension can be
   # installed and tried before it is merged.

@@ -1749,7 +1749,9 @@ export class FakePlane {
       const parsed = JSON.parse(body || "{}") as { token?: unknown };
       if (parsed.token !== this.opts.breakglass) return json(403, { error: "refused" });
       const token = `bg-${++this.counter}`;
-      const exp = Math.floor(Date.now() / 1000) + (this.opts.breakglassLifetime ?? 900);
+      // Rounded up to the second, so a token lives at least its lifetime: rounded down, one
+      // of a second's life could end before the exchange had asked who it is.
+      const exp = Math.ceil(Date.now() / 1000) + (this.opts.breakglassLifetime ?? 900);
       this.tokens.set(token, { subject: BREAKGLASS_SUBJECT, name: "Break-glass administrator", exp, breakglass: true });
       this.opts.admin?.platformAdmins.add(BREAKGLASS_SUBJECT);
       return json(200, { token, expires_at: new Date(exp * 1000).toISOString(), subject: BREAKGLASS_SUBJECT });

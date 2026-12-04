@@ -19,8 +19,9 @@ the TUI's in `Troupe.TestHelpers`. A suite writes no poller of its own.
 CI runs each app's suite as its own job; the nightly and a release run every suite nine
 more times, because the suite is concurrent and a race that shows one time in five is a
 bug this project cares about. The nightly also runs the TUI's suite three more times and
-the GUI's five, in a random order, and names every test that failed in any run
-(`scripts/flake-hunt`, which runs any suite that way: `scripts/flake-hunt 20 mix test <file>`).
+the GUI's five, the GUI's under load (`pnpm test:load`, section 3), and names every test
+that failed in any run (`scripts/flake-hunt`, which runs any suite that way:
+`scripts/flake-hunt 20 mix test <file>`).
 
 ## 2. What each suite needs
 
@@ -70,6 +71,14 @@ Decision 915 is the long form.
   `clients/gui/Dockerfile` does not copy and the root's `.dockerignore` keeps: the image
   runs them with that context alone (`packages/client/test/support/image-reads.ts`).
 - **A flaky test is fixed at its cause**: no retry, no longer timeout, no skip.
+- **The GUI's suites meet load before a release does.** `pnpm test:load` in `clients/gui`
+  runs the console's, the desktop app's and the editor's suites at once, each with a worker
+  per core and its files and tests shuffled, the client's beside them; three passes, or
+  `pnpm test:load <passes>`, stopping at the first that fails. Each pass prints its seed,
+  and a failed one the command that runs that order again (`pnpm test:load 1 --seed <n>`).
+  The light check runs one pass after `pnpm test`, and the nightly's flake hunt five. A
+  test that passes in `pnpm test` and fails here waits on a proxy, a thing true before and
+  after what it means to wait for: find what it waits for and wait on that.
 
 ## 4. Fixtures
 
