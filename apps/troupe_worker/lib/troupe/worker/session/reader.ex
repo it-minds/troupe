@@ -16,9 +16,18 @@ defmodule Troupe.Worker.Session.Reader do
   the pod's harness, which is what keeps a pod that serves a thousand glances a day from
   accumulating a thousand processes; and it takes the log it restored with it, which is
   what keeps those glances from leaving a thousand plaintext logs on the pod's volume.
+
+  A long session is not restored whole to be glanced at. Given the seq of its latest
+  checkpoint (`:checkpoint_seq`, the plane's row's), the reader restores the segments from
+  the one holding it on, and its log begins at that segment's first event. Every read of the
+  log off disk asks it for what it needs first (`Troupe.Session.Log.Source`, which this is on
+  a pod): one that reaches before the first event it holds has it fetch the segments before,
+  back to the one that read needs, put in front of the log, and kept for the next.
   """
 
   use GenServer, restart: :temporary
+
+  @behaviour Troupe.Session.Log.Source
 
   alias Troupe.Sessions.Context
   alias Troupe.Worker.Session.Restore
@@ -120,6 +129,37 @@ defmodule Troupe.Worker.Session.Reader do
     end
   end
 
+  @doc """
+  The first seq the session's log on this pod holds: that of the segment a reader restored
+  from, or 1 where no reader holds the log.
+  """
+  @impl Troupe.Session.Log.Source
+  @spec held_from(String.t()) :: pos_integer()
+  def held_from(session_id) do
+    case whereis(session_id) do
+      nil -> 1
+      pid -> GenServer.call(pid, :held_from, 120_000)
+    end
+  catch
+    :exit, _gone -> 1
+  end
+
+  @doc """
+  Have the session's reader fetch the segments before its log, back to the one holding
+  `seq`, and put them in front of it: done once the answer is `:ok`. Nothing to do where no
+  reader holds the log.
+  """
+  @impl Troupe.Session.Log.Source
+  @spec extend(String.t(), pos_integer()) :: :ok | {:error, term()}
+  def extend(session_id, seq) do
+    case whereis(session_id) do
+      nil -> :ok
+      pid -> GenServer.call(pid, {:extend, seq}, 120_000)
+    end
+  catch
+    :exit, _gone -> {:error, :reader_gone}
+  end
+
   @doc "Close a reader now, whoever is following."
   @spec close(String.t()) :: :ok
   def close(session_id) do
@@ -140,8 +180,9 @@ defmodule Troupe.Worker.Session.Reader do
 
     with {:ok, context} <- context(opts),
          root = Restore.workspace_root(context, opts),
-         {:ok, log} <- Restore.events(context, root, unless_active: true) do
-      Logger.debug("troupe worker: reading #{session_id} from #{log.segments} segment(s)")
+         {:ok, log} <-
+           Restore.events(context, root, unless_active: true, from_seq: Keyword.get(opts, :checkpoint_seq)) do
+      Logger.debug("troupe worker: reading #{session_id} from #{log.segments} segment(s), from seq #{log.first_seq}")
 
       state = %__MODULE__{
         session_id: session_id,
@@ -190,6 +231,30 @@ defmodule Troupe.Worker.Session.Reader do
 
   def handle_call({:unfollow, subscriber}, _from, state) do
     {:reply, :ok, drop(state, subscriber)}
+  end
+
+  # A log an activation has taken over is whole: it restores every segment.
+  def handle_call(:held_from, _from, state) do
+    {:reply, if(ours?(state), do: state.log.first_seq, else: 1), state}
+  end
+
+  def handle_call({:extend, seq}, _from, %{log: %{first_seq: first}} = state) when seq >= first,
+    do: {:reply, :ok, state}
+
+  def handle_call({:extend, seq}, _from, state) do
+    case Restore.extend(state.context, state.log, seq) do
+      {:ok, log} ->
+        Logger.debug("troupe worker: reading #{state.session_id} back to seq #{log.first_seq}")
+        {:reply, :ok, %{state | log: log}}
+
+      # Taken over since: the log is an activation's and whole, and this reader's work done.
+      {:error, :not_ours} ->
+        {:stop, :normal, :ok, state}
+
+      {:error, reason} ->
+        Logger.error("troupe worker: could not read #{state.session_id} back to seq #{seq}: #{inspect(reason)}")
+        {:reply, {:error, reason}, state}
+    end
   end
 
   @impl GenServer
@@ -288,6 +353,9 @@ defmodule Troupe.Worker.Session.Reader do
       source: :storage,
       events: state.log.events,
       segments: state.log.segments,
+      # Where the log on disk begins, and the segments read for it, in the order read.
+      first_seq: state.log.first_seq,
+      fetched: state.log.fetched,
       last_seq: state.log.last_seq,
       head_hash: state.log.head_hash,
       # The number that matters for the done item: reading starts no agents.
