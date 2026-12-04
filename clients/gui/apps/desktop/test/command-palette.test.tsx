@@ -67,7 +67,9 @@ async function openSession(): Promise<HTMLTextAreaElement> {
   await waitFor(() => says("/home/ada/notes"), "the daemon's session in the list");
   button("Start a session")!.click();
   const start = await waitFor(() => document.querySelector<HTMLElement>(".start"), "the start screen");
-  type(start.querySelector<HTMLInputElement>("input")!, "/home/ada/project");
+  // The folder's own field, which is drawn once the daemon has answered: the screen is
+  // there before it, and its first input then is another control.
+  type(await waitFor(() => start.querySelector<HTMLInputElement>('input[aria-label="Which directory"]'), "the folder field"), "/home/ada/project");
   button("Start", start)!.click();
   return waitFor(() => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]'), "the session");
 }

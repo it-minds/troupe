@@ -168,7 +168,14 @@ describe("an artifact's links", () => {
     (await seesButton("Done")).click();
     await sees(PEOPLE.bob.subject, links);
     (await seesButton(`Revoke ${PEOPLE.bob.subject}`, links()!)).click();
-    await waitFor(() => share.uses[0]!.revoked, "Bob revoked");
+    // Done when his row says so: the plane marks him revoked before its answer is back, and
+    // until it is the panel's buttons are disabled, so a click then would do nothing. The row
+    // is read again only after the answer, when the buttons are enabled.
+    await waitFor(
+      () => [...links()!.querySelectorAll("tr")].some((r) => r.textContent?.includes(PEOPLE.bob.subject) && r.textContent.endsWith("revoked")),
+      "Bob's row saying revoked",
+    );
+    expect(share.uses[0]!.revoked).toBe(true);
     (await seesButton("Revoke the link", links()!)).click();
     await waitFor(() => share.revoked_at !== null, "the link revoked");
   });
