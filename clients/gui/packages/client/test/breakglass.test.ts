@@ -97,7 +97,8 @@ describe("the break-glass door", () => {
 
   it("is refused by the plane once the token has really expired", async () => {
     const auth = await AuthSession.breakGlass(shortLived.baseUrl, GLASS);
-    await new Promise((r) => setTimeout(r, 1100));
+    // Until the second the plane said it ends has passed, whatever the exchange took.
+    await new Promise((r) => setTimeout(r, Math.max(0, auth.me!.expires_at * 1000 - Date.now()) + 50));
     await assert.rejects(auth.rpc("me"), /break-glass session ended/);
   });
 });

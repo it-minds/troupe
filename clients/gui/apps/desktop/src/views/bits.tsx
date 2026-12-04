@@ -275,12 +275,15 @@ export function Dialog({
   onClose,
   role = "dialog",
   className,
+  scrimClassName,
   children,
 }: {
   label: string;
   onClose: () => void;
   role?: "dialog" | "alertdialog";
   className?: string | undefined;
+  /** Where on the screen it stands, where not in the middle. */
+  scrimClassName?: string | undefined;
   children: ReactNode;
 }): JSX.Element {
   const box = useRef<HTMLDivElement>(null);
@@ -303,7 +306,7 @@ export function Dialog({
   // type, its overflow) reaches it.
   return createPortal(
     <div
-      className="scrim"
+      className={scrimClassName ? `scrim ${scrimClassName}` : "scrim"}
       onClick={onClose}
       onKeyDown={(e) => {
         if (e.key !== "Escape") return;

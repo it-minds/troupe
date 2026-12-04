@@ -810,13 +810,12 @@ jobs:
       - run: pnpm test
         id: test
 
-      # The nightly's flake hunt: the suites five more times, the apps' files and tests in
-      # an order of their own each time, naming every test that failed in any of them.
+      # The nightly's flake hunt: the suites five more times under load, the apps' files and
+      # tests in an order of their own each time at full parallelism (`pnpm test:load`, which
+      # prints each run's seed), naming every test that failed in any of them.
       - name: Test, 5 more times
         if: inputs.hunt && (success() || steps.test.outcome == 'failure')
-        env:
-          TROUPE_TEST_SHUFFLE: "1"
-        run: ../../scripts/flake-hunt 5 pnpm test
+        run: ../../scripts/flake-hunt 5 pnpm test:load 1
 
   # The desktop crate's own tests, which nothing else runs: the native build compiles it
   # and the GUI's tests are the web bundle's. On Linux, with the system libraries Tauri
