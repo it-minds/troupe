@@ -99,6 +99,10 @@ writes. The desktop app gets the version without its pre-release part, because W
 refuses a non-numeric one. A release is a merged change to `VERSION`
 ([deployment.md](deployment.md)).
 
+The editor's committed build (`apps/troupe_plane/priv/static/editor`) carries no version: it
+is a build of its source alone, so a bump of the package's copy changes nothing in it and
+`pnpm editor:check` needs no rebuild on a release branch.
+
 Mix writes an app's `.app`, where its version is compiled, again only when `mix.exs` or the
 config changed, so every project that reads `VERSION` lists `troupe_protocol`'s
 `:troupe_version` compiler after `:app` (`compilers: Mix.compilers() ++ [:troupe_version]`).

@@ -89,7 +89,9 @@ describe("local-only mode", () => {
     button("Start a session")!.click();
     const start = await waitFor(() => document.querySelector<HTMLElement>(".start"), "the start screen");
     expect(says("On the platform")).toBe(false);
-    type(start.querySelector<HTMLInputElement>("input")!, "/home/ada/project");
+    // The folder's own field, which is drawn once the daemon has answered: the screen is
+    // there before it, and its first input then is another control.
+    type(await waitFor(() => start.querySelector<HTMLInputElement>('input[aria-label="Which directory"]'), "the folder field"), "/home/ada/project");
     button("Start", start)!.click();
     const composer = await waitFor(() => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]'), "the session");
     const created = [...daemon.sessions.values()].find((s) => s.workspace === "/home/ada/project")!;

@@ -319,9 +319,14 @@ describe("a laptop that goes away and comes back (troupe #932)", () => {
     await sees("The laptop is away: nothing sent now reaches it. Send it again once the laptop is back.");
     expect(prompt.value).toBe("are you there?");
 
+    const subscribes = (): number => fake.worker.calls.filter((c) => c.method === "subscribe" && c.params["topic"] === "session:s-away-1").length;
+    const before = subscribes();
     fake.plane.resume("s-away-1");
     await waitFor(() => statusLine().startsWith("The laptop is back"), "the status saying it is back");
-    // Opened again from its cursor, it is steered as before.
+    // Opened again from its cursor, it is steered as before. "The laptop is back · Idle" is
+    // also what the old view says between the plane's word and its closing the socket, so
+    // attached again is a subscription on the new socket, then the status of that one.
+    await waitFor(() => subscribes() > before, "subscribed again");
     await waitFor(() => statusLine().startsWith("The laptop is back · Idle"), "attached again");
     button("Send")!.click();
     await sees("You said: are you there?", transcript);

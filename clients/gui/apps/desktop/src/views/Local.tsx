@@ -29,6 +29,10 @@ export interface DaemonState {
   identity: DaemonIdentity | null;
   user: MachineUser | null;
   error: string | null;
+  /** The daemon's version while it is connected. */
+  version?: string | null;
+  /** When this window's socket to it last opened (ms), while it is connected. */
+  since?: number | null;
   canFind: boolean;
   connectTo: (endpoint: DaemonEndpoint) => void;
   forget: () => void;
@@ -120,6 +124,11 @@ function LocalOnly({ on, onChange }: { on: boolean; onChange: (on: boolean) => v
   );
 }
 
+/** The daemon's socket as a person reads it, on This computer and in its connection's details. */
+export function daemonAddress(endpoint: DaemonEndpoint): string {
+  return `ws://127.0.0.1:${endpoint.port}/v1/socket`;
+}
+
 /** Where the daemon is reached, or how to reach it: on This computer, and on Setup where the install has no local side yet. */
 export function Connect({ daemon }: { daemon: DaemonState }): JSX.Element {
   const [port, setPort] = useState("");
@@ -131,7 +140,7 @@ export function Connect({ daemon }: { daemon: DaemonState }): JSX.Element {
         <h3>The daemon</h3>
         <dl className="facts wide">
           <dt>Reached at</dt>
-          <dd className="mono micro">ws://127.0.0.1:{daemon.endpoint.port}/v1/socket</dd>
+          <dd className="mono micro">{daemonAddress(daemon.endpoint)}</dd>
           <dt>Sessions</dt>
           <dd>Everything it is running is in your one list, marked as running on this computer.</dd>
         </dl>

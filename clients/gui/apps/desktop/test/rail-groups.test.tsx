@@ -123,7 +123,7 @@ describe("the rail's groups", () => {
     expect(planeSide({ signedIn: true, listError: "502", offline: false, expired: false, refused: false }).word).toBe("Reconnecting…");
   });
 
-  it("open each row's page", async () => {
+  it("open each row's details", async () => {
     const went: string[] = [];
     const at = await rail({ onLocalRow: () => went.push("local"), onPlaneRow: () => went.push("plane") });
     for (const b of at.querySelectorAll<HTMLButtonElement>(".conn button")) b.click();

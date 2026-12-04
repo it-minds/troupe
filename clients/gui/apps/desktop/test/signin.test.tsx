@@ -230,4 +230,20 @@ describe("signing in to a plane", () => {
     await sees("The plane at http://127.0.0.1:1 did not answer.");
     await waitFor(() => button("Try again", alert), "the retry in the alert");
   });
+
+  // The installed app starts from the worker's copy of the page with no network (troupe #1420).
+  it("says only that Troupe needs the platform when the device is offline, with a retry", async () => {
+    localStorage.setItem("troupe.pref.planeUrl", "http://127.0.0.1:1");
+    Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+    try {
+      unmount = render(<App />).unmount;
+      (await waitFor(() => button("Sign in"), "the sign-in button")).click();
+      const alert = await waitFor(() => document.querySelector<HTMLElement>(".banner.error[role=alert]"), "the error, as an alert");
+      await sees("Troupe needs your platform, and this device is offline.");
+      expect(says("did not answer")).toBe(false);
+      await waitFor(() => button("Try again", alert), "the retry in the alert");
+    } finally {
+      delete (navigator as unknown as Record<string, unknown>)["onLine"];
+    }
+  });
 });

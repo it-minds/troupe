@@ -539,6 +539,10 @@ export function useDaemon(auth: AuthSession | null = null): {
   identity: DaemonIdentity | null;
   user: MachineUser | null;
   error: string | null;
+  /** The daemon's version, from its `initialize`, while it is connected. */
+  version: string | null;
+  /** When this window's socket to the daemon last opened (ms), while it is connected. */
+  since: number | null;
   canFind: boolean;
   connectTo: (endpoint: DaemonEndpoint) => void;
   forget: () => void;
@@ -568,6 +572,9 @@ export function useDaemon(auth: AuthSession | null = null): {
   // Where the client reached it last, which is not `endpoint` once the daemon restarted
   // somewhere else and the client followed it there.
   const [reached, setReached] = useState<DaemonEndpoint | null>(null);
+  // When the socket last opened: the daemon does not say when it started, so this is the
+  // nearest the app holds, and it is said as that.
+  const [since, setSince] = useState<number | null>(null);
   // The sign-in as it is now, for a socket that opens again long after this rendered.
   const signedIn = useRef(auth);
   signedIn.current = auth;
@@ -632,6 +639,7 @@ export function useDaemon(auth: AuthSession | null = null): {
         setReached(at);
         setPrincipal(next.principal);
         setStatus("connected");
+        setSince(Date.now());
         setError(null);
         setOpened((n) => n + 1);
         // A socket opened again may be to a daemon that restarted, which holds no token.
@@ -663,6 +671,7 @@ export function useDaemon(auth: AuthSession | null = null): {
         setReached(next.endpoint);
         setClient(next);
         setStatus("connected");
+        setSince(Date.now());
         setError(null);
       })
       .catch((e: unknown) => {
@@ -741,6 +750,8 @@ export function useDaemon(auth: AuthSession | null = null): {
     identity,
     user: machineUser(identity, principal),
     error,
+    version: status === "connected" ? (client?.serverVersion ?? null) : null,
+    since: status === "connected" ? since : null,
     canFind,
     connectTo: useCallback((e: DaemonEndpoint) => {
       setError(null);

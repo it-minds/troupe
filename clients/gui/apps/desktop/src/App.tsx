@@ -21,6 +21,7 @@ import { Agents } from "./views/Agents";
 import { chooseLocalOnly, storedLocalOnly } from "./mode";
 import type { AppMode } from "./mode";
 import { useNotifications, usePlaneNotifications } from "./notify";
+import { useWaitingBadge } from "./badge";
 import { useBackground } from "./background";
 import { capabilities, likelyPlaneUrl, prefs, shell } from "./shell";
 import { SESSION_GONE, addressOf, holdAddressPlace, placeOfAddress, sessionNotOpen, signInSentence, stepFor, stepForAddress, takeAddressPlace, writeAddress } from "./links";
@@ -40,6 +41,8 @@ import { NotificationSettings } from "./views/Notifications";
 import { Notices } from "./views/Notices";
 import { FirstRun, SetupScreen, setupProgress, useSetupNeeded } from "./views/Onboarding";
 import { hasLocalSide, localSide, onAbsentSide, PlaneAway, planeSide, RailBody } from "./views/Rail";
+import { LocalConnection, PlaneConnection } from "./views/Connection";
+import type { ConnectionSide } from "./views/Connection";
 import type { SetupOutcome } from "./views/Onboarding";
 import { Review } from "./views/Review";
 import { OwnTriggers } from "./views/OwnTriggers";
@@ -301,6 +304,9 @@ export function App(): JSX.Element {
   // On a phone the rail is a top bar, and its destinations a sheet opened from it.
   const narrow = useNarrow();
   const [menu, setMenu] = useState(false);
+  // The connection whose details are open, from its row at the rail's foot.
+  const [connection, setConnection] = useState<ConnectionSide | null>(null);
+  const closeConnection = useCallback(() => setConnection(null), []);
   const closeMenu = useCallback(() => setMenu(false), []);
   // Opening a session reads it, which clears its row's `unseen` at the daemon: the row
   // says so now rather than at the next poll. What rows count while nobody reads their
@@ -313,6 +319,9 @@ export function App(): JSX.Element {
   const openSession = useCallback((id: string) => setWhere({ screen: "session", id }), []);
   useNotifications(snapshot.rows, onScreen, openSession);
   usePlaneNotifications(planeAuth);
+  // The installed app's icon counts the sessions waiting for the person; signed out, none.
+  const waiting = awaitingYou(snapshot.rows).length;
+  useWaitingBadge(mode === "plane" && !auth ? 0 : waiting);
   // Closing the window keeps the app running in the tray, as this computer's setting says.
   useBackground();
   // Asked once, on this person's first sign-in, and never again. Tracked per subject:
@@ -597,7 +606,6 @@ export function App(): JSX.Element {
     );
   }
 
-  const waiting = awaitingYou(snapshot.rows).length;
   const planeError = snapshot.sources["plane"]?.error ?? null;
   // An archived session is in no list but the archived ones, and opens as any other does.
   const row =
@@ -696,16 +704,8 @@ export function App(): JSX.Element {
       waiting={waiting}
       here={local}
       setup={setupState}
-      onLocalRow={() => setWhere({ screen: "local" })}
-      // Offline, the plane's page is the sign-in, which asks it again and says how it
-      // answers; signed in, This computer names the plane and holds Local only, and an
-      // install with no local side has the plane's own group to show instead.
-      onPlaneRow={() => {
-        if (offline) {
-          setOffline(false);
-          setExpired(false);
-        } else setWhere({ screen: sides.local ? "local" : "profiles" });
-      }}
+      onLocalRow={() => setConnection("local")}
+      onPlaneRow={() => setConnection("plane")}
       me={
         planeAuth ? (
           <div className="me">
@@ -774,6 +774,30 @@ export function App(): JSX.Element {
             {destinations}
           </div>
         </NavSheet>
+      )}
+      {connection === "local" && localState && (
+        <LocalConnection side={localState} daemon={daemon} onOpenLocal={() => setWhere({ screen: "local" })} onClose={closeConnection} />
+      )}
+      {connection === "plane" && planeState && (
+        <PlaneConnection
+          side={planeState}
+          planeUrl={auth?.planeUrl ?? planeUrl}
+          version={updates.planeVersion ?? null}
+          me={auth?.me ?? null}
+          listError={planeAuth ? planeError : null}
+          // Offline, signing in is the sign-in screen, which asks the plane again and says how it answers.
+          onSignIn={
+            offline
+              ? () => {
+                  setOffline(false);
+                  setExpired(false);
+                }
+              : null
+          }
+          onSignOut={auth ? () => void signOut() : null}
+          onLocalOnly={() => setLocalOnly(true)}
+          onClose={closeConnection}
+        />
       )}
 
       <main ref={main}>

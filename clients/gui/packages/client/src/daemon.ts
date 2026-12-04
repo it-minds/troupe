@@ -499,6 +499,12 @@ export class DaemonClient implements OwnPlane {
     return this.conn?.hello.principal ?? null;
   }
 
+  /** The version the daemon gave at its own `initialize`; null until the socket is open. */
+  get serverVersion(): string | null {
+    const version = this.conn?.hello.server_info?.version;
+    return typeof version === "string" && version.length > 0 ? version : null;
+  }
+
   /** The open socket, dialling it if this is the first caller. Concurrent calls share one dial. */
   async connection(opts: Partial<ConnectOptions> = {}): Promise<TroupeConnection> {
     if (this.conn) return this.conn;

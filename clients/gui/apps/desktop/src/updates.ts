@@ -57,6 +57,8 @@ export interface PlaneKeyChange {
 export interface Updates {
   /** The plane's refusal of this version, as a sentence: the app keeps to this computer. */
   required: string | null;
+  /** The plane's own version, as its `initialize` gave it; null while not asked or not said. */
+  planeVersion?: string | null;
   /** The plane's key changed since this computer pinned it, for the person to accept. */
   planeKey: PlaneKeyChange | null;
   /** A policy the pinned key did not sign, said in a line: the update then does without it. */
@@ -295,6 +297,7 @@ export function useUpdates(auth: AuthSession | null, daemon: DaemonClient | null
 
   return {
     required,
+    planeVersion: word?.state === "served" ? (word.planeVersion ?? null) : null,
     planeKey,
     signatureLine,
     suggest,

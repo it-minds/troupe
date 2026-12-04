@@ -44,7 +44,7 @@ session open, as before.
 Your browsers that take Web Push are on **Notifications**, under *With the app closed*. In the
 web app, **Tell this browser** asks the browser's permission once, and from then on it is told
 what you chose to hear of with Troupe closed, a phone with the app on its home screen among
-them; **Only while it is open** stops it. Below are all your browsers your platform pushes to,
+them ([installing it on a phone](setup.md#on-your-phone)); **Only while it is open** stops it. Below are all your browsers your platform pushes to,
 each by the name you give it (empty names it by its browser) and the push service it is told
 through. **Remove** forgets one: nothing more is pushed to it until you choose **Tell this
 browser** there again. On an iPhone or iPad it works only in the app added to the home screen,

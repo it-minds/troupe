@@ -43,8 +43,17 @@ const earlierButton = (): HTMLButtonElement | null => document.querySelector<HTM
 // The transcript draws the turns near the reader, so what it holds is read by scrolling
 // through it, top to bottom, on a screen laid out for jsdom.
 const people = (): Promise<string[]> => readThrough(laid!, stream(), () => [...stream().querySelectorAll(".turn.person .body")].map((b) => b.textContent ?? ""));
-const wholeText = async (): Promise<string> =>
-  (await readThrough(laid!, stream(), () => [...stream().querySelectorAll(".turn-group")].map((g) => g.textContent ?? ""))).join("\n");
+// What the person typed and the whole text, in one pass: a pass over a session paged back
+// scrolls a hundred screens and takes seconds, and four of them ran past the test's time
+// on a busy machine.
+async function transcript(): Promise<{ people: string[]; text: string }> {
+  const seen = await readThrough(laid!, stream(), () => [
+    ...[...stream().querySelectorAll(".turn.person .body")].map((b) => `person\u0000${b.textContent ?? ""}`),
+    ...[...stream().querySelectorAll(".turn-group")].map((g) => `group\u0000${g.textContent ?? ""}`),
+  ]);
+  const of = (kind: string): string[] => seen.filter((s) => s.startsWith(`${kind}\u0000`)).map((s) => s.slice(kind.length + 1));
+  return { people: of("person"), text: of("group").join("\n") };
+}
 
 async function until(check: () => Promise<boolean>, what: string): Promise<void> {
   const deadline = Date.now() + 10_000;
@@ -52,6 +61,14 @@ async function until(check: () => Promise<boolean>, what: string): Promise<void>
     if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
     await sleep(20);
   }
+}
+
+// A page of history is in once the daemon was asked for it and Earlier, disabled from the
+// click while it is on its way, can be pressed again. Waited on that rather than by reading
+// the transcript through at every look: each read scrolls the whole of it a screen at a
+// time, seconds of work under load, and a wait made of them ran past the test's time.
+async function pageDrawn(pages: number): Promise<void> {
+  await waitFor(() => daemon.pagesAsked.length === pages && earlierButton()?.disabled === false, `page ${pages} drawn`);
 }
 
 async function open(workspace: string, last: string): Promise<void> {
@@ -80,22 +97,24 @@ describe("a session that compacted", () => {
     expect(await people()).toEqual(["turn 56", "turn 57", "turn 58", "turn 59"]);
 
     earlierButton()!.click();
-    await until(async () => (await people()).includes("turn 10"), "the first page");
+    await pageDrawn(1);
     expect(daemon.pagesAsked).toEqual([through + 1]);
     // In order, above the summary: the five hundred events before the checkpoint's `through`, and not the start.
     const paged = session.log.events.filter((e) => e.type === "user_input" && e.seq > through - 500 && e.seq <= through).map((e) => String(e.data["text"]));
     expect(paged[0]).not.toBe("turn 0");
-    expect(await people()).toEqual([...paged, "turn 56", "turn 57", "turn 58", "turn 59"]);
-    const text = await wholeText();
+    const first = await transcript();
+    expect(first.people).toEqual([...paged, "turn 56", "turn 57", "turn 58", "turn 59"]);
+    const text = first.text;
     expect(text.indexOf("answer 55")).toBeLessThan(text.indexOf("Earlier, summarised"));
 
     earlierButton()!.click();
     await waitFor(() => earlierButton() === null, "the start reached");
-    expect((await people()).slice(0, 7)).toEqual(["turn 0", "turn 1", "turn 2", "turn 3", "turn 4", "turn 5", "turn 6"]);
+    const whole = await transcript();
+    expect(whole.people.slice(0, 7)).toEqual(["turn 0", "turn 1", "turn 2", "turn 3", "turn 4", "turn 5", "turn 6"]);
     expect(daemon.pagesAsked).toHaveLength(2);
     // The summary stays where the checkpoint is, between the history and the tail.
     expect(SUMMARY).toContain("answered with its number");
-    const all = await wholeText();
+    const all = whole.text;
     expect(all.indexOf("answer 55")).toBeLessThan(all.indexOf("answered with its number"));
     expect(all.indexOf("answered with its number")).toBeLessThan(all.indexOf("answer 56"));
   });
@@ -110,9 +129,11 @@ describe("a session that compacted", () => {
     await waitFor(() => earlierButton()?.disabled, "the page asked for");
     session.log.append("user_input", { source: "user", text: "one more thing" }, { kind: "user", subject: "local:ada" });
     await until(async () => (await people()).includes("one more thing"), "the live line");
-    await until(async () => (await people()).includes("turn 10"), "the page");
-    expect((await people()).at(-1)).toBe("one more thing");
-    expect((await people()).at(-2)).toBe("turn 59");
+    await pageDrawn(1);
+    const after = await people();
+    expect(after).toContain("turn 10");
+    expect(after.at(-1)).toBe("one more thing");
+    expect(after.at(-2)).toBe("turn 59");
   });
 });
 
