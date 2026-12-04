@@ -11,7 +11,7 @@ tool, holds no bot token and maps no accounts (Decision 1155).
 ## What is sent
 
 The same events the app is told of, for the people who chose the channel: a session waiting
-for its owner, a turn that ended, a loop that stopped, a trigger's run that ended or failed.
+for the people who may read it, a turn that ended, a loop that stopped, a trigger's run that ended or failed.
 **Lifecycle, never content**: what happened, in a line the plane writes, the session's team,
 id and title, a link that opens it, the person's name and their handle on the channel, and
 when. Never anything a session said.
