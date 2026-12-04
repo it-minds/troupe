@@ -38,6 +38,10 @@
   --t-code: 400 13px/1.55 var(--font-mono);
   --t-code-small: 400 12px/1.7 var(--font-mono);
   --t-wordmark: 900 19px/1 var(--font-sans);
+  --t-poster: 900 clamp(72px, 8.4vw, 144px)/0.86 var(--font-sans);
+  --t-headline: 900 clamp(36px, 4vw, 60px)/1.02 var(--font-sans);
+  --t-lede: 400 clamp(18px, 1.65vw, 24px)/1.42 var(--font-sans);
+  --t-command: 400 clamp(13px, 0.95vw, 15px)/1.6 var(--font-mono);
   --tracking-display: -0.035em;
   --tracking-title: -0.025em;
   --tracking-heading: -0.02em;
@@ -45,8 +49,11 @@
   --tracking-micro: 0.08em;
   --tracking-screen: 0.14em;
   --tracking-wordmark: -0.02em;
+  --tracking-poster: -0.05em;
+  --tracking-headline: -0.03em;
   --measure-reading: 78ch;
   --measure-narrow: 46ch;
+  --measure-lede: 32ch;
 
   --space-0: 0px;
   --space-1: 4px;
@@ -60,6 +67,7 @@
   --space-9: 72px;
   --space-10: 96px;
   --space-11: 128px;
+  --space-12: 192px;
   --space-px: 1px;
   --space-half: 2px;
 
@@ -97,6 +105,7 @@
   --avatar-md: 26px;
   --avatar-lg: 34px;
   --mark-display: 108px;
+  --mark-monument: min(56vh, 500px);
 
   --bp-min: 380px;
   --bp-sm: 480px;

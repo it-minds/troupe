@@ -1,6 +1,6 @@
-// Generate `src/tokens.css` and `src/mark.ts` in the desktop app and the console, and the
-// documentation site's front-page palette (`docs/assets/afterglow.css` at the repository
-// root), from `docs/design/themes/*.tokens.json`.
+// Generate `src/tokens.css` and `src/mark.ts` in the desktop app and the console, the
+// documentation's palette (`docs/assets/afterglow.css` at the repository root) and the
+// site home page's four themes (`homepage/themes.css`), from `docs/design/themes/*.tokens.json`.
 //
 //   pnpm tokens
 //
@@ -185,6 +185,7 @@ function structure(tokens: Record<string, any>): string[] {
   s.put("composer-min-height", tokens["size"].composerMinHeight);
   for (const [k, v] of Object.entries<string>(tokens["size"].avatar)) s.put(`avatar-${k}`, v);
   s.put("mark-display", tokens["size"].markDisplay);
+  s.put("mark-monument", tokens["size"].markMonument);
   s.blank();
   for (const [k, v] of Object.entries<any>(tokens["breakpoint"])) s.put(`bp-${k}`, v.value);
 
@@ -316,6 +317,88 @@ ${trim(colours(base.tokens, "dark"))}
 }
 `;
 writeFileSync(`${root}../../docs/assets/afterglow.css`, site);
+
+// The site's home page (`homepage/` at the repository root) wears all four themes, both
+// modes, and is switched by a reader with no script: plain radio inputs whose ids are below,
+// read with `:has()`. So the blocks are keyed on which radio is checked rather than on
+// attributes a script would set. An attribute-only branch stays in each block, as in the
+// apps' file, so a subtree with `data-theme` draws in its theme: the switcher's masks.
+//
+//   #theme-<id>   which palette; the page ships with the default theme's checked
+//   #mode-dark    dark
+//   #mode-light   light; with neither checked the page follows the system
+//
+// Each `:has()` sits in an `:is()` list, which a browser without `:has()` reads past rather
+// than dropping the whole rule, so there the page is the default theme in the system's mode.
+//
+// One derived colour the apps do not need: `--home-link`, the link drawn in the text's
+// colour wherever the theme's link is its reserved colour (Afterglow's pink), so the
+// reserved colour keeps its one job on the page; elsewhere it is the theme's link.
+function homeColours(tokens: Record<string, any>, mode: Mode): string[] {
+  const c = tokens["color"];
+  const reserved = String(c.status.waiting.fg[mode]).toLowerCase();
+  const isReserved = String(c.text.link[mode]).toLowerCase() === reserved;
+  const s = new Sheet(mode);
+  s.put("home-link", isReserved ? c.text.primary : c.text.link);
+  s.put("home-link-hover", isReserved ? c.text.primary : c.text.linkHover);
+  return [...colours(tokens, mode), "", ...s.lines];
+}
+
+const homeBlocks = themes.map((theme) => {
+  const meta = theme.tokens["$meta"];
+  const id = theme.id;
+  const on = `:root:has(#theme-${id}:checked)`;
+  return `/* ${meta.name} */
+:is(${on}, [data-theme="${id}"]) {
+${trim(homeColours(theme.tokens, "dark"))}
+
+  color-scheme: dark;
+}
+
+:is(${on}:has(#mode-light:checked), :root:has(#mode-light:checked) [data-theme="${id}"]) {
+${trim(homeColours(theme.tokens, "light"))}
+
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: light) {
+  :is(${on}:not(:has(#mode-dark:checked)), :root:not(:has(#mode-dark:checked)) [data-theme="${id}"]) {
+${indent(trim(homeColours(theme.tokens, "light")))}
+
+    color-scheme: light;
+  }
+}`;
+});
+
+const home = `/* Generated from clients/gui/docs/design/themes/*.tokens.json by clients/gui/scripts/tokens.ts.
+   Do not edit by hand: run \`pnpm tokens\` in clients/gui.
+
+   The home page's tokens: the apps' structure, and every theme in both modes, switched by
+   radio inputs in the page (#theme-<id>, #mode-dark, #mode-light) through \`:has()\`, so
+   the switch needs no script. Themes: ${themes.map((t) => t.id).join(", ")}. */
+
+:root {
+${trim(structure(base.tokens))}
+}
+
+/* The floor: the default theme, following the system, before any radio is read. */
+:root {
+${trim(homeColours(base.tokens, "dark"))}
+
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+${indent(trim(homeColours(base.tokens, "light")))}
+
+    color-scheme: light;
+  }
+}
+
+${homeBlocks.join("\n\n")}
+`;
+writeFileSync(`${root}../../homepage/themes.css`, home);
 
 // The mask, as data. The brand is one silhouette drawn by one component, so the
 // geometry is generated out of the design file too rather than retyped into a `<path>`

@@ -1,0 +1,59 @@
+{
+  "$comment": [
+    "PLACEHOLDER, to be replaced by an excerpt of a recorded events.jsonl.",
+    "No log of this session is in the repository. These events are written out from the session drawn in docs/assets/tui-session.png, which is the quick start's own example (docs/quick-start.md#3-a-first-session: `fix add.py` in the terminal UI), in the order and with the event types and field names a real log uses (protocol/schema/v1/events/; order as in test/fixtures/approvals/open.jsonl).",
+    "Left out on purpose, because only a real recording has them: seq, ts, prev_hash, actor, call ids, the model's name, token counts and cost. The page shows none of those.",
+    "scripts/homepage.py draws the hero's paused replay from this file at build time. When a recording exists, put its events here in the same shape (type and data, in log order) and drop this comment."
+  ],
+  "source": "docs/assets/tui-session.png",
+  "events": [
+    { "type": "session_created", "data": { "kind": "local", "profile": "build" } },
+    { "type": "user_input", "data": { "source": "user", "text": "fix add.py" } },
+    { "type": "llm_request", "data": {} },
+    {
+      "type": "llm_response",
+      "data": {
+        "message": {
+          "role": "assistant",
+          "content": [
+            { "type": "text", "text": "Reading it first." },
+            { "type": "tool_use", "name": "read_file", "input": { "path": "add.py" } }
+          ]
+        }
+      }
+    },
+    { "type": "tool_call_started", "data": { "name": "read_file", "args": { "path": "add.py" } } },
+    {
+      "type": "tool_call_completed",
+      "data": { "name": "read_file", "ok": true, "content": "def add(a, b):\n    return a - b\n" }
+    },
+    { "type": "llm_request", "data": {} },
+    {
+      "type": "llm_response",
+      "data": {
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "add subtracts: add(2, 3) returns -1, not 5. The fix is one character, - to +. I will edit it, then run it to check."
+            },
+            {
+              "type": "tool_use",
+              "name": "edit_file",
+              "input": { "path": "add.py", "old_string": "return a - b", "new_string": "return a + b" }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "tool_call_started",
+      "data": { "name": "edit_file", "args": { "path": "add.py", "old_string": "return a - b", "new_string": "return a + b" } }
+    },
+    {
+      "type": "approval_requested",
+      "data": { "tool": "edit_file", "args": { "path": "add.py", "old_string": "return a - b", "new_string": "return a + b" } }
+    }
+  ]
+}
