@@ -9,7 +9,7 @@ import { WebSocket as NodeWebSocket } from "ws";
 import { App } from "../src/App";
 import { Launcher } from "../src/views/Launcher";
 import { FakeDaemon } from "../../../packages/client/test/support/daemon.js";
-import { button, nav, render, says, type, waitFor } from "./support";
+import { button, nav, render, says, seesButton, type, waitFor } from "./support";
 
 Element.prototype.scrollIntoView = function scrollIntoView() {};
 globalThis.WebSocket = NodeWebSocket as unknown as typeof WebSocket;
@@ -240,8 +240,8 @@ describe("the launcher's documentation tile", () => {
     unmount = render(<Launcher {...props} docs={null} />).unmount;
     await waitFor(launcher, "the launcher");
 
+    await seesButton("03");
     expect(says("Documentation")).toBe(false);
     expect(button("04")).toBeNull();
-    expect(button("03")).not.toBeNull();
   });
 });
