@@ -1,117 +1,73 @@
 defmodule Troupe.Plane.Web.Diagrams do
   @moduledoc """
-  The picture on the plane's front page, as hand-authored SVG.
+  The one drawing on the plane's front page: the plane and the pods.
 
-  ## Why they are written out rather than generated
+  It is the homepage's drawing of the same thing (`homepage/index.html`, "The plane and
+  the pods"), copied rather than redrawn, because two different pictures of where a
+  session runs is one more than a reader can trust. The plane's image is built without
+  `homepage/`, so the copy is here; `front_page_assets_test.exs` compares the two and
+  fails when they part.
 
-  The documentation suite draws these in Mermaid, which is a JavaScript library that
-  renders in the reader's browser. Neither of these pages may load one: the root of a
-  plane should render on a network that can reach the plane and nothing else, and a
-  diagram that needs a CDN is a blank rectangle on exactly the network where somebody is
-  trying to work out what this host is. So each picture is laid out once, here, in
-  co-ordinates — and in exchange it costs nothing to load, follows the theme, prints, and
-  can be read by a screen reader.
-
-  ## The rules a diagram here keeps
-
-  * **No colour of its own.** Fills and strokes come from the `d-*` classes in
-    `Troupe.Plane.Web.Page.css/0`, which are custom properties from `theme.css`. The only
-    attribute-level colours are inside `<marker>` elements, where a class on the marker's
-    path does not inherit into the referencing element's context in every engine.
-  * **Text must fit the box it sits in.** There is no layout engine here; a label that
-    outgrows its panel stays outgrown until somebody looks. `front_page_assets_test.exs`
-    cannot measure text, so the widths below leave real margin, and any new label should
-    be checked in a browser rather than estimated.
-  * **Marker ids are prefixed per diagram.** Two SVGs in one document share an id space,
-    and a duplicate `id` silently gives the second diagram the first one's arrowheads.
-  * **Each carries a `<title>` naming what it shows**, referenced by `aria-labelledby`,
-    because the caption explains the point and the title has to describe the drawing.
-
-  The viewBox of each is 880 units wide, which with the `min-width` floor in
-  `.fig-scroll` is the width its labels stop being words below.
+  Hand-written SVG and no diagram library: the root of a plane should render on a network
+  that can reach the plane and nothing else. Every fill and stroke is a class whose rule
+  is a token in `Troupe.Plane.Web.Page.css/0`; the masks and arrowheads it names are the
+  symbols in the shell's `<svg class="defs">`, the homepage's too.
   """
 
-  alias Troupe.Plane.Web.Page
-
-  @doc """
-  Wrap a diagram in its panel and caption.
-
-  The caption is already-built HTML because every one of them has emphasis and some have
-  a link; it is also the only prose the picture gets, so it carries the sentence the
-  drawing is making rather than describing the drawing again.
+  @plane_and_pods ~S"""
+    <svg class="dg" viewBox="0 0 1120 580" role="img" aria-label="You ask the plane for a session; the operator spawns pods per profile; then the session runs between you and the pod directly, and the plane never reads it. On your laptop, troupe-daemon runs the same harness; a laptop session offered for steering passes through the plane unsealed, and the plane keeps none of it.">
+    <rect class="s-frame" x="330.5" y="24.5" width="780" height="360"/>
+    <text class="d-micro" x="1110" y="16" text-anchor="end">YOUR CLUSTER</text>
+    <rect class="s-panel" x="360.5" y="48.5" width="400" height="104"/>
+    <text class="d-micro f-run" x="380" y="74">THE PLANE</text>
+    <text class="d-head" x="380" y="104">troupe-plane</text>
+    <text class="d-note" x="380" y="132">Who you are · which profile · where it runs · what it cost</text>
+    <path class="s-line" d="M560 153 V208" marker-end="url(#arrow)"/>
+    <text class="d-micro" x="572" y="186">PROFILES</text>
+    <rect class="s-panel" x="360.5" y="212.5" width="400" height="96"/>
+    <text class="d-head" x="380" y="246">troupe-operator</text>
+    <text class="d-note" x="380" y="272">Turns a profile into a set of pods, and a policy</text>
+    <text class="d-note" x="380" y="290">into what they may do.</text>
+    
+    <path class="s-dash-line" d="M761 90 H854" marker-end="url(#arrow)"/>
+    <text class="d-micro" x="772" y="80">ACTIVATE</text>
+    <path class="s-line" d="M761 262 H820 V112 H854" marker-end="url(#arrow)"/>
+    <path class="s-line" d="M820 262 V270 H854" marker-end="url(#arrow)"/>
+    <text class="d-micro f-pri" x="772" y="292">2 · SPAWN</text>
+    
+    <text class="d-micro" x="860" y="62">PROFILE · BUILD</text>
+    <rect class="s-panel" x="860.5" y="72.5" width="64" height="64"/><use href="#mask-hollow" x="876" y="88" width="32" height="32" class="run"/>
+    <rect class="s-panel" x="940.5" y="72.5" width="64" height="64"/><use href="#mask-hollow" x="956" y="88" width="32" height="32" class="run"/>
+    <rect class="s-asleep" x="1020.5" y="72.5" width="64" height="64"/><use href="#mask-hollow" x="1036" y="88" width="32" height="32" class="dorm"/>
+    <text class="d-micro" x="860" y="156">POD · POD · ASLEEP</text>
+    <text class="d-micro" x="860" y="228">PROFILE · REVIEW</text>
+    <rect class="s-panel" x="860.5" y="238.5" width="64" height="64"/><use href="#mask-hollow" x="876" y="254" width="32" height="32" class="run"/>
+    <rect class="s-panel" x="940.5" y="238.5" width="64" height="64"/><use href="#mask-hollow" x="956" y="254" width="32" height="32" class="run"/>
+    <text class="d-micro" x="860" y="322">POD · POD</text>
+    
+    <rect class="s-panel" x="10.5" y="200.5" width="290" height="104"/>
+    <circle class="s-ring" cx="48" cy="240" r="20"/>
+    <text class="d-micro f-pri" x="48" y="244" text-anchor="middle">AB</text>
+    <text class="d-head" x="80" y="244">You</text>
+    <text class="d-micro" x="80" y="270">TUI · APP · A SCRIPT</text>
+    <text class="d-micro" x="80" y="288">OR ANOTHER AGENT</text>
+    <path class="s-dash-line" d="M301 230 H316 V90 H355" marker-end="url(#arrow)"/>
+    <text class="d-micro f-pri" x="308" y="168" text-anchor="end">1 · ASK</text>
+    <text class="d-code f-sec" x="308" y="186" text-anchor="end">sign in, a session please</text>
+    
+    <path class="s-session" d="M150 305 V420 H972 V310" marker-end="url(#arrow-run)"/>
+    <text class="d-micro f-run" x="540" y="410" text-anchor="middle">3 · THE SESSION, DIRECTLY. THE PLANE NEVER READS IT.</text>
+    
+    <rect class="s-panel" x="10.5" y="460.5" width="1099" height="108"/>
+    <rect class="s-localmark" x="10" y="460" width="3" height="109"/>
+    <text class="d-micro f-local" x="32" y="484">THIS MACHINE</text>
+    <text class="d-head" x="32" y="512">troupe-daemon</text>
+    <text class="d-note" x="32" y="536">The same harness on your laptop. A private session never touches a pod.</text>
+    <text class="d-note" x="32" y="558">Offered for steering, what it says passes through the plane unsealed, and the plane keeps none of it.</text>
+    </svg>
   """
-  @spec figure(String.t(), String.t()) :: String.t()
-  def figure(svg, caption) do
-    """
-    <figure class="fig">
-      <div class="fig-scroll">#{svg}</div>
-      <figcaption>#{caption}</figcaption>
-    </figure>
-    """
-  end
 
-  @doc """
-  Where a session runs: you, this host, a pod, and the sealed store behind it.
-
-  The one thing this picture exists to say is the arc over the top — the transcript goes
-  from the pod to the client and *around* the plane. Everything else is scaffolding for
-  that line, which is why it is the only live-coloured stroke in it.
-
-  `:plane_label` is what the middle column is called: `/` says "this host", `/docs` says
-  "the plane", because on one page it is the thing you are looking at and on the other it
-  is a part being introduced.
-  """
-  @spec map(keyword()) :: String.t()
-  def map(opts \\ []) do
-    plane_label = Keyword.get(opts, :plane_label, "THE PLANE")
-
-    """
-    <svg viewBox="0 0 880 330" role="img" aria-labelledby="map-t">
-      <title id="map-t">Your client signs in to the plane, the plane starts a session on a worker pod, and the transcript streams from that pod straight back to you without passing through the plane.</title>
-      <defs>
-        <marker id="map-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M0 0 L10 5 L0 10 z" fill="var(--color-text-muted)"/>
-        </marker>
-        <marker id="map-live" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M0 0 L10 5 L0 10 z" fill="var(--color-status-running-fg)"/>
-        </marker>
-      </defs>
-
-      <path class="d-edge-live" marker-end="url(#map-live)" d="M112 128 V 62 Q112 46 128 46 H 746 Q762 46 762 62 V 120"/>
-      <text class="d-m d-live" x="437" y="38" text-anchor="middle">your transcript — straight from the pod to you</text>
-
-      <text class="d-m" x="20" y="118">YOU</text>
-      <rect class="d-panel" x="20" y="128" width="185" height="120" rx="6"/>
-      <text class="d-t" x="36" y="160">You</text>
-      <text class="d-s" x="36" y="188">troupe --remote</text>
-      <text class="d-s" x="36" y="210">the app, in a browser</text>
-
-      <text class="d-m" x="350" y="118">#{Page.e(plane_label)}</text>
-      <rect class="d-panel-key" x="350" y="128" width="215" height="120" rx="6"/>
-      <text class="d-t" x="366" y="160">The plane</text>
-      <text class="d-s" x="366" y="188">who you are, your teams</text>
-      <text class="d-s" x="366" y="210">sessions and tokens</text>
-      <text class="d-s" x="366" y="232">never your transcript</text>
-
-      <text class="d-m" x="665" y="118">A WORKER POD</text>
-      <rect class="d-panel" x="665" y="128" width="195" height="66" rx="6"/>
-      <text class="d-t" x="681" y="156">A worker pod</text>
-      <text class="d-s" x="681" y="178">your session runs here</text>
-
-      <rect class="d-panel-sunken" x="665" y="222" width="195" height="58" rx="6"/>
-      <path class="d-lock" d="M832 244 v-6 a6 6 0 0 1 12 0 v6"/>
-      <rect class="d-lock" x="829" y="244" width="18" height="14" rx="2"/>
-      <text class="d-t" x="681" y="248">Sealed storage</text>
-      <text class="d-s" x="681" y="268">only pods hold the keys</text>
-
-      <path class="d-edge" marker-end="url(#map-a)" d="M205 188 H 342"/>
-      <text class="d-m" x="273" y="178" text-anchor="middle">sign in · where do I run?</text>
-
-      <path class="d-edge-ctl" marker-end="url(#map-a)" d="M565 161 H 657"/>
-      <text class="d-m" x="611" y="151" text-anchor="middle">run it here</text>
-
-      <path class="d-edge" marker-end="url(#map-a)" d="M762 194 V 214"/>
-    </svg>\
-    """
-  end
+  @doc "The plane and the pods, as the homepage draws it."
+  @spec plane_and_pods() :: String.t()
+  def plane_and_pods, do: @plane_and_pods
 end

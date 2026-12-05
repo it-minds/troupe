@@ -7,8 +7,8 @@ defmodule Mix.Tasks.Troupe.Palette do
 
   The design is the theme files in `clients/gui/docs/design/themes/`, one
   `<theme>.tokens.json` each — Afterglow, Signal, Footlight and Limelight: the GUI's
-  stylesheet and mask are generated from them by `pnpm tokens`, the plane's front page
-  by `mix troupe.theme`, and the TUI's colours and its mask by this. A colour typed into
+  stylesheet and mask, and the plane's front-page themes, are generated from them by
+  `pnpm tokens`, and the TUI's colours and its mask by this. A colour typed into
   the TUI by hand is how the two clients stop being one product, the way the app icon
   once did (root Decision 703), so the palette is generated and committed, and
   `--check` (in `mix check`, which CI runs) fails when it is not what the tokens say. A

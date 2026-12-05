@@ -77,7 +77,7 @@ skips, and `shell` does not run. A release sets the two Linux triples.
 | Generated | Written by | Checked in CI by |
 |---|---|---|
 | `protocol/schema/v1/**` | `mix troupe.schema.gen` from `Troupe.Protocol.Schema` | `mix troupe.schema.diff` (add-only), then regenerate and `git diff --exit-code` |
-| `apps/troupe_plane/priv/static/theme.css` | `mix troupe.theme` (Signal by default), from `clients/gui/docs/design/themes/*.tokens.json` | `--check` |
+| `apps/troupe_plane/priv/static/themes.css` | `pnpm tokens` in `clients/gui` (`scripts/tokens.ts`), from `clients/gui/docs/design/themes/*.tokens.json`: the home page's `themes.css`, byte for byte | `pnpm tokens:check` |
 | `apps/troupe_plane/priv/static/brand/{favicon.ico,apple-touch-icon.png}` | `python scripts/brand-icons.py` (Pillow), when the mark changes | a test that they exist |
 | `protocol/schema/config/v1.json`, and `docs/user/configuration.md` between its markers | `mix troupe.config.schema`, from the key table in `Troupe.Config.Schema` the loader validates against | `--check`, in the `lint` job, `dev-check` and `scripts/ci` |
 | `PROTOCOL.md` §9, the admin method table between its markers | `mix troupe.admin.reference`, from the methods `Troupe.Plane.Admin.API` declares (name, role, risk, arguments, summary) | `--check`, in the `lint` job, `dev-check` and `scripts/ci`, and a plane test |

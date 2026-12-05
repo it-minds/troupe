@@ -4,8 +4,8 @@ title: The plane says where the documentation is, clients ask the plane they are
 date: 2026-12-05
 status: accepted
 paths:
-  - apps/troupe_plane/lib/troupe/plane/web/docs.ex
   - apps/troupe_plane/lib/troupe/plane/web/index.ex
+  - apps/troupe_plane/lib/troupe/plane/web/router.ex
   - apps/troupe_plane/lib/troupe/plane/web/router.ex
   - config/runtime.exs
   - charts/troupe/values.yaml

@@ -2,7 +2,7 @@ defmodule Troupe.Plane.Web.Router do
   @moduledoc """
   The plane's HTTP surface, which is deliberately small.
 
-      GET  /                           the connection guide, for a browser
+      GET  /                           this plane's welcome and its doors, for a browser
       GET  /docs                       how to sign in to this plane, for a browser
       GET  /admin, /admin/<page>       where the console the plane once served went
       GET  /healthz                    liveness, for Kubernetes
@@ -63,7 +63,7 @@ defmodule Troupe.Plane.Web.Router do
   alias Troupe.Plane.Admin.API, as: AdminAPI
   alias Troupe.Plane.GitHub.Webhook, as: GitHubWebhook
   alias Troupe.Plane.SCIM.Connector
-  alias Troupe.Plane.Web.{AdminMoved, BodyLimit, Docs, Index, RawBody}
+  alias Troupe.Plane.Web.{AdminMoved, BodyLimit, Index, RawBody}
   alias Troupe.Protocol.{ClientUpdate, Error, JSONRPC, Token}
 
   require Logger
@@ -93,8 +93,9 @@ defmodule Troupe.Plane.Web.Router do
 
   # The root, which every other route is a poor answer for. A person handed this URL and
   # told it is their plane arrives here first, and a `404` is the least it could say: the
-  # page names the three clients and writes their commands against this plane's own URL.
-  # Anything a machine wants is at `/.well-known/troupe`, which is what the page points at.
+  # page welcomes them to this plane and offers its doors (the app, the documentation, the
+  # console) and the sign-in steps from a terminal. Anything a machine wants is at `/.well-known/troupe`,
+  # which the page names for developers.
   get "/" do
     conn
     |> put_resp_content_type("text/html")
@@ -105,27 +106,25 @@ defmodule Troupe.Plane.Web.Router do
         url: base_url(conn),
         app_url: app_url(),
         docs_url: docs_url(),
+        console_url: Index.console_url(),
         cli_url: cli_url(),
-        console_url: Index.console_url()
+        version: Build.version()
       )
     )
   end
 
-  # The other half of the front door. `/` says what this host is and how to point a client
-  # at it; this is the sign-in steps written against this plane, with one link to the
-  # documentation and this build's release notes. It discloses nothing `/` does not.
+  # The address a plane's documentation once had, and the one people still type. The
+  # documentation is one site, so this goes there; a plane told it has none sends the
+  # reader to the sign-in steps on `/`, which are all it has to say.
   get "/docs" do
+    to = docs_url() || "/#sign-in"
+
     conn
+    |> put_resp_header("location", to)
     |> put_resp_content_type("text/html")
     |> send_resp(
-      200,
-      Docs.render(
-        name: config(:plane_name, "troupe"),
-        url: base_url(conn),
-        app_url: app_url(),
-        docs_url: docs_url(),
-        version: Build.version()
-      )
+      302,
+      ~s(<!doctype html><title>Documentation</title><a href="#{Plug.HTML.html_escape(to)}">Documentation</a>)
     )
   end
 
@@ -908,8 +907,9 @@ defmodule Troupe.Plane.Web.Router do
     end
   end
 
-  defp scim(conn, [discovery | _rest]) when discovery in ["ServiceProviderConfig", "ResourceTypes"],
-    do: send_json(conn, 405, %{"status" => "405"})
+  defp scim(conn, [discovery | _rest])
+       when discovery in ["ServiceProviderConfig", "ResourceTypes"],
+       do: send_json(conn, 405, %{"status" => "405"})
 
   defp scim(conn, _rest), do: send_json(conn, 404, %{"status" => "404"})
 

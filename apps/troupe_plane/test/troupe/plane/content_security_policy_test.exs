@@ -20,7 +20,7 @@ defmodule Troupe.Plane.ContentSecurityPolicyTest do
 
   use Troupe.Plane.DataCase, async: false
 
-  alias Troupe.Plane.Web.{Docs, Endpoint, ErrorHTML, Index}
+  alias Troupe.Plane.Web.{Endpoint, ErrorHTML, Index}
 
   @moduletag timeout: 60_000
 
@@ -53,8 +53,9 @@ defmodule Troupe.Plane.ContentSecurityPolicyTest do
   # from the addresses the plane's own console had.
   @responses [
     {:get, "/", 200},
-    {:get, "/docs", 200},
-    {:get, "/static/theme.css", 200},
+    {:get, "/docs", 302},
+    {:get, "/static/themes.css", 200},
+    {:get, "/static/fonts/figtree-latin-400-normal.woff2", 200},
     {:get, "/static/brand/favicon.svg", 200},
     {:get, "/healthz", 200},
     {:get, "/.well-known/troupe", 200},
@@ -111,7 +112,7 @@ defmodule Troupe.Plane.ContentSecurityPolicyTest do
     end
 
     test "is not framed, embeds no plugin, and has no base to rewrite", context do
-      policy = context |> request(:get, "/docs") |> policy()
+      policy = context |> request(:get, "/") |> policy()
 
       assert policy["frame-ancestors"] == ["'none'"]
       assert policy["object-src"] == ["'none'"]
@@ -122,16 +123,15 @@ defmodule Troupe.Plane.ContentSecurityPolicyTest do
     test "connects to this host and nowhere else", context do
       # The plane's own pages talk to the plane and nothing besides. The daemon's loopback
       # is the app's to reach, under the app's own policy.
-      assert context |> request(:get, "/docs") |> policy() |> Map.get("connect-src") ==
+      assert context |> request(:get, "/") |> policy() |> Map.get("connect-src") ==
                ["'self'"]
     end
 
-    test "styles and fonts come from this host, and the webfonts from their one host",
-         context do
+    test "styles, fonts and images come from this host and no other", context do
       policy = context |> request(:get, "/") |> policy()
 
-      assert policy["style-src"] == ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"]
-      assert policy["font-src"] == ["'self'", "https://fonts.gstatic.com"]
+      assert policy["style-src"] == ["'self'", "'unsafe-inline'"]
+      assert policy["font-src"] == ["'self'"]
       assert policy["img-src"] == ["'self'"]
     end
 
@@ -151,9 +151,7 @@ defmodule Troupe.Plane.ContentSecurityPolicyTest do
   # URL, and every script it loads must be this origin's.
   describe "the documents" do
     test "the front door carries no inline script", context do
-      for path <- ["/", "/docs"] do
-        assert_no_inline_script(path, request(context, :get, path).body)
-      end
+      assert_no_inline_script("/", request(context, :get, "/").body)
     end
 
     test "the pages a plane without a console serves at /admin carry no inline script",
@@ -171,17 +169,14 @@ defmodule Troupe.Plane.ContentSecurityPolicyTest do
       assert_no_inline_script("the 500 page", ErrorHTML.render("500.html", %{}))
     end
 
-    test "the webfonts are switched on by a file this host serves", context do
+    test "the theme is remembered by a file this host serves", context do
       opts = [name: "a plane", url: "https://plane.example.test", app_url: "/app"]
 
-      for document <- [Index.render(opts), Docs.render(opts)] do
-        assert document =~ ~s(<script defer src="/static/webfonts.js"></script>)
-        assert document =~ ~s(data-webfonts)
-      end
+      assert Index.render(opts) =~ ~s(<script src="/static/theme.js"></script>)
 
-      response = request(context, :get, "/static/webfonts.js")
+      response = request(context, :get, "/static/theme.js")
       assert response.status == 200
-      assert response.body =~ "data-webfonts"
+      assert response.body =~ "troupe.plane.theme"
     end
   end
 

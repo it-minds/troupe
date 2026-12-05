@@ -1,47 +1,57 @@
 defmodule Troupe.Plane.Web.Page do
   @moduledoc """
-  The shell both public pages are poured into, and the one stylesheet they share.
+  The shell the plane's own pages are poured into, and the one stylesheet they share.
 
-  `/` and `/docs` are two halves of one front door: the first is this plane — its URL,
-  its doors, its commands — and the second is how to sign in to it. They are the only
-  two documents a person can read before they have an account, so they wear the same
-  bar, the same footer and the same type, and neither is allowed a look of its own.
+  `/` welcomes a person to this plane, gives them its doors and says how to sign in to it
+  from a terminal, and on a plane deployed without the console `/admin` says how it is
+  administered.
+  They are the documents a person can read before they have an account, so they wear one
+  bar, one footer and one look, and none is allowed a look of its own.
 
-  Extracted when the second page arrived rather than after: two copies of a bar is how
-  two pages stop being one site, and the divergence is never noticed in the diff that
-  causes it.
+  ## The look
 
-  ## The rules this module keeps
+  The public homepage's (`homepage/` at the repository root): the dark void, cream type,
+  square corners, hairlines, one hard flat shadow, and the mask lit from the right. Its
+  rules are `clients/gui/docs/design/DESIGN.md` §0 and §12; no glow, no gradient, no
+  cards in a grid.
 
-  **No script and no framework.** The root of a plane should render on a network that can
-  reach the plane and nothing else, which rules out every diagram library; the pictures
-  in `Troupe.Plane.Web.Diagrams` are hand-authored SVG for that reason. The webfonts are
-  the one exception and they are `optional` — Figtree and DM Mono are what the design
-  specifies, the fallback stack is a real one, and a plane with no route to Google
-  renders in the system's own sans and mono rather than waiting for it. Their stylesheet
-  is switched on by `/static/webfonts.js`, this plane's own file, rather than an `onload`
-  attribute: the origin runs no inline script.
+  **Every value is a token.** `/static/themes.css` is the homepage's own file, which
+  `pnpm tokens` in `clients/gui` writes into this app's static files too: the structure
+  and all four themes in both modes. Nothing here names a colour, a font size or a length;
+  the two breakpoints are the one exception, because a media query cannot read a custom
+  property, and `front_page_assets_test.exs` fails when either stops matching its
+  `--bp-*` token.
 
-  **No colour of its own.** Every value here is a custom property from `theme.css`, which
-  `mix troupe.theme` generates from `clients/gui/docs/design/themes/signal.tokens.json`:
-  Signal's colours on the structure every theme shares. A
-  literal hex anywhere in either document fails `front_page_assets_test.exs`.
+  **The theme is the reader's.** Afterglow is the default; the lighting board in the bar
+  is plain radio inputs that `themes.css` reads with `:has()`, so switching needs no
+  script and moves nothing on the page. `/static/theme.js`, the plane's one script,
+  only remembers the choice from one page to the next.
 
-  **The reserved colour means one thing.** Magenta in Signal means *stopped, a person
-  must decide* (`clients/gui/docs/design/themes/THEMES.md`). It is spent on the mask's
-  filled half, and nowhere else: no figure on either page draws an approval, so no rule
-  for the hue travels with a page. Nothing else on either page may have it, and the test
-  pins that.
+  **The reserved colour is not spent here.** Each theme keeps one hue for *stopped, a
+  person must decide*; none of these pages draws an approval, so none uses it, and links
+  are drawn with `--home-link`, which is the text's colour wherever a theme's link colour
+  is the reserved one.
+
+  **Nothing from another host.** The fonts are the homepage's, served from
+  `/static/fonts/` with their licences, so these pages render whole on a network that
+  reaches the plane and nothing else.
   """
 
   alias Troupe.Plane.Build
   alias Troupe.Protocol
 
-  # Where the endpoint mounts the generated stylesheet and the brand's own files. Both
-  # are `Plug.Static` paths off the root rather than under `/admin`, because these pages
-  # are not the console and a person who cannot sign in still has to be able to read them.
+  # Where the endpoint mounts the generated stylesheet, the fonts, the script and the
+  # brand's own files: `Plug.Static` paths off the root, because a person who cannot sign
+  # in still has to be able to read these pages.
   @static "/static"
   @brand "/static/brand"
+
+  @themes [
+    {"afterglow", "Afterglow"},
+    {"signal", "Signal"},
+    {"footlight", "Footlight"},
+    {"limelight", "Limelight"}
+  ]
 
   @doc "The brand's static prefix, for a page that needs to name an asset itself."
   @spec brand() :: String.t()
@@ -50,24 +60,20 @@ defmodule Troupe.Plane.Web.Page do
   @doc """
   A complete document.
 
-  `:title` and `:description` are the page's own; `:url` is this plane's base URL, which
-  the commands are written against and the `og:image` is made absolute with. `:nav` is
-  `:index` or `:docs` and decides which of the two bar links is a link and which is the
-  page you are on.
+  `:title` and `:description` are the page's own. `:url` is this plane's base URL, which
+  makes the `og:image` absolute; without one there is no `og:image`. `:nav` is `:index` or
+  `:none` and says whether the bar's "This plane" is the page you are on. `:docs_url` adds
+  the documentation to the bar where the deployment has one.
   """
   @spec render(keyword()) :: String.t()
   def render(opts) do
     title = Keyword.fetch!(opts, :title)
     description = Keyword.fetch!(opts, :description)
-    url = Keyword.fetch!(opts, :url)
-    name = Keyword.get(opts, :name, "troupe")
-    nav = Keyword.get(opts, :nav, :index)
+    url = Keyword.get(opts, :url)
+    nav = Keyword.get(opts, :nav, :none)
+    docs_url = Keyword.get(opts, :docs_url)
     og_description = Keyword.get(opts, :og_description, description)
     body = Keyword.fetch!(opts, :body)
-    # Rules that belong to one page's contents rather than to the shell. The reserved
-    # colour arrives this way, so the page that cannot draw an approval does not carry
-    # the rules that would let it.
-    extra_css = Keyword.get(opts, :extra_css, "")
 
     """
     <!DOCTYPE html>
@@ -80,92 +86,145 @@ defmodule Troupe.Plane.Web.Page do
     <meta name="description" content="#{e(description)}">
     <meta property="og:title" content="#{e(title)}">
     <meta property="og:description" content="#{e(og_description)}">
-    <meta property="og:image" content="#{e(url)}#{@brand}/mask.png">
+    #{og_image(url)}
     <link rel="icon" href="#{@brand}/favicon.svg" type="image/svg+xml">
     <link rel="icon" href="#{@brand}/favicon.ico" sizes="16x16 32x32 48x48">
     <link rel="apple-touch-icon" href="#{@brand}/apple-touch-icon.png">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" media="print" data-webfonts href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Figtree:wght@400;600;800;900&display=swap">
-    <link rel="stylesheet" href="#{@static}/theme.css">
-    <style>#{css()}#{extra_css}</style>
-    <script defer src="#{@static}/webfonts.js"></script>
+    <link rel="preload" href="#{@static}/fonts/figtree-latin-900-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="#{@static}/themes.css">
+    <style>#{css()}</style>
     </head>
     <body>
 
-    #{bar(name, nav)}
+    #{defs()}
+
+    #{bar(nav, docs_url)}
+    <script src="#{@static}/theme.js"></script>
 
     <main>
     #{body}
-    #{footer()}
     </main>
+
+    #{footer()}
     </body>
     </html>
     """
   end
 
-  # -- the bar ----------------------------------------------------------------
+  defp og_image(nil), do: ""
 
-  defp bar(name, nav) do
+  defp og_image(url),
+    do: ~s(<meta property="og:image" content="#{e(url)}#{@brand}/mask.png">)
+
+  # -- the masks ---------------------------------------------------------------
+
+  # The homepage's symbols, as `homepage/index.html` defines them: the mask lit from the
+  # right (large with its seam, small without), the hollow mask a pod is drawn with, and
+  # the two arrowheads the drawing on `/` uses. `front_page_assets_test.exs` compares them
+  # with the homepage's, so the brand is drawn one way on both.
+  @doc false
+  @spec defs() :: String.t()
+  def defs do
     """
-    <header class="bar">
-      <a class="lockup" href="/">#{mark()}<span class="wordmark">troupe</span></a>
-      <nav class="bar-nav" aria-label="This site">
-        #{nav_item(nav == :index, "/", "This plane")}
-        #{nav_item(nav == :docs, "/docs", "Sign in")}
-      </nav>
-      <span class="bar-meta">plane · #{e(name)}</span>
+    <svg class="defs" aria-hidden="true" focusable="false">
+      <defs>
+        <clipPath id="lit-half"><rect x="24" y="0" width="24" height="48"/></clipPath>
+        <symbol id="mask-lg" viewBox="0 0 48 48">
+          <path d="M9 15 Q9 7 24 7 Q39 7 39 15 L39 25 Q39 35 24 43 Q9 35 9 25 Z" fill="var(--mark-lit, currentColor)" clip-path="url(#lit-half)"/>
+          <path class="m-rim" d="M9 15 Q9 7 24 7 Q39 7 39 15 L39 25 Q39 35 24 43 Q9 35 9 25 Z" fill="none" stroke="currentColor" stroke-linejoin="round"/>
+          <path class="m-seam" d="M24 8 L24 42" stroke="currentColor"/>
+          <path d="M15.5 21 Q19 18.4 22.5 21 Q19 23.6 15.5 21 Z" fill="currentColor"/>
+          <path d="M25.5 21 Q29 18.4 32.5 21 Q29 23.6 25.5 21 Z" fill="var(--mark-cut, var(--bg-canvas))"/>
+        </symbol>
+        <symbol id="mask-sm" viewBox="0 0 48 48">
+          <path d="M9 15 Q9 7 24 7 Q39 7 39 15 L39 25 Q39 35 24 43 Q9 35 9 25 Z" fill="var(--mark-lit, currentColor)" clip-path="url(#lit-half)"/>
+          <path class="m-rim" d="M9 15 Q9 7 24 7 Q39 7 39 15 L39 25 Q39 35 24 43 Q9 35 9 25 Z" fill="none" stroke="currentColor" stroke-linejoin="round"/>
+          <path d="M15.5 21 Q19 18.4 22.5 21 Q19 23.6 15.5 21 Z" fill="currentColor"/>
+          <path d="M25.5 21 Q29 18.4 32.5 21 Q29 23.6 25.5 21 Z" fill="var(--mark-cut, var(--bg-canvas))"/>
+        </symbol>
+        <symbol id="mask-hollow" viewBox="0 0 48 48">
+          <path class="m-rim" d="M9 15 Q9 7 24 7 Q39 7 39 15 L39 25 Q39 35 24 43 Q9 35 9 25 Z" fill="none" stroke="currentColor" stroke-linejoin="round"/>
+          <path d="M15.5 21 Q19 18.4 22.5 21 Q19 23.6 15.5 21 Z" fill="currentColor"/>
+          <path d="M25.5 21 Q29 18.4 32.5 21 Q29 23.6 25.5 21 Z" fill="currentColor"/>
+        </symbol>
+        <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 Z" class="f-line"/></marker>
+        <marker id="arrow-run" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 Z" class="f-run"/></marker>
+      </defs>
+    </svg>
+    """
+  end
+
+  # -- the bar -------------------------------------------------------------------
+
+  # The lockup, the plane's own pages, and the lighting board: four masks, each drawn in
+  # its own theme (`data-theme` on the tile), and the mode. With no mode chosen the page
+  # follows the system.
+  defp bar(nav, docs_url) do
+    """
+    <header class="bar wrap">
+      <div class="bar-left">
+        <a class="lockup" href="/"><svg class="mark" aria-hidden="true"><use href="#mask-sm"/></svg><span class="wordmark">troupe</span></a>
+        <nav class="doors-top" aria-label="This plane">
+          #{nav_item(nav == :index, "/", "This plane")}
+          <a href="/#sign-in">Sign in</a>
+          #{docs_item(docs_url)}
+        </nav>
+      </div>
+      <div class="board">
+        <fieldset class="lights">
+          <legend class="vh">Theme</legend>
+          #{Enum.map_join(@themes, "\n      ", &light/1)}
+        </fieldset>
+        <fieldset class="mode">
+          <legend class="vh">Mode</legend>
+          <input class="vh" type="radio" name="mode" id="mode-dark" value="dark">
+          <label for="mode-dark">Dark</label>
+          <input class="vh" type="radio" name="mode" id="mode-light" value="light">
+          <label for="mode-light">Light</label>
+        </fieldset>
+      </div>
     </header>
     """
+  end
+
+  defp light({id, name}) do
+    checked = if id == "afterglow", do: " checked", else: ""
+
+    ~s(<input class="vh" type="radio" name="theme" id="theme-#{id}" value="#{id}"#{checked}>) <>
+      ~s(<label for="theme-#{id}"><span class="tile" data-theme="#{id}"><svg aria-hidden="true"><use href="#mask-sm"/></svg></span><span class="name">#{name}</span></label>)
   end
 
   defp nav_item(true, _href, label), do: ~s(<span aria-current="page">#{e(label)}</span>)
   defp nav_item(false, href, label), do: ~s(<a href="#{e(href)}">#{e(label)}</a>)
 
-  # The mask at 20px, which is under both of the kit's size rules: below 32px the seam
-  # line is dropped and the colour change becomes the seam, and below 24px the eyes
-  # flatten to bars. So this is the small geometry at the heavy stroke — and it is inline
-  # rather than an `<img>`, so the outline is `currentColor` and follows the theme.
-  @doc false
-  @spec mark() :: String.t()
-  def mark do
-    """
-    <svg class="mark" width="20" height="20" viewBox="0 0 48 48" aria-hidden="true">
-          <defs><clipPath id="mark-half"><rect x="24" y="0" width="24" height="48"/></clipPath></defs>
-          <path d="M12 17 Q12 10 24 10 Q36 10 36 17 L36 25 Q36 33 24 39 Q12 33 12 25 Z" fill="var(--color-status-waiting-solid)" clip-path="url(#mark-half)"/>
-          <path d="M12 17 Q12 10 24 10 Q36 10 36 17 L36 25 Q36 33 24 39 Q12 33 12 25 Z" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linejoin="round"/>
-          <rect x="16" y="21" width="5.5" height="3.4" rx="1.7" fill="currentColor"/>
-          <rect x="26.5" y="21" width="5.5" height="3.4" rx="1.7" fill="var(--color-text-inverse)"/>
-        </svg>\
-    """
-  end
+  defp docs_item(nil), do: ""
+  defp docs_item(docs_url), do: ~s(<a href="#{e(docs_url)}">Documentation</a>)
 
   defp footer do
     """
-    <footer>
+    <footer class="foot wrap">
       <span>protocol #{e(Protocol.version())}</span>
       <span>plane #{e(Build.label())}</span>
-      <span class="footer-theme">theme · signal</span>
+      <span>Figtree, DM Mono and VT323, under the SIL Open Font License: <a href="#{@static}/fonts/figtree-OFL.txt">Figtree</a> <a href="#{@static}/fonts/dm-mono-OFL.txt">DM Mono</a> <a href="#{@static}/fonts/vt323-OFL.txt">VT323</a></span>
     </footer>
     """
   end
 
-  # -- helpers shared by both pages -------------------------------------------
+  # -- helpers shared by the pages -------------------------------------------------
 
-  @doc "HTML-escape a value for interpolation into either document."
+  @doc "HTML-escape a value for interpolation into a document."
   @spec e(term()) :: String.t()
   def e(value), do: value |> to_string() |> Plug.HTML.html_escape()
 
-  @doc "A fenced command block, escaped."
+  @doc "A command, escaped, in the homepage's command box."
   @spec pre(String.t()) :: String.t()
-  def pre(text), do: "<pre><code>#{e(text)}</code></pre>"
+  def pre(text), do: ~s(<pre class="cmd"><code>#{e(text)}</code></pre>)
 
   @doc """
-  One of the doors in the row under the hero.
+  One door.
 
-  `:primary` is the door most people want; it is the only one that differs, and it
-  differs by weight rather than by colour, because the one colour that would say
-  "this one" is spoken for.
+  `:primary` is the door most people want: the page's one filled block, in the machine's
+  colour, with the one hard shadow. Every other door is a hairline.
   """
   @spec door(String.t(), String.t(), String.t(), keyword()) :: String.t()
   def door(href, title, what, opts \\ []) do
@@ -180,324 +239,291 @@ defmodule Troupe.Plane.Web.Page do
     """
   end
 
-  @doc "One of the three numbered steps. `body` is already-built HTML."
+  @doc "One of the numbered steps. `body` is already-built HTML."
   @spec step(String.t(), String.t(), String.t()) :: String.t()
   def step(ordinal, heading, body) do
     """
-    <div class="step">
-      <span class="step-n">#{e(ordinal)}</span>
+    <li class="step">
+      <p class="step-n">#{e(ordinal)}</p>
       <h3>#{e(heading)}</h3>
       #{body}
-    </div>
+    </li>
     """
   end
 
-  # -- the stylesheet ---------------------------------------------------------
+  # -- the stylesheet ---------------------------------------------------------------
 
   @doc false
   @spec css() :: String.t()
   def css do
     """
-    *, *::before, *::after { box-sizing: border-box; }
+    @font-face { font-family: 'Figtree'; font-weight: 400; font-display: swap; src: url(#{@static}/fonts/figtree-latin-400-normal.woff2) format('woff2'); }
+    @font-face { font-family: 'Figtree'; font-weight: 600; font-display: swap; src: url(#{@static}/fonts/figtree-latin-600-normal.woff2) format('woff2'); }
+    @font-face { font-family: 'Figtree'; font-weight: 800; font-display: swap; src: url(#{@static}/fonts/figtree-latin-800-normal.woff2) format('woff2'); }
+    @font-face { font-family: 'Figtree'; font-weight: 900; font-display: swap; src: url(#{@static}/fonts/figtree-latin-900-normal.woff2) format('woff2'); }
+    @font-face { font-family: 'DM Mono'; font-weight: 400; font-display: swap; src: url(#{@static}/fonts/dm-mono-latin-400-normal.woff2) format('woff2'); }
+    @font-face { font-family: 'DM Mono'; font-weight: 500; font-display: swap; src: url(#{@static}/fonts/dm-mono-latin-500-normal.woff2) format('woff2'); }
+    @font-face { font-family: 'VT323'; font-weight: 400; font-display: swap; src: url(#{@static}/fonts/vt323-latin-400-normal.woff2) format('woff2'); }
 
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
     body {
-      margin: 0;
-      background: var(--color-bg-canvas);
-      color: var(--color-text-primary);
-      font: var(--typography-role-body);
+      background: var(--bg-canvas);
+      color: var(--text-body);
+      font: var(--t-body);
+      overflow-x: hidden;
       -webkit-text-size-adjust: 100%;
     }
+    code { font: var(--t-code); color: var(--text-primary); }
+    h1, h2, h3, p, ol, ul, figure { margin: 0; padding: 0; }
+    ol, ul { list-style: none; }
 
-    /* -- the bar ------------------------------------------------------------- */
+    a { color: var(--home-link); text-decoration: underline; text-decoration-thickness: var(--bw-hairline); text-underline-offset: var(--space-half); }
+    a:hover { color: var(--home-link-hover); text-decoration-thickness: var(--bw-edge); }
+    :focus-visible { outline: var(--bw-focus) solid var(--focus); outline-offset: var(--space-half); }
 
+    .vh { position: absolute; width: var(--space-px); height: var(--space-px); margin: 0; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+    .defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+    .wrap { padding-left: var(--space-9); padding-right: var(--space-9); }
+
+    .label {
+      font: var(--t-screen);
+      letter-spacing: var(--tracking-screen);
+      text-transform: uppercase;
+      color: var(--frame-accent);
+    }
+    .tag {
+      display: inline-block;
+      font: var(--t-micro);
+      letter-spacing: var(--tracking-micro);
+      text-transform: uppercase;
+      color: var(--queued-fg);
+      border: var(--bw-hairline) solid var(--queued-bd);
+      padding: var(--space-half) var(--space-2);
+    }
+
+    /* The mask's strokes, at the weight the design gives each size. */
+    #mask-lg .m-rim { stroke-width: var(--mark-stroke-lg); }
+    #mask-lg .m-seam { stroke-width: var(--mark-stroke-seam); }
+    #mask-sm .m-rim { stroke-width: var(--mark-stroke-sm); }
+    #mask-hollow .m-rim { stroke-width: var(--mark-stroke-md); }
+
+    /* -- the bar: the lockup, the plane's pages, the lighting board ------------------ */
     .bar {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
-      gap: var(--space-4);
-      padding: var(--space-3) var(--space-6);
-      background: var(--color-bg-sunken);
-      border-bottom: var(--border-hairline) solid var(--color-border-hairline);
+      justify-content: space-between;
+      gap: var(--space-2) var(--space-6);
+      min-height: var(--composer-min-height);
+      padding-top: var(--space-2);
+      padding-bottom: var(--space-2);
+      border-bottom: var(--bw-hairline) solid var(--border-hairline);
     }
-    .lockup { display: inline-flex; align-items: center; gap: var(--space-2); text-decoration: none; color: inherit; }
-    .mark { display: block; color: var(--color-text-primary); }
-    .wordmark { font: var(--typography-role-wordmark); font-size: 15px; letter-spacing: -0.01em; }
-
-    /* The bar's own navigation. The two pages are halves of one front door, so each
-       names the other; the current page names itself without a link to nowhere. */
-    .bar-nav { display: flex; align-items: center; gap: var(--space-5); margin-left: var(--space-6); }
-    .bar-nav a, .bar-nav span { font: var(--typography-role-ui-small); text-decoration: none; color: var(--color-text-secondary); }
-    .bar-nav a:hover { color: var(--color-text-link-hover); }
-    .bar-nav [aria-current="page"] { color: var(--color-text-primary); }
-    .bar-meta {
-      margin-left: auto;
-      font: var(--typography-role-micro);
-      letter-spacing: 0.04em;
-      color: var(--color-text-muted);
-    }
-
-    main {
-      max-width: 64rem;
-      margin: 0 auto;
-      padding: var(--space-9) var(--space-6) var(--space-11);
-    }
-
-    /* -- headings and prose --------------------------------------------------- */
-
-    h2 {
-      font: var(--typography-role-heading);
-      margin: var(--space-10) 0 var(--space-5);
-      padding-bottom: var(--space-3);
-      border-bottom: var(--border-hairline) solid var(--color-border-hairline);
-    }
-    .eyebrow {
-      font: var(--typography-role-micro);
-      letter-spacing: 0.08em;
+    .bar-left { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-6); }
+    .lockup { display: inline-flex; align-items: center; gap: var(--space-2); text-decoration: none; color: var(--text-primary); }
+    .lockup:hover { color: var(--text-primary); }
+    .mark { display: block; width: var(--avatar-sm); height: var(--avatar-sm); }
+    .wordmark { font: var(--t-wordmark); letter-spacing: var(--tracking-wordmark); }
+    .doors-top { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-6); font: var(--t-ui-small); }
+    .doors-top [aria-current="page"] { color: var(--text-primary); }
+    .board { display: flex; align-items: center; gap: var(--space-5); }
+    fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; align-items: center; }
+    .lights { gap: var(--space-1); padding-right: var(--space-5); border-right: var(--bw-hairline) solid var(--border-hairline); }
+    .lights label, .mode label {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      padding: var(--space-1) var(--space-2);
+      font: var(--t-micro);
+      letter-spacing: var(--tracking-micro);
       text-transform: uppercase;
-      color: var(--color-text-muted);
-      margin: 0 0 var(--space-2);
+      color: var(--text-label);
+      border-bottom: var(--bw-edge) solid transparent;
+      cursor: pointer;
     }
-    .lede { color: var(--color-text-secondary); margin: 0 0 var(--space-4); max-width: var(--typography-measure-reading); }
-    .lede:last-child { margin-bottom: 0; }
-
-    a { color: var(--color-text-link); }
-    a:hover { color: var(--color-text-link-hover); }
-    a:focus-visible {
-      outline: var(--border-focus) solid var(--color-border-focus);
-      outline-offset: 2px;
-      border-radius: var(--radius-xs);
+    .tile {
+      display: inline-flex;
+      padding: var(--space-half);
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      border: var(--bw-hairline) solid var(--border-strong);
     }
-
-    code {
-      font: var(--typography-role-code-small);
-      background: var(--color-bg-sunken);
-      border-radius: var(--radius-xs);
-      padding: 1px 4px;
-    }
-    pre {
-      margin: 0 0 var(--space-4);
-      padding: var(--space-4);
-      background: var(--color-bg-sunken);
-      border: var(--border-hairline) solid var(--color-border-divider);
-      border-radius: var(--radius-md);
-      overflow-x: auto;
-    }
-    pre code { background: none; padding: 0; color: var(--color-text-primary); }
-
-    .note {
-      border-left: var(--border-marker) solid var(--color-border-hairline);
-      padding-left: var(--space-4);
-      color: var(--color-text-muted) !important;
-      font: var(--typography-role-ui-small);
+    .tile svg { width: var(--avatar-sm); height: var(--avatar-sm); display: block; }
+    .lights input:checked + label,
+    .mode input:checked + label { color: var(--text-primary); border-bottom-color: var(--text-primary); }
+    .lights input:focus-visible + label,
+    .mode input:focus-visible + label { outline: var(--bw-focus) solid var(--focus); outline-offset: var(--space-half); }
+    .lights label:hover, .mode label:hover { color: var(--text-primary); }
+    :root:not(:has(.mode input:checked)) label[for="mode-dark"] { border-bottom-color: var(--border-strong); }
+    @media (prefers-color-scheme: light) {
+      :root:not(:has(.mode input:checked)) label[for="mode-dark"] { border-bottom-color: transparent; }
+      :root:not(:has(.mode input:checked)) label[for="mode-light"] { border-bottom-color: var(--border-strong); }
     }
 
-    table { width: 100%; border-collapse: collapse; }
-    td {
-      padding: var(--space-2) var(--space-3);
-      border-bottom: var(--border-hairline) solid var(--color-border-divider);
-      vertical-align: top;
+    /* -- the house: which plane this is, and the welcome ------------------------------ */
+    .house {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas: "label mask" "word mask" "rest mask";
+      column-gap: var(--space-8);
+      align-items: start;
+      padding-top: var(--space-7);
+      padding-bottom: var(--space-5);
     }
-    tr:last-child td { border-bottom: none; }
-    .method { font: var(--typography-role-micro); letter-spacing: 0.04em; color: var(--color-text-muted); width: 4rem; }
-    /* `/.well-known/oauth-protected-resource` is longer than a phone is wide. */
-    .path code { background: none; padding: 0; overflow-wrap: anywhere; }
-    .what { color: var(--color-text-secondary); }
-
-    footer {
+    .house > .label { grid-area: label; }
+    .word {
+      grid-area: word;
+      margin-top: var(--space-3);
+      font: var(--t-poster);
+      letter-spacing: var(--tracking-poster);
+      color: var(--text-primary);
+      overflow-wrap: anywhere;
+    }
+    /* A long name in poster type would be a wall of letters: it takes the headline. */
+    .word.long { font: var(--t-headline); letter-spacing: var(--tracking-headline); }
+    .rest { grid-area: rest; }
+    .url { margin-top: var(--space-4); }
+    .url code { font: var(--t-command); color: var(--text-secondary); overflow-wrap: anywhere; }
+    .lede { margin-top: var(--space-6); max-width: var(--measure-lede); font: var(--t-lede); color: var(--text-primary); }
+    .sub { margin-top: var(--space-4); max-width: var(--measure-narrow); color: var(--text-body); }
+    .caveats {
       display: flex;
       flex-wrap: wrap;
-      gap: var(--space-6);
-      margin-top: var(--space-9);
-      padding-top: var(--space-4);
-      border-top: var(--border-hairline) solid var(--color-border-hairline);
-      font: var(--typography-role-micro);
-      letter-spacing: 0.04em;
-      color: var(--color-text-muted);
-    }
-    .footer-theme { margin-left: auto; }
-
-    /* -- figures -------------------------------------------------------------- */
-
-    /* Every diagram is one of these: a panel, an SVG, and a caption carrying the
-       sentence the picture is making. The caption is the prose — there is no paragraph
-       underneath restating the drawing. */
-    figure.fig {
-      margin: 0 0 var(--space-6);
-      padding: var(--space-6) var(--space-5) var(--space-5);
-      background: var(--color-bg-panel);
-      border: var(--border-hairline) solid var(--color-border-hairline);
-      border-radius: var(--radius-lg);
-    }
-
-    /* A diagram has a width below which its labels stop being words. Rather than let it
-       shrink to illegibility on a phone it keeps a floor and scrolls inside its own box:
-       the page itself never scrolls sideways, and the caption stays full width outside
-       the scroller, because the caption is the part that must be readable everywhere. */
-    .fig-scroll { overflow-x: auto; overscroll-behavior-x: contain; }
-    .fig-scroll svg { display: block; width: 100%; min-width: 34rem; height: auto; }
-
-    figure.fig figcaption {
-      margin-top: var(--space-5);
-      padding-top: var(--space-4);
-      border-top: var(--border-hairline) solid var(--color-border-divider);
-      color: var(--color-text-secondary);
-      font: var(--typography-role-ui-small);
-      max-width: var(--typography-measure-reading);
-    }
-    figure.fig figcaption b { color: var(--color-text-primary); font-weight: 600; }
-
-    /* Diagram internals. Every colour is a token; the SVGs carry no fill of their own. */
-    .d-panel { fill: var(--color-bg-raised); stroke: var(--color-border-hairline); stroke-width: 1; }
-    .d-panel-sunken { fill: var(--color-bg-sunken); stroke: var(--color-border-divider); stroke-width: 1; }
-    .d-panel-key { fill: var(--color-bg-raised); stroke: var(--color-border-strong); stroke-width: 1.5; }
-    .d-t { fill: var(--color-text-primary); font: var(--typography-role-ui-small); }
-    .d-s { fill: var(--color-text-secondary); font: var(--typography-role-code-small); }
-    .d-m { fill: var(--color-text-muted); font: var(--typography-role-micro); letter-spacing: 0.04em; }
-    .d-edge { stroke: var(--color-text-muted); stroke-width: 1.2; fill: none; }
-    .d-edge-live { stroke: var(--color-status-running-fg); stroke-width: 2; fill: none; }
-    .d-edge-ctl { stroke: var(--color-text-muted); stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
-    .d-live { fill: var(--color-status-running-fg); }
-    .d-lock { fill: none; stroke: var(--color-text-secondary); stroke-width: 1.4; }
-
-    /* -- hero ----------------------------------------------------------------- */
-
-    .hero {
-      display: grid;
-      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-      gap: var(--space-8);
       align-items: center;
+      gap: var(--space-2) var(--space-4);
+      margin-top: var(--space-5);
+      font: var(--t-ui-small);
+      color: var(--text-secondary);
     }
-    .hero-copy { max-width: var(--typography-measure-reading); }
-    .hero-mask { margin: 0; }
-    .hero-mask img { display: block; width: 100%; height: auto; max-width: 23rem; margin-inline: auto; }
-    .hero-mask figcaption {
-      margin: var(--space-5) auto 0;
-      max-width: 32ch;
-      text-align: center;
-      font: var(--typography-role-ui-small);
-      color: var(--color-text-muted);
-    }
-    h1 { font: var(--typography-role-display); letter-spacing: -0.02em; margin: 0; }
-    .url { margin: var(--space-3) 0 var(--space-6); }
-    .url code { font: var(--typography-role-code); font-size: 14px; color: var(--color-text-link); background: none; padding: 0; }
-
-    /* The house welcome, and the only flourish on the page. Its marker is the strong
-       border rather than the reserved colour: magenta here means the mask, and a magenta
-       rule down a paragraph of greeting would teach the eye the wrong thing. */
-    .curtain {
-      margin: 0 0 var(--space-5);
-      padding-left: var(--space-5);
-      border-left: var(--border-marker) solid var(--color-border-strong);
-      font: var(--typography-role-title);
-      letter-spacing: -0.015em;
-      color: var(--color-text-primary);
+    /* The mask at monument size, lit from the right, its lit half cream. */
+    .mask-big {
+      grid-area: mask;
+      width: var(--mark-monument);
+      height: auto;
+      overflow: visible;
+      color: var(--text-primary);
+      --mark-lit: var(--text-primary);
     }
 
-    /* -- doors ---------------------------------------------------------------- */
+    /* -- acts: one idea each, then air ------------------------------------------------- */
+    .act { padding-top: var(--space-10); }
+    .act > .label { margin-bottom: var(--space-5); }
+    .headline { font: var(--t-headline); letter-spacing: var(--tracking-headline); color: var(--text-primary); max-width: var(--measure-claim); }
+    .act h2.title, .diagram h2 { font: var(--t-title); letter-spacing: var(--tracking-title); color: var(--text-primary); }
+    .body-lede { margin-top: var(--space-5); font: var(--t-lede); max-width: var(--measure-narrow); }
+    .more { margin-top: var(--space-6); font: var(--t-ui-small); color: var(--text-secondary); }
+    .note { margin-top: var(--space-5); font: var(--t-ui-small); color: var(--text-secondary); max-width: var(--measure-narrow); }
+    .plain p + p { margin-top: var(--space-4); }
+    .plain p { max-width: var(--measure-narrow); }
 
-    /* Promoted out of the old nav strip: the first thing a person handed this URL wants
-       is a door, not a device grant. */
+    /* -- the doors: hairlines, and the one filled block -------------------------------- */
     .doors {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
-      gap: var(--space-4);
-      margin: var(--space-8) 0 0;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+      gap: var(--space-5);
     }
     .door {
-      display: block;
-      padding: var(--space-5);
-      border: var(--border-hairline) solid var(--color-border-hairline);
-      border-radius: var(--radius-lg);
-      background: var(--color-bg-panel);
-      text-decoration: none;
-      color: inherit;
-      transition: border-color var(--motion-duration-base) var(--motion-easing-standard),
-                  background var(--motion-duration-base) var(--motion-easing-standard);
-    }
-    .door:hover { border-color: var(--color-border-strong); background: var(--color-bg-raised); }
-    .door-primary { background: var(--color-bg-raised); border-color: var(--color-border-strong); }
-    .door-title { display: block; font: var(--typography-role-subheading); color: var(--color-text-link); }
-    .door-path { display: block; margin: var(--space-1) 0 var(--space-3); }
-    .door-path code { background: none; padding: 0; color: var(--color-text-muted); }
-    .door-what { display: block; color: var(--color-text-secondary); }
-    .inline-door { font: var(--typography-role-code); font-size: 14px; color: var(--color-text-link); }
-
-    /* -- numbered steps ------------------------------------------------------- */
-
-    /* Replaces the paragraph-shaped install instructions: three steps, one command each. */
-    .steps {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
-      gap: var(--space-5);
-    }
-    .step { border-top: var(--border-marker) solid var(--color-border-strong); padding-top: var(--space-4); }
-    .step-n {
-      display: block;
-      font: var(--typography-role-micro);
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--color-text-muted);
-      margin-bottom: var(--space-2);
-    }
-    .step h3 { font: var(--typography-role-subheading); margin: 0 0 var(--space-3); }
-    .step p { margin: 0 0 var(--space-3); color: var(--color-text-secondary); font: var(--typography-role-ui-small); }
-    .step pre { margin-bottom: var(--space-3); }
-    .step p:last-child, .step pre:last-child { margin-bottom: 0; }
-
-    /* -- cards ---------------------------------------------------------------- */
-
-    /* `min(..., 100%)` on the floor, because a track wider than the viewport is not one
-       column but a page that scrolls sideways — which on a phone is every column. */
-    .cards {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(21rem, 100%), 1fr));
-      gap: var(--space-5);
-      align-items: start;
-    }
-    .card {
-      border: var(--border-hairline) solid var(--color-border-hairline);
-      border-radius: var(--radius-lg);
-      background: var(--color-bg-panel);
-      padding: var(--space-6);
-    }
-    .card h3 {
-      font: var(--typography-role-subheading);
-      margin: 0 0 var(--space-4);
       display: flex;
-      align-items: center;
-      gap: var(--space-3);
+      flex-direction: column;
+      gap: var(--space-2);
+      min-height: var(--touch-target);
+      padding: var(--space-5);
+      text-decoration: none;
+      color: var(--text-body);
+      border: var(--bw-hairline) solid var(--border-strong);
     }
-    .card .n {
-      display: inline-grid;
-      place-items: center;
-      flex: none;
-      width: 22px;
-      height: 22px;
-      border-radius: var(--radius-pill);
-      background: var(--color-bg-selected);
-      color: var(--color-text-link);
-      font: var(--typography-role-micro);
-    }
-    .card p { margin: 0 0 var(--space-4); color: var(--color-text-secondary); }
-    .card p:last-child { margin-bottom: 0; }
+    .door:hover { color: var(--text-body); border-color: var(--text-primary); text-decoration: none; }
+    .door-title { font: var(--t-heading); letter-spacing: var(--tracking-heading); color: var(--text-primary); }
+    .door-path code { font: var(--t-code-small); color: var(--text-muted); overflow-wrap: anywhere; }
+    .door-what { font: var(--t-ui-small); color: var(--text-secondary); }
+    /* The screen's one filled block, in the machine's cyan (DESIGN.md section 0). */
+    .door-primary { background: var(--running-solid); border-color: var(--running-solid); box-shadow: var(--space-1) var(--space-1) 0 var(--bg-shadow); }
+    .door-primary:hover { border-color: var(--running-solid); }
+    .door-primary .door-title, .door-primary .door-path code, .door-primary .door-what { color: var(--text-inverse); }
 
-    /* -- spacing helpers ------------------------------------------------------ */
+    /* -- the drawing --------------------------------------------------------------------- */
+    .diagram > p { margin-top: var(--space-2); font: var(--t-lede); max-width: var(--measure-narrow); }
+    .diagram .scroll { margin-top: var(--space-6); overflow-x: auto; }
+    .diagram .link { margin-top: var(--space-4); font: var(--t-ui); }
+    .dg { display: block; width: 100%; height: auto; min-width: var(--diagram-min-width); }
+    .dg text { white-space: pre; }
+    .dg .d-micro { font: var(--t-micro); letter-spacing: var(--tracking-micro); fill: var(--text-label); }
+    .dg .d-code { font: var(--t-code-small); fill: var(--text-body); }
+    .dg .d-head { font: var(--t-heading); letter-spacing: var(--tracking-heading); fill: var(--text-primary); }
+    .dg .d-note { font: var(--t-note); fill: var(--text-secondary); }
+    .dg .f-pri { fill: var(--text-primary); }
+    .dg .f-sec { fill: var(--text-secondary); }
+    .dg .f-run, .defs .f-run { fill: var(--running-fg); }
+    .dg .f-local { fill: var(--local-fg); }
+    .defs .f-line { fill: var(--border-strong); }
+    .dg .run { color: var(--running-fg); }
+    .dg .dorm { color: var(--dormant-fg); }
+    .dg [class^="s-"] { stroke-width: var(--bw-hairline); }
+    .dg .s-panel { fill: var(--bg-panel); stroke: var(--border-strong); }
+    .dg .s-line { fill: none; stroke: var(--border-strong); }
+    .dg .s-dash-line { fill: none; stroke: var(--border-strong); stroke-dasharray: var(--stroke-dash); }
+    .dg .s-frame { fill: none; stroke: var(--border-strong); stroke-dasharray: var(--stroke-dash); }
+    .dg .s-session { fill: none; stroke: var(--running-solid); stroke-width: var(--bw-edge); }
+    .dg .s-localmark { fill: var(--local-fg); }
+    .dg .s-asleep { fill: none; stroke: var(--dormant-bd); stroke-dasharray: var(--stroke-dash); }
+    .dg .s-ring { fill: none; stroke: var(--text-primary); stroke-width: var(--bw-hairline); }
 
-    .stack-lede { margin-top: var(--space-4); }
-    .stack-note { margin-top: var(--space-6); }
+    /* -- the sign-in steps: three columns ruled by hairlines ---------------------------- */
+    .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: var(--bw-hairline) solid var(--border-hairline); }
+    .step { min-width: 0; padding: var(--space-6) var(--space-6) 0 0; display: flex; flex-direction: column; gap: var(--space-3); }
+    .step + .step { padding-left: var(--space-6); border-left: var(--bw-hairline) solid var(--border-hairline); }
+    .step-n { font: var(--t-micro); letter-spacing: var(--tracking-micro); text-transform: uppercase; color: var(--text-label); }
+    .step h3 { font: var(--t-title); letter-spacing: var(--tracking-title); color: var(--text-primary); }
+    .step p { font: var(--t-ui-small); color: var(--text-secondary); max-width: var(--measure-narrow); }
+    .cmd {
+      margin: 0;
+      padding: var(--space-3) var(--space-4);
+      background: var(--bg-sunken);
+      border: var(--bw-hairline) solid var(--border-hairline);
+      overflow-x: auto;
+    }
+    .cmd code { font: var(--t-code); color: var(--text-primary); white-space: pre-wrap; overflow-wrap: anywhere; }
 
-    @media (max-width: 60rem) {
-      .hero { grid-template-columns: 1fr; gap: var(--space-7); }
-      .hero-mask img { max-width: 17rem; }
+    /* -- the ghost light, and the foot -------------------------------------------------- */
+    .coda { padding-bottom: var(--space-10); }
+    .ghost { display: flex; align-items: center; gap: var(--space-4); font: var(--t-lede); color: var(--text-body); max-width: var(--measure-narrow); }
+    .ghost svg { flex: none; width: var(--avatar-lg); height: var(--avatar-lg); color: var(--text-primary); --mark-lit: var(--text-primary); }
+    .foot {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2) var(--space-6);
+      padding-top: var(--space-5);
+      padding-bottom: var(--space-7);
+      border-top: var(--bw-hairline) solid var(--border-hairline);
+      font: var(--t-ui-small);
+      color: var(--text-secondary);
     }
-    @media (max-width: 600px) {
-      main { padding: var(--space-7) var(--space-5) var(--space-9); }
-      .curtain { font-size: 19px; }
-      .bar { flex-wrap: wrap; gap: var(--space-3); }
-      .bar-nav { margin-left: 0; order: 3; width: 100%; }
-      .bar-meta { margin-left: auto; }
+    .foot span { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+
+    /* DM Mono joins fi and fl; a command or a path is read letter by letter. Last, because
+       every `font` shorthand above resets it. */
+    pre, code, .cmd code, .url code, .door-path code { font-variant-ligatures: none; }
+
+    /* -- narrower: breakpoint.lg (--bp-lg), then breakpoint.md (--bp-md) ----------------- */
+    @media (max-width: 1040px) {
+      .wrap { padding-left: var(--space-6); padding-right: var(--space-6); }
+      .doors { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .steps { grid-template-columns: minmax(0, 1fr); }
+      .step { padding-right: 0; }
+      .step + .step { padding-left: 0; border-left: 0; border-top: var(--bw-hairline) solid var(--border-hairline); margin-top: var(--space-6); }
     }
-    @media (prefers-reduced-motion: reduce) {
-      .door { transition-duration: var(--motion-duration-instant); }
+    @media (max-width: 720px) {
+      .wrap { padding-left: var(--space-4); padding-right: var(--space-4); }
+      .house { grid-template-areas: "label mask" "word mask" "rest rest"; column-gap: var(--space-4); padding-top: var(--space-5); }
+      .mask-big { width: var(--mark-narrow); }
+      .lights { padding-right: var(--space-3); }
+      .lights .name { position: absolute; width: var(--space-px); height: var(--space-px); overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+      .lights label { padding: var(--space-1); }
+      .board { gap: var(--space-3); }
+      .doors { grid-template-columns: minmax(0, 1fr); }
+      .act { padding-top: var(--space-9); }
     }
     """
   end

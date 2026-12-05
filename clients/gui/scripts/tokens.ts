@@ -1,6 +1,7 @@
 // Generate `src/tokens.css` and `src/mark.ts` in the desktop app and the console, the
 // documentation's palette (`docs/assets/afterglow.css` at the repository root) and the
-// site home page's four themes (`homepage/themes.css`), from `docs/design/themes/*.tokens.json`.
+// site home page's four themes (`homepage/themes.css`, and the same file for the plane's
+// own pages in `apps/troupe_plane/priv/static/`), from `docs/design/themes/*.tokens.json`.
 //
 //   pnpm tokens
 //
@@ -413,6 +414,12 @@ ${indent(trim(homeColours(base.tokens, "light")))}
 ${homeBlocks.join("\n\n")}
 `;
 writeFileSync(`${root}../../homepage/themes.css`, home);
+
+// The plane's own pages (`/`, `/docs`, and `/admin` on a plane without the console) wear
+// the homepage's design and switch the same way, so they get the same file, byte for byte,
+// in the plane's static files: the plane's image is built without `homepage/`, and this is
+// the one generator of both copies.
+writeFileSync(`${root}../../apps/troupe_plane/priv/static/themes.css`, home);
 
 // The mask, as data. The brand is one silhouette drawn by one component, so the
 // geometry is generated out of the design file too rather than retyped into a `<path>`

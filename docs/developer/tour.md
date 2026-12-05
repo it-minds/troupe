@@ -186,7 +186,7 @@ and `priv/` where it ships data, and shares the root's `_build`, `deps`, `mix.lo
 | `apps/troupe_core/native/reaper/reaper.zig` | the process-tree reaper, one source for every target |
 | `apps/troupe_core/lib/mix/tasks/` | `compile.reaper`, `troupe.boundaries`, `troupe.fixtures.record`, `troupe.bench`, `troupe.prefix`, `troupe.config.schema` |
 | `apps/troupe_protocol/lib/mix/tasks/` | `troupe.schema.gen`, `troupe.schema.diff`, `troupe.egress`, `troupe.release.check`, `troupe.decisions`, `compile.troupe_version` |
-| `apps/troupe_plane/lib/mix/tasks/` | `troupe.theme`, `troupe.index.rebuild`, `troupe.ledger.reconcile` |
+| `apps/troupe_plane/lib/mix/tasks/` | `troupe.index.rebuild`, `troupe.ledger.reconcile` |
 | `apps/troupe_plane/priv/repo/migrations/` | the database |
 | `apps/troupe_plane/priv/static/` | the front page's assets, mostly generated |
 | `apps/troupe_plane/lib/troupe/plane/admin/api.ex` | the admin method table; the plane has no administrative pages of its own, and `web/admin_moved.ex` sends `/admin` to the console (`clients/gui/apps/console/`) |
@@ -202,7 +202,7 @@ Generated files and what writes them: [build.md §3](build.md#3-generated-commit
 **What the image build sees.** `docker/Dockerfile` copies `mix.exs`, `mix.lock`, each `apps/*/mix.exs`, `config/` and
 `apps/`. `.dockerignore` removes `clients/`, `_build`, `deps`, `priv/reaper`, every
 `test/`, `fixtures`, `docs`, `charts`, `dev`, `scripts` and `*.md`, which is why
-`theme.css` is generated into the plane's `priv/` rather than read from `docs/`.
+`themes.css` is generated into the plane's `priv/` rather than read from `docs/`.
 
 ## Where next
 

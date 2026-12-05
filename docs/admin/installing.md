@@ -144,7 +144,7 @@ The build names the commit, time and version; if it is not what you deployed, th
 has not finished or the tag did not move.
 
 Besides the API, the plane's host serves `/`, the page a person gets when they are handed
-the URL, which says what this host is and the ways in; `/docs`, the sign-in steps for this plane and a link to the documentation (`plane.docsUrl`, the public site by default, empty for none); `/console`, the
+the URL, which says what this host is, the ways in and the sign-in steps for this plane; `/docs`, which redirects to the documentation (`plane.docsUrl`, the public site by default, empty for none); `/console`, the
 console ([console.md](console.md)); `/admin`, which sends an old bookmark to the console; and `/healthz`, for Kubernetes. `plane.appUrl` says where the graphical client is
 (the chart's own at `/app` by default; a team with its own client sets `gui.enabled: false`
 and points it there), and `plane.cliUrl` where the terminal client is published (empty,

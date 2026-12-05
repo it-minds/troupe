@@ -352,6 +352,6 @@ a plane-token cache, the stream registry, and Bandit when autostarted.
 
 - The operator and the worker both compose a pod's hostname `<ordinal>-<profile>.<domain>`;
   the two cannot share a function across the boundary, and both say so.
-- `troupe_plane` reads what it needs of the design (the front page's theme, which
-  `mix troupe.theme` writes to `priv/static/theme.css`) from `priv/`, not from
+- `troupe_plane` reads what it needs of the design (the themes its pages wear, which
+  `pnpm tokens` writes to `priv/static/themes.css`) from `priv/`, not from
   `clients/gui/docs/design/themes/` directly: the image build does not see `docs/`.
