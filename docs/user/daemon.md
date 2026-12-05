@@ -31,11 +31,9 @@ Clients start it themselves: `Troupe.Protocol.Daemon` (Elixir) and the desktop s
 a second one on a machine with a daemon already up says where it is and exits 0. On
 Windows a daemon a client starts runs in a console window of its own, minimised to the
 taskbar: closing the terminal it was started from leaves it running, and closing its own
-window stops it
-([Decision 802](../decisions/0802-a-started-daemon-has-its-own-console-and-open-asks-the-plane.md)).
+window stops it.
 One started at login has no window at all: `run --detached` starts the VM detached from
-any console, the runtime's own `erl -detached`
-([Decision 962](../decisions/0962-on-windows-the-daemon-started-at-login-runs-detached-from-any-console.md)).
+any console, the runtime's own `erl -detached`.
 
 ## Install
 
@@ -69,10 +67,8 @@ beyond what the tarball carries.
 `troupe daemon login on` has the daemon start every time you log in, and `login off` takes
 that back; `login status` says which. The installers ask the same thing once the daemon
 is installed, and so do the first run's questions, in the desktop app and in
-`troupe config`; `--uninstall` (`-Uninstall`) runs `login off` before it removes anything
-([Decision 818](../decisions/0818-the-installers-offer-start-at-login-and-uninstall-takes-it-back.md)).
-Each platform gets its own per-user entry, and none needs an administrator
-([Decision 762](../decisions/0762-the-daemon-starts-at-login-when-a-person-says-so.md)):
+`troupe config`; `--uninstall` (`-Uninstall`) runs `login off` before it removes anything.
+Each platform gets its own per-user entry, and none needs an administrator:
 
 | Platform | The entry |
 |---|---|
@@ -101,8 +97,7 @@ hands over the new one. Nothing printed names the token.
 The web app is `--url`'s, or the one the plane the daemon is linked to says it serves (its
 `/.well-known/troupe`), or, from a plane that does not say or does not answer, the one at
 its `/app/`; `--url` is needed when the daemon is not linked. The
-daemon admits that page's origin by itself, as it admits the linked plane's
-([Decision 797](../decisions/0797-troupe-daemon-open-connects-the-web-app.md)); an
+daemon admits that page's origin by itself, as it admits the linked plane's; an
 upgrade it refuses is a warning in its log, naming the origin. `BROWSER`, where it is set,
 is what the address is opened with; on Linux and macOS the browser is given a page that
 only you can read, which sends it on, so the token is never on a command line.
@@ -179,7 +174,7 @@ has one clock, and the three modules that keep them (`Troupe.Session.ClientTools
 | a session sleeps, watched | idle or waiting on a person, with somebody following it but not reading it — a `fleet` subscriber, watch mode | `TROUPE_SESSION_IDLE_MINUTES` (`:troupe_core, :session_idle_ms`) | 30 min |
 | a session sleeps, unwatched | the same, with nobody watching it | `TROUPE_SESSION_DETACHED_MINUTES` (`:troupe_core, :detached_idle_ms`) | 2 min |
 | the daemon exits | no client connected, no session awake and none offered for steering from another device; never for one started at login ([above](#start-at-login)) | `TROUPE_DAEMON_IDLE_MINUTES` (`:troupe_daemon, :idle_shutdown_ms`) | 10 min |
-| a throwaway session is erased | asleep that long since it last worked, with no approval or question open and not kept at the top; looked for soon after the daemon starts and every ten minutes while it runs, so a daemon that was not running erases it at its next start. A normal or persistent session never is, and a private one is the plane's to erase ([How long a session lasts](sessions.md#how-long-a-session-lasts)) | `throwaway_erase_after_hours` ([configuration](configuration.md)) | 24 h |
+| a throwaway session is erased | asleep that long since it last worked, with no approval or question open and not kept at the top; looked for soon after the daemon starts and every ten minutes while it runs, so a daemon that was not running erases it at its next start. A normal or persistent session never is, and a private one is the plane's to erase ([How long a session lasts](sessions.md#how-long-a-session-lasts)) | `throwaway_erase_after_hours` ([configuration](configuration.md)) | [see sessions](sessions.md#how-long-a-session-lasts) |
 
 `troupe-daemon stop` does not wait for the last rung: it asks the daemon running here to
 stop between turns, as `troupe update` does, waits while a turn is at work and until

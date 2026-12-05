@@ -1,6 +1,7 @@
-// Generate `src/tokens.css` and `src/mark.ts` in the desktop app and the console, and the
-// documentation site's front-page palette (`docs/assets/afterglow.css` at the repository
-// root), from `docs/design/themes/*.tokens.json`.
+// Generate `src/tokens.css` and `src/mark.ts` in the desktop app and the console, the
+// documentation's palette (`docs/assets/afterglow.css` at the repository root) and the
+// site home page's four themes (`homepage/themes.css`, and the same file for the plane's
+// own pages in `apps/troupe_plane/priv/static/`), from `docs/design/themes/*.tokens.json`.
 //
 //   pnpm tokens
 //
@@ -13,7 +14,7 @@
 // a theme swaps values and nothing else. That is enforced here rather than trusted: a
 // theme that has grown or lost a token fails the build, because a component that reads
 // `--waiting-solid` must get an answer in all four. The structure — type, space, radii,
-// borders, motion, sizes, the mark — is one design rather than a theme's to vary, so
+// borders, strokes, motion, sizes, the mark — is one design rather than a theme's to vary, so
 // every file carries the same copy and a file that drifts fails the build too.
 //
 // The output is keyed on two attributes on the document root, which are separate
@@ -140,7 +141,7 @@ function colours(tokens: Record<string, any>, mode: Mode): string[] {
 const kebab = (name: string) => name.replace(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`);
 
 /**
- * Everything a theme is not allowed to touch: type, space, radii, borders, motion,
+ * Everything a theme is not allowed to touch: type, space, radii, borders, strokes, motion,
  * sizes, breakpoints. Emitted once, from the default theme's file, because all four
  * carry identical values and a difference here would be a redesign, not a theme.
  */
@@ -176,6 +177,16 @@ function structure(tokens: Record<string, any>): string[] {
     s.put(`bw-${k}`, v);
   }
   s.blank();
+  // SVG strokes in user units, for a drawing's dashes and a glyph's lines, and the mask's
+  // own weights, so a drawing in CSS reads them rather than writing numbers in place.
+  for (const [k, v] of Object.entries<string>(tokens["stroke"])) {
+    if (k.startsWith("$")) continue;
+    s.put(`stroke-${kebab(k)}`, v);
+  }
+  const mk = tokens["mark"];
+  for (const [k, v] of Object.entries<string>(mk.strokeWidth)) s.put(`mark-stroke-${k}`, v);
+  s.put("mark-stroke-seam", mk.seam.strokeWidth);
+  s.blank();
   for (const [k, v] of Object.entries<string>(tokens["motion"].duration)) s.put(`dur-${k}`, v);
   for (const [k, v] of Object.entries<string>(tokens["motion"].easing)) s.put(`ease-${k}`, v);
   s.blank();
@@ -185,6 +196,11 @@ function structure(tokens: Record<string, any>): string[] {
   s.put("composer-min-height", tokens["size"].composerMinHeight);
   for (const [k, v] of Object.entries<string>(tokens["size"].avatar)) s.put(`avatar-${k}`, v);
   s.put("mark-display", tokens["size"].markDisplay);
+  s.put("mark-monument", tokens["size"].markMonument);
+  s.put("mark-narrow", tokens["size"].markNarrow.value);
+  s.put("approval-diff-width", tokens["size"].approvalDiffWidth.value);
+  s.put("approval-answers-width", tokens["size"].approvalAnswersWidth.value);
+  s.put("diagram-min-width", tokens["size"].diagramMinWidth.value);
   s.blank();
   for (const [k, v] of Object.entries<any>(tokens["breakpoint"])) s.put(`bp-${k}`, v.value);
 
@@ -221,7 +237,7 @@ const base = themes.find((t) => t.id === DEFAULT_THEME)!;
 // The structure is emitted from the default theme alone, so the copies the other files
 // carry would drift unnoticed if nothing read them. Comparing them is cheap; a theme
 // file that disagrees about the type scale is a redesign hiding in a palette.
-const STRUCTURE = ["typography", "space", "radius", "border", "motion", "breakpoint", "zIndex", "size", "mark"];
+const STRUCTURE = ["typography", "space", "radius", "border", "stroke", "motion", "breakpoint", "zIndex", "size", "mark"];
 for (const theme of themes) {
   for (const key of STRUCTURE) {
     if (JSON.stringify(theme.tokens[key]) !== JSON.stringify(base.tokens[key])) {
@@ -262,7 +278,7 @@ const css = `/* Generated from docs/design/themes/*.tokens.json by scripts/token
 
    Four themes, one contract. Every theme exposes exactly the same token names, so a
    component reads \`--waiting-solid\` and never a hex, and never branches on a theme.
-   The structure — type, space, radii, borders, motion, sizes — is one design, emitted
+   The structure — type, space, radii, borders, strokes, motion, sizes — is one design, emitted
    once from the default theme's file; the others carry the same copy.
 
    Two attributes on the document root, because they are two questions:
@@ -297,15 +313,15 @@ const APPS = ["apps/desktop", "apps/console"];
 
 for (const app of APPS) writeFileSync(`${root}${app}/src/tokens.css`, css);
 
-// The documentation site's front page draws in the product's default palette too, so the
-// page a stranger meets first looks like the app it is about. MkDocs Material switches its
-// two schemes with `data-md-color-scheme` on the body, `default` light and `slate` dark,
-// so the default theme's two modes are emitted under those, and `landing.css` reads the
-// same names the apps do. Only the colours: the site keeps its own type and structure.
+// The documentation pages draw in the product's default palette too, so the reference
+// looks like the app it is about. MkDocs Material switches its two schemes with
+// `data-md-color-scheme` on the body, `default` light and `slate` dark, so the default
+// theme's two modes are emitted under those, with the same names the apps use. Only the
+// colours: the docs keep their own type and structure. The homepage has its own output.
 const site = `/* Generated from clients/gui/docs/design/themes/${DEFAULT_THEME}.tokens.json by
    clients/gui/scripts/tokens.ts. Do not edit by hand: run \`pnpm tokens\` in clients/gui.
-   The product's default palette, for the site's front page (landing.css), under the
-   theme's two colour schemes. */
+   The product's default palette, for the documentation pages, under the theme's two
+   colour schemes. */
 
 [data-md-color-scheme="default"] {
 ${trim(colours(base.tokens, "light"))}
@@ -316,6 +332,94 @@ ${trim(colours(base.tokens, "dark"))}
 }
 `;
 writeFileSync(`${root}../../docs/assets/afterglow.css`, site);
+
+// The site's home page (`homepage/` at the repository root) wears all four themes, both
+// modes, and is switched by a reader with no script: plain radio inputs whose ids are below,
+// read with `:has()`. So the blocks are keyed on which radio is checked rather than on
+// attributes a script would set. An attribute-only branch stays in each block, as in the
+// apps' file, so a subtree with `data-theme` draws in its theme: the switcher's masks.
+//
+//   #theme-<id>   which palette; the page ships with the default theme's checked
+//   #mode-dark    dark
+//   #mode-light   light; with neither checked the page follows the system
+//
+// Each `:has()` sits in an `:is()` list, which a browser without `:has()` reads past rather
+// than dropping the whole rule, so there the page is the default theme in the system's mode.
+//
+// One derived colour the apps do not need: `--home-link`, the link drawn in the text's
+// colour wherever the theme's link is its reserved colour (Afterglow's pink), so the
+// reserved colour keeps its one job on the page; elsewhere it is the theme's link.
+function homeColours(tokens: Record<string, any>, mode: Mode): string[] {
+  const c = tokens["color"];
+  const reserved = String(c.status.waiting.fg[mode]).toLowerCase();
+  const isReserved = String(c.text.link[mode]).toLowerCase() === reserved;
+  const s = new Sheet(mode);
+  s.put("home-link", isReserved ? c.text.primary : c.text.link);
+  s.put("home-link-hover", isReserved ? c.text.primary : c.text.linkHover);
+  return [...colours(tokens, mode), "", ...s.lines];
+}
+
+const homeBlocks = themes.map((theme) => {
+  const meta = theme.tokens["$meta"];
+  const id = theme.id;
+  const on = `:root:has(#theme-${id}:checked)`;
+  return `/* ${meta.name} */
+:is(${on}, [data-theme="${id}"]) {
+${trim(homeColours(theme.tokens, "dark"))}
+
+  color-scheme: dark;
+}
+
+:is(${on}:has(#mode-light:checked), :root:has(#mode-light:checked) [data-theme="${id}"]) {
+${trim(homeColours(theme.tokens, "light"))}
+
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: light) {
+  :is(${on}:not(:has(#mode-dark:checked)), :root:not(:has(#mode-dark:checked)) [data-theme="${id}"]) {
+${indent(trim(homeColours(theme.tokens, "light")))}
+
+    color-scheme: light;
+  }
+}`;
+});
+
+const home = `/* Generated from clients/gui/docs/design/themes/*.tokens.json by clients/gui/scripts/tokens.ts.
+   Do not edit by hand: run \`pnpm tokens\` in clients/gui.
+
+   The home page's tokens: the apps' structure, and every theme in both modes, switched by
+   radio inputs in the page (#theme-<id>, #mode-dark, #mode-light) through \`:has()\`, so
+   the switch needs no script. Themes: ${themes.map((t) => t.id).join(", ")}. */
+
+:root {
+${trim(structure(base.tokens))}
+}
+
+/* The floor: the default theme, following the system, before any radio is read. */
+:root {
+${trim(homeColours(base.tokens, "dark"))}
+
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+${indent(trim(homeColours(base.tokens, "light")))}
+
+    color-scheme: light;
+  }
+}
+
+${homeBlocks.join("\n\n")}
+`;
+writeFileSync(`${root}../../homepage/themes.css`, home);
+
+// The plane's own pages (`/`, and `/admin` on a plane without the console) wear
+// the homepage's design and switch the same way, so they get the same file, byte for byte,
+// in the plane's static files: the plane's image is built without `homepage/`, and this is
+// the one generator of both copies.
+writeFileSync(`${root}../../apps/troupe_plane/priv/static/themes.css`, home);
 
 // The mask, as data. The brand is one silhouette drawn by one component, so the
 // geometry is generated out of the design file too rather than retyped into a `<path>`
@@ -338,6 +442,7 @@ export const MARK = {
   seam: ${JSON.stringify(m["seam"].path)},
   /** ${m["seam"].description} */
   seamMinSize: ${parseInt(m["seam"].minSize, 10)},
+  seamStroke: ${JSON.stringify(m["seam"].strokeWidth)},
   stroke: { lg: ${JSON.stringify(m["strokeWidth"].lg)}, md: ${JSON.stringify(m["strokeWidth"].md)}, sm: ${JSON.stringify(m["strokeWidth"].sm)} },
   lightDirection: ${JSON.stringify(m["lightDirection"])},
 } as const;

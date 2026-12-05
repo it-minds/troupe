@@ -4,13 +4,15 @@ How a session runs remotely (the plane, a worker pod, the operator and the admin
 what a profile carries and the work nobody starts, what a session cost, provenance and
 entitlements, and what belongs to a person. The parts and where they live are
 [the map](../../ARCHITECTURE.md); the harness a pod runs is
-[the harness and its clients](architecture.md).
+[the harness and its clients](architecture.md). The concepts, a session as its log and a
+profile as the configuration, are on [How it works](../how-it-works/sessions-and-profiles.md).
 
 ## 1. Remote
 
 A client reaches the plane over HTTPS and a session's pod over a WebSocket of its own,
-pods reach the plane over the control channel, and the plane is in the path of neither a
-session's events nor its storage:
+pods reach the plane over the control channel, and the plane is not in the data path but
+for a laptop's session offered for steering ([§1.1](#11-the-plane);
+[why](../how-it-works/index.md#the-plane-and-the-pods)):
 
 ```mermaid
 flowchart TB
@@ -65,11 +67,15 @@ sequenceDiagram
 
 ### 1.1 The plane
 
-The plane decides *what* may happen and *where*; it never sees what happens, and is never
-in the data path of a live session. **Identity**: it is a plain OIDC relying party;
+The plane decides *what* may happen and *where*, and stays out of the data path but for a
+laptop's session offered for steering, below
+([How it works](../how-it-works/index.md#the-plane-and-the-pods)). **Identity**: it is a plain OIDC relying party;
 `/auth/exchange` verifies the provider's token and mints a plane token signed through
 OpenBao's transit engine, so the plane holds no key it could leak (`kid` is the RFC 7638
-thumbprint, so plane and workers agree with nothing kept in step).
+thumbprint, so plane and workers agree with nothing kept in step). Its own model, where an
+administrator turns it on ([assistant.md](../admin/assistant.md)), keeps that true: the
+plane asks it about what the plane already holds, never a live session's words, and no
+session's call goes through it.
 
 **The control channel.** Workers dial an internal TCP listener, never exposed through
 ingress, with their projected ServiceAccount token; a `TokenReview` validates it and **the
@@ -180,16 +186,9 @@ knows when a pod holds nothing, has drained it and recorded that on the profile.
 
 **Egress** is default-deny: DNS, the plane's control port, OpenBao, object storage, the
 model, the profile's MCP servers and git hosts. Plain NetworkPolicy cannot name a host, so
-without Cilium the external ones are a wide rule on 443 and 80, with the installation's own
-OpenBao and object storage and the profile's own endpoints beside it on the ports they
-name, recorded rather than hidden. With Cilium the operator writes the `toFQDNs` rule the
-profile asked for (with the installation's own OpenBao and object storage in it when they
-are outside the cluster, a `toCIDR` of one address for a host given as an address), a DNS
-rule through Cilium's proxy so it can learn addresses, and no wide rule beside it, since
-Cilium admits the union of every policy on a pod. In either mode a profile's own endpoint
-at a loopback or link-local address is admitted by no rule, and is refused where it is set
-up and reported on the profile. Which mode a profile has is its `EgressByHostname`
-condition, and the plane claims egress by hostname only where that condition says so.
+only a `CiliumNetworkPolicy` can hold a worker to its hosts by name; what each mode admits,
+and the `EgressByHostname` condition that says which a profile has, are in
+[profiles-and-policy.md §4](../admin/profiles-and-policy.md#4-troupepolicy).
 
 ### 1.4 The admin surface
 
@@ -356,6 +355,6 @@ a plane-token cache, the stream registry, and Bandit when autostarted.
 
 - The operator and the worker both compose a pod's hostname `<ordinal>-<profile>.<domain>`;
   the two cannot share a function across the boundary, and both say so.
-- `troupe_plane` reads what it needs of the design (the front page's theme, which
-  `mix troupe.theme` writes to `priv/static/theme.css`) from `priv/`, not from
+- `troupe_plane` reads what it needs of the design (the themes its pages wear, which
+  `pnpm tokens` writes to `priv/static/themes.css`) from `priv/`, not from
   `clients/gui/docs/design/themes/` directly: the image build does not see `docs/`.

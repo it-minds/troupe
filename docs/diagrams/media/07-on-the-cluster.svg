@@ -2,7 +2,6 @@
 <title id="title">On the cluster: what runs where</title>
 <desc id="desc">A Kubernetes cluster with two kinds of namespace. troupe-system holds the plane, the operator, the GUI and the A2A facade. One namespace per worker profile holds the pods. You reach the plane through one ingress and a pod directly through another. Pods talk to the plane over an internal control channel that never goes through ingress. Outside the cluster: the identity provider, PostgreSQL, OpenBao, object storage and the model. The plane uses the first three; a pod uses the last three and nothing else, because egress is default-deny.</desc>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800;900&amp;family=DM+Mono:wght@400;500&amp;family=VT323&amp;display=swap');
 .t{font-family:Figtree,'Segoe UI',system-ui,sans-serif}
 .m{font-family:'DM Mono',ui-monospace,Menlo,Consolas,monospace}
 .s{font-family:VT323,'DM Mono',ui-monospace,monospace}

@@ -10,26 +10,14 @@ as Troupe resolves them, and the models there are to choose from.
 ## Installing it
 
 The extension is not on the Visual Studio Marketplace or Open VSX yet. Every release and
-pre-release attaches it as `troupe.vsix`, covered by the release's `SHA256SUMS`, and the
-installers install it with `--vscode` (`-VSCode` on Windows): they download it with the
-rest, check it, and hand it to VS Code's own `code --install-extension`. Asked which
-clients to install, they ask about it too where VS Code is. This installs the daemon, the
-TUI and the extension from one release:
-
-```
-curl -fsSLO https://github.com/it-minds/troupe/releases/download/<tag>/install.sh && sh install.sh --tui --vscode
-```
-
-```
-irm https://github.com/it-minds/troupe/releases/download/<tag>/install.ps1 -OutFile install.ps1; if ($?) { powershell -ExecutionPolicy Bypass -File .\install.ps1 -Tui -VSCode }
-```
-
-The installer is downloaded whole and then run, never piped into a shell, and it shows its
-plan and asks before it changes anything (Decision 682). The `if ($?)` is not decoration:
-PowerShell runs the next statement on a line after `irm` fails, which would run an older
-`install.ps1` left in the directory. `code` is found on the `PATH`, then where VS Code's
-setups put it; `TROUPE_VSCODE_CLI` names another. A VS Code window open already may need
-**Developer: Reload Window**. `--uninstall` (`-Uninstall`) removes the extension as well.
+pre-release attaches it as `troupe.vsix`, covered by the release's `SHA256SUMS`. The
+[quick start's install](../quick-start.md#1-install) installs it too when you add
+`--vscode` (`-VSCode` on Windows): the installer downloads it with the rest, checks it,
+and hands it to VS Code's own `code --install-extension`. Asked which clients to install,
+it asks about the extension too where VS Code is. `code` is found on the `PATH`, then
+where VS Code's setups put it; `TROUPE_VSCODE_CLI` names another. A VS Code window open
+already may need **Developer: Reload Window**. `--uninstall` (`-Uninstall`) removes the
+extension as well.
 
 The `.vsix` by itself installs with **Extensions: Install from VSIX…** in the command
 palette, or `code --install-extension troupe.vsix`. Building it yourself is in
@@ -96,7 +84,7 @@ directory. `troupe --workspace DIR` does the same from any terminal.
 ## Troupe's other commands
 
 Four more commands in the command palette type one of `troupe`'s other command lines into
-the same terminal, `Troupe: <folder>`, for the folder chosen as above (Decision 808):
+the same terminal, `Troupe: <folder>`, for the folder chosen as above:
 
 | Command | Types |
 |---|---|
@@ -142,7 +130,7 @@ outside: the terminal is shown, and the message says what to type into it.
 
 ## Troupe in the terminal's profile menu
 
-**Troupe** is one of the integrated terminal's profiles (Decision 816): in the menu of the
+**Troupe** is one of the integrated terminal's profiles: in the menu of the
 arrow beside the terminal panel's **+**, and in **Terminal: Create New Terminal (With
 Profile)**. It opens a new terminal named `Troupe: <folder>` whose program is `troupe`
 itself:
@@ -173,7 +161,7 @@ with `troupe.args` after it, in the folder.
 ## Opening Troupe with the folder
 
 `troupe.openOnFolderOpen`, off by default, opens Troupe as **Troupe: Open** would when VS
-Code opens a folder or a workspace (Decision 816):
+Code opens a folder or a workspace:
 
 - **The folder** is chosen as for **Troupe: Open**: the file in front, otherwise the only
   folder; a workspace of several folders with no file open asks which, once.
@@ -239,7 +227,7 @@ only whether one is set.
 ### The Models group
 
 Under the model in use, **Models** is what `troupe models --json --workspace <folder>`
-says that folder's configuration can address (Decision 794): what each named provider
+says that folder's configuration can address: what each named provider
 declares, the models the config names or prices, and what each provider's own list has.
 
 - **Each model** with its window and its price in dollars a million tokens, in/out, as

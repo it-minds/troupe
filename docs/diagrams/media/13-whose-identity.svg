@@ -1,8 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc">
 <title id="title">Whose name a call carries</title>
-<desc id="desc">Two lanes. Top: the bundle's servers are called as the profile, through a client-credentials token the pod signs for in OpenBao transit; the server sees the profile, organisation-wide. Middle: a person's own servers are offered with consent and called back on the person's machine over their own socket; the token never leaves. Crossed out: on behalf of, the plane exchanging a person's token, rejected because the plane would hold personal credentials. Below, four rules: a profile may forbid personal tools, everyone in the session sees the taint, a call whose owner left waits sixty seconds then fails once saying it may have run, and in a shared session anyone with control can steer the agent. Issue 331, closed; decisions 747, 861, 862, 879.</desc>
+<desc id="desc">Two lanes. Top: the bundle's servers are called as the profile, through a client-credentials token the pod signs for in OpenBao transit; the server sees the profile, organisation-wide. Middle: a person's own servers are offered with consent and called back on the person's machine over their own socket; the token never leaves. Crossed out: on behalf of, the plane exchanging a person's token, rejected because the plane would hold personal credentials. Below, four rules: a profile may forbid personal tools, everyone in the session sees the taint, a call whose owner left waits sixty seconds then fails once saying it may have run, and in a shared session anyone with control can steer the agent.</desc>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800;900&amp;family=DM+Mono:wght@400;500&amp;family=VT323&amp;display=swap');
 .t{font-family:Figtree,'Segoe UI',system-ui,sans-serif}
 .m{font-family:'DM Mono',ui-monospace,Menlo,Consolas,monospace}
 .s{font-family:VT323,'DM Mono',ui-monospace,monospace}
@@ -79,7 +78,7 @@
 <text class="m" x="1178" y="252" font-size="11" fill="#F4ECDB">the team's server</text>
 <text class="m" x="1178" y="268" font-size="9" fill="#00DBD3" letter-spacing="1">SEES: caller = system · ORGANISATION-WIDE</text>
 <text class="t" x="1178" y="300" font-size="12" fill="#A3A3B8">Who sees what is the grant: which teams may use the profile.</text>
-<text class="m" x="100" y="320" font-size="9" fill="#7B7B94" letter-spacing="1">DECISION 747 · spec.mcpIdentities · THE SAME VIEW FOR EVERYONE ON THE PROFILE</text>
+<text class="m" x="100" y="320" font-size="9" fill="#7B7B94" letter-spacing="1">spec.mcpIdentities · THE SAME VIEW FOR EVERYONE ON THE PROFILE</text>
 
 <!-- ===== lane 2: your own servers, as you, from your machine ===== -->
 <rect x="88" y="366" width="1440" height="170" fill="#000353"/>
@@ -106,7 +105,7 @@
 <text class="m" x="1178" y="432" font-size="11" fill="#F4ECDB">a server you signed in to</text>
 <text class="m" x="1178" y="448" font-size="9" fill="#FFBC56" letter-spacing="1">SEES: YOU · ONLY WHILE YOU ARE ATTACHED</text>
 <text class="t" x="1178" y="480" font-size="12" fill="#A3A3B8">The model sees client.&lt;server&gt;.&lt;tool&gt; beside mcp.*, in one list.</text>
-<text class="m" x="100" y="516" font-size="9" fill="#7B7B94" letter-spacing="1">DECISION 861 · PROTOCOL §8 · THE PLANE HOLDS NO GRANT, NO TOKEN AND NO CONSENT OF YOURS</text>
+<text class="m" x="100" y="516" font-size="9" fill="#7B7B94" letter-spacing="1">PROTOCOL §8 · THE PLANE HOLDS NO GRANT, NO TOKEN AND NO CONSENT OF YOURS</text>
 
 <!-- ===== not this: on behalf of ===== -->
 <rect class="tile" x="80" y="556" width="1440" height="56" stroke="#FF7E6E" stroke-opacity="1"/>
@@ -128,7 +127,6 @@
   <text class="m" x="100" y="710" font-size="11" fill="#00DBD3">personalTools: forbid</text>
   <text class="t" x="100" y="732" font-size="12" fill="#A3A3B8">Refused before any consent is asked.</text>
   <text class="t" x="100" y="750" font-size="12" fill="#A3A3B8">Allowed is the default.</text>
-  <text class="m" x="100" y="770" font-size="9" fill="#7B7B94" letter-spacing="1">DECISIONS 862 · 879</text>
 
   <rect class="tile" x="446" y="664" width="340" height="116"/>
   <text class="m" x="466" y="688" font-size="10" font-weight="500" fill="#F4ECDB" letter-spacing="2">EVERYONE SEES IT</text>
@@ -142,7 +140,7 @@
   <text class="t" x="832" y="712" font-size="12" fill="#A3A3B8">The call waits 60 s for you to come back,</text>
   <text class="t" x="832" y="730" font-size="12" fill="#A3A3B8">same call_id. Then it fails once, and the</text>
   <text class="t" x="832" y="748" font-size="12" fill="#A3A3B8">model is told it may already have run.</text>
-  <text class="m" x="832" y="770" font-size="9" fill="#7B7B94" letter-spacing="1">DECISION 861 · A LEAVE IS A DROP</text>
+  <text class="m" x="832" y="770" font-size="9" fill="#7B7B94" letter-spacing="1">A LEAVE IS A DROP</text>
 
   <rect class="tile" x="1178" y="664" width="342" height="116"/>
   <rect x="1178" y="664" width="4" height="116" fill="#FF0080"/>
@@ -154,7 +152,6 @@
 </g>
 
 <!-- footer -->
-<text class="m" x="80" y="846" font-size="11" fill="#7B7B94" letter-spacing="2">ISSUE 331 · CLOSED 2026-10-12 · DECISIONS 747 · 861 · 862 · 879</text>
 <rect x="1180" y="836" width="14" height="14" fill="#00C6C9"/>
 <text class="m" x="1204" y="848" font-size="11" fill="#8A8AA0" letter-spacing="2">AS THE PROFILE</text>
 <rect x="1360" y="836" width="14" height="14" fill="#FFBC56"/>

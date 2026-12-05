@@ -96,7 +96,7 @@ operator, workers and A2A log in Elixir's default text format. Lines worth alert
 | `erasure pass destroyed N session key(s)[; M could not be destroyed ...]` | the five-minute pass finished erasures whose key was refused before, or, after an upgrade to 0.9.0, destroyed the keys earlier erasures of team sessions left; M is tried again every five minutes, and is said again when it changes |
 | `troupe operator: refusing <profile>: <violations>` | a policy violation; nothing was created |
 | `troupe operator: pruning <kind>/<name>` | a scale-down, a revoked grant or `ciliumAvailable` switched off took an object away |
-| `sandbox: this worker runs every command in a sandbox and …, so no command will run` | the worker cannot start bubblewrap, and refuses every command until it can (Decision 832) |
+| `sandbox: this worker runs every command in a sandbox and …, so no command will run` | the worker cannot start bubblewrap, and refuses every command until it can |
 
 `troupe_core` also emits two `:telemetry` events, `[:troupe, :llm, :retry]`, which
 `troupe bench --live` counts, and `[:troupe, :llm, :unpriced]`, and the plane's endpoint
@@ -109,23 +109,19 @@ Phoenix's own; nothing in a deployment attaches to them.
 | Worker heartbeat | every 5 s over the control channel: capacity, bundle hash, version, active sessions, disk, draining, and memory and CPU where the container's cgroup says |
 | Lease | no heartbeat for 15 s and a pod is unhealthy and not placed on |
 | Placement | healthy, not draining, disk below 80 % |
-| Scale-down | after 2 min wanting fewer pods: the pods above the new count drained, turns given up to 5 min, the count lowered once they hold no active session |
-| Pod stop | a worker stopped without a drain drains itself: turns get 150 s, then every session is put to sleep inside the grace period |
+| Scale-down | the pods above the new count are drained first ([profiles-and-policy.md §3](profiles-and-policy.md#3-upgrades-and-drains)) |
+| Pod stop | a worker stopped without a drain drains itself ([profiles-and-policy.md §3](profiles-and-policy.md#3-upgrades-and-drains)) |
 | Worker disk | caches evicted above 70 %, checked every 30 s |
 | Dormancy | a session sleeps on the pod after its team's idle timeout (30 min unless the team or the platform sets another); sealed every 60 s and at a turn's end |
 | Caches | ledger sums 60 s per node; settings 5 s; provider JWKS until a bad signature |
 | Fleet record | the scaler's tick every 15 s writes the profile's minute; kept `fleet_history_days` (30), swept hourly |
 
-**A drain** (a scale-down, an upgrade, or `admin.pod.drain`) stops placing on the pod, lets
-running turns finish for up to the drain timeout (300 s by default), cancels any still running, then
-puts every session to sleep one after another, each given up to 120 s to seal and upload.
-The pod tells the plane before each session how many it has left, and the plane waits as
-long as it hears that, up to a ceiling of the timeout, 120 s a session and 30 s more: about
-11.5 min for three busy sessions. A pod that goes quiet for 150 s (and at least the timeout
-and 30 s) or reaches the ceiling is given up on: its sessions are marked dormant at their
-last seal, and the audit has a `pod.drain.gave_up` row saying which, why, the ceiling and
-how long the plane waited. A pod the scale-down removed is listed *gone* once it is quiet past its lease, and the sweep forgets its row once it is quiet past the drain timeout and holds no active session. Once the plane records a pod behind on an upgrade drained, the
-operator replaces it within seconds, if the pod has stopped being Ready.
+**A drain** (a scale-down, an upgrade, or `admin.pod.drain`): how long it waits for running
+turns and for each session, when the plane gives up on a pod and the `pod.drain.gave_up`
+audit row that says so are in
+[profiles-and-policy.md §3](profiles-and-policy.md#3-upgrades-and-drains). A pod the
+scale-down removed is listed *gone* once it is quiet past its lease, and the sweep forgets
+its row once it is quiet past the drain timeout and holds no active session.
 
 ## 7. If something does not work
 

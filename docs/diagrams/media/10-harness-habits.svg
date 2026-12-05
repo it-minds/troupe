@@ -2,7 +2,6 @@
 <title id="title">Six habits of the harness</title>
 <desc id="desc">Six tiles. Worktrees: a second session in the same repository gets its own git worktree. The brief: a memory file in the repository, read into every prompt and written by the agents. Watch mode: an AI! comment in a saved file starts work. Bounded results: big outputs show head and tail with a handle for the rest. Replay: a crashed agent rebuilds from the log and finishes. Goal and loop: a goal seen on every turn and a loop that stops when it is met.</desc>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800;900&amp;family=DM+Mono:wght@400;500&amp;family=VT323&amp;display=swap');
 .t{font-family:Figtree,'Segoe UI',system-ui,sans-serif}
 .m{font-family:'DM Mono',ui-monospace,Menlo,Consolas,monospace}
 .s{font-family:VT323,'DM Mono',ui-monospace,monospace}

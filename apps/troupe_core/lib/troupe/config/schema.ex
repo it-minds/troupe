@@ -376,8 +376,9 @@ defmodule Troupe.Config.Schema do
         spec(
           "full_send",
           :boolean,
-          "No budget warnings: an agent nearing a limit says nothing until the limit stops it. " <>
-            "`troupe --full-send` sets it for one run.",
+          "Lifts the limits and their warnings: an agent makes its next call without asking and " <>
+            "says nothing as a limit nears. A tool that fails ten times in a row still stops the " <>
+            "turn. `troupe --full-send` sets it for one run.",
           default: false,
           field: :full_send,
           label: "full send"
@@ -395,7 +396,7 @@ defmodule Troupe.Config.Schema do
         spec(
           "auto_approve",
           :boolean,
-          "Run every tool call without asking. Off, a write, an edit or a shell command waits until " <>
+          "Run every tool call without asking. Off, a call that asks (a write, an edit, a shell command and others) waits until " <>
             "a person allows it, once or for the rest of the session, or denies it.",
           default: false,
           scope: :trusted,

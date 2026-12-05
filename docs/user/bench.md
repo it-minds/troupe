@@ -62,6 +62,14 @@ carries the system prompt and every tool's definition. `large_log` is the most a
 one can: a model that reads the log rather than searching it sends the read with every
 call after, which the run's largest tool result shows.
 
+### Orchestrate and build
+
+On the live bench's three small tasks (a test fixed, a function renamed across three files,
+three steps from a file), five runs each on Claude Sonnet 5.5, both agents got every one
+done, and `orchestrate` cost 2.5 to 3.1 times as much ($0.027 to $0.039 a run against
+$0.010 to $0.013), made two to two and a half times the model calls and took 2.4 to 2.8
+times as long. That is why `build` is the default ([agents](agents.md#workflows)).
+
 ## What it may spend
 
 Before anything starts it prints what it will do, and the most it can spend:
@@ -124,7 +132,7 @@ and cost, with the version and the model, never what it was sent.
 | delegate | the root agent called delegate (3 of 3) | yes | ok |
 | delegate | outcome: answer.txt holds what was asked for | 3 of 3 | ok |
 
-troupe bench 0.8.2-beta, live against openai/model-a: 4 scenarios, 3 runs each, every run succeeded.
+troupe bench <version>, live against openai/model-a: 4 scenarios, 3 runs each, every run succeeded.
 ```
 
 A run **succeeded** when it ended by itself, its outcome held, and every check held. A
@@ -187,7 +195,7 @@ runs before it:
 ```
 | scenario | measure | then | now | change |
 | --- | --- | ---: | ---: | ---: |
-| write_file | runs | 3, 0.8.1-beta, openai/model-a | 3, 0.8.2-beta, openai/model-a |  |
+| write_file | runs | 3, <older version>, openai/model-a | 3, <version>, openai/model-a |  |
 | write_file | runs that succeeded | 1.0 | 1.0 | 0.0 |
 | write_file | median cost | $0.0061 | $0.0043 | -30% |
 ...

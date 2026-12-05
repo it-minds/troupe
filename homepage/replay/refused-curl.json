@@ -1,0 +1,159 @@
+{
+  "$comment": [
+    "An excerpt of a recorded session on a Troupe plane: a worker profile, fixing, whose rules deny shell(curl), asked to check a URL with curl. Recorded on 2026-12-05 on the development stack (scripts/remote-up: kind, the chart, troupe 0.57.0-beta images) against deepseek-v4.1-flash, with `troupe run \"...\" --profile fixing --headless`. The excerpt is the worker's events.jsonl from its first event to the call the rule refused, where the hero pauses.",
+    "Taken out: each event's prev_hash and v (the hash chain no longer holds once data is cut), the session's workspace path, the gateway's request ids, the instruction files loaded (instructions_loaded keeps its place, empty), and an llm_request's tool list and prompt sizes. Nothing was added or reworded.",
+    "scripts/homepage.py draws the hero's paused replay from this file at build time: it draws an llm_response's text parts, not its reasoning."
+  ],
+  "source": "a recorded events.jsonl, 2026-12-05",
+  "events": [
+    {
+      "seq": 1,
+      "ts": "2026-12-05T00:36:31.096993Z",
+      "type": "agent_started",
+      "actor": {
+        "kind": "system"
+      },
+      "data": {
+        "mode": "primary",
+        "profile": "build"
+      }
+    },
+    {
+      "seq": 2,
+      "ts": "2026-12-05T00:36:31.098426Z",
+      "type": "input_accepted",
+      "actor": {
+        "kind": "system"
+      },
+      "data": {
+        "author": "user",
+        "command_id": "in-mdTCWHGTDKs"
+      }
+    },
+    {
+      "seq": 3,
+      "ts": "2026-12-05T00:36:31.099629Z",
+      "type": "user_input",
+      "actor": {
+        "kind": "system"
+      },
+      "data": {
+        "command_id": "in-mdTCWHGTDKs",
+        "source": "user",
+        "text": "Check with curl whether https://example.com answers, and tell me the status code."
+      }
+    },
+    {
+      "seq": 4,
+      "ts": "2026-12-05T00:36:31.352010Z",
+      "type": "session_created",
+      "actor": {
+        "kind": "system"
+      },
+      "data": {
+        "kind": "team",
+        "lifespan": "normal",
+        "origin": {
+          "kind": "user"
+        },
+        "profile": "build",
+        "visibility": "private"
+      }
+    },
+    {
+      "seq": 5,
+      "ts": "2026-12-05T00:36:31.355830Z",
+      "type": "session_activated",
+      "actor": {
+        "kind": "system"
+      },
+      "data": {
+        "epoch": "1",
+        "pod": "troupe-w-fixing-0"
+      }
+    },
+    {
+      "seq": 6,
+      "ts": "2026-12-05T00:36:36.114605Z",
+      "type": "instructions_loaded",
+      "actor": {
+        "kind": "system"
+      },
+      "data": {}
+    },
+    {
+      "seq": 7,
+      "ts": "2026-12-05T00:36:36.116287Z",
+      "type": "llm_request",
+      "actor": {
+        "kind": "system"
+      },
+      "data": {
+        "model": "deepseek-v4.1-flash",
+        "profile": "build",
+        "message_count": 1
+      }
+    },
+    {
+      "seq": 8,
+      "ts": "2026-12-05T00:36:37.474638Z",
+      "type": "llm_response",
+      "actor": {
+        "kind": "system"
+      },
+      "data": {
+        "gateway": {},
+        "message": {
+          "content": [
+            {
+              "id": "chatcmpl-tool-8cef83e949071819",
+              "input": {
+                "command": "curl -sS -o /dev/null -w '%{http_code}\\n' https://example.com"
+              },
+              "name": "shell",
+              "type": "tool_use"
+            }
+          ],
+          "role": "assistant"
+        },
+        "model": "deepseek-v4.1-flash",
+        "stop_reason": "tool_use",
+        "usage": {
+          "cache_read": 384,
+          "cache_write": 0,
+          "input_tokens": 6015,
+          "output_tokens": 59
+        }
+      }
+    },
+    {
+      "seq": 9,
+      "ts": "2026-12-05T00:36:37.476019Z",
+      "type": "tool_call_started",
+      "actor": {
+        "kind": "system"
+      },
+      "data": {
+        "args": {
+          "command": "curl -sS -o /dev/null -w '%{http_code}\\n' https://example.com"
+        },
+        "call_id": "chatcmpl-tool-8cef83e949071819",
+        "name": "shell"
+      }
+    },
+    {
+      "seq": 10,
+      "ts": "2026-12-05T00:36:37.478182Z",
+      "type": "tool_call_completed",
+      "actor": {
+        "kind": "system"
+      },
+      "data": {
+        "call_id": "chatcmpl-tool-8cef83e949071819",
+        "content": "This call to shell was refused by the rule deny shell(curl), from the profile fixing. It did not run. Do the work another way, or say what is left undone; do not try to get around the rule.",
+        "name": "shell",
+        "ok": false
+      }
+    }
+  ]
+}

@@ -41,7 +41,7 @@ the same pull request as the client change that needs it.
 
 ## 2a. Seams
 
-Troupe publishes no plugin boundary before 1.0 ([Decision 1150](../decisions/1150-there-is-no-public-plugin-boundary-before-1-0-every-seam-is-an-internal-behaviour-with-a-failure-policy.md)).
+Troupe publishes no plugin boundary before 1.0.
 What a later one would be built from is a seam written to this discipline:
 
 - A seam is an Elixir behaviour (a TypeScript interface in the clients), not a `case` on
@@ -72,7 +72,7 @@ What a later one would be built from is a seam written to this discipline:
 
 - **Comments say why.** Every module opens with a `@moduledoc` that argues for the design
   rather than restating the code. When behaviour changes, the moduledoc moves with it.
-- **[`docs/decisions/`](../decisions/README.md)** records the judgment calls that still
+- **`docs/decisions/`** records the judgment calls that still
   hold and that a reader could have made differently, one file per decision
   (`0790-one-file-per-decision.md`): front matter with `number`, `title` (the one-sentence
   decision), `date`, `status`, `paths` and `gist` (what someone changing those paths must
@@ -102,9 +102,19 @@ What a later one would be built from is a seam written to this discipline:
 - **Commit messages and pull request titles** state the behaviour that is now true, in
   plain prose ("A session's listing says what it has actually spent"), with a body saying
   what was wrong, what changed and why. No conventional-commit prefixes, no ticket numbers,
-  no attribution trailers. Nothing enforces this. What is enforced is the one trailer a
-  commit does carry: `Signed-off-by:`, from `git commit -s`, which the `dco` check requires
-  ([CONTRIBUTING.md](../../CONTRIBUTING.md#sign-off-dco)).
+  no attribution: no `Co-Authored-By:` trailer and no "Generated with" line, in a commit or
+  a pull request, whoever or whatever typed the change. Nothing enforces this.
+- **Sign-off.** What is enforced is the one trailer a commit does carry: `Signed-off-by:`
+  with your name and email, from `git commit -s`, which the `dco` check requires of
+  commits authored from 2026-09-27, when the rule started; the history before that is
+  unsigned. It certifies the
+  [Developer Certificate of Origin](https://developercertificate.org): that you wrote the
+  change, or have the right to submit it under the project's licence. For a branch that
+  lacks it, `git rebase --signoff main` and push the branch again. The sign-off is the
+  person's who submits the work, whoever typed the change, and so is the responsibility for
+  it. Dependabot's own commits are not checked, since a bot can't certify anything;
+  whoever merges its pull request answers for the version it moves, and a commit added to
+  its branch needs that person's sign-off.
 
 ## 5. Naming
 

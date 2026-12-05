@@ -17,7 +17,7 @@ The app's design is **Afterglow** (`afterglow.dc.html`, issue #52). It keeps eve
 
 - **Type.** Figtree for the interface and for reading, at the black weights (800, 900) every title is set in; DM Mono for anything literal; VT323, the screen face, for the `// LABEL` that names a region of a screen. Labels, pills, counts and times are mono, upper case and tracked — the trope §3 bans, taken back on purpose, because the comp is built on it. `typography.role` in the token file is the scale, generated as one `--t-<role>` shorthand each.
 - **Structure.** Square: every radius is zero. Spacing runs 4, 8, 12, 16, 22, 28, 38, 52. Depth is one flat block of `--bg-shadow` offset under a tile or a primary button, never a blur; the footlight under the approval is the one glow, with the connected dot in the rail's connection rows. A tile lifts two pixels under the pointer and nothing else moves.
-- **Colour.** Void and pit under cream. Pink is the reserved colour and, through `--accent` and `--link`, the brand as well: the mask's lit half, links, the current nav item. Cyan is the machine working, and the one filled button on a screen. Amber is this machine (`--local-*`). Violet is asleep and private; clay is denied.
+- **Colour.** Void and pit under cream. Pink is the reserved colour and, through `--accent` and `--link`, the brand as well: the mask's lit half, links, the current nav item. Cyan is the machine working, and the one filled button on a screen, except on an approval, whose one filled button (Allow once) is the reserved colour. Amber is this machine (`--local-*`). Violet is asleep and private; clay is denied.
 - **Themes.** Afterglow is the default and its structure is every theme's; Signal, Footlight and Limelight are palettes on it (`themes/THEMES.md`; Decisions 702 and 704, in `docs/decisions/`).
 - **Drawn.** Every screen: the four in the comp — the launcher, the session list, a new session and a session with its transcript, tool calls, questions and approvals — and the ones the app has that the comp does not (sign-in, setup, the inbox, review, This computer, agents, appearance, the command palette), on the same tokens. The app opens on the launcher, as the comp does, and the lockup in the rail opens it again; a person who would rather start on the list ticks the box at its foot, and Appearance turns it back (Decision 709). A session doing nothing is `idle`, drawn in the chrome's grey with no token of its own, so `queued` keeps the comp's amber for a held message. The comp lends the reserved pink to the in-progress task; the app keeps that in the machine's cyan, because pink has one job.
 - **The session head.** One line (`session-chat.dc.html`): back, the mask, the title, the setup as tags, who is here, the status, Invite and ⋯. The goal, set with `/goal`, is a line under it with the loop; "while you were away" is a line under that (Decision 986).
@@ -31,17 +31,17 @@ The app's design is **Afterglow** (`afterglow.dc.html`, issue #52). It keeps eve
 
 Troupe is not a place you talk to a machine. It is a place where work is delegated, watched, and signed off. The reference document's technical-theatre palette — pale drafting blue-grey, ink navy, stage-light amber — is right about the mood and I have kept it. What I changed is what the colours are *for*.
 
-In the document, amber was atmosphere. In the application, **amber is a job**: it marks work that has stopped and is waiting for a person. Nothing else in the product is allowed to be amber. No amber branding, no amber links, no amber headings. The result is that the one screen state that matters — *something needs you* — is unmistakable at a glance, on a phone, in a list of thirty sessions, without reading a word. That is the whole aesthetic argument. Everything else is quiet so that one thing can be loud.
+In the document, amber was atmosphere. In the application, **the reserved colour is a job**: it marks work that has stopped and is waiting for a person. It was amber here first; in Afterglow it is pink (§0), and each theme names its own ([THEMES.md](themes/THEMES.md)). No other state, heading, highlight or warning is drawn in it; Afterglow's brand, the mask's lit half, links and the current nav item, is its only other use (§0). The result is that the one screen state that matters — *something needs you* — is unmistakable at a glance, on a phone, in a list of thirty sessions, without reading a word. That is the whole aesthetic argument. Everything else is quiet so that one thing can be loud.
 
 Concretely, this is how the direction shows up:
 
-- **Structure from hairlines and alignment, not from cards.** Radii top out at 8px and most surfaces sit at 3–5px. There is no soft grey shadow anywhere. Lists are single-pixel-separated rows inside one bordered block, the way a schedule is ruled, not fifteen floating rectangles.
-- **One shadow with a reason.** `shadow.footlight` is an amber-tinted upward glow used on exactly one component: the approval panel. It reads as light thrown from the front edge of a stage. Ordinary elevation (menus, sheets) uses neutral shadows; decoration gets none.
+- **Structure from hairlines and alignment, not from cards.** Every radius is zero (§0). There is no soft grey shadow anywhere. Lists are single-pixel-separated rows inside one bordered block, the way a schedule is ruled, not fifteen floating rectangles.
+- **One shadow with a reason.** `shadow.footlight` is an upward glow tinted in the reserved colour, used on exactly one component: the approval panel. It reads as light thrown from the front edge of a stage. Ordinary elevation (menus, sheets) uses neutral shadows, a tile or a filled button stands on one flat block of `--bg-shadow` (§0), and decoration gets none.
 - **The left marker rule.** A 3px left edge in a status colour is the product's one repeated ornament: it flags the waiting session in a list, the in-progress task, and added/removed diff lines. It is cheap to render, survives a server-side DOM swap, and reads at 380px.
-- **Mono for anything literal.** File paths, commands, diff bodies, status pills, and timestamps are IBM Plex Mono. Sans is for everything a person wrote or the agent said. This split does most of the work that all-caps tracked labels usually do badly.
+- **Mono for anything literal.** File paths, commands, diff bodies, status pills, and timestamps are the mono face, DM Mono (§0). Sans is for everything a person wrote or the agent said. Labels, pills, counts and times are mono, upper case and tracked (§0).
 - **No gradients.** Not one.
 
-Two moods, held at once: long calm reading (canvas, 15px/1.62 body, 68ch measure, low-contrast chrome) and the sharp moment (amber, solid fill, footlight, a headline that is a question, buttons at full touch size). The transition between them is not animated into significance — the approval simply *is* the loudest element present.
+Two moods, held at once: long calm reading (canvas, the `body` role, a 78ch measure, low-contrast chrome) and the sharp moment (the reserved colour, solid fill, footlight, a headline that is a question, buttons at full touch size). The transition between them is not animated into significance — the approval simply *is* the loudest element present.
 
 ### Typeface
 
@@ -96,7 +96,7 @@ Two distinctions that are easy to get wrong and are load-bearing here:
 
 ### Attribution
 
-`color.person.1…6` are hues assigned to people by a stable hash of user id, used on the avatar ring, the name, and the left edge of their message (`border.edge`, 2px). Amber is excluded from the set because it belongs to approvals. `person.self` is deliberately neutral grey: *you* are the boring one, so other people stand out in the stream. `person.agent` is a near-white — the troupe is not a person and does not get a person colour.
+`color.person.1…6` are hues assigned to people by a stable hash of user id, used on the avatar ring, the name, and the left edge of their message (`border.edge`, 2px). The reserved colour is excluded from the set because it belongs to approvals. `person.self` is deliberately neutral grey: *you* are the boring one, so other people stand out in the stream. `person.agent` is a near-white — the troupe is not a person and does not get a person colour.
 
 Colour is never the only signal. Every person's message also carries their initials and their full name.
 
@@ -104,24 +104,13 @@ Colour is never the only signal. Every person's message also carries their initi
 
 ## 3. Type system
 
-| Role | Font | Size / line height | Use |
-|---|---|---|---|
-| `display` | Sans 600 | clamp(28–40px) / 1.12 | Sign-in only |
-| `title` | Sans 600 | clamp(21–26px) / 1.2 | Screen title, session subject |
-| `heading` | Sans 600 | 17px / 1.35 | Panel heading, approval headline |
-| `subheading` | Sans 600 | 15px / 1.4 | Group headings |
-| `body` | Sans 400 | 15px / 1.62 | Conversation and all long reading |
-| `ui` | Sans 500 | 14px / 1.4 | Buttons, rows, inputs |
-| `uiSmall` | Sans 500 | 13px / 1.4 | Secondary controls, metadata |
-| `micro` | **Mono** 500 | 11.5px / 1.3, +0.04em | Status pills, counts, times |
-| `code` | Mono 400 | 13px / 1.55 | Paths, commands |
-| `codeSmall` | Mono 400 | 12px / 1.5 | Diff bodies |
+The scale is `typography.role` in the token files, one `--t-<role>` shorthand each (§0): Figtree for the interface and for reading, DM Mono for anything literal and every label, VT323 for a region's `// LABEL`. The table of Plex sizes that stood here was the design before Afterglow.
 
 Rules:
 
-- Reading measure caps at `68ch`. Empty states and error copy cap at `46ch`.
-- `micro` is the smallest type in the product and is **sentence case**, never all caps. All-caps tracked labels are banned — they are the exact trope this product doesn't need, and they wreck Danish compound words.
-- Only `display` and `title` scale with the viewport. Everything else is fixed, so a 380px screen loses layout, not legibility.
+- Reading measure caps at `78ch` (`measure.reading`). Empty states and error copy cap at `46ch` (`measure.narrow`).
+- `micro` is the smallest type in the product. Labels, pills, counts and times set in it are mono, upper case and tracked (`--tracking-micro`), the trope taken back on purpose (§0); what a person wrote or the agent said, and a button's words, are sentence case.
+- In the apps only `display` scales with the viewport (the homepage's `poster`, `headline`, `lede` and `command` do too). Everything else is fixed, so a 380px screen loses layout, not legibility.
 - **Danish runs ~15% longer than English.** Nothing is sized to its label. Buttons wrap rather than truncate; rows use `min-width: 0` with flex so long file names ellipsis instead of pushing the layout.
 
 ---
@@ -156,7 +145,7 @@ The approval is the one element that refuses to be secondary at any width. It is
 
 Each entry lists the states that must be designed before the component ships.
 
-**Session row (home)** — default, hover, focus-visible, waiting, working, asleep, read only, private, unread. A waiting row gets amber background, amber left marker, and a pulsing dot; it is lifted into a "Waiting for you" group above everything else. Sorting never lets a working session outrank a waiting one.
+**Session row (home)** — default, hover, focus-visible, waiting, working, asleep, read only, private, unread. A waiting row gets the reserved colour's background and left marker, and a pulsing dot; it is lifted into a "Waiting for you" group above everything else. Sorting never lets a working session outrank a waiting one.
 
 **Status pill** — running, waiting, queued, allowed, denied, dormant, read only, error, offline. Always a dot plus a word. The dot animates only for live states (running, waiting, reconnecting).
 
@@ -174,7 +163,7 @@ Each entry lists the states that must be designed before the component ships.
 
 **Task list** — done, in progress, not started, blocked. Exactly one item may be in progress, marked with a left marker in `running`.
 
-**File row** — unchanged, new, changed, change waiting. "Change waiting" is the only file state allowed to be amber, and only while an approval on that file is open.
+**File row** — unchanged, new, changed, change waiting. "Change waiting" is the only file state allowed the reserved colour, and only while an approval on that file is open.
 
 **Composer** — idle, agent busy (queues), disabled (read only), asleep (wakes on send), offline (holds and sends on reconnect).
 
@@ -195,7 +184,7 @@ The core loop. Three requirements, in order: get to it fast, understand it in se
 **Unmissable without being obnoxious.** The approval never takes over the screen, never opens a modal, and never blocks reading. Instead it wins four ways at once:
 
 1. **Position** — sticky at the bottom of the conversation, exactly where the thumb and the eye already are.
-2. **Colour** — the only amber on the screen, with a solid amber fill on the primary button.
+2. **Colour** — the only state on the screen in the reserved colour, and Allow once filled with it: on an approval the screen's one filled button is the reserved colour's, not the machine's cyan of §0.
 3. **Light** — `shadow.footlight`, a top edge in the reserved colour (`border.heavy`, 4px) with an upward glow. Nothing else in the product has it.
 4. **Language** — the headline is a question in four words: "Change a file?", "Run a command?"
 
@@ -208,7 +197,7 @@ What it deliberately does *not* do: no modal, no dimming, no sound, no red, no c
 
 **Answered confidently.** A call's answers, always in the same order and always the same words, in one row: **Allow once**, **Allow … for this session**, **Always allow …** (where the server takes it, Decision 989, asking once under the row whether the rule is for **This workspace**, the default, or **Everywhere**, Decision 1003) and **Deny** at the far end. Allow once is the only filled button; the two that allow more are secondary, because they are the ones people regret. A delegation and a publication keep their own answers. Keyboard: `A` and `D` when focus is not in a text field; the buttons are also plain focusable buttons in DOM order. Hit areas are 44px, and at 380px the row wraps, Allow once first.
 
-**Someone else answered first.** First answer wins, and this will happen while you are reading. The panel does not vanish — that would leave the user wondering whether they pressed something. It is replaced in place by a calm record: the amber goes, the state pill becomes "✓ Allowed", and the text names the person, the action, and the fact that nothing is waiting for you now. It is `aria-live="assertive"` because the interactive thing under the user's finger has just changed. Offering "Follow the work" gives them somewhere to go.
+**Someone else answered first.** First answer wins, and this will happen while you are reading. The panel does not vanish — that would leave the user wondering whether they pressed something. It is replaced in place by a calm record: the reserved colour goes, the state pill becomes "✓ Allowed", and the text names the person, the action, and the fact that nothing is waiting for you now. It is `aria-live="assertive"` because the interactive thing under the user's finger has just changed. Offering "Follow the work" gives them somewhere to go.
 
 **After you answer.** The approval becomes a decision record in the stream — same verb, past tense. Allow → "Allowed by you". Deny → "Denied by you — nothing was changed."
 
@@ -268,7 +257,7 @@ All three are changeable later from the session's own settings, with the same wo
 
 - **No sessions yet** — teaches what a session is in one sentence, then offers one action. It does not apologise.
 - **History loading** — three pulsing bars at the widths real lines would have, plus a sentence about what is coming and in what order ("The newest part arrives first"). Container is `aria-busy="true"`.
-- **Connection dropped** — an amber-adjacent `offline` bar at the top of the session, saying the connection is lost and being tried again (a countdown and "Try now" are on the plane-offline banner only). Crucially it says what is true: the work carries on, nothing sent is lost, and anything typed now is sent on reconnect. The stream stays on screen — it is history, not a live view that has gone stale.
+- **Connection dropped** — an `offline` bar at the top of the session, saying the connection is lost and being tried again (a countdown and "Try now" are on the plane-offline banner only). Crucially it says what is true: the work carries on, nothing sent is lost, and anything typed now is sent on reconnect. The stream stays on screen — it is history, not a live view that has gone stale.
 - **Platform unreachable** — an `error` banner. Running sessions keep streaming; starting a new one is impossible and the Start button is genuinely disabled with the reason in text beside it, not only in a tooltip.
 
 `offline` and `error` are separate tokens because the situations differ in what the user can do: wait, versus tell someone.
@@ -313,11 +302,11 @@ Plain language, sentence case, active verbs. Name things the way the reader does
 
 **How long a session lasts is Throwaway, Normal or Persistent.** A throwaway one is marked "throwaway · goes in 18 h" in the list, and under its head a line in the queued amber says when it goes and offers *Erase now* (asked once more) and *Keep it*, which makes it normal; a persistent one is marked "persistent"; a normal one is marked nothing. The backstage's session card says "Make it throwaway", "Make it normal", "Make it persistent". Never "Kept" for persistent: Kept is the pin's mark, and keeping a session at the top is the list's order and nothing else.
 
-**A session that read what must not leave it is sensitive.** The word is *sensitive*, in the list beside its other marks and as a tag in the head, its title saying since when and by what ("Sensitive since 10:14: mcp.ehr.lookup read from it; nothing clears it"); under the head one line says it whole, in the read-only colours, never amber: nothing waits on it. The backstage's session card says "Make it sensitive" to its owner, and once it is, says since when and by what with nothing to press, asked once more because nothing clears it, and the new-session screen has a *Sensitive* switch. A call its rule refused is drawn as refused, not failed, the harness's sentence in its body. A share its profile holds for a team administrator says it waits; one it refuses says why, naming who reads the session now. Never "classified", "confidential" or a padlock.
+**A session that read what must not leave it is sensitive.** The word is *sensitive*, in the list beside its other marks and as a tag in the head, its title saying since when and by what ("Sensitive since 10:14: mcp.ehr.lookup read from it; nothing clears it"); under the head one line says it whole, in the read-only colours, never the reserved colour: nothing waits on it. The backstage's session card says "Make it sensitive" to its owner, and once it is, says since when and by what with nothing to press, asked once more because nothing clears it, and the new-session screen has a *Sensitive* switch. A call its rule refused is drawn as refused, not failed, the harness's sentence in its body. A share its profile holds for a team administrator says it waits; one it refuses says why, naming who reads the session now. Never "classified", "confidential" or a padlock.
 
 **Who reads an artifact is its readers; changing them is its Access.** An artifact's audience is a set, and the screens say it as the people who read it: "Read by the Clinics and Billing teams, 3 people and a view link", "Read by nobody but its owner", one phrase from the client (`artifactAccessWords`), never "visibility", "audience" or "scope". The organisation is "The whole organisation", a switch beside the teams; a team is "The core team", a checkbox. The tab and the console's section are **Access** and **Who reads it**, the one button **Save who reads it**, and what it did says "Saved: added the billing team and Gil". A new version at the gate says "It keeps who reads the artifact" and asks nothing. Whose it is stays its own word, owner, and readers never imply it. Never "profile's people": sharing by profile is gone.
 
-**A proposal is asked as its question.** What the harness offers a session's owner (troupe #1208) is a `proposal` in the protocol and never a noun on the screen: the card's headline is the question ("Rerun this report every week?"), its buttons Turn on, Not now and Never for this report, and the line after it says what was done ("You turned on a rerun of “Weekly numbers”, every Monday at 06:00 UTC."). It wears an offer's cyan edge, never amber: nothing waits on it.
+**A proposal is asked as its question.** What the harness offers a session's owner (troupe #1208) is a `proposal` in the protocol and never a noun on the screen: the card's headline is the question ("Rerun this report every week?"), its buttons Turn on, Not now and Never for this report, and the line after it says what was done ("You turned on a rerun of “Weekly numbers”, every Monday at 06:00 UTC."). It wears an offer's cyan edge, never the reserved colour: nothing waits on it.
 
 Errors say what happened and what to do next. Empty screens invite. Waiting times are given as honest ranges ("about twenty seconds"), never as fake progress.
 
@@ -326,18 +315,18 @@ Errors say what happened and what to do next. Empty screens invite. Waiting time
 ## 12. What a developer must not do
 
 - Don't add a colour. If a state needs one, it needs a semantic token first.
-- **Don't use amber for anything but "waiting for you."** Not for branding, links, highlights, or warnings.
+- **Don't use the reserved colour for anything but "waiting for you."** Not for another state, a highlight or a warning. Afterglow's brand (the mask's lit half, links, the current nav item) is its only other use (§0).
 - Don't put an approval in a modal, dim the page behind it, or block scrolling.
 - Don't animate an approval's arrival with anything a re-render would restart badly. Every animation must be idempotent: a server-driven DOM replacement can restart it at any moment, and that has to look fine.
 - Don't hold state the reconnect can't rebuild. The server is the source of truth for the stream, the task list, the file list, and approval status.
 - Don't insert a message optimistically into the stream. Render it as Queued until the server echoes it.
 - Don't grey out a dormant session's content, and don't leave a disabled composer on a read-only session — remove it and explain.
 - Don't use `text.muted` as the only carrier of any meaning, and don't use colour alone for any status.
-- Don't ship all-caps tracked-out labels, soft grey drop shadows, or gradient decoration.
+- Don't ship soft grey drop shadows or gradient decoration.
 - Don't size a control to its English label. Danish is longer.
 - Don't move focus when a stream event arrives.
 - Don't render markdown as preformatted text, or a diff as a coloured blob — hunks are structured data and the design renders them.
-- Don't invent a second shadow. There is one raise, one sheet, one overlay, one footlight.
+- Don't invent another shadow. There is one raise, one sheet, one overlay, one footlight, and the flat block of `--bg-shadow` under a tile or a filled button (§0).
 
 ---
 
@@ -345,7 +334,7 @@ Errors say what happened and what to do next. Empty screens invite. Waiting time
 
 Things that were genuinely arguable, and the call made. Where a section above already gives the reason, the decision names the section.
 
-1. **Kept the technical-theatre palette, repurposed the amber** (§1). Extending the existing document keeps the platform recognisable; reserving the hue, at token level, for "stopped, waiting for a person" is the single change that makes approvals work in a list of thirty sessions on a phone. Everything else in the palette went quieter to pay for it.
+1. **Kept the technical-theatre palette, and reserved one colour** (§1). Extending the existing document keeps the platform recognisable; reserving one hue, at token level (amber first, pink in Afterglow), for "stopped, waiting for a person" is the single change that makes approvals work in a list of thirty sessions on a phone. Everything else in the palette went quieter to pay for it.
 
 2. **Dark is the default mode, and "follow my system" is the default answer.** Light and dark are both first-class and generated from the same tokens, but a tool people sit in all day watching output stream defaults dark when the system has no opinion. The header toggle this once was is now in **Appearance**, with the theme: four themes are two questions, not one switch ([THEMES.md](themes/THEMES.md)).
 

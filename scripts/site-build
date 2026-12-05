@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+"""Build Troupe's one site: the home page at the root, the documentation under /docs/.
+
+    python scripts/site-build [--out site] [--homepage-only] [--check-quick-start]
+
+GitHub Pages serves a directory and nothing else, so the whole site is built into one
+directory, `--out` (default `site`), which pages.yml uploads. In order:
+
+  1. `mkdocs build --strict` into `<out>/docs` (mkdocs.yml; the decisions, the pages cut from
+     the site and the root's own files are excluded there).
+  2. `scripts/homepage.py --out <out>` writes the home page and its assets at `<out>/`.
+  3. `docs/oauth/client.json` to `<out>/oauth/client.json`: that address is Troupe's OAuth
+     client id and must resolve exactly there.
+  4. `docs/robots.txt` and `docs/llms.txt` to `<out>/`.
+  5. `<out>/sitemap.xml`: the home page and every page in MkDocs' own sitemap. Neither the
+     decisions nor the redirect pages are in it.
+  6. The redirect pages: one for each old address, so no address the site had stops
+     resolving (see `docs/redirects.yml`; the rest are made from the build).
+
+`--homepage-only` runs step 2 alone, for a check that does not need the documentation.
+`--check-quick-start` fails unless the built home page shows the quick start's install
+commands byte for byte (see `check_quick_start`); the quick-start workflow runs it.
+"""
+
+import argparse
+import datetime
+import html
+import json
+import re
+import shutil
+import subprocess
+import sys
+from html.parser import HTMLParser
+from pathlib import Path
+from xml.etree import ElementTree
+
+ROOT = Path(__file__).resolve().parent.parent
+SITE = "https://it-minds.github.io/troupe"
+REPO = "https://github.com/it-minds/troupe"
+SITEMAP_NS = "http://www.sitemaps.org/schemas/sitemap/0.9"
+
+# The old site's top-level directories that are not pages, which a redirect page must not
+# shadow: whatever is already in the output stays.
+NOT_PAGES = {"assets", "search", "oauth"}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--out", default="site", help="the directory to build into (default: site)")
+    ap.add_argument("--homepage-only", action="store_true", help="build the home page alone")
+    ap.add_argument("--check-quick-start", action="store_true", help="check the home page's install commands")
+    args = ap.parse_args()
+
+    out = Path(args.out).resolve()
+    if out == ROOT or out in ROOT.parents or out == Path(out.anchor):
+        sys.exit(f"site-build: refusing to build into {out}")
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+
+    if not args.homepage_only:
+        run([sys.executable, "-m", "mkdocs", "build", "--strict", "-d", str(out / "docs")])
+    homepage(out)
+
+    if not args.homepage_only:
+        copy(ROOT / "docs" / "oauth" / "client.json", out / "oauth" / "client.json")
+        copy(ROOT / "docs" / "robots.txt", out / "robots.txt")
+        copy(ROOT / "docs" / "llms.txt", out / "llms.txt")
+        not_found = out / "docs" / "404.html"
+        if not_found.is_file() and not (out / "404.html").exists():
+            copy(not_found, out / "404.html")
+        sitemap(out)
+        count, skipped = redirects(out)
+        print(f"site-build: {count} redirect pages written, {skipped} skipped because a file is already there")
+
+    if args.check_quick_start:
+        check_quick_start(out)
+
+    print(f"site-build: built {out}")
+
+
+def run(cmd):
+    print("site-build: $", " ".join(cmd), flush=True)
+    done = subprocess.run(cmd, cwd=ROOT)
+    if done.returncode:
+        sys.exit(done.returncode)
+
+
+def copy(src, dst):
+    if not src.is_file():
+        sys.exit(f"site-build: {src} is missing")
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(src, dst)
+
+
+def homepage(out):
+    script = ROOT / "scripts" / "homepage.py"
+    if script.is_file():
+        run([sys.executable, str(script), "--out", str(out)])
+    else:
+        print("site-build: WARNING: scripts/homepage.py does not exist; the site has no home page", file=sys.stderr)
+
+
+def sitemap(out):
+    """`<out>/sitemap.xml`: the home page, then the pages of MkDocs' sitemap, which is removed."""
+    ElementTree.register_namespace("", SITEMAP_NS)
+    tag = "{%s}" % SITEMAP_NS
+    mine = out / "docs" / "sitemap.xml"
+    pages = []
+    for url in ElementTree.parse(mine).getroot().findall(tag + "url"):
+        loc = url.findtext(tag + "loc").strip()
+        if "/decisions/" in loc:
+            sys.exit(f"site-build: {loc} is in the sitemap, and the decisions are not on the site")
+        pages.append((loc, url.findtext(tag + "lastmod")))
+    mine.unlink()
+    (out / "docs" / "sitemap.xml.gz").unlink(missing_ok=True)
+
+    today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+    rows = [(SITE + "/", today)] if (out / "index.html").is_file() else []
+    rows += pages
+    lines = ['<?xml version="1.0" encoding="UTF-8"?>', f'<urlset xmlns="{SITEMAP_NS}">']
+    for loc, lastmod in rows:
+        lines.append("  <url>")
+        lines.append(f"    <loc>{html.escape(loc)}</loc>")
+        if lastmod:
+            lines.append(f"    <lastmod>{lastmod}</lastmod>")
+        lines.append("  </url>")
+    lines.append("</urlset>")
+    (out / "sitemap.xml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"site-build: sitemap.xml lists {len(rows)} pages")
+
+
+def redirects(out):
+    """Write a redirect page for every old address; return (written, skipped)."""
+    found = {}
+
+    # What the build made: a page at /docs/X/ was at /X/.
+    docs = out / "docs"
+    for index in sorted(docs.rglob("index.html")):
+        where = index.parent.relative_to(docs).as_posix()
+        if where != "." and where.split("/")[0] not in NOT_PAGES:
+            found[f"/{where}/"] = f"{SITE}/docs/{where}/"
+
+    # The decisions were pages and are files on GitHub now.
+    log = ROOT / "docs" / "decisions"
+    for file in sorted(log.rglob("*.md")):
+        where = file.relative_to(log).as_posix()
+        repo = f"docs/decisions/{where}"
+        if file.name == "README.md":
+            folder = file.parent.relative_to(log).as_posix()
+            old = "/decisions/" if folder == "." else f"/decisions/{folder}/"
+            found[old] = f"{REPO}/tree/main/{repo[: -len('/README.md')]}"
+        else:
+            found[f"/decisions/{where[:-3]}/"] = f"{REPO}/blob/main/{repo}"
+
+    # Renamed, merged and cut pages: written by hand, and they win.
+    found.update(redirect_file(ROOT / "docs" / "redirects.yml"))
+
+    written = skipped = 0
+    for old, new in sorted(found.items()):
+        target = out / old.lstrip("/")
+        if old.endswith("/"):
+            target = target / "index.html"
+        if target.exists():
+            skipped += 1
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(stub(new), encoding="utf-8", newline="\n")
+        written += 1
+    return written, skipped
+
+
+# docs/redirects.yml is a flat list of `"old path": target` lines, which is the whole of
+# the YAML this reads, so the build needs no YAML library.
+_LINE = re.compile(r'^"(/[^"]*)":\s*(\S+)\s*$')
+
+
+def redirect_file(path):
+    found = {}
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        match = _LINE.match(line)
+        if not match:
+            sys.exit(f'site-build: {path}:{number}: expected "/old/path/": target')
+        old, new = match.groups()
+        found[old] = new if re.match(r"^https?://", new) else SITE + new
+    return found
+
+
+def stub(new):
+    """A page that sends a reader on to `new`, keeping the address's #fragment."""
+    url = html.escape(new, quote=True)
+    script = json.dumps(new).replace("</", "<\\/")
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Moved</title>
+<script>
+var to = {script};
+location.replace(to.indexOf("#") < 0 ? to + location.hash : to);
+</script>
+<meta http-equiv="refresh" content="0; url={url}">
+<link rel="canonical" href="{url}">
+<meta name="robots" content="noindex">
+</head>
+<body>
+<p>This page has moved to <a href="{url}">{url}</a>.</p>
+</body>
+</html>
+"""
+
+
+class _Pre(HTMLParser):
+    """The text of every `<pre>` in a page."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.blocks, self._depth = [], 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "pre":
+            if self._depth == 0:
+                self.blocks.append("")
+            self._depth += 1
+
+    def handle_endtag(self, tag):
+        if tag == "pre" and self._depth:
+            self._depth -= 1
+
+    def handle_data(self, data):
+        if self._depth:
+            self.blocks[-1] += data
+
+
+def check_quick_start(out):
+    """Fail unless the home page shows each shell's install commands, exactly as the quick start.
+
+    The install commands are the first block `docs/quick-start.md` marks for a shell
+    (`scripts/quick-start-blocks`, which CI runs); the home page must hold that block, line
+    for line and byte for byte, inside one of its `<pre>` elements.
+    """
+    page = out / "index.html"
+    if not page.is_file():
+        sys.exit("site-build: the home page is not built, so its install commands cannot be checked")
+    parser = _Pre()
+    parser.feed(page.read_text(encoding="utf-8"))
+    shown = [clean(block) for block in parser.blocks]
+
+    failed = False
+    for shell in ("sh", "powershell"):
+        done = subprocess.run(
+            ["sh", str(ROOT / "scripts" / "quick-start-blocks"), "docs/quick-start.md", shell],
+            cwd=ROOT, capture_output=True, text=True,
+        )
+        if done.returncode:
+            sys.exit(f"site-build: quick-start-blocks failed: {done.stderr.strip()}")
+        first = clean(done.stdout.split("\n\n", 1)[0])
+        if not first:
+            print(f"site-build: docs/quick-start.md marks no {shell} block", file=sys.stderr)
+            failed = True
+        elif not any(first in block for block in shown):
+            print(f"site-build: the home page does not show the quick start's {shell} install commands:\n{first}", file=sys.stderr)
+            failed = True
+    if failed:
+        sys.exit(1)
+    print("site-build: the home page's install commands are the quick start's")
+
+
+def clean(text):
+    """`text` with the line ends a page and a checkout may differ in made one, and no outer blank lines."""
+    return "\n".join(line.rstrip() for line in text.replace("\r\n", "\n").split("\n")).strip("\n")
+
+
+if __name__ == "__main__":
+    main()

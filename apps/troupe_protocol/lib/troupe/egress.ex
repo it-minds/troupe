@@ -9,7 +9,7 @@ defmodule Troupe.Egress do
 
   So the declarations are here, beside nothing else, and two things are derived from
   them: `docs/egress-allowlist.md` (written by `mix troupe.egress`, checked in CI), and
-  the assertion that every fixed host is covered by the chart's `troupePolicy.allowedEgress`
+  the assertion that every fixed host is covered by the chart's `policy.allowedEgress`
   defaults. The console's Integrations screen reads none of this: it lists the hosts the
   profiles and bundles name, each against the cluster's policy, which is the
   per-deployment answer a list of settings cannot be.
@@ -158,9 +158,8 @@ defmodule Troupe.Egress do
       host: nil,
       setting: "notify_url (per trigger)",
       why:
-        "where a trigger posts its outcome. Absolute; not loopback, link-local, a cloud metadata " <>
-          "address or in 100.64.0.0/10, by address or by what its name resolves to; checked at " <>
-          "save and again at send, and posted to the address the second check passed"
+        "where a trigger posts its outcome, held to the address and egress rules in " <>
+          "[security](admin/security.md#what-it-never-does)"
     },
     %{
       component: "plane",
@@ -172,6 +171,18 @@ defmodule Troupe.Egress do
           "(updates.push.services.mozilla.com), Apple's (*.push.apple.com) or Microsoft's " <>
           "(*.notify.windows.com), named by the browser; held to what notify_url is, and nothing " <>
           "is sent until an administrator turns it on"
+    },
+    %{
+      component: "plane",
+      kind: :configured,
+      host: nil,
+      setting: "assistant_base_url (setting assistant, off by default)",
+      why:
+        "the plane's own model: a gateway, Azure's resource, an Ollama server or, with none set, " <>
+          "the provider's own API (api.openai.com, openrouter.ai, generativelanguage.googleapis.com). " <>
+          "Held to exactly what notify_url is, at save and at every call; a model on the cluster's " <>
+          "own network is a private address, which passes, and nothing is asked until an " <>
+          "administrator turns it on ([the plane's model](admin/assistant.md))"
     },
 
     # -- what the operator dials ---------------------------------------------
@@ -207,7 +218,7 @@ defmodule Troupe.Egress do
   @doc """
   The hosts named in the source, which a deployment's policy has to allow.
 
-  What the chart's `troupePolicy.allowedEgress` defaults are checked against: a fixed host
+  What the chart's `policy.allowedEgress` defaults are checked against: a fixed host
   no pattern covers is a tool that fails the first time somebody uses it.
   """
   @spec fixed_hosts() :: [String.t()]

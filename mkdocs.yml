@@ -1,24 +1,38 @@
-# The documentation site: `docs/`, plus the documents elsewhere in the repository the nav
-# names by their path from the root (docs/overrides/hooks.py puts those on the site).
-# Built on every pull request and published from `main` to GitHub Pages by
-# .github/workflows/pages.yml; `strict` makes a broken link or a nav entry to a missing
-# page a failed build. Locally: `pip install -r docs/requirements.txt`, `mkdocs serve`.
+# The documentation, which the site serves under /docs/: `docs/`, plus the documents
+# elsewhere in the repository the nav names by their path from the root
+# (docs/overrides/hooks.py puts those on the site). The site's root is a page of its own,
+# and the old addresses are redirect pages: `scripts/site-build` builds all of it, and
+# .github/workflows/pages.yml builds it on every pull request and publishes it from `main`
+# to GitHub Pages. `strict` makes a broken link or a nav entry to a missing page a failed
+# build. Locally: `pip install -r docs/requirements.txt`, `mkdocs serve`.
 site_name: Troupe
 site_description: A coding-agent harness that runs on Kubernetes and on your own machine.
-site_url: https://it-minds.github.io/troupe/
+site_url: https://it-minds.github.io/troupe/docs/
 repo_url: https://github.com/it-minds/troupe
 repo_name: it-minds/troupe
 edit_uri: ""
 
 docs_dir: docs
 strict: true
+# What the site does not publish. The decisions are read in the repository (the one link to
+# them, in developer/README.md, becomes a GitHub address). The pages cut from the site stay
+# in the repository, and the contributor pages link them there. robots.txt, llms.txt and
+# oauth/client.json are the site root's, which scripts/site-build puts there.
 exclude_docs: |
   /overrides/
   /requirements.txt
-# A decision is a page of its own and is reached from its log's index, which the nav names
-# and the hook fills in; three hundred of them in the nav would be a list nobody reads.
+  /decisions/
+  /design/
+  /oauth/
+  /robots.txt
+  /llms.txt
+  /redirects.yml
+  /developer/fixing-issues.md
+  /developer/code-signing.md
+  /developer/signing-day.md
+  /developer/spikes/
+# The release notes are reached from releases/README.md, which lists them.
 not_in_nav: |
-  /decisions/**/[0-9]*.md
   /releases/[0-9]*.md
 
 theme:
@@ -69,7 +83,6 @@ plugins:
 markdown_extensions:
   - admonition
   - attr_list
-  # Markdown inside the front page's `<div markdown>` sections (docs/overrides/landing.html).
   - md_in_html
   - tables
   # Heading anchors spelt as GitHub spells them, so a `#fragment` works in both places.
@@ -99,14 +112,25 @@ validation:
 # By reader, each section in the order to read it (docs/README.md says the same in prose).
 # A path outside docs/ is from the repository root.
 nav:
-  - Home: README.md
+  - Reference: README.md
+  - Evaluate it:
+      - evaluate/should-we.md
+      - evaluate/running-it.md
+      - evaluate/what-it-can-touch.md
+      - evaluate/limits.md
+      - evaluate/failure.md
+      - evaluate/cost.md
+      - evaluate/who-can-do-what.md
+      - evaluate/runtime.md
+  - How it works:
+      - How Troupe works: how-it-works/index.md
+      - Sessions and profiles: how-it-works/sessions-and-profiles.md
+      - A turn: how-it-works/a-turn.md
+      - On the cluster: how-it-works/on-the-cluster.md
   - Using Troupe:
       - user/README.md
       - Quick start: quick-start.md
       - Setting up and checking a machine: user/setup.md
-      - Why Troupe: why-troupe.md
-      - The principles, in pictures: https://it-minds.github.io/troupe/principles/
-      - The diagrams, one by one: diagrams/README.md
       - The terminal client: user/terminal-client.md
       - "The terminal client's screen": user/terminal-screen.md
       - Command reference: user/cli-reference.md
@@ -114,8 +138,7 @@ nav:
       - Reading a transcript: user/transcript.md
       - Sharing a session by name: user/sessions-shared.md
       - Updating: user/updating.md
-      - News, and what is new: user/news.md
-      - Notifications: user/notifications.md
+      - Notifications, news and what is new: user/notifications.md
       - Release notes: releases/README.md
       - In VS Code: user/vscode.md
       - What a task costs: user/bench.md
@@ -152,16 +175,16 @@ nav:
       - Profiles and policy: admin/profiles-and-policy.md
       - "A profile's options": admin/profile-options.md
       - Sensitive sessions: admin/sensitive-sessions.md
-      - "An MCP identity's key": admin/mcp-identity-keys.md
-      - "Naming the person behind an MCP call": admin/mcp-acting-for.md
+      - "How a profile's MCP calls carry identity": admin/mcp-identity.md
       - Profiles from a repository: admin/gitops.md
-      - Bundles, triggers, budgets: admin/bundles-and-triggers.md
+      - Bundles and triggers: admin/bundles-and-triggers.md
+      - Budgets: admin/budgets.md
       - Triggers from a repository: admin/triggers-from-a-repository.md
       - "A trigger fired by a sender's signature": admin/trigger-signatures.md
       - "A browser told a run ended, through Web Push": admin/web-push.md
-      - "Notification channels: Teams, Slack, Rocket.Chat": admin/notifications.md
+      - Notifications and news: admin/notifications.md
+      - "The plane's own model": admin/assistant.md
       - "Views: a session's pages that call its tools": admin/artifacts.md
-      - Platform news: admin/news.md
       - Integrations: admin/integrations.md
       - What OpenBao must grant: admin/openbao.md
       - The GitHub App: admin/github.md
@@ -186,35 +209,16 @@ nav:
       - Building the terminal client: clients/tui/README.md
       - Building the daemon: apps/troupe_daemon/README.md
       - Building the VS Code extension: clients/vscode/README.md
-      - Repository structure: developer/repo-structure.md
       - Local setup: developer/local-setup.md
       - Testing: developer/testing.md
       - The bench: developer/bench.md
       - Conventions: developer/conventions.md
       - Build: developer/build.md
       - CI and releases: developer/ci.md
-      - Buying OS code signing: developer/code-signing.md
-      - Signing a release: developer/signing-day.md
-      - Deployment: developer/deployment.md
       - Tech stack: developer/tech-stack.md
-      - Fixing issues: developer/fixing-issues.md
-      - "Spike: a co-edited document through y_ex": developer/spikes/1353-co-edited-document-through-y-ex.md
-      - Decisions:
-          - decisions/README.md
-          - The TUI's: decisions/tui/README.md
-          - The daemon's: decisions/daemon/README.md
-      - The GUI:
-          - The graphical client: clients/gui/README.md
-          - End to end: clients/gui/docs/e2e.md
-          - Throughput: clients/gui/docs/bench.md
-          - Design: clients/gui/docs/design/DESIGN.md
-          - Themes: clients/gui/docs/design/themes/THEMES.md
-      - Frames for rendered output: design/frames.md
+      - The GUI: clients/gui/README.md
+      - Third-party licences: third-party-licences.md
   - Writing a client:
       - The protocol: PROTOCOL.md
       - The JSON Schema: https://github.com/it-minds/troupe/tree/main/protocol/schema/v1
       - The conformance client: https://github.com/it-minds/troupe/tree/main/apps/troupe_gateway/test/conformance
-  - Project:
-      - Security: SECURITY.md
-      - Code of conduct: CODE_OF_CONDUCT.md
-      - Third-party licences: third-party-licences.md

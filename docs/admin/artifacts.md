@@ -3,8 +3,7 @@
 A view is a page an MCP server makes for one of its tools' results (MCP Apps, specification
 2026-01-26), or an agent's artifact that asks for the same bridge with an `mcp-app.json`. People
 see it in the console and the app in a browser, and its tool calls run in its session only
-after the person says yes to each one
-([Decision 1161](../decisions/1161-mcp-apps-is-the-one-contract-for-custom-ui-in-a-session-and-a-view-calls-a-tool-only-after-the-person-approves-that-call.md)).
+after the person says yes to each one.
 What people see is in [artifacts](../user/artifacts.md#a-page-that-works-with-the-session).
 
 ## What it needs
@@ -61,8 +60,7 @@ deny its tools: a view without its tools draws, and every call it asks for is re
 A person opening an artifact signs in to the artifacts host through the plane, and the host's
 cookie names them from then on. Their browser opens the artifact's plain address
 (`/a/<id>/`, or `/a/<id>/v<n>/` for a version), and the host sends it on to the version's
-keyed address, `/a/<id>/v<n>/~<key>/`
-([Decision 1165](../decisions/1165-an-artifact-page-s-files-are-read-under-a-key-in-its-version-s-address-and-a-file-no-viewer-is-named-for-is-refused-with-a-sentence.md)).
+keyed address, `/a/<id>/v<n>/~<key>/`.
 The key is signed by the plane for that person, that artifact and that version; it opens that
 version's files to them for an hour from the page's load and nothing else, it is never
 renewed, and each request checks again that they are active and may see the artifact. A
@@ -76,8 +74,7 @@ under it is sent round for a fresh one. Nothing is configured.
 
 ## The code editor
 
-The same host serves the code editor the app frames over a session's files, at `/editor/`
-([Decision 1163](../decisions/1163-a-session-s-files-are-edited-in-a-code-editor-the-artifacts-host-serves-reading-and-saving-only-through-the-client-with-the-hash-checked-write.md)):
+The same host serves the code editor the app frames over a session's files, at `/editor/`:
 three static files that come with the plane's release, under the host's policy unchanged. It
 holds nothing of anybody's and reaches nothing: the app hands it a file and saves what it is
 given, with `fs.read` and `fs.upload` as the person, so the address is not signed and it is

@@ -98,6 +98,22 @@ the same forty-five seconds, once for the prompt and once for the request, and n
 A request the model refused leaves the window saying so, `model error: <the provider's
 sentence>`, under the turn and in its tile, until the next line you send.
 
+What to do about each. When the daemon has not sent the model request, it took your line and is still preparing the
+turn, or is stuck before it: reading the workspace's instructions, the memory, the
+organisation's files, or waiting on an MCP server; Esc cancels the turn, and the daemon's
+log says what it was doing: `daemon.log` in the state directory, `~/.local/state/troupe/daemon.log`
+on Linux and macOS (`$XDG_STATE_HOME/troupe` when that is set),
+`%LOCALAPPDATA%\troupe\daemon.log` on Windows; `troupe daemon status` prints the directory
+as `state`. When there is no answer from the host, the request went out and the model's host has sent nothing
+back: the daemon gives up on its own after a while and the window then says
+`model error:` with the reason, and before that `troupe doctor` in another terminal says in
+one line whether the key, the address and the network are good ([what it asks](setup.md#troupe-doctor)).
+A gateway or a proxy that accepts the connection and never answers looks exactly like
+this. On a model error, the provider refused the request: the sentence is the provider's, and
+the line under it says the next step where there is one (`troupe config` for a missing
+key; the key to check for one refused). Nothing you type is lost: a line sent while the
+turn waits is queued and goes next, and Esc cancels the turn and keeps the session.
+
 The activated pane follows the tail until you scroll (PgUp/PgDn, Home/End, ↑/↓ while
 nothing is typed, or the wheel); the title says where you are (`↕ 120–150/400 · 12 new`),
 and End, scrolling to the bottom, sending input or answering follows again. Tool output

@@ -2,7 +2,6 @@
 <title id="title">MCP tools: your tools follow you to the pod</title>
 <desc id="desc">Top: MCP in one breath. An agent talks to a server over JSON-RPC: initialize, tools/list to learn what exists, tools/call to run one. Main scene: your laptop with a client, the daemon and your own MCP servers whose tokens stay there; a pod session whose tool list holds built-ins, the bundle's servers and your client-hosted tools side by side; the team's servers on the pod's side. Numbered flow: attach, offer with a consent round trip, the model discovers one list, and a call to your tool goes back over your own connection as tool.invoke and returns a result that is logged like any other. Rules: only the registering connection is asked, a disconnect takes the tools away, a call in flight waits sixty seconds, same allowlists and approvals, and the session is visibly tainted.</desc>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800;900&amp;family=DM+Mono:wght@400;500&amp;family=VT323&amp;display=swap');
 .t{font-family:Figtree,'Segoe UI',system-ui,sans-serif}
 .m{font-family:'DM Mono',ui-monospace,Menlo,Consolas,monospace}
 .s{font-family:VT323,'DM Mono',ui-monospace,monospace}
@@ -166,7 +165,7 @@
   <text x="1180" y="638">A call in flight waits 60 s for you. Same call_id.</text>
   <text x="1180" y="658">Everyone in the session sees a laptop is involved.</text>
 </g>
-<text class="m" x="1180" y="690" font-size="9" fill="#7B7B94" letter-spacing="1">A PROFILE MAY FORBID IT: personalTools: forbid · DECISION 862</text>
+<text class="m" x="1180" y="690" font-size="9" fill="#7B7B94" letter-spacing="1">A PROFILE MAY FORBID IT: personalTools: forbid</text>
 
 <!-- ===== the flow ===== -->
 <!-- 1 attach -->

@@ -34,8 +34,6 @@ max_output_tokens: 100000
 max_depth: 1                   # the root agent may delegate, its children may not
 # A spent budget stops the session rather than asking whether to go on.
 budget_asks: false
-# No warnings as a limit nears: nobody is there to read them.
-full_send: true
 ```
 
 `approvals: deny` with `auto_approve: false` is a session that reads and answers and

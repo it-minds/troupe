@@ -69,6 +69,7 @@ session reads](client-config.md).
 | `TROUPE_HOST` | `localhost` | endpoint host; issuer fallback | `plane.host` |
 | `TROUPE_BASE_URL` | unset | public URL: console redirect URI, MCP resource and scope, token issuer. Effectively required; the chart always renders it | `plane.baseUrl`, default `https://<plane.host>` |
 | `TROUPE_APP_URL` | `/app` | where `/` links to the GUI, and the `plane.app` address `/.well-known/troupe` gives `troupe-daemon open`; empty says no GUI is mounted | `plane.appUrl`, default `gui.basePath` when `gui.enabled` |
+| `TROUPE_DOCS_URL` | `https://it-minds.github.io/troupe/docs/` | where the documentation is: `/`'s Documentation door links to it, `/` links this release's notes at `<url>/releases/<version>/`, `/docs` redirects to it (to `/#sign-in` when empty), and `/.well-known/troupe` publishes it as `plane.docs` for the desktop app and other clients; point it at a mirror or an internal copy, or empty for no documentation door | `plane.docsUrl` |
 | `TROUPE_CONSOLE_URL` | `/console` | where `/`'s console door and the `/admin` page point; empty says no console is mounted, and both say the plane is administered over the admin API | `console.basePath` when `console.enabled`, else empty |
 | `TROUPE_CLI_URL` | empty | where `/` links to the TUI; empty says to ask an administrator | `plane.cliUrl` |
 | `TROUPE_ARTIFACTS_URL`, `TROUPE_ARTIFACTS_PORT` | unset | where published [artifacts](../user/artifacts.md) are read, a host that is not the plane's (the plane refuses to start on its own), and the port it serves them on; no URL, nothing opens one, and no port, no listener | `plane.artifactsHost`, `plane.artifactsPort` (`4003`) |
@@ -80,8 +81,9 @@ session reads](client-config.md).
 | `TROUPE_PLANE_CONTROL_REQUIRE_TLS` | unset: on where `TROUPE_PLANE_CONTROL_TLS_DIR` is set, off where it is not | `"true"`: the control port takes TLS only, a pod's connection included; a plaintext one is closed at its first byte, with a warning naming the peer once a minute per address and counting the rest. `"false"`: pods may dial in plaintext beside TLS, and the port warns so when it starts, as it does with no certificate. Each enrolment's log line says whether it came over TLS | `"true"` or `"false"` from `plane.controlTls.requireTls` with `plane.controlTls.enabled`, on by default |
 | `TROUPE_GROUPS_CLAIM` | `groups` | deployed `groups_claim` | `plane.groupsClaim` |
 | `TROUPE_PLATFORM_ADMIN_GROUP` | unset (nobody); the chart's is `troupe-platform-admins` | deployed `platform_admin_group` | `plane.platformAdminGroup` |
-| `TROUPE_DEPLOYMENT_BUDGET_MICROS` | `0` (no ceiling) | the deployment's monthly ceiling on everything the plane spends, in millionths; the console's `platform_budget_micros` may narrow it, never raise it | `plane.deploymentBudgetMicros` |
+| `TROUPE_DEPLOYMENT_BUDGET_MICROS` | `0` (no ceiling) | the deployment's monthly ceiling on everything the plane spends, in millionths ([budgets.md](budgets.md#the-ceilings)) | `plane.deploymentBudgetMicros` |
 | `TROUPE_SCIM_TOKEN` | unset | the deployment's SCIM bearer; the console can mint its own | `plane.scim.*` |
+| `TROUPE_ASSISTANT_KEY` | unset | the key [the plane's own model](assistant.md) is asked with, read from here alone and never a setting; unset, an ask with `assistant` on answers not configured unless the provider is `ollama` | `plane.assistant.secretName`/`secretKey`, optional |
 | `TROUPE_PLANE_AUDIENCE` | `troupe-plane-api` | `aud` of plane tokens | none |
 | `TROUPE_PROVISIONING_MODE` | `direct` | `direct`: the console writes profiles to the cluster. `gitops`: a repository holds the `WorkerProfile`, `TroupePolicy`, `Trigger` and `GitHubApp` resources and something else applies them ([gitops.md](gitops.md)). Deployment only; in `gitops` the chart's Role drops `create` and `delete` on `WorkerProfile` and reads `Trigger` and `GitHubApp` | `plane.provisioningMode` |
 | `TROUPE_GITOPS_TRIGGERS` | `repository` | who holds the triggers in `gitops` mode. `repository`: `Trigger` resources the plane follows and refuses every write to. `plane`: the repository keeps the profiles and the policy, and the triggers are rows the console, team admins and members make, as on a direct plane; `Trigger` resources are listed to copy, and the chart's Role gets only `get` and `list` on them ([gitops.md](gitops.md#triggers-made-on-a-gitops-plane)). Read only in `gitops` mode; deployment only | `plane.gitops.triggers` |
@@ -132,7 +134,7 @@ Worker pods are created by the operator, so the chart sets none of these.
 | `TROUPE_HTTP_PORT`, `TROUPE_HARNESS_PORT`, `TROUPE_NODE_NAME`, `TROUPE_JWKS_PATH`, `TROUPE_TOKEN_ISSUER`, `TROUPE_MAX_FRAME_BYTES`, `TROUPE_DRAIN_TIMEOUT_SECONDS` | `4000`, `4100`, unset, unset, unset, 16 MiB, `300` | ports, identity and limits the operator leaves at their defaults | no |
 
 No variable turns the sandbox off: a worker runs every command in bubblewrap, set in its
-own configuration (Decision 832).
+own configuration.
 
 ### A.4 A2A facade (`troupe_a2a`)
 
@@ -163,8 +165,7 @@ variables every client and the daemon read on [configuration](../user/configurat
 ## Part B — Helm values
 
 An empty image tag means the chart's `appVersion`. CRDs in `charts/troupe/crds/` are
-installed once by Helm and never upgraded: `kubectl apply -f charts/troupe/crds/` on every
-upgrade. Values that only feed a variable in Part A are listed there; these are the rest.
+applied by hand on every upgrade ([upgrading.md §2](upgrading.md#2-the-crds) says why). Values that only feed a variable in Part A are listed there; these are the rest.
 
 | Value | Default | Becomes |
 |---|---|---|
@@ -236,6 +237,9 @@ card on the console's **Sign-in** page — and `subject_claim`, shown there and 
 (the provider and models people's own machines take as their organisation's defaults,
 `client_key_help` and `client_key`, where a key comes from and one handed to everybody, and
 `client_enforced`, what those machines may not go past: [the config.yaml a session reads](client-config.md#defaults-and-limits-for-peoples-machines)),
+**what the plane may ask a model** (`assistant`, off; `assistant_provider`, `assistant_base_url`,
+`assistant_auth` and `assistant_model`; and a switch per purpose, `assistant_usage_analysis`
+first, listed while `assistant` is on: [assistant.md](assistant.md)),
 and **deployment** keys that are shown but only change with a rollout.
 
 `admin.settings.list`, `admin.setting.effective`, `admin.setting.put` and
@@ -251,8 +255,7 @@ Everything the plane keeps about a person is keyed on one string from their toke
 sessions they own, the teams they administer, their spend, the principals they sponsor.
 `subject_claim` names the claim it is read from, `sub` by default, and SCIM's `externalId`
 (or `userName`, where there is none) has to be the same value. It is the deployment's
-(`TROUPE_OIDC_SUBJECT_CLAIM`, `plane.oidc.subjectClaim`), because changing it moves people
-(Decision 751). A token without the claim is refused at sign-in with a reason that names
+(`TROUPE_OIDC_SUBJECT_CLAIM`, `plane.oidc.subjectClaim`), because changing it moves people. A token without the claim is refused at sign-in with a reason that names
 it. A provider whose `sub` already is what SCIM sends, such as Authentik with its subject
 mode set to the user's UUID ([authentik.md §0](authentik.md#0-one-string-is-the-person-and-it-cannot-be-fixed-afterwards)),
 keeps `sub` and sees no change.
@@ -277,7 +280,7 @@ written with. Somebody who never signs in again is never moved.
 What the key manager holds for a person (their credentials for person-mode MCP servers and
 their private sessions' data keys) needs no move: it is under the name the plane fixed when
 it first knew them (`troupe/people/<name>/`), kept through the move and told to pods and
-daemons (Decision 755). Their servers stay connected, and a private session sealed before
+daemons. Their servers stay connected, and a private session sealed before
 the move restores on another device as before. A daemon from before Decision 755 looks
 under the new subject instead and is refused, so a moved person's private sessions on that
 machine stay local, unsealed, until the daemon is upgraded.
@@ -361,11 +364,9 @@ kubectl -n troupe-system label secret llm-credentials troupe.dev/worker-secret=t
 | 8080 | the GUI and the console | Service `troupe-gui` → Ingresses at `gui.basePath` and `console.basePath` on `plane.host` |
 
 **Namespace labels.** `troupe.dev/ingress=true` goes on the ingress controller's namespace:
-the plane, A2A and every worker admit HTTP only from it, and without it a worker Ingress
-answers 503. Named in `operator.ingressNamespace`, the operator puts it there at every pass
-(`operator.labelIngressNamespace: false` leaves it to you); unnamed, it is yours, and each
-profile's `IngressNamespaceMissing` condition and the console's Overview say, with the
-`kubectl label namespace` line, when no namespace that runs a pod carries it. `troupe.dev/workers=true`
+the plane, A2A and every worker admit HTTP only from it. Who puts it there, and what says it
+is missing, is in [installing.md §0](installing.md#0-before-the-first-command)
+(`operator.labelIngressNamespace: false` leaves it to you). `troupe.dev/workers=true`
 is put on every worker namespace by the operator; the plane admits the control port only
 from those and from operator pods.
 
@@ -378,11 +379,9 @@ from those and from operator pods.
 | `troupe-w-<profile>` | TCP 4000 from ingress namespaces | DNS to `k8s-app=kube-dns` in `kube-system`; the plane's control port; OpenBao, object storage, the LLM endpoint and MCP servers when their hosts are `*.svc`; **without Cilium only**, `0.0.0.0/0` minus private, link-local and shared (`100.64.0.0/10`) ranges on 443 and 80, and OpenBao, object storage outside the cluster and the profile's own LLM endpoint, MCP servers, MCP identities' `tokenUrl` and `egress.fqdns` entries on the port they name: an IP address as that one address (`/32`, `/128`), a name on another port as the same ranges on that port; a profile's endpoint at a loopback, unspecified, link-local or cloud metadata address gets nothing |
 | `troupe-egress` (Cilium only) | — | `toFQDNs` for the LLM endpoint, MCP servers, MCP identities' `tokenUrl`, `egress.fqdns` and `gitHosts` (an `egress.fqdns` entry written `host:port` on that port alone, a `toPorts` beside it), and for OpenBao and object storage when their hosts are not `*.svc`; `toCIDR` (`/32`, `/128`) instead for any of these given as an IP address, except a profile's at a loopback, unspecified, link-local or cloud metadata address, which gets nothing; DNS to kube-dns through Cilium's DNS proxy (a `dns` rule), which is how `toFQDNs` learns addresses; `egressDeny` of `169.254.0.0/16`, `fe80::/10`, `fd00:ec2::254` and `100.100.100.200`, and the v4 ones in NAT64's `64:ff9b::/96`, whatever name resolves there, except `169.254.20.10` (NodeLocal DNSCache) and OpenBao or object storage given as an address in them |
 
-With Cilium a worker reaches the hosts its profile names, the installation's own OpenBao
-and object store, and nothing else outside the cluster; without it, any public host on 443
-and 80, plus the ports its own endpoints name, and `allowedEgress` is a check at admission
-and reconcile, not on the wire. What that means for each kind of endpoint, and what to do
-about one a worker cannot reach, is in [profiles-and-policy.md §4](profiles-and-policy.md#4-troupepolicy).
+What a worker reaches with Cilium and without, what that means for each kind of endpoint,
+and what to do about one a worker cannot reach, is in
+[profiles-and-policy.md §4](profiles-and-policy.md#4-troupepolicy).
 
 **Ingress annotations.** Plane: 3600 s read and send timeouts, `proxy-body-size`, the rate
 limits above. A2A: buffering off, 3600 s timeouts, 2m bodies. Worker (nginx only): 3600 s

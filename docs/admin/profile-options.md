@@ -10,7 +10,7 @@ its pods, and per-tool rules every session there obeys. The fields themselves ar
 
 An organisation can keep one **standard** profile (the model, the egress, the MCP servers
 and the limits everybody gets) and give a team that needs more a profile that **extends**
-it and says only what differs (Decision 908). The plane resolves the two into the profile
+it and says only what differs. The plane resolves the two into the profile
 in effect, and that is all the cluster sees: the operator, admission and the workers get a
 flat `WorkerProfile`.
 
@@ -50,7 +50,7 @@ are refused with a sentence.
   otherwise it rewrites each child's resource, and its pods roll as for any change. The
   audit has one `profile.put`, the parent's, with `extended_by` naming each child and what
   changed in it.
-- **Bundles** are composed (Decision 910). A child on its parent's channel, or naming none,
+- **Bundles** are composed. A child on its parent's channel, or naming none,
   loads that bundle as it is. A child on a channel of its own loads one the plane
   composes: the parent's channel's agents, skills, MCP servers and ACP agents, with its own
   channel's added by name. An entry named like one the parent's bundle has replaces it only
@@ -81,7 +81,7 @@ Some MCP servers take machine callers only through OAuth client credentials, wan
 client to prove itself with a signed assertion (a private key JWT, RFC 7523) rather than a
 shared secret, and grant tools per client. For those each profile gets its **own system
 identity**: its own client at the identity provider, with its own certificate and granted
-tools, so two profiles never share permissions (Decision 747). The bundle marks the server
+tools, so two profiles never share permissions. The bundle marks the server
 `"credential_mode": "client_credentials"` ([bundles](bundles-and-triggers.md#1-config-bundles));
 the profile says who it is there.
 
@@ -131,12 +131,8 @@ Leave it out for a provider, such as Entra, whose client is the system. In Authe
       certificateThumbprint: qIAESDPaFvTg7nQnau6q6AzzzpMg6PElJvINleJ0N2s
 ```
 
-**Setting one up and rotating** are on [an MCP identity's key](mcp-identity-keys.md): make
-the key and certificate, import the key into OpenBao transit under
-`<worker namespace>.<anything>`, register the certificate with the identity provider, write
-the identity; to rotate, register the new certificate beside the old, import the next key
-version, and change `keyVersion` and `certificateThumbprint` in one change. Such a server
-can also be told whom each call is for: [naming the person behind an MCP call](mcp-acting-for.md).
+**Setting one up and rotating** are on [an MCP identity's key](mcp-identity.md#a-profiles-own-key).
+Such a server can also be told whom each call is for: [naming the person behind an MCP call](mcp-identity.md#naming-the-person-behind-a-call).
 
 **What is reported.** A `client_credentials` server with no identity on the profile, or an
 identity without `clientId` or `transitKey`, with a thumbprint that is not one, another
@@ -155,7 +151,7 @@ lacks.
 A session's working copy may carry agents and skills of its own (`.troupe/agents/*.md`,
 `.troupe/skills/<name>/`, `.agents/skills/<name>/`), which arrive with a clone. On a pod the
 **bundle's agents and skills, and the agents Troupe ships, beat them** where the names are
-the same (Decision 826): a working copy's `build.md` replaces neither the bundle's `build`
+the same: a working copy's `build.md` replaces neither the bundle's `build`
 nor, where the bundle has none, Troupe's own, and its `review-checklist` skill does not
 stand in for the bundle's. The same holds for the pod's own config directory, and on a pod
 whose channel has nothing published. Other names are read as on a laptop.
@@ -193,7 +189,7 @@ every session it runs.
 
 Commands have nothing to lose to yet: a bundle carries no commands, so a working copy's
 `.troupe/commands/` are read on a pod as on a laptop, and a command named like an agent
-stays the agent's, which on a pod is the bundle's (Decision 763).
+stays the agent's, which on a pod is the bundle's.
 
 ## A person's own tools on a pod
 
@@ -201,7 +197,7 @@ A person signed in to an MCP server on their own machine can offer its tools to 
 on a pod from the desktop app or the TUI: the session registers them as tools the client
 hosts (`tools.register`), and each call runs on the person's machine with their sign-in
 ([security.md §8](security.md#8-a-persons-own-tools-on-a-teams-pods)). A team whose pods
-should work only with what the profile names forbids it (Decision 862):
+should work only with what the profile names forbids it:
 
 ```yaml
 spec:
@@ -227,8 +223,8 @@ session awake when it changes keeps what it had until then. The platform's
 ## Proposals to shared memory from a pod
 
 An agent may propose an entry for its team's or the organisation's memory, for an
-administrator to accept or decline (Decision 1004). A profile whose sessions should propose
-nothing, a review or a trigger's, says so (Decision 1012):
+administrator to accept or decline. A profile whose sessions should propose
+nothing, a review or a trigger's, says so:
 
 ```yaml
 spec:
@@ -259,7 +255,7 @@ that save one, all of them when left out
 
 An agent on the profile asked for a file puts it there first, before an artifact or the
 workspace, and names the tools in what it was told was open
-([where a file goes](../user/artifacts.md#where-a-file-goes), Decision 956). Nothing is
+([where a file goes](../user/artifacts.md#where-a-file-goes)). Nothing is
 inferred from a tool's name. Writing to the store is the server's: Troupe calls the tool
 as it calls any other, under the same permission. A `files` without `stores` is refused at
 publish.
@@ -268,7 +264,7 @@ publish.
 
 A profile may carry the per-tool rules a person's config carries
 ([permissions](../user/configuration/permissions.md)), and every session on its pods obeys
-them (Decision 913, #724):
+them:
 
 ```yaml
 spec:
@@ -278,11 +274,12 @@ spec:
     allow: ["shell(mix test)"]
 ```
 
-They are an enforced layer, the `profile` scope: of every rule that matches a call the
-strictest holds, `deny` over `ask` over `allow`, so nothing in a repository's
+They are an enforced layer, the `profile` scope. Within one scope the most specific rule
+that matches a call decides; across scopes the strictest holds, `deny` over `ask` over
+`allow`, so nothing in a repository's
 `.troupe/config.yaml` loosens them, and a profile's `allow` stands under
 `managed_permission_rules_only` as the organisation's does. A refused call names the rule
-and the profile ("refused by the rule deny shell(curl), from the worker profile fixing"),
+and the profile ("refused by the rule deny shell(curl), from the profile fixing"),
 and an asked one says so on its approval in the TUI and the desktop app. A `deny` for
 `shell` also refuses a command a person types with `!` in a session on these pods
 (`forbidden`, `setting: permissions`); an `ask` does not, since the person typing it is who
@@ -301,8 +298,7 @@ sensitive and what it is refused after: [sensitive sessions](sensitive-sessions.
 
 ## Which agents a profile has
 
-A profile may say which agents exist on it, built-ins and its bundle's alike, by name
-(Decision 968):
+A profile may say which agents exist on it, built-ins and its bundle's alike, by name:
 
 ```yaml
 spec:
@@ -326,7 +322,7 @@ starts for a job of its own and no session runs as its agent) are agents too: a 
 start one the rule removed it says so once in the session's log instead. No grant narrows
 a function agent; `profile.get` lists those left as `functions`, `admin.profile.agents`
 marks them `mode: function`, and the built-in primaries are the files' `mode: primary`
-ones (`build`, `orchestrate`, `plan`, Decision 970).
+ones (`build`, `orchestrate`, `plan`).
 
 **Two profiles, as most are written.** The lean one is the usual case: a profile for one
 job, whose bundle brings the one agent it needs, takes the coding agents Troupe ships away
@@ -337,7 +333,7 @@ apiVersion: troupe.dev/v1alpha1
 kind: WorkerProfile
 metadata: {name: company-info, namespace: troupe-system}
 spec:
-  image: {repository: ghcr.io/it-minds/troupe-worker, tag: 0.33.0-beta}
+  image: {repository: ghcr.io/it-minds/troupe-worker, tag: <version>}
   configBundleChannel: company-info          # brings the agent `company-info`
   llm: {endpoint: https://llm-gw.example.com, provider: openai, model: chat-economy,
         secretRef: {name: troupe-llm-gateway, key: api-key}}
@@ -358,7 +354,7 @@ metadata:
   namespace: troupe-system
   annotations: {troupe.dev/max-sessions: "12"}
 spec:
-  image: {repository: ghcr.io/it-minds/troupe-worker, tag: 0.33.0-beta}
+  image: {repository: ghcr.io/it-minds/troupe-worker, tag: <version>}
   sessionsPerPod: 4
   resources: {requests: {cpu: 500m, memory: 2Gi}, limits: {cpu: "2", memory: 4Gi}}
   storage: {size: 20Gi, storageClassName: sbs-default}

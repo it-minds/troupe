@@ -1,0 +1,502 @@
+<!doctype html>
+<!-- The site's home page. Not MkDocs: scripts/homepage.py builds it into the site's root and
+     fills the <!-inject:…-> placeholders (the quick start's install commands, and the replay
+     from replay/refused-curl.json). Every sentence is listed with its source in SOURCES.md.
+     Colours, type, radii and shadows come from themes.css, which `pnpm tokens` generates. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Troupe: an open-source harness for coding agents</title>
+<meta name="description" content="Troupe is an open-source harness for coding agents, on your own machine and on your team's Kubernetes cluster.">
+<link rel="canonical" href="https://it-minds.github.io/troupe/">
+<link rel="preload" href="fonts/figtree-latin-900-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="themes.css">
+<link rel="stylesheet" href="home.css">
+</head>
+<body>
+
+<svg class="defs" aria-hidden="true" focusable="false">
+  <defs>
+    <clipPath id="lit-half"><rect x="24" y="0" width="24" height="48"/></clipPath>
+    <!-- The mask (afterglow.tokens.json `mark`): lit from the right, the lit half filled with
+         --mark-lit, the eye on it cut out to --mark-cut, the eye on the hollow half solid. Its
+         stroke weights are the token's, set in home.css on the classes m-rim and m-seam. -->
+    <symbol id="mask-lg" viewBox="0 0 48 48">
+      <path d="M9 15 Q9 7 24 7 Q39 7 39 15 L39 25 Q39 35 24 43 Q9 35 9 25 Z" fill="var(--mark-lit, currentColor)" clip-path="url(#lit-half)"/>
+      <path class="m-rim" d="M9 15 Q9 7 24 7 Q39 7 39 15 L39 25 Q39 35 24 43 Q9 35 9 25 Z" fill="none" stroke="currentColor" stroke-linejoin="round"/>
+      <path class="m-seam" d="M24 8 L24 42" stroke="currentColor"/>
+      <path d="M15.5 21 Q19 18.4 22.5 21 Q19 23.6 15.5 21 Z" fill="currentColor"/>
+      <path d="M25.5 21 Q29 18.4 32.5 21 Q29 23.6 25.5 21 Z" fill="var(--mark-cut, var(--bg-canvas))"/>
+    </symbol>
+    <symbol id="mask-sm" viewBox="0 0 48 48">
+      <path d="M9 15 Q9 7 24 7 Q39 7 39 15 L39 25 Q39 35 24 43 Q9 35 9 25 Z" fill="var(--mark-lit, currentColor)" clip-path="url(#lit-half)"/>
+      <path class="m-rim" d="M9 15 Q9 7 24 7 Q39 7 39 15 L39 25 Q39 35 24 43 Q9 35 9 25 Z" fill="none" stroke="currentColor" stroke-linejoin="round"/>
+      <path d="M15.5 21 Q19 18.4 22.5 21 Q19 23.6 15.5 21 Z" fill="currentColor"/>
+      <path d="M25.5 21 Q29 18.4 32.5 21 Q29 23.6 25.5 21 Z" fill="var(--mark-cut, var(--bg-canvas))"/>
+    </symbol>
+    <!-- An agent in a pod: the mask hollow, its eyes solid. -->
+    <symbol id="mask-hollow" viewBox="0 0 48 48">
+      <path class="m-rim" d="M9 15 Q9 7 24 7 Q39 7 39 15 L39 25 Q39 35 24 43 Q9 35 9 25 Z" fill="none" stroke="currentColor" stroke-linejoin="round"/>
+      <path d="M15.5 21 Q19 18.4 22.5 21 Q19 23.6 15.5 21 Z" fill="currentColor"/>
+      <path d="M25.5 21 Q29 18.4 32.5 21 Q29 23.6 25.5 21 Z" fill="currentColor"/>
+    </symbol>
+    <symbol id="eye" viewBox="0 0 16 16"><path d="M1.6 8 Q8 2.4 14.4 8 Q8 13.6 1.6 8 Z" fill="currentColor"/><circle cx="8" cy="8" r="2.4" fill="var(--waiting-solid)"/></symbol>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 Z" class="f-line"/></marker>
+    <marker id="arrow-accent" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 Z" class="f-c"/></marker>
+    <marker id="arrow-run" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 Z" class="f-run"/></marker>
+  </defs>
+</svg>
+
+<header class="bar wrap">
+  <nav class="doors-top" aria-label="Site">
+    <a href="docs/evaluate/should-we/">Evaluate it</a>
+    <a href="docs/">Reference</a>
+    <a href="https://github.com/it-minds/troupe">GitHub</a>
+  </nav>
+  <div class="board">
+    <!-- The lighting board: four masks, each drawn in its own theme (data-theme on the tile),
+         and the mode. Plain radio inputs; themes.css reads them with :has(). -->
+    <fieldset class="lights">
+      <legend class="vh">Theme</legend>
+      <input class="vh" type="radio" name="theme" id="theme-afterglow" value="afterglow" checked>
+      <label for="theme-afterglow"><span class="tile" data-theme="afterglow"><svg aria-hidden="true"><use href="#mask-sm"/></svg></span><span class="name">Afterglow</span></label>
+      <input class="vh" type="radio" name="theme" id="theme-signal" value="signal">
+      <label for="theme-signal"><span class="tile" data-theme="signal"><svg aria-hidden="true"><use href="#mask-sm"/></svg></span><span class="name">Signal</span></label>
+      <input class="vh" type="radio" name="theme" id="theme-footlight" value="footlight">
+      <label for="theme-footlight"><span class="tile" data-theme="footlight"><svg aria-hidden="true"><use href="#mask-sm"/></svg></span><span class="name">Footlight</span></label>
+      <input class="vh" type="radio" name="theme" id="theme-limelight" value="limelight">
+      <label for="theme-limelight"><span class="tile" data-theme="limelight"><svg aria-hidden="true"><use href="#mask-sm"/></svg></span><span class="name">Limelight</span></label>
+    </fieldset>
+    <fieldset class="mode">
+      <legend class="vh">Mode</legend>
+      <input class="vh" type="radio" name="mode" id="mode-dark" value="dark">
+      <label for="mode-dark">Dark</label>
+      <input class="vh" type="radio" name="mode" id="mode-light" value="light">
+      <label for="mode-light">Light</label>
+    </fieldset>
+  </div>
+</header>
+<script src="home.js"></script>
+
+<main>
+
+<!-- The house: the wordmark, one sentence and the command, the mask lit from the right. -->
+<div class="house wrap">
+  <h1 class="word">troupe</h1>
+  <p class="lede">An agent reads your code, changes it and runs commands in a session that <strong>outlives the window you started it from</strong>.</p>
+  <div class="install-hero">
+    <div class="cmd-head"><span>On Linux or macOS</span><button class="copy" type="button" hidden>Copy</button></div>
+    <pre class="cmd"><code data-quick-start="sh"><!--inject:quick-start:sh--></code></pre>
+    <p class="caveats"><span class="tag">Beta</span> <span>Apache-2.0 &middot; nothing to sign up for</span> <a href="#install">On Windows, in PowerShell</a> <a href="#install">The desktop app, unsigned for now</a></p>
+  </div>
+  <!-- The lit half takes the cream ink, not the reserved colour, so the approval is the
+       first screen's one thing in that colour. -->
+  <svg class="mask-big" viewBox="0 4.8 48 39.36" role="img" aria-label="The Troupe mask"><use href="#mask-lg" width="48" height="48"/></svg>
+</div>
+
+<!-- The stage floor: what the session has done, on one line, and where it stopped at the front edge. -->
+<figure class="stage wrap" id="stage">
+  <figcaption class="vh">A session on a profile whose rules deny curl, paused where the rule refused its call.</figcaption>
+  <div class="floor">
+    <ol class="played">
+<!--inject:replay-->
+    </ol>
+    <button class="replay" type="button" hidden><span aria-hidden="true">&#8635;</span> Replay</button>
+  </div>
+<!--inject:pause-->
+</figure>
+
+<!-- Facts, each with its source. -->
+<ul class="facts wrap">
+  <li><a href="docs/releases/">Beta</a></li>
+  <li><a href="https://github.com/it-minds/troupe/blob/main/LICENSE">Apache-2.0</a></li>
+  <li><a href="docs/quick-start/">Nothing to sign up for</a></li>
+  <li><a href="docs/evaluate/should-we/">On your own machine and on your team's Kubernetes cluster</a></li>
+</ul>
+
+<section class="act wrap" id="different" aria-labelledby="different-h">
+  <p class="label">// What is different</p>
+  <h2 class="vh" id="different-h">What is different</h2>
+  <div class="three">
+    <article>
+      <h3>A session outlives its client</h3>
+      <p>A session lives in the daemon on your machine, or on a worker pod of your team's plane, not in the terminal you started it from. Close the terminal and the agent carries on.</p>
+      <div class="proof">
+        <pre class="cmd small"><code>troupe daemon run</code></pre>
+        <p>Every client on the machine then sees the same sessions. <a href="docs/quick-start/#3-a-first-session">Quick start, a first session</a></p>
+      </div>
+    </article>
+    <article>
+      <h3>One protocol, and no other way in</h3>
+      <p>The terminal client and the desktop app speak only the protocol, which is complete on its own, with JSON Schema for every message: a program of yours gets everything they get.</p>
+      <div class="proof">
+        <pre class="cmd small"><code>protocol/schema/v1/</code></pre>
+        <p>The conformance client is a client in Python's standard library that CI runs against a real daemon. <a href="https://github.com/it-minds/troupe/tree/main/apps/troupe_gateway/test/conformance">The conformance client</a></p>
+      </div>
+    </article>
+    <article>
+      <h3>Every session is a log you can replay and audit</h3>
+      <p>What a session did is its log: every prompt, model reply, approval and tool call, in order, each event carrying the hash of the one before.</p>
+      <div class="proof">
+        <pre class="cmd small log"><code>{"seq":3,"type":"input_accepted",&hellip;}
+{"seq":4,"type":"user_input",
+ "prev_hash":"sha256:b8e4736bcc94&hellip;",&hellip;}</code></pre>
+        <p>Two events from a log the test suite keeps, shortened. <a href="https://github.com/it-minds/troupe/blob/main/test/fixtures/approvals/open.jsonl">test/fixtures/approvals/open.jsonl</a></p>
+      </div>
+    </article>
+  </div>
+</section>
+
+<section class="act wrap" id="it" aria-labelledby="it-h">
+  <p class="label">// IT signs off the tools</p>
+  <div class="it">
+    <div class="it-claim">
+      <h2 id="it-h">Every session on a profile's pods obeys the rules on that profile.</h2>
+      <p class="body-lede">An administrator puts <code>deny</code>, <code>ask</code> and <code>allow</code> rules for each tool on a worker profile. Within one scope the most specific rule decides; across scopes the strictest holds, so nothing in a repository's <code>.troupe/config.yaml</code> loosens them. A refused call names the rule and the profile.</p>
+    </div>
+    <figure class="shot">
+      <img class="shot-dark" src="img/profile-tool-rules-dark.png" width="850" height="508" loading="lazy" alt="A profile's tool rules: web_fetch, shell curl, shell rm -rf, read_file secrets/** and mcp github.delete_* refused; shell git push, edit_file **/*.lock and mcp jira asked; shell mix test, git status and git diff allowed; every rule from the profile.">
+      <img class="shot-light" src="img/profile-tool-rules-light.png" width="850" height="508" loading="lazy" alt="">
+      <figcaption>The desktop app's profile page, on its offline example data: one profile's rules and what each does.</figcaption>
+    </figure>
+    <div class="limits">
+      <h3>What a rule does not do</h3>
+      <ul>
+        <li><strong>A rule is not a sandbox.</strong> A script, <code>sh -c '...'</code> or an alias runs what the rule never sees.</li>
+        <li><strong>An allowed command sees the worker's environment,</strong> the profile's model key among it, until the sandbox clears it (<a href="https://github.com/it-minds/troupe/issues/625">#625</a>). A profile that must keep its key from the agent denies <code>shell</code>.</li>
+        <li><strong>Without Cilium</strong> a worker reaches any public address on 443 and 80, and the allowlist is checked only when a profile is admitted.</li>
+      </ul>
+      <p class="more"><a href="docs/evaluate/what-it-can-touch/">What the agent can touch</a> <a href="docs/admin/profiles-and-policy/#4-troupepolicy">Egress, with and without Cilium</a></p>
+    </div>
+  </div>
+</section>
+
+<section class="act wrap" id="how" aria-labelledby="how-h">
+  <p class="label">// How Troupe works</p>
+  <h2 class="vh" id="how-h">How Troupe works</h2>
+
+  <figure class="diagram">
+    <h3>The log is the session</h3>
+    <p>A session is its append-only, hash-chained log, and every client view, restart and audit is a fold over it.</p>
+    <div class="scroll"><svg class="dg" viewBox="0 0 1120 440" role="img" aria-label="The terminal UI and the desktop app replay the same session's log and stop on the same approval: the terminal prints APPROVAL: edit_file, the desktop app asks Change a file?">
+      <!-- The terminal UI -->
+      <rect class="s-win" x="0.5" y="0.5" width="439" height="439"/>
+      <rect class="s-cap" x="0.5" y="0.5" width="439" height="28"/>
+      <text class="d-micro" x="12" y="19">TROUPE · THE TERMINAL UI</text>
+      <text class="d-micro" x="428" y="19" text-anchor="end">Y / N / A</text>
+      <text class="d-code f-w" x="14" y="56">1 root · needs input</text>
+      <text class="d-code f-w" x="14" y="77">waiting for you</text>
+      <text class="d-code f-m" x="14" y="98">· session created as build</text>
+      <text class="d-code" x="14" y="119"><tspan class="f-c">&gt;</tspan> fix add.py</text>
+      <text class="d-code" x="14" y="140">Reading it first.</text>
+      <text class="d-code" x="14" y="161"><tspan class="f-ok">✓</tspan> <tspan class="f-pri">read_file</tspan> add.py <tspan class="f-m">· 2 lines</tspan></text>
+      <text class="d-code" x="14" y="182"><tspan class="f-c">add</tspan> subtracts: <tspan class="f-c">add(2, 3)</tspan> returns <tspan class="f-c">-1</tspan>, not <tspan class="f-c">5</tspan>.</text>
+      <text class="d-code" x="14" y="203">The fix is one character, <tspan class="f-c">-</tspan> to <tspan class="f-c">+</tspan>. I will</text>
+      <text class="d-code" x="14" y="224">edit it, then run it to check.</text>
+      <text class="d-code" x="14" y="245"><tspan class="f-m">⋯</tspan> <tspan class="f-pri">edit_file</tspan> add.py</text>
+      <text class="d-code f-w" x="14" y="287">APPROVAL: edit_file (y allow / n deny /</text>
+      <text class="d-code f-w" x="14" y="308">a allow for session)</text>
+      <text class="d-code" x="14" y="329">   def add(a, b):</text>
+      <text class="d-code f-del" x="14" y="350">-      return a - b</text>
+      <text class="d-code f-add" x="14" y="371">+      return a + b</text>
+      <text class="d-code f-w" x="14" y="413">1 need input · press 1 (or Enter) to answer</text>
+
+      <!-- The log between them -->
+      <text class="d-screen" x="560" y="22" text-anchor="middle">// THE LOG</text>
+      <path class="s-line" d="M560 36 V352"/>
+      <g class="d-events">
+        <path class="s-dash" d="M440 59 H680 M440 89 H680 M440 119 H680 M440 149 H680 M440 179 H680 M440 209 H680 M440 239 H680 M440 269 H680 M440 299 H680 M440 329 H680"/>
+        <rect class="s-canvas" x="502" y="48" width="116" height="22"/><text class="d-code f-sec" x="560" y="63" text-anchor="middle">session_created</text>
+        <rect class="s-canvas" x="516" y="78" width="88" height="22"/><text class="d-code f-sec" x="560" y="93" text-anchor="middle">user_input</text>
+        <rect class="s-canvas" x="509" y="108" width="102" height="22"/><text class="d-code f-sec" x="560" y="123" text-anchor="middle">llm_request</text>
+        <rect class="s-canvas" x="505" y="138" width="110" height="22"/><text class="d-code f-sec" x="560" y="153" text-anchor="middle">llm_response</text>
+        <rect class="s-canvas" x="487" y="168" width="146" height="22"/><text class="d-code f-sec" x="560" y="183" text-anchor="middle">tool_call_started</text>
+        <rect class="s-canvas" x="480" y="198" width="160" height="22"/><text class="d-code f-sec" x="560" y="213" text-anchor="middle">tool_call_completed</text>
+        <rect class="s-canvas" x="509" y="228" width="102" height="22"/><text class="d-code f-sec" x="560" y="243" text-anchor="middle">llm_request</text>
+        <rect class="s-canvas" x="505" y="258" width="110" height="22"/><text class="d-code f-sec" x="560" y="273" text-anchor="middle">llm_response</text>
+        <rect class="s-canvas" x="487" y="288" width="146" height="22"/><text class="d-code f-sec" x="560" y="303" text-anchor="middle">tool_call_started</text>
+        <rect class="s-wait" x="484" y="318" width="152" height="22"/><text class="d-code f-inv" x="560" y="333" text-anchor="middle">approval_requested</text>
+      </g>
+      <text class="d-code f-m" x="560" y="378" text-anchor="middle">each event carries</text>
+      <text class="d-code f-m" x="560" y="396" text-anchor="middle">the hash of the one before</text>
+
+      <!-- The desktop app -->
+      <rect class="s-app" x="680.5" y="0.5" width="439" height="439"/>
+      <rect class="s-cap" x="680.5" y="0.5" width="439" height="28"/>
+      <text class="d-micro" x="692" y="19">THE DESKTOP APP</text>
+      <text class="d-micro" x="1108" y="19" text-anchor="end">A · D</text>
+      <use href="#mask-sm" x="692" y="36" width="22" height="22" class="ink"/>
+      <text class="d-sub" x="722" y="53">fix add.py</text>
+      <rect class="s-wait" x="946" y="37" width="162" height="20"/>
+      <use href="#eye" x="952" y="40" width="14" height="14" class="f-inv inv"/>
+      <text class="d-micro f-inv" x="971" y="51">WAITING FOR YOU</text>
+      <path class="s-hair" d="M681 66 H1119"/>
+      <rect class="s-turn" x="1020" y="78" width="86" height="24"/>
+      <path class="s-self" d="M1106 78 V102"/>
+      <text class="d-small f-pri" x="1030" y="94">fix add.py</text>
+      <text class="d-code f-m" x="696" y="126">▸ 1 step · read_file</text>
+      <text class="d-small" x="696" y="150">add subtracts: add(2, 3) returns -1, not 5. The fix is one</text>
+      <text class="d-small" x="696" y="168">character, - to +. I will edit it, then run it to check.</text>
+      <rect class="s-raised" x="696.5" y="186.5" width="407" height="237"/>
+      <rect class="s-wait" x="696" y="186" width="408" height="4"/>
+      <text class="d-head" x="712" y="224">Change a file?</text>
+      <text class="d-small f-sec" x="712" y="246">The session wants to change a file in its workspace.</text>
+      <rect class="s-gutter" x="712.5" y="256.5" width="375" height="61"/>
+      <text class="d-code f-diff" x="724" y="273"> def add(a, b):</text>
+      <rect class="s-del" x="713" y="279" width="374" height="19"/><rect class="s-delmark" x="713" y="279" width="3" height="19"/>
+      <text class="d-code f-del" x="724" y="293">−    return a - b</text>
+      <rect class="s-add" x="713" y="298" width="374" height="19"/><rect class="s-addmark" x="713" y="298" width="3" height="19"/>
+      <text class="d-code f-add" x="724" y="312">+    return a + b</text>
+      <rect class="s-shadow" x="716" y="334" width="110" height="32"/>
+      <rect class="s-wait" x="712" y="330" width="110" height="32"/>
+      <text class="d-ui f-inv" x="767" y="351" text-anchor="middle">Allow once</text>
+      <text class="d-ui f-denied" x="1088" y="351" text-anchor="end">Deny</text>
+      <rect class="s-ghost" x="712.5" y="376.5" width="375" height="31"/>
+      <text class="d-note f-sec" x="900" y="397" text-anchor="middle">Allow every file change for this session</text>
+    </svg></div>
+    <p class="link"><a href="docs/how-it-works/sessions-and-profiles/#actors-sessions-profiles">How it works: sessions and profiles</a></p>
+  </figure>
+
+  <figure class="diagram">
+    <h3>Where the work runs</h3>
+    <p>The same harness runs on your laptop as the daemon and on the cluster as a worker.</p>
+    <div class="scroll"><svg class="dg" viewBox="0 0 1120 540" role="img" aria-label="The terminal UI, the desktop app and your own program speak one protocol to troupe-daemon on your laptop and troupe-worker in a pod, the same harness; it calls the model, files, the shell and MCP servers, and writing files and running commands ask first.">
+      <rect class="s-panel" x="40.5" y="0.5" width="300" height="64"/>
+      <rect class="s-icon" x="56.5" y="20.5" width="32" height="24"/><text class="d-code f-c" x="61" y="37">&gt;_</text>
+      <text class="d-sub" x="102" y="28">Terminal UI</text><text class="d-micro" x="102" y="50">TROUPE</text>
+      <rect class="s-panel" x="410.5" y="0.5" width="300" height="64"/>
+      <rect class="s-icon" x="426.5" y="20.5" width="32" height="24"/><path class="s-line" d="M427 27.5 H458"/>
+      <text class="d-sub" x="472" y="28">Desktop app</text><text class="d-micro" x="472" y="50">OR THE WEB APP</text>
+      <rect class="s-panel" x="780.5" y="0.5" width="300" height="64"/>
+      <rect class="s-icon" x="796.5" y="20.5" width="32" height="24"/><text class="d-code f-c" x="801" y="37">{ }</text>
+      <text class="d-sub" x="842" y="28">Your own program</text><text class="d-micro" x="842" y="50">SPEAKS THE PROTOCOL</text>
+      <path class="s-accent" d="M190 65 V96 M560 65 V96 M930 65 V96 M190 96 H930 M280 96 V150 M840 96 V150"/>
+      <text class="d-micro f-c" x="560" y="124" text-anchor="middle">ONE PROTOCOL · SAME EVENTS EVERYWHERE</text>
+
+      <rect class="s-panel" x="40.5" y="150.5" width="480" height="140"/>
+      <rect class="s-localmark" x="40" y="150" width="3" height="141"/>
+      <text class="d-micro f-local" x="64" y="178">THIS MACHINE</text>
+      <text class="d-head" x="64" y="210">troupe-daemon</text>
+      <text class="d-note" x="64" y="236">The harness, on your laptop.</text>
+      <text class="d-micro" x="64" y="272">AGENT · LOG · TOOLS</text>
+      <text class="d-head f-sec" x="560" y="228" text-anchor="middle">=</text>
+      <rect class="s-panel" x="600.5" y="150.5" width="480" height="140"/>
+      <rect class="s-runmark" x="600" y="150" width="3" height="141"/>
+      <text class="d-micro f-run" x="624" y="178">REMOTE</text>
+      <text class="d-head" x="624" y="210">troupe-worker</text>
+      <text class="d-note" x="624" y="236">The same harness, in a pod on your cluster.</text>
+      <text class="d-micro" x="624" y="272">AGENT · LOG · TOOLS</text>
+
+      <path class="s-line" d="M280 291 V330 M840 291 V330 M160 330 H960"/>
+      <text class="d-micro" x="560" y="320" text-anchor="middle">WHAT THE AGENT CALLS</text>
+      <path class="s-line" d="M160 330 V376" marker-end="url(#arrow)"/>
+      <path class="s-line" d="M427 330 V376" marker-end="url(#arrow)"/><path class="s-line" d="M693 330 V376" marker-end="url(#arrow)"/><path class="s-line" d="M960 330 V376" marker-end="url(#arrow)"/>
+      <rect class="s-panel" x="40.5" y="380.5" width="240" height="100"/>
+      <text class="d-sub" x="56" y="410">Model</text><text class="d-small" x="56" y="436">Anthropic, OpenAI,</text><text class="d-small" x="56" y="454">or a gateway. Thinks.</text>
+      <rect class="s-panel" x="307.5" y="380.5" width="240" height="100"/>
+      <text class="d-sub" x="323" y="410">Files</text><text class="d-small" x="323" y="436">Reads on its own.</text><text class="d-small" x="323" y="454">Writes with your say-so.</text>
+      <rect class="s-panel" x="573.5" y="380.5" width="240" height="100"/>
+      <text class="d-sub" x="589" y="410">Shell</text><text class="d-small" x="589" y="436">Commands in the workspace.</text><text class="d-small" x="589" y="454">Sandboxed on a pod.</text>
+      <rect class="s-panel" x="840.5" y="380.5" width="240" height="100"/>
+      <text class="d-sub" x="856" y="410">MCP servers</text><text class="d-small" x="856" y="436">The team's tools,</text><text class="d-small" x="856" y="454">and your own.</text>
+      <rect class="s-wait" x="367" y="342" width="120" height="20"/><use href="#eye" x="373" y="345" width="14" height="14" class="f-inv inv"/><text class="d-micro f-inv" x="392" y="356">ASKS FIRST</text>
+      <rect class="s-wait" x="633" y="342" width="120" height="20"/><use href="#eye" x="639" y="345" width="14" height="14" class="f-inv inv"/><text class="d-micro f-inv" x="658" y="356">ASKS FIRST</text>
+
+      <rect class="s-localkey" x="40" y="512" width="10" height="10"/><text class="d-micro" x="58" y="521">THIS MACHINE</text>
+      <rect class="s-runkey" x="200" y="512" width="10" height="10"/><text class="d-micro" x="218" y="521">THE MACHINE WORKING</text>
+      <rect class="s-wait" x="400" y="512" width="10" height="10"/><text class="d-micro" x="418" y="521">A PERSON MUST DECIDE</text>
+    </svg></div>
+    <p class="link"><a href="docs/how-it-works/#where-the-work-runs">How it works: where the work runs</a></p>
+  </figure>
+
+  <figure class="diagram">
+    <h3>The plane and the pods</h3>
+    <p>The plane handles routing and permissions and never reads a session. One exception: while its owner offers a laptop session for steering, what it says passes through the plane unsealed, and the plane keeps none of it.</p>
+    <div class="scroll"><svg class="dg" viewBox="0 0 1120 580" role="img" aria-label="You ask the plane for a session; the operator spawns pods per profile; then the session runs between you and the pod directly, and the plane never reads it. On your laptop, troupe-daemon runs the same harness; a laptop session offered for steering passes through the plane unsealed, and the plane keeps none of it.">
+      <rect class="s-frame" x="330.5" y="24.5" width="780" height="360"/>
+      <text class="d-micro" x="1110" y="16" text-anchor="end">YOUR CLUSTER</text>
+      <rect class="s-panel" x="360.5" y="48.5" width="400" height="104"/>
+      <text class="d-micro f-run" x="380" y="74">THE PLANE</text>
+      <text class="d-head" x="380" y="104">troupe-plane</text>
+      <text class="d-note" x="380" y="132">Who you are · which profile · where it runs · what it cost</text>
+      <path class="s-line" d="M560 153 V208" marker-end="url(#arrow)"/>
+      <text class="d-micro" x="572" y="186">PROFILES</text>
+      <rect class="s-panel" x="360.5" y="212.5" width="400" height="96"/>
+      <text class="d-head" x="380" y="246">troupe-operator</text>
+      <text class="d-note" x="380" y="272">Turns a profile into a set of pods, and a policy</text>
+      <text class="d-note" x="380" y="290">into what they may do.</text>
+
+      <path class="s-dash-line" d="M761 90 H854" marker-end="url(#arrow)"/>
+      <text class="d-micro" x="772" y="80">ACTIVATE</text>
+      <path class="s-line" d="M761 262 H820 V112 H854" marker-end="url(#arrow)"/>
+      <path class="s-line" d="M820 262 V270 H854" marker-end="url(#arrow)"/>
+      <text class="d-micro f-pri" x="772" y="292">2 · SPAWN</text>
+
+      <text class="d-micro" x="860" y="62">PROFILE · BUILD</text>
+      <rect class="s-panel" x="860.5" y="72.5" width="64" height="64"/><use href="#mask-hollow" x="876" y="88" width="32" height="32" class="run"/>
+      <rect class="s-panel" x="940.5" y="72.5" width="64" height="64"/><use href="#mask-hollow" x="956" y="88" width="32" height="32" class="run"/>
+      <rect class="s-asleep" x="1020.5" y="72.5" width="64" height="64"/><use href="#mask-hollow" x="1036" y="88" width="32" height="32" class="dorm"/>
+      <text class="d-micro" x="860" y="156">POD · POD · ASLEEP</text>
+      <text class="d-micro" x="860" y="228">PROFILE · REVIEW</text>
+      <rect class="s-panel" x="860.5" y="238.5" width="64" height="64"/><use href="#mask-hollow" x="876" y="254" width="32" height="32" class="run"/>
+      <rect class="s-panel" x="940.5" y="238.5" width="64" height="64"/><use href="#mask-hollow" x="956" y="254" width="32" height="32" class="run"/>
+      <text class="d-micro" x="860" y="322">POD · POD</text>
+
+      <rect class="s-panel" x="10.5" y="200.5" width="290" height="104"/>
+      <circle class="s-ring" cx="48" cy="240" r="20"/>
+      <text class="d-micro f-pri" x="48" y="244" text-anchor="middle">AB</text>
+      <text class="d-head" x="80" y="244">You</text>
+      <text class="d-micro" x="80" y="270">TUI · APP · A SCRIPT</text>
+      <text class="d-micro" x="80" y="288">OR ANOTHER AGENT</text>
+      <path class="s-dash-line" d="M301 230 H316 V90 H355" marker-end="url(#arrow)"/>
+      <text class="d-micro f-pri" x="308" y="168" text-anchor="end">1 · ASK</text>
+      <text class="d-code f-sec" x="308" y="186" text-anchor="end">sign in, a session please</text>
+
+      <path class="s-session" d="M150 305 V420 H972 V310" marker-end="url(#arrow-run)"/>
+      <text class="d-micro f-run" x="540" y="410" text-anchor="middle">3 · THE SESSION, DIRECTLY. THE PLANE NEVER READS IT.</text>
+
+      <rect class="s-panel" x="10.5" y="460.5" width="1099" height="108"/>
+      <rect class="s-localmark" x="10" y="460" width="3" height="109"/>
+      <text class="d-micro f-local" x="32" y="484">THIS MACHINE</text>
+      <text class="d-head" x="32" y="512">troupe-daemon</text>
+      <text class="d-note" x="32" y="536">The same harness on your laptop. A private session never touches a pod.</text>
+      <text class="d-note" x="32" y="558">Offered for steering, what it says passes through the plane unsealed, and the plane keeps none of it.</text>
+    </svg></div>
+    <p class="link"><a href="docs/how-it-works/#the-plane-and-the-pods">How it works: the plane and the pods</a></p>
+  </figure>
+
+  <figure class="diagram">
+    <h3>A profile is the configuration</h3>
+    <p>Usually each laptop decides its own model, tools and approvals. On a team's plane an administrator decides them once, in a profile and the bundle it follows, and each session is pinned to the bundle version it started on, so an audit can say months later which agents and tools applied to a turn.</p>
+    <div class="scroll"><svg class="dg" viewBox="0 0 1120 500" role="img" aria-label="Who writes what: the cluster admin's TroupePolicy is the ceiling; the team admin's profile and bundle is versioned; the repository's .troupe and your own config layer on top on a laptop. The pod enforces the profile and the session remembers which version it ran with.">
+      <text class="d-micro" x="0" y="12">WHO WRITES WHAT</text>
+      <rect class="s-panel" x="0.5" y="24.5" width="300" height="70"/>
+      <text class="d-micro" x="16" y="44">CLUSTER ADMIN</text><text class="d-sub" x="16" y="66">TroupePolicy</text><text class="d-code f-label" x="16" y="86">IMAGES · EGRESS · REPLICAS · CPU</text>
+      <rect class="s-panel" x="0.5" y="104.5" width="300" height="70"/>
+      <text class="d-micro" x="16" y="124">TEAM ADMIN</text><text class="d-sub" x="16" y="146">profile + bundle</text><text class="d-code f-label" x="16" y="166">MODEL · SIZE · AGENTS · SKILLS · MCP</text>
+      <rect class="s-panel" x="0.5" y="184.5" width="300" height="70"/>
+      <text class="d-micro" x="16" y="204">THE REPOSITORY</text><text class="d-sub" x="16" y="226">.troupe/</text><text class="d-code f-label" x="16" y="246">CONFIG · AGENTS · SKILLS · AGENTS.md</text>
+      <rect class="s-panel" x="0.5" y="264.5" width="300" height="70"/>
+      <rect class="s-localmark" x="0" y="264" width="3" height="71"/>
+      <text class="d-micro f-local" x="16" y="284">YOU</text><text class="d-sub" x="16" y="306">~/.config/troupe</text><text class="d-code f-label" x="16" y="326">CONFIG · MCP · SKILLS · COMMANDS</text>
+      <text class="d-micro" x="0" y="368">LOCK: A REPO'S RISKY KEYS COUNT</text>
+      <text class="d-micro" x="0" y="386">ONLY ONCE YOU TRUST IT</text>
+      <text class="d-code f-m" x="0" y="406">approvals · endpoints · keys · mcp · paths</text>
+
+      <rect class="s-frame" x="340.5" y="24.5" width="330" height="30"/>
+      <text class="d-micro" x="505" y="44" text-anchor="middle">CEILING · NOTHING BELOW MAY EXCEED IT</text>
+      <path class="s-line" d="M301 59 H320 V40 H336" marker-end="url(#arrow)"/>
+      <rect class="s-panel" x="340.5" y="70.5" width="330" height="200"/>
+      <rect class="s-runmark" x="340" y="70" width="3" height="201"/>
+      <text class="d-micro f-run" x="360" y="94">PROFILE · build</text>
+      <text class="d-micro" x="360" y="124">IMAGE</text><text class="d-code f-pri" x="460" y="124">release</text>
+      <text class="d-micro" x="360" y="150">MODEL</text><text class="d-code f-pri" x="460" y="150">gateway/glm-5.2</text>
+      <text class="d-micro" x="360" y="176">BUNDLE</text><text class="d-code f-pri" x="460" y="176">v3</text>
+      <text class="d-micro" x="360" y="202">STORAGE</text><text class="d-code f-pri" x="460" y="202">team volume · rw</text>
+      <text class="d-micro" x="360" y="228">EGRESS</text><text class="d-code f-pri" x="460" y="228">3 hosts</text>
+      <rect class="s-chip" x="360.5" y="240.5" width="28" height="18"/><text class="d-code f-sec" x="374" y="254" text-anchor="middle">v1</text>
+      <rect class="s-chip" x="392.5" y="240.5" width="28" height="18"/><text class="d-code f-sec" x="406" y="254" text-anchor="middle">v2</text>
+      <rect class="s-runkey" x="424" y="240" width="29" height="19"/><text class="d-code f-inv" x="438" y="254" text-anchor="middle">v3</text>
+      <text class="d-code f-label" x="464" y="254">APPEND-ONLY · ROLLBACK = v4</text>
+      <path class="s-line" d="M301 139 H336" marker-end="url(#arrow)"/>
+      <text class="d-small f-sec" x="340" y="292">The bundle is one hashed, immutable document per version.</text>
+
+      <rect class="s-panel" x="340.5" y="310.5" width="330" height="96"/>
+      <text class="d-micro" x="356" y="332">ON A LAPTOP: THE SAME, UNDER YOUR LAYERS</text>
+      <rect class="s-chip" x="356.5" y="344.5" width="62" height="20"/><text class="d-code f-sec" x="387" y="359" text-anchor="middle">built-in</text>
+      <rect class="s-chip" x="422.5" y="344.5" width="52" height="20"/><text class="d-code f-sec" x="448" y="359" text-anchor="middle">bundle</text>
+      <rect class="s-localchip" x="478.5" y="344.5" width="34" height="20"/><text class="d-code f-local" x="495" y="359" text-anchor="middle">you</text>
+      <rect class="s-chip" x="516.5" y="344.5" width="38" height="20"/><text class="d-code f-sec" x="535" y="359" text-anchor="middle">repo</text>
+      <rect class="s-chip" x="558.5" y="344.5" width="46" height="20"/><text class="d-code f-sec" x="581" y="359" text-anchor="middle">.local</text>
+      <rect class="s-chip" x="608.5" y="344.5" width="30" height="20"/><text class="d-code f-sec" x="623" y="359" text-anchor="middle">env</text>
+      <rect class="s-chip" x="642.5" y="344.5" width="24" height="20"/><text class="d-code f-sec" x="654" y="359" text-anchor="middle">cli</text>
+      <text class="d-micro" x="356" y="392">LATER WINS · MAPS MERGE BY KEY</text>
+      <path class="s-line" d="M301 219 H320 V350 H336" marker-end="url(#arrow)"/><path class="s-line" d="M301 299 H320"/>
+
+      <rect class="s-panel" x="720.5" y="70.5" width="400" height="120"/>
+      <text class="d-micro f-run" x="740" y="94">THE POD ENFORCES IT</text>
+      <text class="d-small" x="740" y="120">NetworkPolicy from egress</text>
+      <text class="d-small" x="740" y="140">secrets injected, never in the doc</text>
+      <text class="d-small" x="740" y="160">tool allowlist at discovery</text>
+      <text class="d-small" x="740" y="180">bundle hash verified before use</text>
+      <rect class="s-panel" x="720.5" y="210.5" width="400" height="110"/>
+      <text class="d-micro f-run" x="740" y="234">THE SESSION REMEMBERS IT</text>
+      <text class="d-small" x="740" y="262">A new version is for new sessions.</text>
+      <text class="d-small" x="740" y="282">Retire v3 and it moves at its next</text>
+      <text class="d-small" x="740" y="302">wake, with a config_upgraded event.</text>
+      <path class="s-accent" d="M671 130 H716" marker-end="url(#arrow-accent)"/>
+      <path class="s-accent" d="M671 250 H716" marker-end="url(#arrow-accent)"/>
+      <text class="d-micro" x="720" y="356">A GRANT MAY NARROW IT: ENTITLEMENTS</text>
+      <text class="d-code f-m" x="720" y="374">which agents, skills, servers</text>
+      <text class="d-micro" x="720" y="404">GITOPS OPTIONAL · PROFILE AS A COMMIT</text>
+      <text class="d-code f-m" x="720" y="422">pending until the resource catches up</text>
+
+      <path class="s-hair" d="M0 448 H1120"/>
+      <text class="d-sub" x="0" y="482">Configuration is a fact about the session, not about whose laptop it ran on.</text>
+    </svg></div>
+    <p class="link"><a href="docs/how-it-works/sessions-and-profiles/#policy-profile-bundle">How it works: policy, profile, bundle</a></p>
+  </figure>
+</section>
+
+<section class="act wrap" id="not-for-you" aria-labelledby="not-h">
+  <p class="label">// When you do not need it</p>
+  <h2 id="not-h">When you do not need it</h2>
+  <dl class="rules">
+    <dt>You work alone on one machine.</dt>
+    <dd>The daemon and a client are the whole product for you, and a plane adds nothing you would use. Install them and skip the rest.</dd>
+    <dt>Nothing you do needs to outlive the terminal,</dt>
+    <dd>and the agent CLI you use does what you want. Troupe's differences are about where work lives and who can see it; if neither matters to you, switching buys little.</dd>
+    <dt>You want a hosted service.</dt>
+    <dd>There is nothing to sign up for, and a plane is yours to run.</dd>
+    <dt>You want a sandbox on your laptop.</dt>
+    <dd>On your machine a command runs as you once you allow it, outside any sandbox unless the session has a mount besides its workspace and bubblewrap is installed. On a pod every command runs in bubblewrap, behind the profile's network policy.</dd>
+    <dt>You need a stable 1.0.</dt>
+    <dd>Releases are betas, and the binaries are not code-signed (<a href="https://github.com/it-minds/troupe/issues/656">#656</a>), though every release's manifest is signed with the release key and checked before anything installs.</dd>
+  </dl>
+  <p class="more"><a href="docs/evaluate/should-we/">Should we, and when not</a></p>
+</section>
+
+<section class="act wrap" id="install" aria-labelledby="install-h">
+  <p class="label">// Install</p>
+  <h2 id="install-h">Install</h2>
+  <div class="paths">
+    <div class="path">
+      <div class="cmd-head"><span>On Linux or macOS</span><button class="copy" type="button" hidden>Copy</button></div>
+      <pre class="cmd"><code data-quick-start="sh"><!--inject:quick-start:sh--></code></pre>
+    </div>
+    <div class="path">
+      <div class="cmd-head"><span>On Windows, in PowerShell</span><button class="copy" type="button" hidden>Copy</button></div>
+      <pre class="cmd"><code data-quick-start="powershell"><!--inject:quick-start:powershell--></code></pre>
+    </div>
+    <div class="path">
+      <div class="cmd-head"><span>The desktop app, unsigned for now</span></div>
+      <p><code>--gui</code> (<code>-Gui</code>) adds the desktop app. The programs carry no Apple or Microsoft signature yet.</p>
+      <p class="dl"><a href="https://github.com/it-minds/troupe/releases/latest">From the latest release</a> <span>Windows x64-setup.exe or .msi &middot; macOS universal .dmg &middot; Linux .AppImage, .deb or .rpm</span></p>
+      <p><a href="docs/quick-start/#1-install">Past the operating system's warning</a></p>
+    </div>
+  </div>
+  <p class="then">Then, in a new terminal, <code>troupe config</code> sets up a model and <code>troupe</code> in a project directory opens a session.</p>
+</section>
+
+<section class="act wrap" id="doors" aria-labelledby="doors-h">
+  <h2 class="vh" id="doors-h">Where next</h2>
+  <p class="ghost"><svg aria-hidden="true"><use href="#mask-sm"/></svg><span>A session on a pod keeps going with no client attached, sleeps when idle and wakes when opened.</span></p>
+  <p class="curtain"><span aria-hidden="true">&#9680;</span> the ghost light stays on</p>
+  <nav class="doors" aria-label="Where next">
+    <a class="door primary" href="docs/evaluate/should-we/">Evaluate it</a>
+    <a class="door" href="docs/">Reference</a>
+  </nav>
+</section>
+
+</main>
+
+<footer class="foot wrap">
+  <a href="https://github.com/it-minds/troupe">GitHub</a>
+  <a href="https://github.com/it-minds/troupe/blob/main/LICENSE">Apache-2.0</a>
+  <span>Figtree, DM Mono and VT323, under the SIL Open Font License: <a href="fonts/figtree-OFL.txt">Figtree</a> <a href="fonts/dm-mono-OFL.txt">DM Mono</a> <a href="fonts/vt323-OFL.txt">VT323</a></span>
+</footer>
+
+</body>
+</html>

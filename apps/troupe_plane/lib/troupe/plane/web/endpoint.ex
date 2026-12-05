@@ -19,18 +19,18 @@ defmodule Troupe.Plane.Web.Endpoint do
   # nothing but this release's own files runs on this origin.
   plug(Troupe.Plane.Web.CSP)
 
-  # The brand, and the theme the front page is painted in. `theme.css` is generated from
-  # the Signal kit by `mix troupe.theme`; `brand/` is the mask, as SVG for the page and
-  # as the two bitmap formats a favicon cannot avoid. `webfonts.js` switches the webfonts
-  # on, rather than an `onload` attribute, because the origin runs no inline script.
-  # Generated assets change only when the release does, and the document names them with
-  # the release's version, so a year is safe and a reload is not a re-download.
+  # What the plane's own pages are drawn with. `themes.css` is the homepage's four themes,
+  # which `pnpm tokens` in clients/gui writes here too; `fonts/` the homepage's fonts and
+  # their licences; `theme.js` remembers the reader's choice of theme, from a file because
+  # the origin runs no inline script; `brand/` the mask's bitmaps and favicons. Their names
+  # carry no version and an upgrade can change them, so a browser asks again each time and
+  # the ETag makes an unchanged file a 304 rather than a download.
   plug(Plug.Static,
     at: "/static",
     from: :troupe_plane,
     gzip: false,
-    only: ~w(theme.css brand webfonts.js),
-    cache_control_for_etags: "public, max-age=31536000, immutable"
+    only: ~w(themes.css theme.js fonts brand),
+    cache_control_for_etags: "public, no-cache"
   )
 
   plug(Plug.RequestId)

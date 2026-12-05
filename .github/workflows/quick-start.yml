@@ -1,4 +1,4 @@
-# The quick start, run the way a reader runs it (docs/quick-start.md, Decision 740): every
+# The quick start, run the way a reader runs it (docs/quick-start.md): every
 # block the page marks with `<!-- quick-start -->`, `<!-- quick-start: sh -->` or
 # `<!-- quick-start: powershell -->`, in order, as one script, from the installers a reader
 # downloads from the latest release. The `sh` blocks run in `sh` on Ubuntu, the
@@ -8,10 +8,10 @@
 # What it cannot run, the page says too: a real model (`TROUPE_PROVIDER=fake` answers from
 # a script, so every command runs and only the model's reply is canned), the terminal UI
 # (it needs a person at a terminal), macOS (`native.yml` smoke-tests those builds), and a
-# plane. It also checks that the README's quick start, and the site's front page's, is the
-# page's, word for word, and that the README's protocol badge names PROTOCOL.md's version.
+# plane. It also checks that the install commands on the site's home page, as built, are the
+# page's, byte for byte, and that the README's protocol badge names PROTOCOL.md's version.
 #
-# A pull request that changes the page, either README or this file runs it; so does every
+# A pull request that changes the page, the home page, the README or this file runs it; so does every
 # night, because what can break it without a change here is a release. By hand, `version`
 # installs another release instead of the latest, a pre-release included.
 name: quick-start
@@ -20,10 +20,12 @@ on:
   pull_request:
     paths:
       - README.md
-      - docs/README.md
+      - homepage/**
       - PROTOCOL.md
       - docs/quick-start.md
       - scripts/quick-start-blocks
+      - scripts/homepage.py
+      - scripts/site-build
       - .github/workflows/quick-start.yml
   schedule:
     - cron: "23 4 * * *"
@@ -57,22 +59,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: The READMEs' quick start is the page's, and the protocol badge is PROTOCOL.md's
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: The home page's install commands are the quick start's, and the protocol badge is PROTOCOL.md's
         run: |
-          # The repository's front page and the site's (docs/README.md) both show the install.
-          for front in README.md docs/README.md; do
-            for shell in sh powershell; do
-              page=$(sh scripts/quick-start-blocks docs/quick-start.md "$shell")
-              readme=$(sh scripts/quick-start-blocks "$front" "$shell")
-              if [ -z "$page" ] || [ -z "$readme" ]; then
-                echo "::error::docs/quick-start.md and $front must each mark a block for $shell"; exit 1
-              fi
-              case "$page" in
-                *"$readme"*) ;;
-                *) echo "::error file=$front::$front's $shell block is not the quick start's, word for word"; exit 1 ;;
-              esac
-            done
+          # The home page is built from the quick start's marked blocks, and what it shows is
+          # read back out of the built page and held to them.
+          for shell in sh powershell; do
+            if [ -z "$(sh scripts/quick-start-blocks docs/quick-start.md "$shell")" ]; then
+              echo "::error::docs/quick-start.md must mark a block for $shell"; exit 1
+            fi
           done
+          python scripts/site-build --homepage-only --check-quick-start --out "$RUNNER_TEMP/site"
           version=$(sed -n '1s/^# The Troupe protocol, version \([0-9][0-9]*\)$/\1/p' PROTOCOL.md)
           if [ -z "$version" ] || ! grep -qF "badge/protocol-v$version-" README.md; then
             echo "::error file=README.md::the protocol badge does not say v$version, PROTOCOL.md's version"; exit 1

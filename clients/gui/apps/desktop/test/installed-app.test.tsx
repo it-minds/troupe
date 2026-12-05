@@ -49,14 +49,20 @@ async function card(): Promise<void> {
 
 const section = (): HTMLElement | null => document.querySelector<HTMLElement>("section.install");
 
-/** What a browser that offers to install the app fires as the page loads. */
-function offer(outcome: "accepted" | "dismissed"): { prompted: () => boolean } {
+/**
+ * What a browser that offers to install the app fires as the page loads. The page takes the
+ * offer (prevents the browser's own bar) wherever it hears it; in the desktop shell nothing
+ * listens, so `heard: false` makes no claim there. A listener left on `window` by an earlier
+ * test in this file is not removed by `vi.resetModules`, so the shell case must not depend
+ * on one being absent either.
+ */
+function offer(outcome: "accepted" | "dismissed", { heard = true } = {}): { prompted: () => boolean } {
   let prompted = false;
   const e = new Event("beforeinstallprompt", { cancelable: true }) as Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
   e.prompt = async () => void (prompted = true);
   e.userChoice = Promise.resolve({ outcome });
   window.dispatchEvent(e);
-  expect(e.defaultPrevented).toBe(true);
+  if (heard) expect(e.defaultPrevented).toBe(true);
   return { prompted: () => prompted };
 }
 
@@ -101,7 +107,7 @@ describe("the install card", () => {
     window.troupe = { name: "Test shell", version: "0" };
     media.set("(display-mode: standalone)", true);
     await card();
-    offer("accepted");
+    offer("accepted", { heard: false });
     await new Promise((r) => setTimeout(r, 20));
     expect(section()).toBeNull();
     unmount?.();

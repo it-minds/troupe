@@ -51,7 +51,8 @@ defmodule Troupe.Plane.NewsTest do
       assert event.subject_id == news["id"]
       assert event.detail["title"] == %{"from" => nil, "to" => "Maintenance on Friday"}
       assert event.detail["body_bytes"] == %{"from" => nil, "to" => 15}
-      refute inspect(event.detail) =~ "18:00"
+      refute Map.has_key?(event.detail, "body")
+      refute inspect(event.detail) =~ "From **"
 
       # It says what it takes, so a client asks only a plane that has it.
       assert %{"result" => %{"capabilities" => %{"news" => true}}} =

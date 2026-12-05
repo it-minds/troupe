@@ -18,7 +18,7 @@ defmodule Troupe.Plane.Web.AdminMoved do
 
   import Plug.Conn
 
-  alias Troupe.Plane.Web.Index
+  alias Troupe.Plane.Web.{Index, Page}
 
   # The LiveView console's pages, by the area of the console that does what each did.
   @areas %{
@@ -104,28 +104,31 @@ defmodule Troupe.Plane.Web.AdminMoved do
   end
 
   # The words the front page's console door has for a plane without a console, as a page
-  # of their own, with the one door that is still here. Styled by attribute and not by a
-  # stylesheet: the console's stylesheets went with the console, and the page is short.
+  # of their own in the plane's shell, so it wears the front page's look and names the
+  # pages that are still here.
   defp no_console do
-    """
-    <!DOCTYPE html>
-    <html lang="en"><head><meta charset="utf-8"><title>troupe</title></head>
-    <body style="font: 14px/1.6 ui-monospace, monospace; padding: 2rem; max-width: 44rem;">
-      <h1 style="font-size: 1rem;">This plane has no console</h1>
-      <p>
-        It is administered with <code>troupe admin</code>, over <code>POST /rpc</code>, or
-        with the admin MCP tools at <code>POST /mcp</code>: the same methods, the same
-        token, the same permissions.
-      </p>
-      <p>
-        When the identity provider cannot let anybody in, the break-glass door is
-        <code>POST /auth/breakglass</code> with the deployment's token, which
-        <code>troupe admin</code> uses; <code>/.well-known/troupe</code> says whether this
-        plane has one.
-      </p>
-      <p style="opacity: 0.75;"><a href="/">This plane</a> · <a href="/docs">What it is</a></p>
-    </body></html>
-    """
+    Page.render(
+      title: "This plane has no console",
+      description: "How a Troupe plane without the console is administered.",
+      nav: :none,
+      body: """
+      <div class="act wrap coda plain">
+        <p class="label">// Administering this plane</p>
+        <h1 class="headline">This plane has no console</h1>
+        <p class="body-lede">
+          It is administered with <code>troupe admin</code>, over <code>POST /rpc</code>, or
+          with the admin MCP tools at <code>POST /mcp</code>: the same methods, the same
+          token, the same permissions.
+        </p>
+        <p class="note">
+          When the identity provider cannot let anybody in, the break-glass door is
+          <code>POST /auth/breakglass</code> with the deployment's token, which
+          <code>troupe admin</code> uses; <code>/.well-known/troupe</code> says whether this
+          plane has one.
+        </p>
+      </div>
+      """
+    )
   end
 
   defp escape(value), do: value |> Plug.HTML.html_escape() |> to_string()

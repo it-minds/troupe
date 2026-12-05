@@ -668,6 +668,7 @@ export function App(): JSX.Element {
         planeUrl={planeUrl}
         offline={offline}
         localOnly={localOnly}
+        docs={offers.docs}
         notice={
           <>
             {appBanner}

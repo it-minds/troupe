@@ -17,6 +17,7 @@ export const MARK = {
   seam: "M24 8 L24 42",
   /** Drop the seam line below 32px and let the colour change be the seam. */
   seamMinSize: 32,
+  seamStroke: "1.4",
   stroke: { lg: "2.6", md: "3", sm: "3.4" },
   lightDirection: "right",
 } as const;

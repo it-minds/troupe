@@ -430,7 +430,7 @@
       "maximum": 1
     },
     "full_send": {
-      "description": "No budget warnings: an agent nearing a limit says nothing until the limit stops it. `troupe --full-send` sets it for one run.",
+      "description": "Lifts the limits and their warnings: an agent makes its next call without asking and says nothing as a limit nears. A tool that fails ten times in a row still stops the turn. `troupe --full-send` sets it for one run.",
       "default": false,
       "type": [
         "boolean",
@@ -446,7 +446,7 @@
       ]
     },
     "auto_approve": {
-      "description": "Run every tool call without asking. Off, a write, an edit or a shell command waits until a person allows it, once or for the rest of the session, or denies it. Read from a project's file only in a trusted workspace.",
+      "description": "Run every tool call without asking. Off, a call that asks (a write, an edit, a shell command and others) waits until a person allows it, once or for the rest of the session, or denies it. Read from a project's file only in a trusted workspace.",
       "default": false,
       "type": [
         "boolean",

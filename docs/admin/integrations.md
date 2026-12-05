@@ -40,7 +40,7 @@ check. Authentik specifically: [authentik.md](authentik.md).
 
 | Piece | Requirement |
 |---|---|
-| **Transit** at `transit`, key `troupe-session-tokens`, `ecdsa-p256`, not exportable | the plane signs plane tokens with it, and the assertions that [name the person behind an MCP call](mcp-acting-for.md), and publishes every key version as its JWKS; trim an old version no sooner than ten minutes after a rotation |
+| **Transit** at `transit`, key `troupe-session-tokens`, `ecdsa-p256`, not exportable | the plane signs plane tokens with it, and the assertions that [name the person behind an MCP call](mcp-identity.md#naming-the-person-behind-a-call), and publishes every key version as its JWKS; trim an old version no sooner than ten minutes after a rotation |
 | **Transit** key `troupe-plane-signing`, `ed25519`, made by the plane on first use | the plane signs the version policy and the organisation's document with it, served at `/.well-known/troupe-signing-key`; machines pin it at sign-in. The console's Integrations shows its fingerprint and rotates it |
 | **KV v2** at `secret` | per-session data keys at `troupe/teams/<team>/sessions/<id>`, and a private session's at `troupe/people/<name>/sessions/<id>`; erasure deletes the metadata path so every version goes |
 | **Kubernetes auth** at `kubernetes`, with a **reviewer JWT** (a ServiceAccount bound to `system:auth-delegator`) | without one every login is `permission denied` and nothing says why |
@@ -124,24 +124,22 @@ endpoint, and, for models that endpoint does not price, `llm.prices`.
   name one, the stream's counts, since it is what the gateway wrote to its own spend log.
   A LiteLLM gateway therefore needs no `llm.prices` for the models it prices. A gateway
   that names no cost either way is priced from the profile's `llm.prices`, marked
-  `priced_locally`. Without any the cost is 0, the pod's log says so once a session, and
-  without an id the id is synthetic.
-- `mix troupe.ledger.reconcile` compares a window of recorded usage with the gateway's
-  `GET /spend/logs` by request id and exits non-zero over 1 000 000 micros of drift. It
-  reads `:troupe_plane, :gateway` (`base_url` or `spend_url`, and `key`), which no
-  configuration here sets, so it answers `:no_gateway_configured` until someone does.
+  `priced_locally`. Without any the cost is 0 ([unpriced calls](budgets.md#unpriced-calls)),
+  and without an id the id is synthetic.
+- `mix troupe.ledger.reconcile` checks the ledger against the gateway
+  ([budgets.md](budgets.md#the-reconcile)).
 
 ## 6. Kubernetes
 
 | Item | Requirement |
 |---|---|
 | CNI | one that enforces NetworkPolicy (kind's does not, silently); Cilium for egress by hostname |
-| Version | ≥ 1.30 for `ValidatingAdmissionPolicy`; `admission.install: false` leaves the operator's check alone. CI validates the chart against 1.31 |
-| CRDs | installed by Helm once and never upgraded: apply `charts/troupe/crds/` on every upgrade |
-| ingress-nginx | 3600 s proxy timeouts and a 16m body ([installing.md §6](installing.md#6-a-worked-example-on-managed-services)); name its namespace in `operator.ingressNamespace`, which the operator labels `troupe.dev/ingress=true` |
+| Version | the floor is in [installing.md §0](installing.md#0-before-the-first-command). `admission.install: false` leaves the operator's check alone. CI validates the chart against 1.31 |
+| CRDs | applied by hand on every upgrade ([upgrading.md §2](upgrading.md#2-the-crds)) |
+| ingress-nginx | 3600 s proxy timeouts and a 16m body ([installing.md §6](installing.md#6-a-worked-example-on-managed-services)); name its namespace in `operator.ingressNamespace` ([installing.md §0](installing.md#0-before-the-first-command)) |
 | cert-manager | a ClusterIssuer, `letsencrypt` in the example: HTTP-01, one certificate per pod hostname, no wildcard |
 | Storage classes | a block class (`ReadWriteOnce`) for pod disks, a file-storage class (`ReadWriteMany`) for team volumes, and one for OpenBao's Raft volume; the policy lists what profiles may name |
-| Nodes | what bubblewrap needs, since every command on a pod runs in it and a pod that cannot start it refuses every command (Decisions 832 and 890): unprivileged user namespaces, the chart's seccomp profile and, where nodes enforce AppArmor, its AppArmor profile, and user namespaces for pods (Kubernetes 1.33+, containerd 2.0+, Linux 6.3+, storage that takes idmapped mounts) ([installing.md §0](installing.md#0-before-the-first-command)) |
+| Nodes | what bubblewrap needs, since every command on a pod runs in it: [installing.md §0](installing.md#0-before-the-first-command) lists it and [worker-sandbox.md](worker-sandbox.md) says what each part allows and how to check a cluster |
 
 ## 7. MCP
 
@@ -176,10 +174,10 @@ plane token.
 | Endpoints | `/scim/v2/Users[/:id]` and `/scim/v2/Groups[/:id]`: create, list with a filter, replace, patch, delete. `GET /scim/v2/ServiceProviderConfig` (RFC 7643 §5) says what the service does: patch supported, bulk not, a filter supported with at most 200 resources a page, `changePassword`, sort and ETags not, the bearer token. `GET /scim/v2/ResourceTypes[/:id]` lists `User` and `Group` |
 | Token | minted on the console's Sign-in screen (`admin.scim.rotate`, shown once, kept as a salted hash), or the deployment's `TROUPE_SCIM_TOKEN`. Either opens the door; neither, and every request is 401 |
 | Status | `admin.scim.get`: the last authorised request; `teams_from_groups` (off by default) makes a pushed group a team |
-| Semantics | the subject is `externalId`, else `userName`, and must match the claim `subject_claim` names (`oid` for Entra, [§1](#1-identity-provider-oidc)); a resource is addressed by the `id` the plane answered with; a push replaces a group's members, a PATCH adds and removes them; a push or a PATCH setting `active` to false deactivates the person, keeps the row and stops the principals they sponsor; a push that finds nobody under its subject but somebody under its `externalId` updates that person when their email or `userName` agrees with the push's, so a plane holds one row per `externalId`, and is refused `409` (`uniqueness`) when neither does, audited as `person.adopt_refused` and listed by `admin.identity.duplicates`, as is a push onto a row a sign-in made under the value while another row holds the `externalId`, `409` naming both ([Decision 906](../decisions/0906-adoption-needs-an-email-or-username-that-agrees-and-the-control-port-takes-tls-only-by-default.md)); a replace (`PUT`) changes the person at its id, and one naming another subject is refused (`mutability`); a subject starting `removed:` or `svc:` is refused (`invalidValue`); deleting a user removes the row and leaves a tombstone: their sessions turn read-only under a "removed person" owner, they administer nothing, the principals they sponsor stop, no trigger's `notify` names them, their spend is counted under the tombstone, and the audit trail keeps their name; somebody pushed later under the same subject is new. Deleting a group removes it and disables a team drawn from it alone ([Decision 899](../decisions/0899-one-row-per-person-and-scim-delete-removes.md)) |
+| Semantics | the subject is `externalId`, else `userName`, and must match the claim `subject_claim` names (`oid` for Entra, [§1](#1-identity-provider-oidc)); a resource is addressed by the `id` the plane answered with; a push replaces a group's members, a PATCH adds and removes them; a push or a PATCH setting `active` to false deactivates the person, keeps the row and stops the principals they sponsor; a push that finds nobody under its subject but somebody under its `externalId` updates that person when their email or `userName` agrees with the push's, so a plane holds one row per `externalId`, and is refused `409` (`uniqueness`) when neither does, audited as `person.adopt_refused` and listed by `admin.identity.duplicates`, as is a push onto a row a sign-in made under the value while another row holds the `externalId`, `409` naming both; a replace (`PUT`) changes the person at its id, and one naming another subject is refused (`mutability`); a subject starting `removed:` or `svc:` is refused (`invalidValue`); deleting a user removes the row and leaves a tombstone: their sessions turn read-only under a "removed person" owner, they administer nothing, the principals they sponsor stop, no trigger's `notify` names them, their spend is counted under the tombstone, and the audit trail keeps their name; somebody pushed later under the same subject is new. Deleting a group removes it and disables a team drawn from it alone |
 | Answers | as RFC 7644 has them: a create `201` with the resource and its `Location`, a replace or a user's PATCH `200` with the resource, a group's PATCH and a delete `204`, and an `id` the plane does not have `404`. A `POST` of somebody the plane already knows, such as a person who signed in before their first push, updates them and is still `201` |
 | Filter | one `<attribute> eq "<value>"`: `userName` (in any case) or `externalId` on users, `displayName` (in any case) or `externalId` on groups; anything else is refused with `invalidFilter`. `excludedAttributes=members` leaves a group's members out |
-| PATCH | `add`, `replace` and `remove`, with a path or a value object, as RFC 7644 and Entra write them (`Replace`, `"False"`, `members[value eq "<id>"]`). It changes what a push would: a user's `userName`, `externalId`, `displayName`, email and `active`, a group's `displayName` and members; other attributes are accepted and ignored. One it cannot apply is refused whole with SCIM's error body and a 400, and so is one that would key a person on another subject (Decision 754) |
+| PATCH | `add`, `replace` and `remove`, with a path or a value object, as RFC 7644 and Entra write them (`Replace`, `"False"`, `members[value eq "<id>"]`). It changes what a push would: a user's `userName`, `externalId`, `displayName`, email and `active`, a group's `displayName` and members; other attributes are accepted and ignored. One it cannot apply is refused whole with SCIM's error body and a 400, and so is one that would key a person on another subject |
 | Not supported | pagination (a filtered list answers its first 200 with `totalResults` counting every match; an unfiltered one answers every resource), sort, bulk, ETags, `/Schemas` |
 | Without SCIM | sign-in builds the same rows from the group claim; a person who has left is only noticed at their next sign-in |
 

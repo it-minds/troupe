@@ -43,10 +43,8 @@ answered <status>`, and the subscription is kept. A person sees their own on
    Android and desktop use `fcm.googleapis.com`, Firefox `updates.push.services.mozilla.com`,
    Safari `*.push.apple.com`, and Edge on Windows may use `*.notify.windows.com`. A push is
    held to everything a trigger's `notify_url` is
-   ([egress-allowlist.md](../egress-allowlist.md)): on the egress allowlist
-   (`policy.allowedEgress`) where the plane has a policy, never loopback, link-local or a
-   metadata address, checked again at send and sent to the address that check passed, with
-   no redirect followed. Allow only the services your people's browsers use; a browser whose
+   ([security.md](security.md#what-it-never-does)), and so must be on the egress allowlist
+   (`policy.allowedEgress`) where the plane has a policy. Allow only the services your people's browsers use; a browser whose
    service is not allowed subscribes, and is sent nothing, which the plane logs.
 2. **Grant the key.** The plane's role needs `troupe-plane-web-push`
    ([openbao.md](openbao.md#troupe-plane-web-push)): make and read the key, sign with it. The

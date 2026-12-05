@@ -8,24 +8,17 @@ import { useState } from "react";
 import type { JSX } from "react";
 import { setupKinds } from "@troupe/client";
 import type { SetupKind } from "@troupe/client";
-import { shell } from "../../shell";
+import { openDocs, useDocsOf } from "../docs";
 import { Actions, StepFrame } from "./Step";
 import type { StepProps } from "./Step";
 
-/** The documentation site, built from the repository's docs/ (mkdocs.yml's site_url). */
-const DOCS_URL = "https://it-minds.github.io/troupe/";
-
-/** The documentation, in the browser: a webview does nothing useful with a plain link. */
-function DocsLink(): JSX.Element {
-  const open = (): void => {
-    const external = shell()?.openExternal;
-    if (external) void external(DOCS_URL);
-    else globalThis.open?.(DOCS_URL, "_blank", "noopener,noreferrer");
-  };
+/** The way to the documentation: the plane's own where the first run named one, the public site otherwise. */
+function DocsLink({ url }: { url: string | null }): JSX.Element | null {
+  if (!url) return null;
   return (
     <p className="micro">
       Everything else, from configuration to running Troupe for a team, is in{" "}
-      <button type="button" className="link" onClick={open}>
+      <button type="button" className="link" onClick={() => openDocs(url)}>
         the documentation
       </button>
       .
@@ -44,6 +37,8 @@ function providerWords(provider: Record<string, unknown> | undefined, kinds: rea
 
 export function Finish({ flow, busy, error, onAnswer, onBack }: StepProps): JSX.Element {
   const plane = flow.answers.where?.["choice"] === "plane";
+  const planeUrl = plane ? ((flow.answers.where?.["plane_url"] as string | null) ?? null) : null;
+  const docs = useDocsOf(planeUrl);
   const [prompt, setPrompt] = useState<string>(flow.suggested_prompt ?? "");
   const provider = flow.answers.provider;
   const models = flow.answers.models;
@@ -67,7 +62,7 @@ export function Finish({ flow, busy, error, onAnswer, onBack }: StepProps): JSX.
           <dt>Plane</dt>
           <dd className="mono micro">{url ?? "the address the sign-in screen asks for"}</dd>
         </dl>
-        <DocsLink />
+        <DocsLink url={docs} />
         <Actions busy={busy} next="Finish and sign in" busyLabel="Finishing…" onBack={onBack} onNext={() => onAnswer({})} />
       </StepFrame>
     );
@@ -121,7 +116,7 @@ export function Finish({ flow, busy, error, onAnswer, onBack }: StepProps): JSX.
         <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3} aria-label="What to ask first" />
       </label>
 
-      <DocsLink />
+      <DocsLink url={docs} />
 
       <Actions
         busy={busy}

@@ -116,6 +116,7 @@ jobs:
             gui:
               - clients/gui/**
               - apps/troupe_plane/priv/static/editor/**
+              - apps/troupe_plane/priv/static/themes.css
               - protocol/**
               - docs/releases/**
             vscode:

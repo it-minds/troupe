@@ -1,7 +1,7 @@
 /* Generated from clients/gui/docs/design/themes/afterglow.tokens.json by
    clients/gui/scripts/tokens.ts. Do not edit by hand: run `pnpm tokens` in clients/gui.
-   The product's default palette, for the site's front page (landing.css), under the
-   theme's two colour schemes. */
+   The product's default palette, for the documentation pages, under the theme's two
+   colour schemes. */
 
 [data-md-color-scheme="default"] {
   --bg-stage: #E9E0CB;

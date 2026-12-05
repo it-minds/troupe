@@ -7,7 +7,7 @@
 import type { Missing } from "./binary.js";
 
 /** The install instructions, for the button beside the sentence. */
-export const INSTALL_URL = "https://it-minds.github.io/troupe/quick-start/#1-install";
+export const INSTALL_URL = "https://it-minds.github.io/troupe/docs/quick-start/#1-install";
 
 /**
  * Where the extension, and so the terminal, runs: "on this computer", or the remote host as

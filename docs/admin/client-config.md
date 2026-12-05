@@ -25,7 +25,7 @@ in [docs/user/configuration.md](../user/configuration.md); the schema is
 ## Defaults and limits for people's machines
 
 An organisation can give the laptops of the people in it defaults, which a person's own
-settings win over, and limits, which nothing on the machine goes past (Decision 869). Both
+settings win over, and limits, which nothing on the machine goes past. Both
 are in one document, a `defaults:` section and an `enforced:` section, and it reaches a
 machine in one of two ways.
 

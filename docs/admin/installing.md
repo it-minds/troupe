@@ -14,14 +14,14 @@ plane and its own worker from one compose file, and names what that gives up.
 
 | | why | without it |
 | --- | --- | --- |
-| Kubernetes ≥ 1.30 | `ValidatingAdmissionPolicy` | the operator still refuses a bad profile; the cluster no longer does |
+| Kubernetes ≥ 1.33 | with the default `worker.userNamespaces: true`, each worker pod runs in a user namespace of its own (last row). `ValidatingAdmissionPolicy` alone needs 1.30 | below 1.30 the operator still refuses a bad profile and the cluster no longer does; below 1.33 see the last row |
 | `kubectl`, `helm` | everything below | — |
 | A CNI that enforces NetworkPolicy | a worker's isolation is a NetworkPolicy | **policies are accepted and enforced by nothing** (kind's default CNI) |
-| Cilium, optionally | egress by hostname: a worker reaches its allowlist and nothing else | a worker reaches any public host on 443 and 80, and the allowlist is checked at admission, not on the wire ([profiles-and-policy.md §4](profiles-and-policy.md#4-troupepolicy)) |
+| Cilium, optionally | egress by hostname: a worker reaches its allowlist and nothing else | what that means is in [profiles-and-policy.md §4](profiles-and-policy.md#4-troupepolicy) |
 | An ingress controller | how a client reaches a worker | sessions are created and cannot be attached to from outside |
 | Nodes that allow unprivileged user namespaces, and the chart's seccomp profile on them | every command on a pod runs in bubblewrap, which builds its sandbox from a user namespace ([the workers' sandbox](worker-sandbox.md#the-workers-seccomp-profile)) | a pod refuses every command, saying bubblewrap could not start |
 | Where nodes enforce AppArmor (Ubuntu's), the chart's AppArmor profile loaded on them | the runtime's default AppArmor profile, and Ubuntu's restriction on unprivileged user namespaces, stop bubblewrap ([the workers' sandbox](worker-sandbox.md#the-workers-apparmor-profile)) | a pod refuses every command, saying bubblewrap could not start; on nodes without AppArmor, `worker.appArmor.enabled: false` |
-| Kubernetes ≥ 1.33, containerd ≥ 2.0 (runc ≥ 1.2), Linux ≥ 6.3, storage that takes idmapped mounts | each worker pod runs in a user namespace of its own with its `/proc` unmasked, which bubblewrap's own `/proc` needs; the operator labels each worker namespace with the Pod Security level that takes ([the workers' sandbox](worker-sandbox.md#the-workers-user-namespaces)) | a worker pod is refused or does not start; with `worker.userNamespaces: false` it starts and refuses every command |
+| containerd ≥ 2.0 (runc ≥ 1.2), Linux ≥ 6.3, storage that takes idmapped mounts, and the Kubernetes version above | each worker pod runs in a user namespace of its own with its `/proc` unmasked, which bubblewrap's own `/proc` needs; the operator labels each worker namespace with the Pod Security level that takes ([the workers' sandbox](worker-sandbox.md#the-workers-user-namespaces)) | a worker pod is refused or does not start; with `worker.userNamespaces: false` it starts and refuses every command |
 
 Every worker admits HTTP only from a namespace labelled `troupe.dev/ingress=true`. Name
 the ingress controller's namespace in `operator.ingressNamespace` (`ingress-nginx` in the
@@ -29,6 +29,23 @@ example values) and the operator puts the label there and keeps it. Left empty, 
 is yours to put on, and until some namespace that runs a pod carries it each profile's
 `IngressNamespaceMissing` condition and the console's Overview say so, with the
 `kubectl label namespace` line.
+
+Four more things catch a first install out:
+
+- **The chart makes no Secret.** Every one in
+  [configuration.md Part D](configuration.md#part-d--secrets-the-chart-expects) must exist
+  in `troupe-system` first; `SecretMissing` on a profile names one a worker namespace lacks
+  and where it was looked for.
+- **Principals, settings, the audit trail and triggers live only in PostgreSQL**, and in
+  `gitops` mode a trigger's definition is the repository's. The session index can be rebuilt
+  from object storage; they cannot ([backup-restore.md](backup-restore.md#1-where-state-lives)).
+- **No metrics exporter, backup CronJob or OpenBao snapshot ships**
+  ([backup-restore.md](backup-restore.md#3-what-it-does-not-provide)).
+- **Nothing restarts a drained worker pod** on the current revision: after `admin.pod.drain`,
+  delete the pod ([profiles-and-policy.md §3](profiles-and-policy.md#3-upgrades-and-drains)).
+
+Read [security.md](security.md) before people install the clients: what Troupe does
+unasked, how releases are verified, and how to open the unsigned apps.
 
 ## 1. What Troupe does not run for you
 
@@ -38,7 +55,8 @@ read it as a worked example, not a production install.
 
 - **PostgreSQL**: one database and a role that owns it. A Helm hook Job migrates it.
 - **An object store**: one bucket, **with versioning on** — the one requirement here that
-  is not a preference, because erasure destroys prior versions.
+  is not a preference, because erasure destroys prior versions
+  ([integrations.md §4](integrations.md#4-object-storage-s3)).
 - **OpenBao** (or Vault): a transit mount for signing, a KV v2 mount, and a Kubernetes
   auth role or a token, carrying the policies in [openbao.md](openbao.md). The plane cannot
   write a policy itself; it checks what its role holds when it starts and on the console's
@@ -73,7 +91,7 @@ namespace exists before the chart (made for the Secrets of section 1, or for Ope
 Helm does not take over a namespace it did not make, and the install stops, saying so.
 Either way, uninstalling leaves the namespace and everything in it ([section 7](#7-uninstalling)).
 
-The CRDs go first because Helm does not upgrade CRDs it installed. Start from
+The CRDs go first ([why](upgrading.md#2-the-crds)). Start from
 `values.small.yaml` or `values.example.yaml` ([the overlays](configuration.md#the-overlays));
 what you cannot leave unset:
 
@@ -126,7 +144,7 @@ The build names the commit, time and version; if it is not what you deployed, th
 has not finished or the tag did not move.
 
 Besides the API, the plane's host serves `/`, the page a person gets when they are handed
-the URL, which says what this host is and the ways in; `/docs`, the concepts; `/console`, the
+the URL, which says what this host is, the ways in and the sign-in steps for this plane; `/docs`, which redirects to the documentation (`plane.docsUrl`, the public site by default, empty for none); `/console`, the
 console ([console.md](console.md)); `/admin`, which sends an old bookmark to the console; and `/healthz`, for Kubernetes. `plane.appUrl` says where the graphical client is
 (the chart's own at `/app` by default; a team with its own client sets `gui.enabled: false`
 and points it there), and `plane.cliUrl` where the terminal client is published (empty,
@@ -179,11 +197,11 @@ every value that has to be yours marked `CHANGE ME`. It assumes this shape:
 
 | Need | How | Why |
 | --- | --- | --- |
-| Kubernetes | a managed cluster, with Cilium as its CNI where that is offered | with Cilium the operator writes FQDN egress rules per profile; without it, egress to a named host is a wide CIDR rule |
+| Kubernetes | a managed cluster, with Cilium as its CNI where that is offered | egress by hostname ([profiles-and-policy.md §4](profiles-and-policy.md#4-troupepolicy)) |
 | PostgreSQL | the provider's managed PostgreSQL, point-in-time recovery on | the session index, ledger, audit trail and identity mirror |
 | Sealed session data | an S3-compatible object store, versioning **on** | erasure needs versioning |
 | Worker disks | a block-storage class, `ReadWriteOnce` | one volume per pod |
-| Team volumes | a file-storage class, `ReadWriteMany` | the only thing that needs it |
+| Team volumes | a file-storage class, `ReadWriteMany`, that takes idmapped mounts | the only thing that needs it. NFS does not take them, and most RWX file storage is NFS ([worker-sandbox.md](worker-sandbox.md#the-workers-user-namespaces)) |
 | Images | `ghcr.io/it-minds/troupe-*`, public | a mirror of your own names a pull secret |
 | Ingress and TLS | ingress-nginx behind the provider's load balancer, and cert-manager | in the cluster |
 | Keys | OpenBao, in the cluster | below |

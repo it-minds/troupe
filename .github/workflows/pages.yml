@@ -1,5 +1,6 @@
-# The documentation site: mkdocs.yml, built from `docs/` and the documents the nav names
-# elsewhere in the repository.
+# The site: the home page at the root and the documentation (mkdocs.yml, built from `docs/`
+# and the documents the nav names elsewhere in the repository) under /docs/, with a redirect
+# page for every address the site had before. scripts/site-build builds all of it.
 #
 # Every pull request builds it, whatever it touched and with no path filter: moving any
 # Markdown file can break a link on the site, and a check skipped by `paths:` stays
@@ -33,7 +34,7 @@ jobs:
           cache: pip
           cache-dependency-path: docs/requirements.txt
       - run: pip install -r docs/requirements.txt
-      - run: mkdocs build --strict
+      - run: python scripts/site-build --out site
       - if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v5
         with:

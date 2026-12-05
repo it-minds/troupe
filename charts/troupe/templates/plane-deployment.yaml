@@ -277,6 +277,10 @@ spec:
             # this host (`gui:`), else nothing — and the index offers no door.
             - name: TROUPE_APP_URL
               value: {{ .Values.plane.appUrl | default (ternary (include "troupe.gui.base" .) "" .Values.gui.enabled) | quote }}
+            # Where the documentation is: `plane.docsUrl`, which the index, `/docs` and
+            # `/.well-known/troupe` (as `plane.docs`) name. Empty means no documentation door.
+            - name: TROUPE_DOCS_URL
+              value: {{ .Values.plane.docsUrl | quote }}
             # Where the index's console door and `/admin` point: the console this chart
             # serves on this host (`console:`), or nothing, and `/admin` then says the
             # plane is administered over the admin API.
@@ -395,6 +399,15 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.plane.scim.secretName }}
                   key: {{ .Values.plane.scim.secretKey }}
+            {{- end }}
+            {{- if .Values.plane.assistant.secretName }}
+            # The key the plane's own model is asked with; never a setting, read from here alone.
+            - name: TROUPE_ASSISTANT_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.plane.assistant.secretName }}
+                  key: {{ .Values.plane.assistant.secretKey }}
+                  optional: true
             {{- end }}
             {{- if .Values.plane.breakglass.secretName }}
             # The break-glass door, `POST /auth/breakglass`, which the console's sign-in

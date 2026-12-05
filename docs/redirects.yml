@@ -1,0 +1,36 @@
+# The old addresses of pages that were renamed, merged or taken off the site, for
+# scripts/site-build, which writes one redirect page for each. GitHub Pages cannot redirect
+# on the server, so a redirect page is a stub: a meta refresh, a canonical link, noindex, and
+# a line of script that carries the old address's #fragment to the new one.
+#
+# A key is the old path under https://it-minds.github.io/troupe, a target either a path under
+# the same site (it starts with a slash) or a full address. A key ending in a slash is a
+# directory's index.html; any other key is a file. A target's own #fragment is used where it
+# has one, and the old address's fragment otherwise.
+#
+# Not here, because scripts/site-build writes them from the build: every page that stays at
+# /X/ and now lives at /docs/X/, and every file under docs/decisions/, which is read on GitHub.
+
+"/why-troupe/": /docs/evaluate/should-we/
+"/diagrams/": /docs/how-it-works/
+"/diagrams/principles.html": /docs/how-it-works/
+"/principles/": /docs/how-it-works/
+
+"/user/news/": /docs/user/notifications/#news-from-your-organisation
+"/admin/news/": /docs/admin/notifications/#news
+"/admin/mcp-acting-for/": /docs/admin/mcp-identity/#naming-the-person-behind-a-call
+"/admin/mcp-identity-keys/": /docs/admin/mcp-identity/#a-profiles-own-key
+"/developer/repo-structure/": /docs/developer/tour/#the-tree
+"/developer/deployment/": /docs/developer/build/#deployment
+
+"/developer/fixing-issues/": https://github.com/it-minds/troupe/blob/main/docs/developer/fixing-issues.md
+"/developer/code-signing/": https://github.com/it-minds/troupe/blob/main/docs/developer/code-signing.md
+"/developer/signing-day/": https://github.com/it-minds/troupe/blob/main/docs/developer/signing-day.md
+"/developer/spikes/1353-co-edited-document-through-y-ex/": https://github.com/it-minds/troupe/blob/main/docs/developer/spikes/1353-co-edited-document-through-y-ex.md
+"/design/frames/": https://github.com/it-minds/troupe/blob/main/docs/design/frames.md
+"/clients/gui/docs/design/DESIGN/": https://github.com/it-minds/troupe/blob/main/clients/gui/docs/design/DESIGN.md
+"/clients/gui/docs/design/themes/THEMES/": https://github.com/it-minds/troupe/blob/main/clients/gui/docs/design/themes/THEMES.md
+"/clients/gui/docs/bench/": https://github.com/it-minds/troupe/blob/main/clients/gui/docs/bench.md
+"/clients/gui/docs/e2e/": https://github.com/it-minds/troupe/blob/main/clients/gui/docs/e2e.md
+"/CODE_OF_CONDUCT/": https://github.com/it-minds/troupe/blob/main/CODE_OF_CONDUCT.md
+"/SECURITY/": https://github.com/it-minds/troupe/blob/main/SECURITY.md

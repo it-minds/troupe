@@ -28,10 +28,10 @@ These packages are under a licence that asks whoever ships them in a program to 
 where their source code is (MPL-2.0, section 3.2). Troupe uses them unmodified, and
 the source of each is the package exactly as its registry publishes it:
 
-  cssparser 0.37.0 (MPL-2.0): https://static.crates.io/crates/cssparser/cssparser-0.37.0.crate
+  cssparser 0.38.0 (MPL-2.0): https://static.crates.io/crates/cssparser/cssparser-0.38.0.crate
   dtoa-short 0.3.5 (MPL-2.0): https://static.crates.io/crates/dtoa-short/dtoa-short-0.3.5.crate
   option-ext 0.2.0 (MPL-2.0): https://static.crates.io/crates/option-ext/option-ext-0.2.0.crate
-  selectors 0.38.0 (MPL-2.0): https://static.crates.io/crates/selectors/selectors-0.38.0.crate
+  selectors 0.41.0 (MPL-2.0): https://static.crates.io/crates/selectors/selectors-0.41.0.crate
 
 ========================================================================================
 Hex packages: aws_signature
@@ -164,8 +164,8 @@ Rust crates: dispatch2, icy_sixel, jni, libappindicator-sys, mac-notification-sy
   objc2-core-foundation, objc2-core-graphics, objc2-core-image, objc2-core-location,
   objc2-core-text, objc2-exception-helper, objc2-io-surface, objc2-osa-kit,
   objc2-quartz-core, objc2-security, objc2-service-management, objc2-ui-kit,
-  objc2-user-notifications, objc2-web-kit, quantette, r-efi, rustler,
-  rustls-platform-verifier-android, tui-big-text, tui-markdown, wasip3,
+  objc2-uniform-type-identifiers, objc2-user-notifications, objc2-web-kit, quantette,
+  r-efi, rustler, rustls-platform-verifier-android, tui-big-text, tui-markdown, wasip3,
   winapi-i686-pc-windows-gnu, winapi-x86_64-pc-windows-gnu
 None of these ships a licence file. Each declares Apache-2.0, and this is its standard
 text.
@@ -468,29 +468,29 @@ npm packages: @chevrotain/types, dompurify
 Rust crates: approx, arrayvec, async-channel, async-executor, async-io, async-lock,
   async-process, async-signal, async-task, atomic, atomic-waker, base64, bit-set,
   bit-vec, bitflags, block-buffer, blocking, bs58, bytemuck, camino, cfg-if, chacha20,
-  concurrent-queue, const-random, core-foundation, core-foundation-sys, core-graphics,
-  core-graphics-types, core_detect, cpufeatures, critical-section, crossbeam-channel,
-  crossbeam-deque, crossbeam-epoch, crossbeam-utils, crypto-common, data-url,
-  dbus-secret-service, defmt, digest, downcast-rs, either, embed_plist, encoding_rs,
-  equivalent, errno, euclid, event-listener, event-listener-strategy, fastrand,
-  filetime, fixedbitset, flate2, fnv, form_urlencoded, futures-lite, futures-timer,
-  gethostname, getopts, gif, glob, hashbrown, heck, hermit-abi, html5ever, httparse,
-  hyper-rustls, idna, idna_adapter, indexmap, itertools, jni, js-sys, keyboard-types,
-  lazy_static, libappindicator, linked-hash-map, linux-raw-sys, lock_api, log, lru-slab,
-  markup5ever, memmem, mime, minimal-lexical, muda, multiversion, num-traits, once_cell,
-  openssl-probe, ordered-stream, palette, parking, parking_lot, parking_lot_core,
-  percent-encoding, pest, petgraph, piper, png, polling, psl-types, publicsuffix, quinn,
-  quinn-proto, quinn-udp, rayon, rayon-core, regex, regex-automata, regex-syntax,
-  rustix, rustls, rustls-native-certs, rustls-platform-verifier, safe_arch, scopeguard,
-  security-framework, security-framework-sys, self_cell, serde_with,
-  serialize-to-javascript, servo_arc, sha2, signal-hook, signal-hook-mio,
-  signal-hook-registry, simd_cesu8, smallvec, socket2, stable_deref_trait,
-  static_assertions, string_cache, system-configuration, system-configuration-sys, tar,
-  tempfile, tendril, tinyvec, tray-icon, ucd-trie, unicase, unicode-segmentation,
-  unicode-truncate, unicode-width, url, utf8_iter, uuid, wasi, wasip2, wasm-bindgen,
-  wasm-bindgen-futures, wasm-bindgen-shared, web-sys, web_atoms, weezl, window-vibrancy,
-  wit-bindgen, wl-clipboard-rs, wry, x11rb, x11rb-protocol, xattr, yaml-rust, zeroize,
-  zune-core, zune-jpeg
+  concurrent-queue, const-oid, const-random, core-foundation, core-foundation-sys,
+  core-graphics, core-graphics-types, core_detect, cpufeatures, critical-section,
+  crossbeam-channel, crossbeam-deque, crossbeam-epoch, crossbeam-utils, crypto-common,
+  data-url, dbus-secret-service, defmt, digest, downcast-rs, either, embed_plist,
+  encoding_rs, equivalent, errno, euclid, event-listener, event-listener-strategy,
+  fastrand, filetime, fixedbitset, flate2, fnv, form_urlencoded, futures-lite,
+  futures-timer, gethostname, getopts, gif, glob, hashbrown, heck, hermit-abi,
+  html5ever, httparse, hybrid-array, hyper-rustls, idna, idna_adapter, indexmap,
+  itertools, jni, js-sys, keyboard-types, lazy_static, libappindicator, linked-hash-map,
+  linux-raw-sys, lock_api, log, lru-slab, markup5ever, memmem, mime, minimal-lexical,
+  muda, multiversion, num-traits, once_cell, openssl-probe, ordered-stream, palette,
+  parking, parking_lot, parking_lot_core, percent-encoding, pest, petgraph, piper, png,
+  polling, psl-types, publicsuffix, quinn, quinn-proto, quinn-udp, rayon, rayon-core,
+  regex, regex-automata, regex-syntax, rustix, rustls, rustls-native-certs,
+  rustls-platform-verifier, safe_arch, scopeguard, security-framework,
+  security-framework-sys, self_cell, serde_with, serialize-to-javascript, servo_arc,
+  sha2, signal-hook, signal-hook-mio, signal-hook-registry, simd_cesu8, smallvec,
+  socket2, stable_deref_trait, static_assertions, string_cache, system-configuration,
+  system-configuration-sys, tar, tempfile, tendril, tinyvec, tray-icon, ucd-trie,
+  unicase, unicode-segmentation, unicode-truncate, unicode-width, url, utf8_iter, uuid,
+  wasi, wasip2, wasm-bindgen, wasm-bindgen-futures, wasm-bindgen-shared, web-sys,
+  web_atoms, weezl, window-vibrancy, wit-bindgen, wl-clipboard-rs, wry, x11rb,
+  x11rb-protocol, xattr, yaml-rust, zeroize, zune-core, zune-jpeg
 ----------------------------------------------------------------------------------------
 
 [The terms and conditions of the Apache License, Version 2.0, word for word as in LICENSE.]
@@ -1497,31 +1497,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
-========================================================================================
-npm packages: @tauri-apps/api
-----------------------------------------------------------------------------------------
-
-SPDXVersion: SPDX-2.1
-DataLicense: CC0-1.0
-PackageName: tauri
-DataFormat: SPDXRef-1
-PackageSupplier: Organization: The Tauri Programme in the Commons Conservancy
-PackageHomePage: https://tauri.app
-PackageLicenseDeclared: Apache-2.0
-PackageLicenseDeclared: MIT
-PackageCopyrightText: 2019-2025, The Tauri Programme in the Commons Conservancy
-PackageSummary: <text>Tauri is a rust project that enables developers to make secure
-and small desktop applications using a web frontend.
-                </text>
-PackageComment: <text>The package includes the following libraries; see
-Relationship information.
-                </text>
-Created: 2019-05-20T09:00:00Z
-PackageDownloadLocation: git://github.com/tauri-apps/tauri
-PackageDownloadLocation: git+https://github.com/tauri-apps/tauri.git
-PackageDownloadLocation: git+ssh://github.com/tauri-apps/tauri.git
-Creator: Person: Daniel Thompson-Yvetot
 
 ========================================================================================
 npm packages: @tauri-apps/plugin-clipboard-manager, @tauri-apps/plugin-dialog,
@@ -2734,10 +2709,11 @@ Rust crates: base64-simd, block2, dispatch2, dlopen2, icy_sixel, jni,
   objc2-core-graphics, objc2-core-image, objc2-core-location, objc2-core-text,
   objc2-encode, objc2-exception-helper, objc2-foundation, objc2-io-surface,
   objc2-osa-kit, objc2-quartz-core, objc2-security, objc2-service-management,
-  objc2-ui-kit, objc2-user-notifications, objc2-web-kit, quantette, r-efi, ratatui-3d,
-  ratatui-termina, render3d, rustler, rustls-platform-verifier-android, tui-big-text,
-  tui-markdown, vsimd, vtparse, wasip3, webview2-com, webview2-com-sys,
-  wezterm-input-types, winapi-i686-pc-windows-gnu, winapi-x86_64-pc-windows-gnu
+  objc2-ui-kit, objc2-uniform-type-identifiers, objc2-user-notifications, objc2-web-kit,
+  quantette, r-efi, ratatui-3d, ratatui-termina, render3d, rustler,
+  rustls-platform-verifier-android, tui-big-text, tui-markdown, vsimd, vtparse, wasip3,
+  webview2-com, webview2-com-sys, wezterm-input-types, winapi-i686-pc-windows-gnu,
+  winapi-x86_64-pc-windows-gnu
 None of these ships a licence file. Each declares MIT, and this is its standard text.
 ----------------------------------------------------------------------------------------
 
@@ -4417,6 +4393,36 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ========================================================================================
+Rust crates: block-buffer
+----------------------------------------------------------------------------------------
+
+Copyright (c) 2018-2025 The RustCrypto Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+========================================================================================
 Rust crates: brotli
 ----------------------------------------------------------------------------------------
 
@@ -5402,6 +5408,36 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ========================================================================================
+Rust crates: const-oid, cpufeatures
+----------------------------------------------------------------------------------------
+
+Copyright (c) 2020-2026 The RustCrypto Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+========================================================================================
 Rust crates: const-random, hashbrown
 ----------------------------------------------------------------------------------------
 
@@ -5742,36 +5778,6 @@ Rust crates: cpufeatures
 ----------------------------------------------------------------------------------------
 
 Copyright (c) 2020-2025 The RustCrypto Project Developers
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-
-========================================================================================
-Rust crates: cpufeatures
-----------------------------------------------------------------------------------------
-
-Copyright (c) 2020-2026 The RustCrypto Project Developers
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -6566,6 +6572,36 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ========================================================================================
+Rust crates: crypto-common
+----------------------------------------------------------------------------------------
+
+Copyright (c) 2021-2026 RustCrypto Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+========================================================================================
 Rust crates: csscolorparser
 ----------------------------------------------------------------------------------------
 
@@ -6956,6 +6992,37 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ========================================================================================
+Rust crates: digest
+----------------------------------------------------------------------------------------
+
+Copyright (c) 2017-2025 RustCrypto Developers
+Copyright (c) 2017 Artyom Pavlov
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+========================================================================================
 Rust crates: dirs, dirs-sys
 ----------------------------------------------------------------------------------------
 
@@ -7163,7 +7230,7 @@ Rust crates: dispatch2, objc2-app-kit, objc2-cloud-kit, objc2-core-data,
   objc2-core-foundation, objc2-core-graphics, objc2-core-image, objc2-core-location,
   objc2-core-text, objc2-exception-helper, objc2-io-surface, objc2-osa-kit,
   objc2-quartz-core, objc2-security, objc2-service-management, objc2-ui-kit,
-  objc2-user-notifications, objc2-web-kit
+  objc2-uniform-type-identifiers, objc2-user-notifications, objc2-web-kit
 None of these ships a licence file. Each declares Zlib, and this is its standard text.
 ----------------------------------------------------------------------------------------
 
@@ -8744,6 +8811,36 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+
+========================================================================================
+Rust crates: hybrid-array
+----------------------------------------------------------------------------------------
+
+Copyright (c) 2022-2026 The RustCrypto Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
 
 ========================================================================================
 Rust crates: hyper, unicase
@@ -13863,6 +13960,39 @@ Rust crates: sha2
 Copyright (c) 2006-2009 Graydon Hoare
 Copyright (c) 2009-2013 Mozilla Foundation
 Copyright (c) 2016 Artyom Pavlov
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+========================================================================================
+Rust crates: sha2
+----------------------------------------------------------------------------------------
+
+Copyright (c) 2016-2026 The RustCrypto Project Developers
+Copyright (c) 2016 Artyom Pavlov
+Copyright (c) 2009-2013 Mozilla Foundation
+Copyright (c) 2006-2009 Graydon Hoare
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated

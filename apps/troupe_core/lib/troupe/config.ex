@@ -105,7 +105,7 @@ defmodule Troupe.Config do
             max_depth: Allowance.max_depth(),
             # When a `budget_warning` is published: the fraction of any limit — turns,
             # tokens, wall clock, context window — an agent has spent (Decision 655).
-            # `full_send` turns the warnings off for a session that wants no nagging.
+            # `full_send` lifts every limit for the session, warnings included.
             budget_warn_at: 0.8,
             full_send: false,
             # Whether a spent budget is a question for the person attached (Decision 660) or

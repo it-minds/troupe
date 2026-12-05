@@ -69,6 +69,22 @@ export function webAppOf(discovery: { plane?: { [k: string]: unknown } } | null 
   return typeof app === "string" && /^https?:\/\//.test(app) ? app : null;
 }
 
+/** The public documentation, which a client with no plane to ask offers. */
+export const PUBLIC_DOCS_URL = "https://it-minds.github.io/troupe/docs/";
+
+/**
+ * Where the documentation is for the plane a discovery document came from (`plane.docs`).
+ * With no document, or one from a plane older than the field, it is the public site; a plane
+ * that says `null` has none, and a client then offers no link.
+ */
+export function docsOf(discovery: { plane?: { [k: string]: unknown } } | null | undefined): string | null {
+  const plane = discovery?.plane;
+  if (!plane || !("docs" in plane)) return PUBLIC_DOCS_URL;
+  const docs = plane["docs"];
+  if (docs === null) return null;
+  return typeof docs === "string" && /^https?:\/\//.test(docs) ? docs : PUBLIC_DOCS_URL;
+}
+
 /**
  * A place in the desktop app's browser build: its address under the app's base, which the
  * app reads at load (`#/session/<id>`, `#/artifact/<id>`). A person without the app lands

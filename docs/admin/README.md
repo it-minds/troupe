@@ -14,14 +14,15 @@ and backups on top.
 | [roles-and-permissions.md](roles-and-permissions.md) | Identity from the provider, admin roles, service principals, break-glass, session roles, how each surface authenticates, RBAC, the workers' and people's OpenBao policies, the admin methods |
 | [profiles-and-policy.md](profiles-and-policy.md) | Worker profiles, what the operator creates, conditions, upgrades and drains, `TroupePolicy`, team volumes, provisioning, sizing |
 | [profile-options.md](profile-options.md) | A profile that extends another, an MCP identity of its own, a repository's agents and skills, a person's own tools, memory proposals, per-tool rules, which agents it has |
-| [mcp-identity-keys.md](mcp-identity-keys.md) | Making, registering and rotating the key a profile signs its MCP client assertions with |
+| [mcp-identity.md](mcp-identity.md) | How a profile's MCP calls carry identity: naming the person behind a call ("acting for"), and making, registering and rotating the key a profile signs its client assertions with |
 | [gitops.md](gitops.md) | Profiles held in a repository: what the plane reads, the manifests, and switching a running plane |
-| [bundles-and-triggers.md](bundles-and-triggers.md) | Config bundles and MCP servers, triggers and the scheduler, unattended terms, budgets |
+| [bundles-and-triggers.md](bundles-and-triggers.md) | Config bundles and MCP servers, triggers and the scheduler, unattended terms |
+| [budgets.md](budgets.md) | Money budgets: the ceilings and who sets each, periods, reservation then spend, what happens at a cap, unpriced calls, the reconcile |
 | [trigger-signatures.md](trigger-signatures.md) | A webhook trigger fired by a sender's HMAC signature (Linear, Slack, Standard Webhooks) beside its key, and where the secret is |
 | [web-push.md](web-push.md) | A person's browser, a phone's included, told that a trigger's run ended with the app closed: the setting, the push services the plane must reach, the key, and what is sent |
-| [notifications.md](notifications.md) | Webhook notification channels: Teams, Slack and Rocket.Chat by a preset each, a relay by the plain form, a template of your own, the signature, delivery and gone, and channels from a repository |
+| [assistant.md](assistant.md) | The plane's own model: off by default, keyed by the deployment, what it is handed and never, its settings and egress, the record of its calls, and its purposes, each a switch; the first reads a month's spend on Overview |
+| [notifications.md](notifications.md) | What reaches people: webhook notification channels (Teams, Slack and Rocket.Chat by a preset each, a relay by the plain form, a template of your own, the signature, delivery and gone, channels from a repository) and platform news |
 | [artifacts.md](artifacts.md) | Views: an MCP server's page for a tool's result and an agent's page with the bridge, what each may reach, and how its tool calls are approved |
-| [news.md](news.md) | Platform news: a message a platform admin writes for everybody, with a time it shows from and a time it is retired at, which each person puts away for themselves |
 | [integrations.md](integrations.md) | What the identity provider, OpenBao, PostgreSQL, object storage, the LLM gateway, Kubernetes, MCP, SCIM and the GUI require |
 | [openbao.md](openbao.md) | What OpenBao must grant the plane, generated from the code that checks it at start and on the Overview, and the lines an OpenBao administrator runs |
 | [github.md](github.md) | The plane's GitHub App: registering and installing it, giving the plane its key, the read-only token a session clones its repository with, and how far a run may go |
@@ -37,27 +38,6 @@ and backups on top.
 
 Also: [../a2a.md](../a2a.md) and [../egress-allowlist.md](../egress-allowlist.md).
 
-## Before the first `helm install`
-
-1. **The chart makes no Secret.** Every one in
-   [configuration.md Part D](configuration.md#part-d--secrets-the-chart-expects) must exist
-   in `troupe-system` first; the operator copies those a worker namespace needs into it, a
-   model or MCP key only once it is labelled `troupe.dev/worker-secret=true`.
-2. **CRDs are installed once by Helm and never upgraded**: `kubectl apply -f
-   charts/troupe/crds/` on every upgrade.
-3. **Name the ingress controller's namespace** in `operator.ingressNamespace` and the
-   operator labels it `troupe.dev/ingress=true`; without that label the network policies
-   keep the controller from the console, the API, `/app` and every worker. Left empty, the
-   label is yours, and each profile and the Overview say so until it is there.
-4. **Platform admin comes from an identity-provider group** carried in a claim; whether
-   the claim needs a scope is the provider's ([integrations.md §1](integrations.md#1-identity-provider-oidc)).
-5. **Bucket versioning must be on**, or erasure's promise means nothing.
-6. **`SecretMissing` names a Secret a worker namespace lacks** and where it was looked for.
-7. **Nothing restarts a drained worker pod** on the current revision. After
-   `admin.pod.drain`, delete the pod; one behind a new revision the operator replaces.
-8. **Principals, settings, the audit trail and triggers live only in PostgreSQL** (in
-   gitops mode a trigger's definition is the repository's). The session index can be
-   rebuilt from object storage; they cannot.
-9. **There is no metrics exporter, backup CronJob or OpenBao snapshot** in the repository.
-10. **Read [security.md](security.md)** before people install the clients: what Troupe
-    does unasked, how releases are verified, and how to open the unsigned apps.
+Starting out: the things that catch a first install are in
+[installing.md section 0](installing.md#0-before-the-first-command), and
+[security.md](security.md) is for whoever decides whether the organisation runs Troupe.

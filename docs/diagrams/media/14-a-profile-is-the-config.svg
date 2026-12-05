@@ -2,7 +2,6 @@
 <title id="title">A profile is the configuration</title>
 <desc id="desc">Left: four authors, a cluster admin, a team admin, the repository and you, each write their own layer. The cluster admin's TroupePolicy is a ceiling. The team admin's profile carries image, model, a versioned hashed bundle, storage and egress. The repository and your own files are local layers that merge by key, with risky keys counting only once a workspace is trusted. The profile lands in two places: the pod enforces it, and the session remembers which version it ran. Right, the usual way: configuration on every laptop, with capabilities shared through an MCP side-door, so each machine still decides its own model, approvals and tools, and no run is pinned to a version.</desc>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800;900&amp;family=DM+Mono:wght@400;500&amp;family=VT323&amp;display=swap');
 .t{font-family:Figtree,'Segoe UI',system-ui,sans-serif}
 .m{font-family:'DM Mono',ui-monospace,Menlo,Consolas,monospace}
 .s{font-family:VT323,'DM Mono',ui-monospace,monospace}

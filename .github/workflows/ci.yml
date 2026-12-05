@@ -133,8 +133,8 @@ jobs:
             troupe_core: [apps/troupe_core/**]
             troupe_gateway: [apps/troupe_gateway/**]
             troupe_daemon: [apps/troupe_daemon/**]
-            # The front page's stylesheet and the TUI's palette are generated from the
-            # GUI's theme files (Decision 716), so a token changed there checks both.
+            # The plane's pages' stylesheet and the TUI's palette are generated from the
+            # GUI's theme files, so a token changed there checks both.
             troupe_plane: [apps/troupe_plane/**, clients/gui/docs/design/themes/**]
             troupe_operator: [apps/troupe_operator/**]
             troupe_worker: [apps/troupe_worker/**]
@@ -155,6 +155,8 @@ jobs:
               - scripts/locks-agree.exs
             gui:
               - clients/gui/**
+              - apps/troupe_plane/priv/static/themes.css
+              - homepage/themes.css
               - docs/design/lines.json
               - docs/releases/**
               - VERSION
@@ -344,15 +346,12 @@ jobs:
       - run: mix format --check-formatted
       - run: mix credo --strict
 
-      # Files that are generated and committed: the theme stylesheet a browser is served,
-      # the config.yaml schema with its key reference, and PROTOCOL.md's admin method
-      # table. Each task's own moduledoc says CI checks it with `--check` — so a token
-      # changed without regenerating fails here rather than reaching a browser as a colour
-      # that is slightly wrong, and a config key or an admin method cannot be added without
-      # its reference.
+      # Files that are generated and committed: the config.yaml schema with its key
+      # reference, and PROTOCOL.md's admin method table. Each task's own moduledoc says CI
+      # checks it with `--check`, so a config key or an admin method cannot be added
+      # without its reference. The plane's stylesheet is `pnpm tokens:check`'s, in the GUI job.
       - name: Generated assets are current
         run: |
-          MIX_ENV=test mix troupe.theme --check
           MIX_ENV=test mix troupe.config.schema --check
           MIX_ENV=test mix troupe.admin.reference --check
 
@@ -452,6 +451,20 @@ jobs:
         run: |
           if helm template troupe charts/troupe --set plane.replicas=2 --set plane.distribution=none >/dev/null 2>&1; then
             echo "plane.replicas=2 with plane.distribution=none rendered; the chart must refuse it"
+            exit 1
+          fi
+
+      # The plane's own model's key comes from a Secret only where one is named.
+      - name: The chart hands the plane its model's key only from a named Secret
+        run: |
+          if helm template troupe charts/troupe --show-only templates/plane-deployment.yaml | grep -q TROUPE_ASSISTANT_KEY; then
+            echo "TROUPE_ASSISTANT_KEY rendered with no plane.assistant.secretName"
+            exit 1
+          fi
+          named=$(helm template troupe charts/troupe --set plane.assistant.secretName=troupe-plane-assistant \
+            --show-only templates/plane-deployment.yaml)
+          if ! grep -A4 'name: TROUPE_ASSISTANT_KEY' <<<"$named" | grep -q 'name: troupe-plane-assistant'; then
+            echo "plane.assistant.secretName did not become TROUPE_ASSISTANT_KEY's secretKeyRef"
             exit 1
           fi
 

@@ -8,7 +8,7 @@ paths:
   - apps/troupe_plane/lib/troupe/plane/web/csp.ex
   - apps/troupe_plane/lib/troupe/plane/web/endpoint.ex
   - apps/troupe_plane/lib/troupe/plane/web/page.ex
-  - apps/troupe_plane/priv/static/webfonts.js
+  - apps/troupe_plane/priv/static/theme.js
   - clients/gui/docker/headers.conf
   - clients/gui/docker/nginx.conf
   - clients/gui/Dockerfile

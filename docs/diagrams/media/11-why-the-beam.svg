@@ -2,7 +2,6 @@
 <title id="title">Why the BEAM: the runtime does the hard part</title>
 <desc id="desc">Left: a session drawn as its real supervision tree. The log first, then approvals and registrations, then the agent's node with its server, tool tasks, model stream and subagents, then the file watcher, the loop and the summary last. A crashed tool task dies alone; a crashed agent is rebuilt from the log. Right: a ledger of what the Erlang runtime brings against what you write by hand in Rust or Go: a process per thing, crashes that stay local, mailboxes, backpressure, clustering, state machines.</desc>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800;900&amp;family=DM+Mono:wght@400;500&amp;family=VT323&amp;display=swap');
 .t{font-family:Figtree,'Segoe UI',system-ui,sans-serif}
 .m{font-family:'DM Mono',ui-monospace,Menlo,Consolas,monospace}
 .s{font-family:VT323,'DM Mono',ui-monospace,monospace}
