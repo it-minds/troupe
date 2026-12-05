@@ -1,6 +1,6 @@
 # Crawlers read robots.txt at a host's root only, so at https://it-minds.github.io/troupe/
 # this one waits for the site to have a host of its own; until then the sitemap is given to
-# a search engine directly.
+# a search engine directly. The redirect pages for old addresses say noindex themselves.
 User-agent: *
 Allow: /
 

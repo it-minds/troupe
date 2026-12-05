@@ -1,8 +1,8 @@
-// The approval panel. The core loop, and the only amber on the screen.
+// The approval panel. The core loop, and the only state on the screen in the reserved colour.
 //
 // It never takes over: no modal, no dimming, no countdown, no sound. It wins by
 // position (sticky at the bottom of the conversation, where the thumb already is),
-// colour (the reserved amber), light (the footlight, which nothing else has), and
+// colour (the reserved colour), light (the footlight, which nothing else has), and
 // language — the headline is a question in four words.
 //
 // When somebody else answers first, the panel does not vanish. Disappearing would
@@ -179,7 +179,7 @@ function ToolApproval({
     }
   };
 
-  // Answered, by whoever got there first. The amber goes, the panel stays.
+  // Answered, by whoever got there first. The reserved colour goes, the panel stays.
   if (answered) {
     const mine = entry.resolvedBy === undefined;
     return (

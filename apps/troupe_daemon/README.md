@@ -29,14 +29,10 @@ defined in this directory's `mix.exs`; its runtime configuration is
 [`config/runtime.exs`](config/runtime.exs) here, not the platform's, and `rel/` holds its
 `env.sh.eex` and `env.bat.eex`. The version is the umbrella's `VERSION`, and so is the
 harness's: they are one commit. The Windows release builds the harness's zstd NIF
-(`ezstd`) from an it-minds fork that compiles it with Zig
-([the daemon's Decision 5](../../docs/decisions/daemon/0005-windows-is-back-in-the-matrix-on-a-fork-of-ezstd.md)).
+(`ezstd`) from an it-minds fork that compiles it with Zig.
 
 `.github/workflows/native.yml` builds the Linux, macOS and Windows targets on native
 runners — nightly, for every pre-release and release, and on a pull request that touches
 the daemon, Linux and Windows only — and smokes each (unpack, `version`, `status`, `run`, `status`, `eval`; on
 Windows `version`, `status` and a zstd round trip in `eval`). A release attaches the
 tarballs to the GitHub release with everything else it ships.
-
-[The daemon's decisions](../../docs/decisions/daemon/README.md) say why a release and not a
-Burrito binary, and the rest.

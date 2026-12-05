@@ -1,64 +1,56 @@
 defmodule Troupe.Plane.Web.Index do
   @moduledoc """
-  The page at `/`: what this plane is, and how to point something at it.
+  The page at `/`: a welcome to this plane, and its doors.
 
-  A plane's root has always answered `404 not found`, which is right for an API and
-  useless to the person who was handed a URL and told "that is your plane". Everything
-  here is already public — the endpoint list is the moduledoc of
-  `Troupe.Plane.Web.Router`, the provider is in `/.well-known/troupe` — so rendering it
-  discloses nothing; what is gained is that a browser pointed at the bare host learns the
-  ways in rather than nothing at all.
+  The reader already knows what Troupe is: their organisation installed it and handed
+  them this address. So the page does not explain the product again. It says which plane
+  this is (its name and its address), welcomes them, and sends them through a door: the
+  app, the documentation, the console. What only this plane can say is on the page
+  itself, not behind another address: the sign-in from a terminal, written against this
+  plane's URL, with the terminal client where the deployment publishes it, and the
+  release notes of the version it runs. Below that is the one drawing of where the work
+  runs, the homepage's, with the exception it has to carry; the rest is the
+  documentation's, which the Documentation door names (`TROUPE_DOCS_URL`). `/docs` sends
+  a reader there, or to the sign-in here on a plane with no documentation.
 
-  ## What changed, and why
+  Everything here is already public: the doors are links, and what a machine wants is at
+  `/.well-known/troupe`, which the line for developers names.
 
-  The first version of this page was ordered for somebody wiring up a client: below the
-  hero came "Connect a client", and its first card was two paragraphs about the device
-  grant, its third a `curl` against `/auth/exchange`, its fourth an MCP stdio bridge. The
-  two doors a person can actually click sat above that as a thin strip.
-
-  That is the wrong order for the reader who arrives most often — someone on the team who
-  was sent a link and wants to know what it is and whether to click anything. So the
-  doors are now the first thing under the hero, the install is three steps with one
-  command each, and the protocol material keeps every word it had but sits below them
-  under "Build against it". Nothing was deleted; the page stopped opening with its
-  reference section.
-
-  The other half of the change is `Troupe.Plane.Web.Docs` at `/docs`, which carries the
-  concepts this page used to have to explain in asides.
-
-  ## The brand
-
-  This is one of the two pages most people see before they have an account, so it wears
-  the identity: the mask, the wordmark, and **Signal** — neutral graphite, cyan for the
-  machine working, magenta for a person being asked. The shell, the stylesheet and the
-  colour rules live in `Troupe.Plane.Web.Page`; the pictures in
-  `Troupe.Plane.Web.Diagrams`. Magenta appears on this page exactly twice — the mask's
-  filled half and the photograph of the mask — and on no button, however well it would
-  look.
+  The look is the homepage's, in `Troupe.Plane.Web.Page`; the drawing is in
+  `Troupe.Plane.Web.Diagrams`.
   """
 
   alias Troupe.Plane.Web.{Diagrams, Page}
 
+  # A name longer than this would be a wall of letters in poster type, so it takes the
+  # headline instead. Counted in characters, which is close enough for a name.
+  @poster_chars 12
+
   @doc """
   The document, as a string.
 
-  `:url` is what the commands are written against — this plane's own base URL. `:app_url`
-  is where the GUI is mounted and `:cli_url` is where the terminal client is published;
-  either is `nil` on a plane that was not given one, and the page then does not offer a
-  door that would be a 404 or a link to a download that is not there.
+  `:url` is this plane's own base URL, shown under its name and written into the sign-in
+  command. `:app_url` is where the GUI is mounted, `:docs_url` where the documentation is
+  and `:console_url` where the console is; each is `nil` on a plane that was not given
+  one, and the page then offers no door that would be a 404. `:cli_url` is where the
+  terminal client is published, or `nil`, and the first step then says to ask an
+  administrator. `:version` is the running plane's, shown beside its beta tag with a link
+  to its release notes.
 
-  The plane serves neither of them. The chart serves the GUI beside it and names it in
-  `:app_url` (Decision 670), and the terminal client is published with a release; either
-  may equally be somebody else's client, which is why each is a URL the deployment gives
-  rather than something the plane discovers.
+  The plane serves none of the three. The chart serves the GUI and the console beside it
+  and names them, and the documentation is a site of its own; any of them may equally be
+  somebody else's, which is why each is a URL the deployment gives rather than something
+  the plane discovers.
   """
   @spec render(keyword()) :: String.t()
   def render(opts) do
     name = Keyword.get(opts, :name, "troupe")
     url = Keyword.fetch!(opts, :url)
     app_url = Keyword.get(opts, :app_url)
-    cli_url = Keyword.get(opts, :cli_url)
     console_url = Keyword.get(opts, :console_url)
+    docs_url = Keyword.get(opts, :docs_url)
+    cli_url = Keyword.get(opts, :cli_url)
+    version = Keyword.get(opts, :version)
 
     Page.render(
       title: "#{name} — Troupe plane",
@@ -66,9 +58,15 @@ defmodule Troupe.Plane.Web.Index do
         "A Troupe plane: it runs teams' coding agents on pods it schedules, and hands out the sessions, endpoints and tokens to reach them.",
       og_description: "Where your actors perform at your whim.",
       url: url,
-      name: name,
       nav: :index,
-      body: body(name, url, app_url, cli_url, console_url)
+      docs_url: docs_url,
+      body:
+        body(name, url, version, %{
+          app: app_url,
+          console: console_url,
+          docs: docs_url,
+          cli: cli_url
+        })
     )
   end
 
@@ -90,108 +88,99 @@ defmodule Troupe.Plane.Web.Index do
     end
   end
 
-  defp body(name, url, app_url, cli_url, console_url) do
+  defp body(name, url, version, urls) do
     """
-    #{hero(name, url)}
-    #{doors(app_url, console_url)}
-
-      <h2>Start in one minute</h2>
-
-      <div class="steps">
-        #{Page.step("Step one", "Get the binary", binary_step(cli_url))}
-        #{Page.step("Step two", "Log in, once", login_step(url))}
-        #{Page.step("Step three", "Give it something to do", run_step())}
-      </div>
-
-      <p class="note stack-note">
-        <code>--plane #{Page.e(url)}</code> picks this plane when you are logged in to more
-        than one, and <code>--agent NAME</code> picks a profile when you are granted
-        several. <code>troupe admin</code> is the console above, from a terminal.
-      </p>
-
-      <h2>Where that actually runs</h2>
-
-      #{Diagrams.figure(Diagrams.map(plane_label: "THIS HOST"), map_caption())}
-
-      <h2>Build against it</h2>
-
-      <div class="cards">
-        #{harness_card(url)}
-        #{model_card(url, app_url)}
-      </div>
-
-      <h2>Endpoints</h2>
-      <table>
-        <tbody>
-          #{rows()}
-        </tbody>
-      </table>
+    #{house(name, url, version, urls.docs)}
+    #{doors(urls.app, urls.console, urls.docs)}
+    #{sign_in(url, urls.app, urls.cli)}
+    #{where(urls.docs)}
+    <section class="act wrap coda" aria-label="Curtain">
+      <p class="ghost"><svg aria-hidden="true"><use href="#mask-sm"/></svg><span>All actors wear masks, which one are you putting on today?</span></p>
+    </section>
     """
   end
 
-  # -- the hero ---------------------------------------------------------------
+  # -- the house ------------------------------------------------------------------
 
-  defp hero(name, url) do
+  defp house(name, url, version, docs_url) do
     """
-      <section class="hero">
-        <div class="hero-copy">
-          <p class="eyebrow">Troupe plane</p>
-          <h1>#{Page.e(name)}</h1>
-          <p class="url"><code>#{Page.e(url)}</code></p>
-          <p class="curtain">
-            Welcome to the troupe, where your actors perform at your whim.
-          </p>
-          <p class="lede">
-            They take direction, they improvise, they will work the night through — and
-            they have the sense to stop and look at you when the script runs out. Nobody
-            takes a bow without your say-so.
-          </p>
-          <p class="lede">
-            Behind the costume: this host runs your team's coding agents on machines it
-            looks after. Pick a door below, or read
-            <a href="/docs">what any of that means</a> first.
-          </p>
-        </div>
-
-        <figure class="hero-mask">
-          <img src="#{Page.brand()}/mask.png" width="760" height="859" fetchpriority="high" decoding="async" alt="The Troupe mask: one face, the left half black, the right half magenta.">
-          <figcaption>
-            All actors wear masks, which one are you putting on today?
-          </figcaption>
-        </figure>
-      </section>
+    <div class="house wrap">
+      <p class="label">// Troupe plane</p>
+      <h1 class="#{word_class(name)}">#{Page.e(name)}</h1>
+      <div class="rest">
+        <p class="url"><code>#{Page.e(url)}</code></p>
+        <p class="lede">Welcome to the troupe, where your actors perform at your whim.</p>
+        <p class="sub">This host runs your team's coding agents on machines it looks after. Pick a door, or <a href="#sign-in">sign in from a terminal</a>.</p>
+        <p class="caveats"><span class="tag">Beta</span>#{version_note(version, docs_url)}</p>
+      </div>
+      <svg class="mask-big" viewBox="0 4.8 48 39.36" role="img" aria-label="The Troupe mask"><use href="#mask-lg" width="48" height="48"/></svg>
+    </div>
     """
   end
 
-  # -- the doors --------------------------------------------------------------
+  defp word_class(name) do
+    if String.length(name) > @poster_chars, do: "word long", else: "word"
+  end
 
-  # The row a person reads first. With a GUI mounted the app is the primary door, because
-  # it is the one thing here that needs nothing installed; without one, the page that
-  # explains the place takes that weight rather than sending a newcomer to the console.
-  defp doors(nil, console_url) do
+  defp version_note(nil, _docs_url), do: ""
+
+  defp version_note(version, docs_url),
+    do: " <span>plane #{Page.e(version)}</span>#{release_notes(docs_url, version)}"
+
+  # A release's notes are a page named by its version, so only something shaped like one
+  # gets a link; a build that does not know what it is has nothing to point at.
+  defp release_notes(nil, _version), do: ""
+
+  defp release_notes(docs_url, version) do
+    if Regex.match?(~r/\A\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?\z/, version) do
+      href = docs_url(docs_url, "releases/" <> version <> "/")
+      ~s( <a href="#{Page.e(href)}">What changed in it</a>)
+    else
+      ""
+    end
+  end
+
+  # -- the doors --------------------------------------------------------------------
+
+  # With a GUI mounted the app is the primary door, because it is the one thing here that
+  # needs nothing installed. Without one, the documentation takes that weight where this
+  # plane has any; with neither, the sign-in steps below are the way in, and no door is
+  # filled rather than sending a newcomer to the console.
+  defp doors(app_url, console_url, docs_url) do
     """
+    <section class="act wrap" aria-labelledby="doors-h">
+      <p class="label">// Ways in</p>
+      <h2 class="vh" id="doors-h">Ways in</h2>
       <nav class="doors" aria-label="Ways in">
-        #{docs_door(primary: true)}
+        #{app_door(app_url)}
+        #{documentation_door(docs_url, primary: app_url == nil)}
         #{admin_door(console_url)}
       </nav>
+      #{developers(docs_url)}
+    </section>
     """
   end
 
-  defp doors(app_url, console_url) do
-    """
-      <nav class="doors" aria-label="Ways in">
-        #{Page.door(app_url, "Open the app", "Start a session, watch it work and answer it, in a browser. Nothing to install. Sign in with your usual company account.", primary: true)}
-        #{docs_door([])}
-        #{admin_door(console_url)}
-      </nav>
-    """
-  end
+  defp app_door(nil), do: ""
 
-  defp docs_door(opts) do
+  defp app_door(app_url) do
     Page.door(
-      "/docs",
-      "What Troupe is",
-      "Five pictures: where your work runs, what survives a closed laptop, where it stops to ask you, and what this host keeps.",
+      app_url,
+      "Open the app",
+      "Start a session, watch it work and answer it, in a browser. Nothing to install. Sign in with your usual company account.",
+      primary: true
+    )
+  end
+
+  # Where this plane's deployment says the documentation is, which is the public site
+  # unless it was pointed elsewhere; a plane told it has none offers no door to one.
+  defp documentation_door(nil, _opts), do: ""
+
+  defp documentation_door(docs_url, opts) do
+    Page.door(
+      docs_url,
+      "Documentation",
+      "What Troupe is, how to use it, and how to run it for a team: the guides, the reference and the release notes.",
       opts
     )
   end
@@ -214,191 +203,94 @@ defmodule Troupe.Plane.Web.Index do
     )
   end
 
-  # -- the three steps --------------------------------------------------------
+  # Building against the plane is the documentation's to explain; the page only says where.
+  defp developers(docs_url) do
+    """
+    <p class="more">For developers: #{protocol_link(docs_url)}<a href="/.well-known/troupe">this plane's discovery document</a>.</p>
+    """
+  end
 
-  # The terminal client is built and published somewhere else — this host runs in a
-  # cluster and has no binary of anybody's to hand out. With `TROUPE_CLI_URL` set it links
-  # to wherever that is; without it, it says the true thing rather than a broken link.
+  defp protocol_link(nil), do: ""
+
+  defp protocol_link(docs_url),
+    do: ~s(<a href="#{Page.e(docs_url(docs_url, "PROTOCOL/"))}">the protocol</a> and )
+
+  # -- the sign-in from a terminal -----------------------------------------------------
+
+  # The three steps, written against this plane's address, so the command is one to copy
+  # rather than one to adapt.
+  defp sign_in(url, app_url, cli_url) do
+    """
+    <section class="act wrap" id="sign-in" aria-labelledby="sign-in-h">
+      <p class="label">// From a terminal</p>
+      <h2 class="headline" id="sign-in-h">Sign in from a terminal</h2>
+      <ol class="steps">
+        #{Page.step("Step one", "Get the client", binary_step(cli_url))}
+        #{Page.step("Step two", "Log in, once", login_step(url))}
+        #{Page.step("Step three", "Give it something to do", run_step(app_url))}
+      </ol>
+    </section>
+    """
+  end
+
+  # The terminal client is built and published somewhere else: this host runs in a
+  # cluster and has no binary of anybody's to hand out. With `TROUPE_CLI_URL` set the step
+  # links to wherever that is; without it, it says the true thing rather than a broken link.
   defp binary_step(nil) do
     """
-    <p>
-        One executable, nothing alongside it. It is published separately from this host,
-        so ask your administrator where your organisation keeps it.
-      </p>
+    <p>One executable, nothing alongside it. Ask your administrator where your organisation publishes it.</p>
     """
   end
 
   defp binary_step(cli_url) do
     """
-    <p>
-        One executable, nothing alongside it:
-        <a class="inline-door" href="#{Page.e(cli_url)}">get the terminal client</a>.
-      </p>
-      <p class="note">
-        It is a separate release with its own version, and it talks to this plane over the
-        protocol like any other client.
-      </p>
+    <p>One executable, nothing alongside it: <a href="#{Page.e(cli_url)}">get the terminal client</a>. It is a separate release with its own version, and it talks to this plane over the protocol like any other client.</p>
     """
   end
 
   defp login_step(url) do
     """
     #{Page.pre("troupe login " <> url)}
-      <p>
-        It asks this plane which provider to use and prints a code for you to enter in a
-        browser. A refresh token lands in <code>credentials.json</code> beside your
-        <code>config.yaml</code> (<code>~/.config/troupe</code>, or
-        <code>%APPDATA%\\troupe</code> on Windows); that is the only thing stored, and the
-        plane never sees your password.
-      </p>
+    <p>A code to type in your browser. A refresh token lands in your config directory; nothing else is stored.</p>
     """
   end
 
-  defp run_step do
+  defp run_step(app_url) do
     """
-    #{Page.pre(~s(troupe --remote run "fix the flaky test"))}
-      <p>
-        <code>troupe --remote</code> opens the full terminal UI, and
-        <code>troupe --remote sessions</code> lists what your team has running.
-      </p>
-    """
-  end
-
-  defp map_caption do
-    """
-    <b>This host is a switchboard, not a middleman.</b> It knows who you are and which
-        pod you may use, and hands your client an address and a short-lived token. After
-        that your client talks to the pod directly — what the session says and does never
-        passes through here. <a href="/docs">The rest of the picture</a>.
+    #{Page.pre("troupe --remote")}
+    <p>Your teams, their profiles and their sessions on this plane.</p>
+    #{Page.pre(~s(troupe run "fix the flaky test" --profile NAME))}
+    <p>One task on one of those profiles.#{run_step_app(app_url)}</p>
     """
   end
 
-  # -- build against it -------------------------------------------------------
+  defp run_step_app(nil), do: ""
 
-  defp harness_card(url) do
+  defp run_step_app(app_url),
+    do: ~s( Or do the same in <a href="#{Page.e(app_url)}">the app</a>, in a browser.)
+
+  # -- where the work runs ------------------------------------------------------------
+
+  defp where(docs_url) do
     """
-    <article class="card">
-          <h3><span class="n">1</span> Your own harness</h3>
-          <p>
-            Everything a client does is JSON-RPC over <code>POST /rpc</code>, and our own
-            clients use nothing else — there is no second path into this plane. Start at
-            the discovery document:
-          </p>
-          #{Page.pre("curl -s " <> url <> "/.well-known/troupe")}
-          <p>
-            It names the identity provider, the client id, and the device-authorization
-            and token endpoints. Run the device grant against the <em>provider</em>, then
-            trade what it gives you for a plane token:
-          </p>
-          #{Page.pre(exchange_example(url))}
-          <p>
-            The answer carries <code>token</code>, who you are, and the teams and profiles
-            you may use. A plane token lasts fifteen minutes, so mint a new one from the
-            refresh token rather than holding this one. A service principal posts its
-            <code>client_id</code> and <code>client_secret</code> to the same endpoint and
-            gets the same thing back.
-          </p>
-          <p>Every call after that looks like this:</p>
-          #{Page.pre(rpc_example(url))}
-          <p class="note">
-            Methods: <code>me</code>, <code>teams.list</code>, <code>profiles.list</code>,
-            <code>sessions.list</code>, <code>session.create</code>,
-            <code>session.get</code>, <code>session.open</code>, <code>token.mint</code>
-            and the rest. <code>session.open</code> is what hands you a pod's endpoint and
-            a token for it — the live stream is that pod's, not this one's.
-          </p>
-        </article>
+    <section class="act wrap" aria-labelledby="where-h">
+      <p class="label">// Where the work runs</p>
+      <figure class="diagram">
+        <h2 id="where-h">The plane and the pods</h2>
+        <p>This host is a switchboard. It knows who you are and which pod you may use, and hands your client an address and a short-lived token. After that your client talks to the pod directly, and this host never reads a session. One exception: while its owner offers a laptop session for steering, what it says passes through here unsealed, and none of it is kept.</p>
+        <div class="scroll">#{Diagrams.plane_and_pods()}</div>
+        #{how_it_works(docs_url)}
+      </figure>
+    </section>
     """
   end
 
-  defp model_card(url, app_url) do
-    """
-    <article class="card">
-          <h3><span class="n">2</span> A model, or another agent</h3>
-          <p>
-            The administrative surface is also an MCP server at <code>/mcp</code>: the same
-            methods as the console, the same token, the same permissions. From a machine
-            that has the binary, a stdio bridge:
-          </p>
-          #{Page.pre("claude mcp add troupe -- troupe mcp --plane " <> url)}
-          <p>
-            A remote MCP client authenticates to the identity provider itself instead.
-            Point it at <code>#{Page.e(url)}/mcp</code> and it finds the provider through
-            <code>/.well-known/oauth-protected-resource</code>; Troupe is a resource server
-            and never an authorization server.
-          </p>
-          <p class="note">
-            None of this reads session content. No method returns it — a property of the
-            platform rather than a permission somebody withheld.
-          </p>
-          #{gui_note(app_url, url)}
-        </article>
-    """
+  defp how_it_works(nil), do: ""
+
+  defp how_it_works(docs_url) do
+    href = docs_url(docs_url, "how-it-works/#the-plane-and-the-pods")
+    ~s(<p class="link"><a href="#{Page.e(href)}">How it works: the plane and the pods</a></p>)
   end
 
-  # With a GUI mounted the only thing left to say about it is the failure everybody hits;
-  # without one, the useful thing is that the GUI is a client like any other and this URL
-  # is all it needs.
-  defp gui_note(nil, url) do
-    """
-    <p class="note">
-            No graphical client is mounted on this host. The GUI is a separate release and
-            a protocol client like any other: give it this plane's URL and it does the same
-            discovery and the same device grant as the command line —
-            <code>#{Page.e(url)}</code>.
-          </p>
-    """
-  end
-
-  defp gui_note(_app_url, _url) do
-    """
-    <p class="note">
-            A GUI served from any other origin is a cross-origin caller, and this plane
-            answers one only from an origin on its allowlist. When the app cannot reach the
-            plane but the console can, that allowlist
-            (<code>TROUPE_CORS_ORIGINS</code>) is the first thing to check.
-          </p>
-    """
-  end
-
-  # -- plumbing ---------------------------------------------------------------
-
-  @endpoints [
-    {"GET", "/docs", "what this is, for a person who was handed the URL"},
-    {"GET", "/.well-known/troupe", "where to log in, and what this plane calls itself"},
-    {"GET", "/.well-known/jwks.json", "the keys a worker verifies session tokens against"},
-    {"GET", "/.well-known/oauth-protected-resource",
-     "which provider an MCP client authenticates to"},
-    {"POST", "/auth/exchange", "a provider token in, a plane token out"},
-    {"POST", "/rpc", "the client API, and the admin API, as JSON-RPC"},
-    {"POST", "/mcp", "the admin API again, as MCP tools"},
-    {"GET", "/healthz", "liveness, for Kubernetes"}
-  ]
-
-  defp rows do
-    Enum.map_join(@endpoints, "\n", fn {method, path, what} ->
-      """
-      <tr>
-        <td class="method">#{method}</td>
-        <td class="path"><code>#{path}</code></td>
-        <td class="what">#{what}</td>
-      </tr>
-      """
-    end)
-  end
-
-  defp exchange_example(url) do
-    # No apostrophe in the placeholder: the body is inside a single-quoted shell string,
-    # and `provider's` would end it.
-    ~s(curl -s #{url}/auth/exchange \\\n) <>
-      ~s(  -H 'content-type: application/json' \\\n) <>
-      ~s(  -d '{"id_token": "<the id token from the provider>"}')
-  end
-
-  defp rpc_example(url) do
-    ~s(curl -s #{url}/rpc \\\n) <>
-      ~s(  -H "authorization: Bearer $TOKEN" \\\n) <>
-      ~s(  -H 'content-type: application/json' \\\n) <>
-      ~s(  -d '{"jsonrpc": "2.0", "id": 1, "method": "me"}')
-  end
+  defp docs_url(docs_url, path), do: String.trim_trailing(docs_url, "/") <> "/" <> path
 end

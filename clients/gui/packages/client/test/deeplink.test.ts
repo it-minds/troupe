@@ -23,6 +23,8 @@ import {
   sessionLinkText,
   webAppLink,
   webAppOf,
+  docsOf,
+  PUBLIC_DOCS_URL,
 } from "../src/index.js";
 import type { OpenWatch } from "../src/index.js";
 
@@ -204,6 +206,16 @@ describe("copied links name the web app", () => {
     assert.equal(webAppOf({ plane: { app: "javascript:alert(1)" } }), null);
     assert.equal(webAppOf(null), null);
     assert.equal(webAppLink("https://x.example/app/", { kind: "artifact", id: "a:1" }), "https://x.example/app/#/artifact/a%3A1");
+  });
+
+  it("reads the documentation's address from discovery: the plane's, the public site where it says nothing, none where it says none", () => {
+    assert.equal(docsOf({ plane: { docs: "https://docs.example.com/troupe/" } }), "https://docs.example.com/troupe/");
+    assert.equal(docsOf({ plane: { docs: null } }), null);
+    // A plane from before the field, no plane at all, and an address that is not one.
+    assert.equal(docsOf({ plane: { app: "https://x.example/app" } }), PUBLIC_DOCS_URL);
+    assert.equal(docsOf(null), PUBLIC_DOCS_URL);
+    assert.equal(docsOf({ plane: { docs: "javascript:alert(1)" } }), PUBLIC_DOCS_URL);
+    assert.equal(PUBLIC_DOCS_URL, "https://it-minds.github.io/troupe/docs/");
   });
 
   it("offers this platform's installer with the others beside it, or the release page", () => {

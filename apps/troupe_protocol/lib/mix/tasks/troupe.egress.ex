@@ -14,7 +14,7 @@ defmodule Mix.Tasks.Troupe.Egress do
   at the moment somebody first needs it. Generated from the declarations, the document
   cannot be more optimistic than the code.
 
-  `--check` in CI, the same shape as `mix troupe.theme --check`: the committed bytes
+  `--check` in CI, the same shape as `mix troupe.config.schema --check`: the committed bytes
   cannot drift from what they are generated from.
   """
 
@@ -69,7 +69,7 @@ defmodule Mix.Tasks.Troupe.Egress do
     Three kinds, and the difference is what an operator needs:
 
     * **in the source** — a hostname the code has. A deployment that allows nothing else
-      still has to allow these, and the chart's `troupePolicy.allowedEgress` defaults are
+      still has to allow these, and the chart's `policy.allowedEgress` defaults are
       checked against them.
     * **named by a setting** — somebody's own identity provider, database, bucket or key
       manager. The declaration is *which setting names it*, because the host is yours.

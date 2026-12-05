@@ -270,7 +270,7 @@ caps.
   already on GitHub that the push does not change is not asked about. Content is not
   scanned for secrets; GitHub's secret scanning and push protection are the place for that.
 - **A cap of pushes.** The lower of the profile's `maxPushes` and the team's `max_pushes`, on each repository a session holds.
-  A run that asks for one more stops as three red CI rounds stop it: the plane records why,
+  A run that asks for one more stops as [red CI rounds](github-runs.md#the-fix-loop) stop it: the plane records why,
   every token it mints after cannot push, the bot says so on the draft, and the agent is
   told to comment what it tried and stop.
 - **A cap of runs at once.** The profile's `maxRuns` and the team's `max_runs`, each across

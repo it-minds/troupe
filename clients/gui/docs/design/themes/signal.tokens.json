@@ -526,6 +526,38 @@
         "lineHeight": 1,
         "letterSpacing": "-0.02em",
         "use": "The word 'troupe' beside the mask. Always lowercase in the rail; the launcher alone sets it in capitals with the last two letters in pink."
+      },
+      "poster": {
+        "family": "sans",
+        "size": "clamp(72px, 8.4vw, 144px)",
+        "weight": 900,
+        "lineHeight": 0.86,
+        "letterSpacing": "-0.05em",
+        "use": "The homepage's one big word: the wordmark on its first screen, and the question an approval asks on its stage floor."
+      },
+      "headline": {
+        "family": "sans",
+        "size": "clamp(36px, 4vw, 60px)",
+        "weight": 900,
+        "lineHeight": 1.02,
+        "letterSpacing": "-0.03em",
+        "use": "A section's statement on the homepage, between title and poster."
+      },
+      "lede": {
+        "family": "sans",
+        "size": "clamp(18px, 1.65vw, 24px)",
+        "weight": 400,
+        "lineHeight": 1.42,
+        "letterSpacing": "0",
+        "use": "One or two sentences on the homepage, set to be read from further away than body."
+      },
+      "command": {
+        "family": "mono",
+        "size": "clamp(13px, 0.95vw, 15px)",
+        "weight": 400,
+        "lineHeight": 1.6,
+        "letterSpacing": "0",
+        "use": "The install commands on the homepage."
       }
     },
     "measure": {
@@ -536,6 +568,22 @@
       "narrow": {
         "value": "46ch",
         "description": "Empty states, sign-in, error copy."
+      },
+      "lede": {
+        "value": "32ch",
+        "description": "Line length for a lede beside a large element."
+      },
+      "headline": {
+        "value": "20ch",
+        "description": "A section's statement on the homepage, in the headline role."
+      },
+      "claim": {
+        "value": "24ch",
+        "description": "A homepage statement with its evidence under it rather than beside it: a headline given a little more line."
+      },
+      "command": {
+        "value": "760px",
+        "description": "The widest the homepage's first install command grows, under the lede and beside the monument."
       }
     }
   },
@@ -552,6 +600,7 @@
     "9": "72px",
     "10": "96px",
     "11": "128px",
+    "12": "192px",
     "px": "1px",
     "half": "2px",
     "$note": "The comp's scale runs 4, 8, 12, 16, 22, 28, 38, 52. Steps 9 to 11 continue it for the few screens that breathe more than a session does."
@@ -573,6 +622,13 @@
     "marker": "3px",
     "heavy": "4px",
     "$note": "marker is the left edge that flags a row or panel as needing attention; edge is the left edge of a message in the transcript (solid in the person's colour, dashed while it is held); heavy is the approval panel's top edge. Strong borders differ from hairlines by opacity, not by width."
+  },
+  "stroke": {
+    "icon": "1.5",
+    "iconMark": "1.6",
+    "dash": "4 4",
+    "dashFine": "3 4",
+    "$note": "SVG strokes, in user units. icon is a glyph's outline in its 16-unit box (the eye), iconMark the stroke inside it (Deny's bar); dash and dashFine are the dashes of a drawing's lines, dashFine under a hairline. A line's width is a border width: border.hairline, border.edge."
   },
   "motion": {
     "duration": {
@@ -639,9 +695,26 @@
       "lg": "34px"
     },
     "markDisplay": "108px",
+    "markMonument": "min(56vh, 500px)",
+    "markNarrow": {
+      "value": "22vw",
+      "description": "The monument on a narrow screen, beside the wordmark: a share of the width, not of the height."
+    },
     "railWidth": "230px",
     "backstageWidth": "380px",
     "composerMinHeight": "52px",
+    "approvalDiffWidth": {
+      "value": "440px",
+      "description": "The diff's column in the homepage's approval, at full width."
+    },
+    "approvalAnswersWidth": {
+      "value": "300px",
+      "description": "The answers' column in the homepage's approval, at full width."
+    },
+    "diagramMinWidth": {
+      "value": "760px",
+      "description": "The narrowest a homepage drawing is drawn; below it the drawing scrolls in its own box rather than shrinking its text past reading."
+    },
     "switchTrack": {
       "value": "44px",
       "description": "Tool on/off switch track. Knob 18px, travel 18px."
@@ -661,6 +734,7 @@
     "seam": {
       "path": "M24 8 L24 42",
       "minSize": "32px",
+      "strokeWidth": "1.4",
       "description": "Drop the seam line below 32px and let the colour change be the seam."
     },
     "lightDirection": "right",

@@ -2,7 +2,6 @@
 <title id="title">Where the work runs: daemon, worker, clients and tools</title>
 <desc id="desc">Three clients at the top, a terminal UI, the desktop app and your own program, all speaking one protocol. Below them two homes for the same harness: troupe-daemon on your machine and troupe-worker in a pod on your cluster. Below those, what the harness calls: the model, files, shell and MCP servers. Files and shell ask a person first.</desc>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800;900&amp;family=DM+Mono:wght@400;500&amp;family=VT323&amp;display=swap');
 .t{font-family:Figtree,'Segoe UI',system-ui,sans-serif}
 .m{font-family:'DM Mono',ui-monospace,Menlo,Consolas,monospace}
 .s{font-family:VT323,'DM Mono',ui-monospace,monospace}

@@ -106,7 +106,7 @@ line too, in the call's output. `web_fetch` is marked always; an unmarked tool's
 the tool returned, unchanged. A result is cut at `tool_output_limit` as a `web_fetch` page is,
 the rest behind `read_output`; the line is not counted in it, and a marked tool's failure is
 behind it too. The same two keys work in `config.yaml`'s `mcp:` and on a [bundle's
-server](../admin/bundles-and-triggers.md#1-config-bundles) (Decision 1146).
+server](../admin/bundles-and-triggers.md#1-config-bundles).
 
 The line lowers the odds that a model follows a planted sentence, and removes none: what a
 session may do is still its [permissions](configuration/permissions.md). A server you offer to a

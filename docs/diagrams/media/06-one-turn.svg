@@ -2,7 +2,6 @@
 <title id="title">One turn of an agent: think, act, repeat</title>
 <desc id="desc">An input starts a turn. Inside a while-true loop the agent thinks, one streamed HTTP call to the model, then either has tool calls, which run at the same time with some gated by a person's approval, and thinks again with the results, or has text only and is done. Done ends the turn; the next input starts the next. Below, the agent's real states: idle, thinking, acting, compacting, done.</desc>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800;900&amp;family=DM+Mono:wght@400;500&amp;family=VT323&amp;display=swap');
 .t{font-family:Figtree,'Segoe UI',system-ui,sans-serif}
 .m{font-family:'DM Mono',ui-monospace,Menlo,Consolas,monospace}
 .s{font-family:VT323,'DM Mono',ui-monospace,monospace}

@@ -268,7 +268,7 @@ defmodule Troupe.Config.CookbookTest do
     config = load_user_file!(ctx, "unattended")
     assert {config.approvals, config.auto_approve} == {:deny, false}
     assert {config.max_turns, config.wall_clock_ms, config.max_depth} == {30, 900_000, 1}
-    assert {config.budget_asks, config.full_send} == {false, true}
+    assert {config.budget_asks, config.full_send} == {false, false}
   end
 
   test "per-tool rules: denied, asked and allowed as the page says", ctx do

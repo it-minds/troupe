@@ -1,0 +1,13 @@
+{#- The theme's repository link, from mkdocs-material 9.8.2, with one change: it has no
+    `data-md-component="source"`, the hook the theme's script uses to ask api.github.com
+    for the repository's stars and forks on every page. The link stays; the site asks no
+    third party for what it draws. Compare it with the theme's own when Material is bumped. -#}
+<a href="{{ config.repo_url }}" title="{{ lang.t('source') }}" class="md-source">
+  <div class="md-source__icon md-icon">
+    {% set icon = config.theme.icon.repo or "fontawesome/brands/git-alt" %}
+    {% include ".icons/" ~ icon ~ ".svg" %}
+  </div>
+  <div class="md-source__repository">
+    {{ config.repo_name }}
+  </div>
+</a>

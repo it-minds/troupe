@@ -2,7 +2,6 @@
 <title id="title">Actors, sessions, profiles</title>
 <desc id="desc">Three columns. Actors: a person, an agent, a trigger and another agent, everything that does something. Sessions: one agent in one directory with a log of every event, each signed by its actor, in one of four states. Profiles: a kind of worker, an image, a model, a bundle of tools and some storage, that a remote session runs on.</desc>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800;900&amp;family=DM+Mono:wght@400;500&amp;family=VT323&amp;display=swap');
 .t{font-family:Figtree,'Segoe UI',system-ui,sans-serif}
 .m{font-family:'DM Mono',ui-monospace,Menlo,Consolas,monospace}
 .s{font-family:VT323,'DM Mono',ui-monospace,monospace}

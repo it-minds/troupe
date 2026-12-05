@@ -5,10 +5,8 @@ date: 2026-11-15
 status: accepted
 issue: 189
 paths:
-  - docs/overrides/landing.html
   - docs/overrides/main.html
   - docs/overrides/partials/search.html
-  - docs/assets/landing.css
   - docs/assets/site.css
   - mkdocs.yml
   - clients/gui/scripts/tokens.ts

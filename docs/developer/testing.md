@@ -107,7 +107,7 @@ Decision 915 is the long form.
 - **The schema tests**: a real session's every event validates against
   `Troupe.Protocol.Schema`, and the compatibility rules `mix troupe.schema.diff` enforces.
 - **The asset tests**: every asset the console's and the front page's documents name
-  exists, is allowlisted and is served, and the front page spends the reserved colour once.
+  exists, is allowlisted and is served, and the front page names no reserved colour.
 - **The egress test**: `docs/egress-allowlist.md` names every host the components declare.
 - **`mix troupe.boundaries`** is part of `mix check`, not `mix test`.
 - **`mix troupe.bench`**, `troupe bench` from a checkout: the harness's offline suite, each

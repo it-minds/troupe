@@ -3,8 +3,7 @@
 One file per release, `<version>.md`, written in the release's pull request. The file is
 the release page's text on GitHub, and the desktop app and the console carry every one
 built in: after an update they say **What's new** once and open the notes, and the version
-at the launcher's foot and at the foot of the console's map opens them again
-([Decision 1144](../decisions/1144-a-release-s-notes-are-a-file-of-entries-under-six-tags-which-the-clients-carry.md)).
+at the launcher's foot and at the foot of the console's map opens them again.
 
 | Release | Day | |
 |---|---|---|

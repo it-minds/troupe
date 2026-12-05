@@ -277,6 +277,10 @@ spec:
             # this host (`gui:`), else nothing — and the index offers no door.
             - name: TROUPE_APP_URL
               value: {{ .Values.plane.appUrl | default (ternary (include "troupe.gui.base" .) "" .Values.gui.enabled) | quote }}
+            # Where the documentation is: `plane.docsUrl`, which the index, `/docs` and
+            # `/.well-known/troupe` (as `plane.docs`) name. Empty means no documentation door.
+            - name: TROUPE_DOCS_URL
+              value: {{ .Values.plane.docsUrl | quote }}
             # Where the index's console door and `/admin` point: the console this chart
             # serves on this host (`console:`), or nothing, and `/admin` then says the
             # plane is administered over the admin API.

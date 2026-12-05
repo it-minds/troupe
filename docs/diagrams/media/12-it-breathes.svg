@@ -2,7 +2,6 @@
 <title id="title">It breathes: scaling from demand, not from a commit</title>
 <desc id="desc">Top: the loop. What people are doing, counted as active plus pending sessions, goes into the plane, which every fifteen seconds computes replicas as the ceiling of active plus pending over sessions per pod, plus warm workers, and writes it into the WorkerProfile by server-side apply. The operator reconciles that into a StatefulSet with ordinal pods, each with its own volume, service and ingress. Pods heartbeat back every five seconds. Bottom: one profile over one day, stepping between one, two and three pods as demand rises and falls, with scale-down draining the highest ordinal first and never killing a session.</desc>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800;900&amp;family=DM+Mono:wght@400;500&amp;family=VT323&amp;display=swap');
 .t{font-family:Figtree,'Segoe UI',system-ui,sans-serif}
 .m{font-family:'DM Mono',ui-monospace,Menlo,Consolas,monospace}
 .s{font-family:VT323,'DM Mono',ui-monospace,monospace}

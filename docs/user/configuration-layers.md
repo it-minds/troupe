@@ -13,15 +13,8 @@ file: they are what a machine starts with, and anything you set wins over them. 
 lock: a plane's copy is a file in your own state directory, and only the managed file is
 out of your reach ([security](../admin/security.md#7-an-organisations-limits-are-a-guardrail-not-a-lock)).
 
-Only these keys can be enforced, and each but the rules is a ceiling:
-
-| Key | Enforced, it means |
-|---|---|
-| `max_tokens`, `max_turns`, `wall_clock_ms`, `max_depth` | the most it may be: you may set a lower number, not a higher one |
-| `approvals` | `deny` may not be loosened to `wait` |
-| `managed_mcp_servers_only`, `managed_permission_rules_only` | on may not be turned off |
-| `provider`, `base_url` | what it is; a named provider at another URL, or of another type, is refused too |
-| `permissions` | its [per-tool rules](configuration.md#per-tool-permission-rules) are added to yours, and none of yours loosens one of them |
+Which keys an organisation can enforce, and what your machine may still do with each, is
+in [the organisation's client settings](../admin/client-config.md#defaults-and-limits-for-peoples-machines).
 
 A file, a variable or a flag that tries to go past an enforced value is held to it, with
 one warning naming the file, the key and the organisation's value, and `config.set`

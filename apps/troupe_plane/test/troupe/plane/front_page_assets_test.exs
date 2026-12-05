@@ -1,54 +1,50 @@
 defmodule Troupe.Plane.FrontPageAssetsTest do
   @moduledoc """
-  The two public pages ask for files and obey two rules about colour; all of it is here.
+  The plane's own pages ask for files, draw in tokens, and copy the homepage; all of it is
+  here.
 
   It exists because nothing else checks the contract between a document and the file
-  system. `web_test.exs` fetches `/` and `/docs` over a socket, but it mounts the bare
-  `Router` — the static plug lives on the `Endpoint`, so a stylesheet a page names and the
+  system. `web_test.exs` fetches `/` over a socket, but it mounts the bare
+  `Router`: the static plug lives on the `Endpoint`, so a stylesheet a page names and the
   endpoint does not serve would pass every test in that file and render as unstyled HTML
-  in front of whoever was handed the plane's URL. The plane's own console, which had a
-  document and files of its own under `/admin/static`, is gone; these two pages are the
-  only documents the plane serves with a stylesheet.
+  in front of whoever was handed the plane's URL.
 
-  Every check runs over **both** documents. When `/docs` was added, the asset and colour
-  checks here knew only about `Troupe.Plane.Web.Index`, which would have left the second
-  public page — the one written for the reader who knows least — with no cover at all.
+  The pages wear the public homepage's design (`homepage/` at the repository root): its
+  generated `themes.css`, its fonts, its mask and its drawing of the plane and the pods.
+  The plane's image is built without `homepage/`, so each is a copy, and the checks below
+  fail when a copy parts from what it copies.
 
   ## The colour rules
 
-  `clients/gui/docs/design/themes/THEMES.md` reserves one hue per theme — magenta in
-  Signal — for a single meaning: *stopped, a person must decide*. It reserves the
-  **meaning**, not a count. A page that spends the hue on a heading or a button spends
-  the meaning too, and the loss is invisible until somebody misses a real approval.
-
-  So there are two licensed uses and the tests below pin each to its place:
-
-  1. **The mark**, on both pages, in `--color-status-waiting-solid`. The mask's filled
-     half is the brand, and it is the only thing on `/` that has the hue at all.
-  2. **The approval figure**, on `/docs` only, in the `waiting` status *trio*
-     (`-bg`, `-border`, `-fg`) — the same tokens an approval pill wears in the console.
-     That drawing is the reserved meaning itself, which is the one thing the rule exists
-     to protect rather than something it forbids.
-
-  Anything else with the hue, on either page, fails here.
+  Each theme reserves one hue for a single meaning: *stopped, a person must decide*. A
+  page that spends the hue on a heading or a link spends the meaning too. None of these
+  pages draws an approval, so none may name the reserved tokens at all; links are drawn
+  with `--home-link`, which is the text's colour where a theme's link is the reserved hue.
   """
 
   use ExUnit.Case, async: true
 
-  alias Troupe.Plane.Web.Docs
-  alias Troupe.Plane.Web.Endpoint
-  alias Troupe.Plane.Web.Index
+  alias Troupe.Plane.Web.{Diagrams, Endpoint, Index, Page}
 
   @static_root Application.app_dir(:troupe_plane, "priv/static")
+  @source_static Path.join(__DIR__, "../../../priv/static")
   @endpoint_source Path.join(__DIR__, "../../../lib/troupe/plane/web/endpoint.ex")
+  @repo Path.join(__DIR__, "../../../../..")
+  @homepage Path.join(@repo, "homepage/index.html")
 
-  @opts [name: "a plane", url: "https://plane.example.test", app_url: "/app"]
+  @opts [
+    name: "a plane",
+    url: "https://plane.example.test",
+    app_url: "/app",
+    console_url: "/console",
+    docs_url: "https://docs.example.test/troupe/",
+    version: "0.57.0-beta"
+  ]
 
   defp index, do: Index.render(@opts)
-  defp docs, do: Docs.render(@opts)
 
-  # Both public documents, each with the path it is served at, so a failure names the page.
-  defp documents, do: [{"/", index()}, {"/docs", docs()}]
+  # The public documents, each with the path it is served at, so a failure names the page.
+  defp documents, do: [{"/", index()}]
 
   # `/static/brand/favicon.svg` is the reference; `brand/favicon.svg` is the path under
   # `priv/static`. The `og:image` names the same file absolutely, hence the dedup.
@@ -70,28 +66,24 @@ defmodule Troupe.Plane.FrontPageAssetsTest do
   end
 
   describe "the assets each page names" do
-    test "the front page names the theme, the mask and every icon format a browser asks for" do
-      assets = referenced_assets(index())
+    test "the page names the themes, the fonts, the script and every icon format" do
+      for {path, document} <- documents() do
+        assets = referenced_assets(document)
 
-      assert "theme.css" in assets
-      assert "brand/mask.png" in assets, "the front page is the photograph of the mask"
-      assert "brand/favicon.svg" in assets
-      assert "brand/favicon.ico" in assets, "an SVG favicon alone leaves older clients blank"
-      assert "brand/apple-touch-icon.png" in assets
-    end
+        assert "themes.css" in assets, path
+        assert "theme.js" in assets, path
+        assert "fonts/figtree-latin-900-normal.woff2" in assets, path
+        assert "fonts/dm-mono-latin-400-normal.woff2" in assets, path
+        assert "fonts/vt323-latin-400-normal.woff2" in assets, path
+        assert "fonts/figtree-OFL.txt" in assets, "#{path} names the fonts' licence"
+        assert "brand/favicon.svg" in assets, path
+        assert "brand/favicon.ico" in assets, "an SVG favicon alone leaves older clients blank"
+        assert "brand/apple-touch-icon.png" in assets, path
+      end
 
-    test "the docs page names the theme and the icons, and draws rather than photographs" do
-      assets = referenced_assets(docs())
-
-      assert "theme.css" in assets
-      assert "brand/favicon.svg" in assets
-      assert "brand/favicon.ico" in assets
-      assert "brand/apple-touch-icon.png" in assets
-
-      # The mask still appears in the `og:image`, which is what a link preview shows, but
-      # nothing on the page itself is a bitmap: every picture on `/docs` is inline SVG, so
-      # the page renders whole on a connection that can reach the plane and nothing else.
-      refute docs() =~ ~s(<img), "every picture on /docs is drawn, not fetched"
+      # The mask is drawn, not photographed; the photograph is what a link preview shows.
+      refute index() =~ ~s(<img)
+      assert "brand/mask.png" in referenced_assets(index())
     end
 
     test "every asset either page names exists on disk and is not empty" do
@@ -101,16 +93,15 @@ defmodule Troupe.Plane.FrontPageAssetsTest do
         assert File.exists?(path), """
         A public page references /static/#{asset} and there is no such file.
 
-        `theme.css` is generated by `mix troupe.theme` from the Signal kit; the files under
-        `brand/` are authored by hand, apart from the two bitmaps `scripts/brand-icons.py`
-        rasterises. All of them are committed.
+        `themes.css` is written by `pnpm tokens` in clients/gui; the fonts are the
+        homepage's, copied with their licences; the files under `brand/` are committed.
         """
 
         assert File.stat!(path).size > 0, "#{asset} is empty"
       end
     end
 
-    test "every asset either page names is in the front page's static allowlist" do
+    test "every asset either page names is in the static allowlist" do
       # Read from the source rather than the endpoint's compiled plug list: the compiled
       # list would be testing Plug, and the source is the thing that goes wrong.
       allowed = allowlist("/static")
@@ -127,26 +118,19 @@ defmodule Troupe.Plane.FrontPageAssetsTest do
       end
     end
 
-    test "the one static mount serves the front page's files and nothing else" do
-      # The console that lived here had a second mount under `/admin/static`; with it gone
-      # the allowlist is exactly what the two pages ask for, so a file that lands in
-      # `priv/static` is not served because it is there.
-      assert allowlist("/static") == ~w(theme.css brand webfonts.js)
+    test "the one static mount serves the pages' files and nothing else" do
+      assert allowlist("/static") == ~w(themes.css theme.js fonts brand)
       refute File.exists?(Path.join(@static_root, "app.js"))
     end
 
     # The allowlist checks above read the source. This one runs the real pipeline, which is
-    # the only way to find out that a mount answers — `web_test.exs` cannot, because it
+    # the only way to find out that a mount answers: `web_test.exs` cannot, because it
     # starts the bare `Router` and the static plugs are on the `Endpoint`.
     test "the endpoint actually serves what the pages ask for" do
       for asset <- all_referenced_assets() do
         conn = Endpoint.call(Plug.Test.conn(:get, "/static/" <> asset), [])
 
         assert conn.status == 200, "GET /static/#{asset} answered #{conn.status}"
-
-        # `Plug.Static` answers with `send_file`, which leaves the conn in `:file` rather
-        # than `:sent`; what matters is that it answered at all, rather than falling
-        # through to the router's 404.
         assert conn.state in [:file, :sent]
       end
     end
@@ -156,35 +140,98 @@ defmodule Troupe.Plane.FrontPageAssetsTest do
 
       refute conn.status == 200
     end
+
+    test "nothing on either page comes from another host" do
+      for {path, document} <- documents() do
+        refute document =~ "fonts.googleapis.com", path
+        refute document =~ "fonts.gstatic.com", path
+
+        for [src] <-
+              Regex.scan(~r/\b(?:src|href)="(https?:[^"]+)"/, document, capture: :all_but_first),
+            not String.starts_with?(src, "https://docs.example.test/") do
+          flunk("#{path} loads or links #{src}")
+        end
+      end
+    end
   end
 
-  describe "the stylesheet against the theme" do
-    @theme File.read!(Path.join(@static_root, "theme.css"))
-
-    test "theme.css is the Signal kit, generated rather than written" do
-      assert @theme =~ "Generated by `mix troupe.theme`"
-      assert @theme =~ "clients/gui/docs/design/themes/signal.tokens.json"
+  describe "the copies of the homepage" do
+    test "themes.css is the homepage's, byte for byte" do
+      assert File.read!(Path.join(@source_static, "themes.css")) ==
+               File.read!(Path.join(@repo, "homepage/themes.css")),
+             "run `pnpm tokens` in clients/gui: it writes both"
     end
 
-    test "every custom property either page uses is defined by the generated theme" do
+    test "the fonts are the homepage's and the documentation's, byte for byte" do
+      fonts = Path.join(@source_static, "fonts")
+
+      for name <- File.ls!(fonts) do
+        theirs =
+          [
+            Path.join(@repo, "homepage/fonts/" <> name),
+            Path.join(@repo, "docs/assets/fonts/" <> name)
+          ]
+          |> Enum.find(&File.exists?/1)
+
+        assert theirs, "fonts/#{name} is not one of the homepage's fonts"
+        assert File.read!(Path.join(fonts, name)) == File.read!(theirs), "fonts/#{name} differs"
+      end
+    end
+
+    test "the drawing of the plane and the pods is the homepage's" do
+      homepage = File.read!(@homepage)
+
+      [_before, after_heading] =
+        String.split(homepage, "<h3>The plane and the pods</h3>", parts: 2)
+
+      [svg] = Regex.run(~r{<svg class="dg".*?</svg>}s, after_heading)
+
+      assert squeeze(Diagrams.plane_and_pods()) == squeeze(svg), """
+      The plane's drawing (Troupe.Plane.Web.Diagrams) and the homepage's have parted.
+      Copy the homepage's `<svg class="dg">` under "The plane and the pods" into it.
+      """
+    end
+
+    test "the masks and the arrowheads are the homepage's symbols" do
+      homepage = File.read!(@homepage)
+
+      for id <- ~w(mask-lg mask-sm mask-hollow) do
+        assert squeeze(symbol(Page.defs(), "symbol", id)) ==
+                 squeeze(symbol(homepage, "symbol", id)),
+               id
+      end
+
+      for id <- ~w(arrow arrow-run) do
+        assert squeeze(symbol(Page.defs(), "marker", id)) ==
+                 squeeze(symbol(homepage, "marker", id)),
+               id
+      end
+    end
+  end
+
+  describe "the stylesheet against the tokens" do
+    @themes File.read!(Path.join(@source_static, "themes.css"))
+
+    test "every custom property either page uses is defined" do
       defined =
-        ~r/^\s*(--[a-zA-Z0-9-]+)\s*:/m
-        |> Regex.scan(@theme, capture: :all_but_first)
+        ~r/(--[a-zA-Z0-9-]+)\s*:/
+        |> Regex.scan(@themes <> Page.css(), capture: :all_but_first)
         |> List.flatten()
         |> MapSet.new()
 
       for {path, document} <- documents() do
         used =
-          ~r/var\((--[a-zA-Z0-9-]+)\)/
+          ~r/var\((--[a-zA-Z0-9-]+)/
           |> Regex.scan(document, capture: :all_but_first)
           |> List.flatten()
           |> MapSet.new()
+          # Read with a fallback where they are unset: the mask's lit half and its cut eye.
+          |> MapSet.difference(MapSet.new(~w(--mark-cut)))
 
         missing = MapSet.difference(used, defined)
 
         assert MapSet.size(missing) == 0, """
-        #{path} uses custom properties the theme does not define, so those rules silently
-        do nothing:
+        #{path} uses custom properties nothing defines, so those rules silently do nothing:
 
         #{missing |> MapSet.to_list() |> Enum.sort() |> Enum.join("\n")}
         """
@@ -194,112 +241,79 @@ defmodule Troupe.Plane.FrontPageAssetsTest do
     test "neither page contains a colour of its own" do
       for {path, document} <- documents() do
         hexes = ~r/#[0-9a-fA-F]{3,8}\b/ |> Regex.scan(document) |> List.flatten()
+        functions = ~r/\b(?:rgba?|hsla?|oklch)\(/ |> Regex.scan(document) |> List.flatten()
 
-        assert hexes == [], """
-        #{length(hexes)} literal colour(s) on #{path}: #{inspect(Enum.uniq(hexes))}
+        assert hexes == [] and functions == [], """
+        A literal colour on #{path}: #{inspect(Enum.uniq(hexes ++ functions))}
 
-        Change `clients/gui/docs/design/themes/signal.tokens.json` and run
-        `mix troupe.theme` instead.
+        Change `clients/gui/docs/design/themes/*.tokens.json` and run `pnpm tokens` instead.
         """
+      end
+    end
+
+    test "the stylesheet names no font size and no length of its own" do
+      # Breakpoints aside: a media query cannot read a custom property.
+      css = Regex.replace(~r/@media \([^)]*\)/, Page.css(), "")
+
+      assert Regex.scan(~r/(?<![\w-])\d*\.?\d+(?:px|rem|em|vw|vh|ch)\b/, css) == [],
+             "a length in Page.css that is no token"
+    end
+
+    test "every breakpoint is a breakpoint token's value" do
+      tokens =
+        ~r/--bp-[\w-]+:\s*([^;]+);/
+        |> Regex.scan(@themes, capture: :all_but_first)
+        |> List.flatten()
+        |> Enum.map(&String.trim/1)
+
+      widths =
+        ~r/\((?:min|max)-width:\s*([^)]+)\)/
+        |> Regex.scan(Page.css(), capture: :all_but_first)
+        |> List.flatten()
+
+      assert widths != []
+
+      for width <- widths do
+        assert String.trim(width) in tokens, "the breakpoint #{width} is no --bp-* token"
       end
     end
   end
 
   describe "the reserved colour" do
-    test "the solid magenta is spent once per page, on the mask, and nowhere else" do
-      for {path, document} <- documents() do
-        uses =
-          ~r/var\(--color-status-waiting-solid\)/
-          |> Regex.scan(document)
-          |> length()
-
-        assert uses == 1, """
-        The reserved colour's solid variant appears #{uses} times on #{path}. It means one
-        thing — stopped, a person must decide — and the licensed use of the solid is the
-        filled half of the mask. Anything else spends the meaning.
+    test "neither page names it" do
+      for {path, document} <- documents(),
+          token <- ~w(waiting-solid waiting-fg waiting-bg waiting-bd link accent) do
+        refute document =~ "var(--#{token})", """
+        #{path} uses --#{token}. No page here draws an approval, so none has a licensed
+        use of the reserved hue; a link is drawn with --home-link.
         """
       end
     end
 
-    test "the one solid use is inside the mark, on both pages" do
-      for {path, document} <- documents() do
-        [_all, mark] = Regex.run(~r|(<svg class="mark".*?</svg>)|s, document)
-
-        assert mark =~ "var(--color-status-waiting-solid)", "#{path} lost the mask's half"
-        # The kit drops the seam line below 32px and flattens the eyes below 24px; this
-        # mark is 20px, so it is the small geometry at the heavy stroke.
-        assert mark =~ ~s(width="20")
-        assert mark =~ ~s(stroke-width="3.4")
-        refute mark =~ "M24 8 L24 42", "the seam line does not belong under 32px"
-      end
-    end
-
-    test "the front page does not touch the waiting status trio at all" do
-      # `/` has no approval figure, so it has no licensed use of the trio. A rule or an
-      # element that acquires one here is the failure this whole file is about: the hue
-      # leaking out of its meaning and into decoration.
-      for token <- ~w(bg border fg) do
-        refute index() =~ "--color-status-waiting-#{token}", """
-        `/` uses --color-status-waiting-#{token}. The front page's only licensed use of the
-        reserved hue is the mask's filled half, in the solid variant.
-        """
-      end
-    end
-
-    test "on the docs page the waiting trio appears only in the approval figure" do
-      # Two licensed homes, and this strips both before looking for leaks: the `.d-stop*`
-      # rules that style the figure, and the figure's own SVG (its marker names the border
-      # token as an attribute, because a class on a marker's path does not inherit the
-      # referencing element's context in every engine).
-      remainder =
-        docs()
-        |> String.replace(~r/^\s*\.d-stop[^\n]*$/m, "")
-        |> String.replace(
-          ~r|<svg viewBox="0 0 880 250" role="img" aria-labelledby="appr-t".*?</svg>|s,
-          ""
-        )
-
-      for token <- ~w(bg border fg) do
-        refute remainder =~ "--color-status-waiting-#{token}", """
-        /docs uses --color-status-waiting-#{token} outside the approval figure and the
-        `.d-stop` rules that style it.
-
-        The figure is licensed because it draws the reserved meaning itself — stopped, a
-        person must decide. Nothing else on the page may borrow the hue.
-        """
-      end
-    end
-
-    test "the approval figure is actually there to justify the licence" do
-      assert docs() =~ ~s(class="d-stop"), "the licensed figure is missing its stop node"
-      assert docs() =~ "a person must decide"
+    test "the mask is lit in the text's colour, not the reserved one" do
+      assert Page.css() =~ ~r/\.mask-big \{[^}]*--mark-lit: var\(--text-primary\)/s
     end
   end
 
-  describe "the two pages as one site" do
-    test "each names the other in the bar, and marks itself as current" do
+  describe "the pages as one site" do
+    test "the bar marks the front page as current and sends Sign in to its steps" do
       assert index() =~ ~s(<span aria-current="page">This plane</span>)
-      assert index() =~ ~s(<a href="/docs">What it is</a>)
-
-      assert docs() =~ ~s(<span aria-current="page">What it is</span>)
-      assert docs() =~ ~s(<a href="/">This plane</a>)
+      assert index() =~ ~s(<a href="/#sign-in">Sign in</a>)
     end
 
-    test "both write their commands against this plane's own URL" do
+    test "it carries the lighting board, Afterglow chosen and no mode, so the system decides" do
       for {path, document} <- documents() do
-        assert document =~ "troupe login https://plane.example.test",
-               "#{path} should give a command the reader can copy, not one to adapt"
+        for id <- ~w(afterglow signal footlight limelight) do
+          assert document =~ ~s(id="theme-#{id}"), "#{path} lacks #{id}"
+        end
+
+        assert document =~ ~s(id="theme-afterglow" value="afterglow" checked)
+        assert [_one] = Regex.scan(~r/ checked>/, document), "#{path}: one radio checked"
+        assert document =~ ~s(id="mode-dark") and document =~ ~s(id="mode-light")
       end
     end
 
-    test "the endpoint table names /docs, so the page is discoverable from the surface list" do
-      assert index() =~ ~s(<code>/docs</code>)
-    end
-
     test "no id is used twice in one document" do
-      # Two SVGs in one page share an id space. A duplicate `id` is silent: the second
-      # diagram's `url(#...)` resolves to the first one's element, and the arrowheads or
-      # the clip come out of the wrong drawing.
       for {path, document} <- documents() do
         ids =
           ~r/\sid="([^"]+)"/
@@ -308,24 +322,23 @@ defmodule Troupe.Plane.FrontPageAssetsTest do
 
         duplicates = ids -- Enum.uniq(ids)
 
-        assert duplicates == [], """
-        #{path} defines these ids more than once: #{inspect(Enum.uniq(duplicates))}
-
-        Every `<marker>`, `<clipPath>` and `<title>` in a diagram needs an id prefixed
-        with that diagram's name.
-        """
+        assert duplicates == [],
+               "#{path} defines these ids more than once: #{inspect(Enum.uniq(duplicates))}"
       end
     end
 
-    test "every diagram is labelled for a reader who cannot see it" do
-      # `aria-labelledby` pointing at a `<title>` is what makes a drawing readable at all;
-      # a diagram that loses it is invisible rather than merely undescribed.
-      for svg <- Regex.scan(~r|<svg(?![^>]*class="mark")[^>]*>|, docs()) |> List.flatten() do
-        assert svg =~ "aria-labelledby", "a diagram on /docs has no accessible name: #{svg}"
+    test "every drawing is labelled for a reader who cannot see it" do
+      for {_path, document} <- documents(),
+          svg <- Regex.scan(~r/<svg(?![^>]*aria-hidden)[^>]*>/, document) |> List.flatten() do
+        assert svg =~ ~s(role="img") and svg =~ "aria-label=", "an unlabelled drawing: #{svg}"
       end
-
-      titles = Regex.scan(~r|<title id="([^"]+)"|, docs()) |> List.flatten()
-      assert length(titles) >= 5, "expected a title per diagram on /docs"
     end
   end
+
+  defp symbol(document, tag, id) do
+    [found] = Regex.run(~r{<#{tag} id="#{id}".*?</#{tag}>}s, document)
+    found
+  end
+
+  defp squeeze(text), do: text |> String.replace(~r/\s+/, " ") |> String.trim()
 end

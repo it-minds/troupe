@@ -2,7 +2,6 @@
 <title id="title">Bring your own: every piece around the harness can be swapped</title>
 <desc id="desc">The harness in the middle as a puzzle piece with four sockets. On top the client, on the left the model, on the right the tools, below where it runs. One piece is fitted in each socket; the alternatives wait beside it: desktop app, your program, another agent; OpenAI, a gateway, a local server; your own MCP server, skills, the built-in tools; your cluster.</desc>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800;900&amp;family=DM+Mono:wght@400;500&amp;family=VT323&amp;display=swap');
 .t{font-family:Figtree,'Segoe UI',system-ui,sans-serif}
 .m{font-family:'DM Mono',ui-monospace,Menlo,Consolas,monospace}
 .s{font-family:VT323,'DM Mono',ui-monospace,monospace}

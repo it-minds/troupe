@@ -2,7 +2,6 @@
 <title id="title">Triggers: work nobody starts</title>
 <desc id="desc">Three sources on the left, a schedule, a webhook and another agent, fire a trigger stored in the plane. The trigger is a template frozen as a hashed revision; firing it creates a session as a service principal, through the same call a person's client makes, with terms: a budget slice, a turn limit, a wall clock and approvals set to wait or deny, never auto. The session runs on a pod and is flagged for review until a person looks.</desc>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800;900&amp;family=DM+Mono:wght@400;500&amp;family=VT323&amp;display=swap');
 .t{font-family:Figtree,'Segoe UI',system-ui,sans-serif}
 .m{font-family:'DM Mono',ui-monospace,Menlo,Consolas,monospace}
 .s{font-family:VT323,'DM Mono',ui-monospace,monospace}

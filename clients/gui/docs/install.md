@@ -1,15 +1,12 @@
-# Installing the desktop GUI, while it is unsigned
+# Installing the desktop app past the operating system's warning
 
-The installers are **not signed**. That is a decision, not an oversight: signing costs
-money and weeks of identity validation, and neither is worth spending before the app is
-worth installing. Every hook signing needs is already in the repository and switched off —
-see *Turning signing on*, at the end.
+The installers are not signed by the operating systems, so each one will object when you
+run it. [Security §6](../../../docs/admin/security.md#6-the-apps-are-not-os-code-signed)
+says why, and which releases are signed. This page has the steps past each warning.
 
-Until then every operating system will object, and the objection is correct. An unsigned
-installer carries no proof of who built it. The installers are attached to each release
-of this repository (the `desktop` job of `native.yml`, which the root `release.yml`
-calls), beside a `SHA256SUMS` over everything in the release: check the SHA-256 against it
-before you run one, and do not hand these to anyone outside the team.
+The installers are attached to each release of this repository, beside a `SHA256SUMS` over
+everything in the release: check the SHA-256 against it before you run one, and do not hand
+these to anyone outside the team.
 
 ```sh
 # what the release says it contains, against what you downloaded
@@ -111,18 +108,9 @@ updated once by its installer.
 
 ## Turning signing on
 
-Nothing in the build needs to change. `src-tauri/tauri.signing.conf.json` holds the
-signing configuration and is applied only when CI passes `--config` at it: in a release
-(`native.yml` with `sign: release`) where the matching secret exists in the `release`
-environment, `AZURE_ENDPOINT` turning Windows signing on and `APPLE_CERTIFICATE` macOS's,
-and in the self-signed test of it (`signing.yml`). On Windows its sign command is
-`scripts/signing/sign-windows.ps1`. What to buy and what each needs first are in
-[code-signing.md](../../../docs/developer/code-signing.md); every secret and the day's
-runbook in [signing-day.md](../../../docs/developer/signing-day.md). Which
-releases are signed is said in one place,
-[security.md §6](../../../docs/admin/security.md#6-the-apps-are-not-os-code-signed). Expect
-SmartScreen to keep warning for the first signed releases: reputation accrues from
-downloads, not from a certificate.
+What turns it on and the runbooks are in the repository, not here; the state of it, and
+what to expect from SmartScreen when it is on, is in
+[security §6](../../../docs/admin/security.md#6-the-apps-are-not-os-code-signed).
 
 On macOS, signing turns on the hardened runtime and `entitlements.plist`, which gives
 WKWebView back the JIT the hardened runtime takes away. Nothing else is in that file, and
@@ -131,5 +119,5 @@ nothing else should be.
 ### The updater
 
 It needs no key of its own: the release key signs the update payloads too
-([Decision 874](../../../docs/decisions/0874-the-desktop-app-updates-itself-from-a-release-the-release-key-signed.md)).
+([security §5](../../../docs/admin/security.md#5-releases-signed-and-verified)).
 On Linux it updates the AppImage; it cannot replace a file `apt` or `dnf` owns.

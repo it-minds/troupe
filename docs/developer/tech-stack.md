@@ -7,6 +7,12 @@ there, as the code's own comments give it.
 
 ## Toolchain
 
+The pins, from `.tool-versions`: Erlang/OTP 28.5.0.5, Elixir 1.20.4 (built for OTP 28),
+Zig 0.16.0 and Node 24.19.0. `mise install` (or `asdf install`) installs them, and on
+Windows `scripts/setup-windows-toolchain.ps1` does. This page owns them; the other pages
+link here. The gate that holds the code to them is `mix check`
+([conventions.md §1](conventions.md#1-the-gate)).
+
 | Tool | Why |
 |---|---|
 | Erlang/OTP 28, Elixir 1.20 | every release; 1.20's type checker is the static analysis, with no Dialyzer |

@@ -1,10 +1,10 @@
 # Architecture: the harness and its clients
 
-The harness, as it runs in `troupe-daemon` on a laptop and on a worker pod alike, and the
-clients in this repository: the design, its reasons and where each piece is in the code.
-The parts, the boundaries the build enforces and where state lives are
-[the map](../../ARCHITECTURE.md); the plane, the pods and the operator are
-[the plane and the pods](architecture-remote.md); the wire is
+The harness, as it runs in `troupe-daemon` on a laptop and on a worker pod alike ([the same
+harness](../how-it-works/index.md#where-the-work-runs)), and the clients in this repository:
+the design, its reasons and where each piece is in the code. The parts, the boundaries the
+build enforces and where state lives are [the map](../../ARCHITECTURE.md); the plane, the
+pods and the operator are [the plane and the pods](architecture-remote.md); the wire is
 [PROTOCOL.md](../../PROTOCOL.md); runtime configuration is
 [the server's variables](../admin/configuration.md).
 
@@ -112,7 +112,7 @@ the log keep it whole (Decision 771).
 A tool implements `Troupe.Tool`; authorisation happens before anything runs: an unknown
 tool, one outside the definition's allowlist, or one denied is refused, and `ask` blocks
 that call's task, not the agent. Reads are automatic; `write_file`, `edit_file`, `shell`,
-`publish`, `import`, `web_fetch` and `onboard_write` ask by default (`onboard_write`
+`publish`, `import`, `publish_artifact`, `web_fetch` and `onboard_write` ask by default (`onboard_write`
 whatever the profile says when it writes into the config directory); MCP tools take their
 server's permission. A write can never leave the workspace root; a read may also reach the
 configured `read_roots`; both compare canonical paths. The runner is the one place

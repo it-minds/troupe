@@ -202,7 +202,8 @@ defmodule Troupe.Plane.Web.Artifacts do
       [] ->
         if String.ends_with?(conn.request_path, "/"),
           do: editor(conn, "index.html"),
-          else: conn |> put_resp_header("location", conn.request_path <> "/") |> send_resp(301, "")
+          else:
+            conn |> put_resp_header("location", conn.request_path <> "/") |> send_resp(301, "")
 
       [file] when file in @editor_files ->
         editor(conn, file)
@@ -364,7 +365,10 @@ defmodule Troupe.Plane.Web.Artifacts do
 
   defp directory?([]), do: true
   defp directory?(["v" <> n]), do: match?({number, ""} when number > 0, Integer.parse(n))
-  defp directory?([_version, "~" <> _key] = rest), do: match?({:ok, _, _, []}, keyed_address(rest))
+
+  defp directory?([_version, "~" <> _key] = rest),
+    do: match?({:ok, _, _, []}, keyed_address(rest))
+
   defp directory?(_path), do: false
 
   defp join([]), do: nil

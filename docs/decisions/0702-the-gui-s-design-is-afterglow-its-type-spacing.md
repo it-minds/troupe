@@ -5,7 +5,6 @@ date: 2026-09-26
 status: accepted
 issue: 52
 paths:
-  - apps/troupe_plane/lib/mix/tasks/troupe.theme.ex
   - apps/troupe_plane/lib/troupe/plane/web/page.ex
   - clients/gui/apps/desktop/src/theme.ts
   - scripts/licences.exs

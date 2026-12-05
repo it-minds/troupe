@@ -43,9 +43,9 @@ bundle's, or a built-in.
   text with its links kept, so an agent reads the documentation it is pointed at instead
   of guessing; the page reaches the model marked as
   [outside text](mcp.md#a-server-that-returns-outside-text), to read and not to obey.
-- **What asks.** `write_file`, `edit_file`, `shell`, `web_fetch`, `publish`, `import` and
-  `onboard_write` ask before they run, and the rest run unattended; a `permissions:` block
-  changes either. A repository's agent that sets a tool to `auto` waits until you trust the
+- **What asks.** [Which tools ask before they run](configuration/permissions.md), and the
+  rest run unattended; a `permissions:` block changes either. A repository's agent that
+  sets a tool to `auto` waits until you trust the
   workspace ([trusted workspaces](configuration-layers.md#trusted-workspaces)), and
   [per-tool rules](configuration.md#per-tool-permission-rules) answer across agents.
 
@@ -105,14 +105,9 @@ is the same agent on your own words, with no step list.
 
 Which to use: `build` for a change you would make yourself; `/workflow` when a repository
 has written down the steps a change goes through and wants each owned by a subagent, with
-a reviewer at the end; `orchestrate` for that shape on work nobody wrote steps for. On the
-live bench's three small tasks (a test fixed, a function renamed across three files, three
-steps from a file), five runs each on Claude Sonnet 5.5, both agents got every one done,
-and `orchestrate` cost 2.5 to 3.1 times as much ($0.027 to $0.039 a run against $0.010 to
-$0.013), made two to two and a half times the model calls and took 2.4 to 2.8 times as
-long. `build` is the default for that reason, and `troupe bench --live --scenario
-rename_symbol,rename_symbol_orchestrate` measures it on your own setup
-([what a task costs](bench.md)).
+a reviewer at the end; `orchestrate` for that shape on work nobody wrote steps for.
+`build` is the default because `orchestrate` cost more on the live bench's small tasks
+([what that measured](bench.md#orchestrate-and-build)).
 
 The bundled pipeline is `understand` (`explore`), `plan` (the orchestrator itself),
 `implement`, `test` and `document` (`implementer`), then `verify` (`reviewer`, which runs

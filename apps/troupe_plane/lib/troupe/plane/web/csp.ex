@@ -1,9 +1,9 @@
 defmodule Troupe.Plane.Web.CSP do
   @moduledoc """
-  The Content-Security-Policy on every response from this host (Decision 803).
+  The Content-Security-Policy on every response from this host.
 
   The web app the chart mounts at `/app/` keeps the local daemon's WebSocket token in
-  `localStorage`, and the daemon admits this host's origin (Decision 797). So any script
+  `localStorage`, and the daemon admits this host's origin. So any script
   that ran on any page of this origin, the console's or the front page's as much as the
   app's, could read the token and drive somebody's daemon, which runs tools on their
   machine. What keeps that safe is that nothing but this release's own files ever runs
@@ -11,13 +11,12 @@ defmodule Troupe.Plane.Web.CSP do
 
     * **Scripts from this origin's files and nothing else.** No inline script, no event
       handler attribute, no `javascript:` URL, no `eval`, no other origin. The one script
-      the plane's pages load switches their webfonts on.
-    * **Styles may be inline.** The front page carries its stylesheet in a `<style>` and
-      the short pages under `/admin` write `style` attributes; none of that can run
-      anything. The webfonts' stylesheet and files come from their one host, as the pages
-      already said.
-    * **This host and nothing else** for a connection, an image, a frame's parent (none),
-      a form's target, a `<base>` (none) and a plugin (none).
+      the plane's pages load remembers the reader's choice of theme.
+    * **Styles may be inline.** The plane's pages carry their stylesheet in a `<style>`
+      and the error page writes a `style` attribute; none of that can run anything.
+    * **This host and nothing else** for a style, a font, a connection, an image, a
+      frame's parent (none), a form's target, a `<base>` (none) and a plugin (none). The
+      fonts are served from `/static/fonts/`, so no page here asks another host for one.
 
   First in the endpoint, before the static files and before the router, so a stylesheet,
   a 404 and a JSON answer carry it as a page does. The app
@@ -35,8 +34,8 @@ defmodule Troupe.Plane.Web.CSP do
   @policy [
     {"default-src", ["'self'"]},
     {"script-src", ["'self'"]},
-    {"style-src", ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"]},
-    {"font-src", ["'self'", "https://fonts.gstatic.com"]},
+    {"style-src", ["'self'", "'unsafe-inline'"]},
+    {"font-src", ["'self'"]},
     {"img-src", ["'self'"]},
     {"connect-src", ["'self'"]},
     {"object-src", ["'none'"]},

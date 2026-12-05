@@ -431,6 +431,11 @@ if config_env() == :prod do
       # default; an empty value is a plane that ships without one, and the index then
       # offers no door rather than one that answers 404.
       app_url: System.get_env("TROUPE_APP_URL", "/app"),
+      # And where the documentation is, which the index's Documentation door, `/docs` and
+      # the clients' links point at, and which `/.well-known/troupe` publishes as
+      # `plane.docs`. The public site unless an organisation points it at its own copy; an
+      # empty value is a plane with no documentation door.
+      docs_url: System.get_env("TROUPE_DOCS_URL", "https://it-minds.github.io/troupe/docs/"),
       # And where the administrative console is, which the index's console door and
       # `/admin` point at. The chart serves it at `/console` on this host; an empty value
       # is a plane without one, and `/admin` then says the plane is administered over

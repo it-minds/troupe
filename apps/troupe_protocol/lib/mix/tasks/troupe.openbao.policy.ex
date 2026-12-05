@@ -199,6 +199,7 @@ defmodule Mix.Tasks.Troupe.Openbao.Policy do
     do:
       " Only where a webhook trigger checks a sender's signature, or a webhook notification channel signs its posts."
 
+  defp only_where(%{id: "web-push"}), do: " Only where Web Push is on."
   defp only_where(_grant), do: " Only where the plane has a GitHub App."
 
   defp section(grant) do

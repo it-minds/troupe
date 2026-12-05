@@ -132,7 +132,7 @@ the owner pins one, changes who reads it, deletes it, or makes and revokes links
 
 ## How long it is kept
 
-Until its owner deletes it, unless an administrator sets a retention period (Decision 1019).
+Until its owner deletes it, unless an administrator sets a retention period.
 There are two, and either may be off. One removes a version older than the newest some days
 after it was published: the newest version and a pinned one are always kept, and the page
 lists, beside each version that will go, the day it goes. The other removes an artifact

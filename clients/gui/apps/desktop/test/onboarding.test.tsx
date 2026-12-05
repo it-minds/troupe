@@ -487,7 +487,7 @@ describe("each screen", () => {
     window.troupe = { name: "Test shell", version: "0", signInFlow: "device", openExternal: async (url: string) => void opened.push(url) };
     (await seesButton("the documentation")).click();
     await waitFor(() => opened.length > 0 || null, "the documentation opened");
-    expect(opened).toEqual(["https://it-minds.github.io/troupe/"]);
+    expect(opened).toEqual(["https://it-minds.github.io/troupe/docs/"]);
     delete window.troupe;
     first.unmount();
 
@@ -503,5 +503,71 @@ describe("each screen", () => {
     await seesButton("the documentation");
     button("Finish and sign in")!.click();
     expect(onAnswer).toHaveBeenLastCalledWith({});
+  });
+
+  // The plane the first run named says where its documentation is, as it does to the app
+  // signed in to it: its own where it names one, none where it says it has none, and the
+  // public site where it does not answer.
+  describe("Finish's way to the documentation, for a plane", () => {
+    const planeFlow = (): SetupFlow => {
+      const flow = flowAt("finish");
+      flow.steps = [
+        { name: "where", done: true },
+        { name: "finish", done: false },
+      ];
+      flow.answers = { where: { choice: "plane", plane_url: "https://troupe.example" } };
+      return flow;
+    };
+    const answering = (plane: Record<string, unknown>): typeof fetch =>
+      (async () =>
+        new Response(JSON.stringify({ issuer: "https://idp.example", plane }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })) as typeof fetch;
+    let opened: string[] = [];
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      delete window.troupe;
+    });
+
+    function shellOpening(): void {
+      opened = [];
+      window.troupe = { name: "Test shell", version: "0", signInFlow: "device", openExternal: async (url: string) => void opened.push(url) };
+    }
+
+    it("opens the plane's own documentation", async () => {
+      shellOpening();
+      vi.stubGlobal("fetch", answering({ docs: "https://docs.example.test/troupe/" }));
+      unmount = render(<Finish flow={planeFlow()} {...idle} onAnswer={vi.fn()} />).unmount;
+      await shown("Sign in next");
+
+      await waitFor(() => {
+        button("the documentation")!.click();
+        return opened.at(-1) === "https://docs.example.test/troupe/" || null;
+      }, "the plane's documentation opened");
+    });
+
+    it("offers none where the plane says it has none", async () => {
+      shellOpening();
+      vi.stubGlobal("fetch", answering({ docs: null }));
+      unmount = render(<Finish flow={planeFlow()} {...idle} onAnswer={vi.fn()} />).unmount;
+      await shown("Sign in next");
+
+      await waitFor(() => button("the documentation") === null || null, "the link gone");
+    });
+
+    it("opens the public documentation where the plane does not answer", async () => {
+      shellOpening();
+      vi.stubGlobal("fetch", (async () => {
+        throw new Error("unreachable");
+      }) as typeof fetch);
+      unmount = render(<Finish flow={planeFlow()} {...idle} onAnswer={vi.fn()} />).unmount;
+      await shown("Sign in next");
+
+      (await seesButton("the documentation")).click();
+      await waitFor(() => opened.length > 0 || null, "the documentation opened");
+      expect(opened).toEqual(["https://it-minds.github.io/troupe/docs/"]);
+    });
   });
 });

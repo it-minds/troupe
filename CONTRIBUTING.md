@@ -11,16 +11,16 @@ never to a public issue.
 For anything larger than a small fix, open an issue first, or say on an existing one that
 you are taking it, so nobody builds the same thing twice, or something the design rules
 out. Issues labelled `good first issue` are small and self-contained.
-[ARCHITECTURE.md](ARCHITECTURE.md) is the design and [the decisions](docs/decisions/README.md)
-say why things are the way they are: a change that undoes a numbered decision says so. In
+[ARCHITECTURE.md](ARCHITECTURE.md) is the design and the decision log
+([the developer track](docs/developer/README.md#the-decisions)) says why things are the way
+they are: a change that undoes a numbered decision says so. In
 the code, a comment says why in its own words and cites no decision by number
 ([conventions](docs/developer/conventions.md#4-comments-decisions-and-messages)).
 
 ## Build and check
 
-The toolchain is pinned in [`.tool-versions`](.tool-versions): Erlang/OTP, Elixir, Zig and
-Node. `mise install` (or `asdf install`) installs it; on Windows,
-`scripts/setup-windows-toolchain.ps1`. Then, per part of the repository:
+The toolchain and how to install it are in
+[the tech stack](docs/developer/tech-stack.md#toolchain). Then, per part of the repository:
 
 ```sh
 mix deps.get && mix check                                        # the umbrella
@@ -49,26 +49,23 @@ CI's own job on your machine, and some suites need the services from `scripts/de
    merges it.
 
 The maintainers batch their own fixes on `development-<date>` branches
-([fixing-issues.md](docs/developer/fixing-issues.md)); a pull request from outside goes
-straight to `main`.
+([fixing-issues.md](docs/developer/fixing-issues.md)). That is for them: a pull request
+from outside, which is what the steps above describe, goes straight to `main`.
 
 ## Sign-off (DCO)
 
-Every commit carries a `Signed-off-by:` line with your name and email. It certifies the
-[Developer Certificate of Origin](https://developercertificate.org): that you wrote the
-change, or have the right to submit it under the project's licence. `git commit -s` adds
-it. For a branch that lacks it, `git rebase --signoff main` and push the branch again.
-The `dco` check requires it of commits authored from 2026-09-27, when the rule started;
-the history before that is unsigned. Dependabot's own commits are not checked, since a bot
-can't certify anything; whoever merges its pull request answers for the version it moves,
-and a commit added to its branch needs that person's sign-off.
+Every commit carries a `Signed-off-by:` line with your name and email, which `git commit -s`
+adds. The `dco` check requires it. What it certifies, how to fix a branch that lacks it and
+the rules for bots are in
+[conventions.md](docs/developer/conventions.md#4-comments-decisions-and-messages).
 
 ## Coding agents
 
 [AGENTS.md](AGENTS.md) holds the rules for agents working here, and they hold for what an
-agent writes for you: no `Co-Authored-By:` trailers or "Generated with" lines, PowerShell
-scripts in plain ASCII. The sign-off is yours whoever typed the change, and so is the
-responsibility for it.
+agent writes for you. The commit and pull request rules, including no `Co-Authored-By:`
+trailers and no "Generated with" lines, are in
+[conventions.md](docs/developer/conventions.md#4-comments-decisions-and-messages).
+PowerShell scripts are plain ASCII.
 
 ## Dependencies
 

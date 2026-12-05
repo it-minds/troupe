@@ -1,4 +1,4 @@
-# Notification channels: Teams, Slack, Rocket.Chat and a relay
+# Notifications: channels, and news
 
 Beside the app and the browser ([web-push.md](web-push.md)), the plane can tell people of
 their sessions and runs in a chat channel, or post to any system that takes JSON: a
@@ -6,7 +6,7 @@ their sessions and runs in a chat channel, or post to any system that takes JSON
 that says the shape it takes; each person chooses, on their own **Notifications** page,
 whether they are told on it and of what ([notifications.md](../user/notifications.md)).
 Swapping Teams for Slack is a new URL and another preset. Troupe has no code for any chat
-tool, holds no bot token and maps no accounts (Decision 1155).
+tool, holds no bot token and maps no accounts.
 
 ## What is sent
 
@@ -137,9 +137,7 @@ one, a dot and eight hex characters, which no channel of yours can be. A person 
 removed takes theirs with them; their transit keys stay in OpenBao, signing nothing.
 
 The URL is held to what a trigger's `notify_url` is
-([bundles-and-triggers.md](bundles-and-triggers.md)): absolute http or https, not loopback,
-link-local or a cloud's metadata address, and on the deployment's egress allowlist, checked
-at save and again at every post. A deployment that restricts the plane's egress must allow
+([security.md](security.md#what-it-never-does)), checked at save and again at every post. A deployment that restricts the plane's egress must allow
 the chat tool's host. The listing shows the URL's host and never the rest: at Teams, Slack
 and Rocket.Chat the URL is itself the credential that posts to the channel.
 
@@ -169,3 +167,63 @@ pass reports `no_url`. The key is minted when the pass makes the channel and sho
 nobody: rotate it to have one shown, as a relay needs. A resource that goes takes its
 channel, everybody's choices for it and its key with it. `admin.profiles.export` writes a
 manifest of each channel, without either.
+
+## News
+
+Separate from the channels above: a platform admin tells everybody in the organisation
+something, in the client they have open: planned maintenance, a new profile, a change of
+rules. A message shows from a time you set until it is retired, and each person puts it
+away for themselves.
+What a person sees is in [the user's page](../user/notifications.md#news-from-your-organisation).
+
+### Writing a message
+
+In the console, **Govern → News**, **Write a message**:
+
+| Field | What it is |
+|---|---|
+| **Title** | One line, at most 120 characters. |
+| **Message** | Markdown, at most 4000 bytes: paragraphs, lists, bold, links. The app draws it and loads nothing from it, so an image is not shown. |
+| **How it is shown** | *A card* (`info`) sits at the corner of the app and may be left open while a person works. *Important* (`important`) is shown over the app, to be answered before anything else. Keep it for what nobody may miss. |
+| **Show from** | When it begins to show, asked in your own time zone. Blank is now. |
+| **Retire at** | When it stops showing. Blank is until you retire it. |
+
+**Preview** says what publishing does, and **Publish** sends it
+(`admin.news.put {attrs: {title, body, tone, show_from, retire_at}}`). Everybody with the
+desktop app or its web build open is shown a message that shows now at once; everybody
+else when they next open it. More than one is shown one at a time, the important ones
+first, with a count.
+
+### The list, changing and retiring
+
+The page lists every message (`admin.news.list`), those showing first, then the scheduled,
+then the retired:
+
+- **scheduled**: its start has not come. Nobody is shown it.
+- **showing**: between its start and its end.
+- **retired**: its end has come, or you retired it.
+
+The state is worked out from the two times each time it is asked; nothing flips it. Each
+row says how many people put the message away, never who.
+
+**Change** edits a message (`admin.news.put {id, attrs}`): only what you change is sent,
+people who already put it away are not shown it again, and a retired message with a later
+end, or none, shows once more to those who had not. **Retire** ends it now
+(`admin.news.retire {id}`): it leaves the app of everybody who has it open, and a
+scheduled one is never shown.
+
+### What to know
+
+- **Who.** A platform admin writes, lists and retires. A team admin does none of the
+  three, because a message goes to the whole organisation; there is no way yet to aim one
+  at a team.
+- **Gitops.** News is not configuration. A plane whose profiles and triggers a repository
+  holds writes news from its console as a direct one does.
+- **The audit.** `news.put` and `news.retire`, on the message's id, with its title, tone,
+  window and the size of its body, never its text.
+- **A dismissal is the person's**, kept on the plane, so a message read on one machine
+  stays read on the next. A person may also put a message off (**Later**), which lasts
+  until their app starts again and tells the plane nothing.
+- **Clients.** The desktop app and its web build show news. The terminal client does not.
+  A client from before news shows none, and a client that has it asks a plane from before it
+  for none.

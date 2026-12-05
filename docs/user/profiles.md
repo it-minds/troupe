@@ -111,7 +111,7 @@ one the session cannot reach, whatever an agent tries.
 - **Room now**: how many sessions its pods can take and how many are running.
 - **Budgets**: the profile's, your team's and your own, each a ceiling a session's
   spending counts against; none shown is none set. A session asked to spend more than the
-  tightest of them has left starts on what is left.
+  tightest of them has left starts on what is left ([how budgets work](../admin/budgets.md)).
 
 A profile carries no terms of its own: the limits a session runs under beyond these (turns,
 time, approvals) are the ones it is started with.

@@ -13,12 +13,12 @@ and command on [the command reference](../../docs/user/cli-reference.md).
 
 ## Development
 
-The toolchain is pinned in `.tool-versions` / `mise.toml`: Erlang 28.5, Elixir 1.20.4, Zig
-0.16.0 (Burrito 1.6 requires exactly that Zig).
+The toolchain is [pinned](../../docs/developer/tech-stack.md#toolchain) in `.tool-versions` /
+`mise.toml` (Burrito 1.6 requires exactly the pinned Zig).
 
 ```sh
 mix deps.get              # the harness apps are path dependencies on ../../apps
-mix check                 # compile --warnings-as-errors, format, credo --strict, xref, the generated files' checks, test
+mix check                 # the gate, with xref and the generated files' checks
 scripts/dev [args]        # run the CLI/TUI from source without a build (dev loop)
 scripts/build-local       # Burrito binary for this host, installed as ~/.local/bin/troupe
 TROUPE_PROVIDER=fake TROUPE_FAKE_SCRIPT="$PWD/fixtures/fake_scripts/smoke.json" \
@@ -42,9 +42,8 @@ deployment when `TROUPE_REMOTE_URL` is set, and skips itself otherwise.
 
 The harness is [the harness and its clients](../../docs/developer/architecture.md); this
 client's supervision tree and its remote client are
-[§7 there](../../docs/developer/architecture.md#7-the-tui-clientstui); and
-[its decisions](../../docs/decisions/tui/README.md) are every deviation from the original
-specification.
+[§7 there](../../docs/developer/architecture.md#7-the-tui-clientstui). The gate is
+[`mix check`](../../docs/developer/conventions.md#1-the-gate).
 
 ## Out of scope (for now)
 
@@ -54,4 +53,4 @@ person's own signed-in MCP servers are offered), a GUI for the remote side (that
 assistant or free-text routing at the dispatcher, auto-commit or undo in the user's
 checkout, updating itself unasked, the operating systems' own code signing and notarisation (every
 release is signed with the release key, which `troupe update` checks;
-[code-signing.md](../../docs/developer/code-signing.md)), and native Windows ARM builds.
+[security](../../docs/admin/security.md)), and native Windows ARM builds.
