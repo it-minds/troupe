@@ -360,9 +360,5 @@ A session whose origin is a trigger or A2A and that nobody has marked reviewed i
 review queue (`needs_review` on `sessions.list` and `admin.sessions.list`);
 `session.review` clears it, audited. A person's own sessions are never in it. A throwaway run (a
 trigger's `lifespan`) is not erased while it is in the queue: the plane's sweep takes it only
-once somebody has reviewed it.
-
-## 4. Budgets
-
-Ceilings, periods, reservation, what happens at a cap, unpriced calls and the reconcile are
-in [budgets.md](budgets.md).
+once somebody has reviewed it. What a budget does to a run, its ceilings, periods, reservation
+and what happens at a cap, is in [budgets.md](budgets.md).

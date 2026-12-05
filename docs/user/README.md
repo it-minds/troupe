@@ -5,6 +5,8 @@ runs commands and reports back. The work lives in a **session**: a process on on
 team's worker pods, or in the daemon on your own machine, and the window you look at it
 through is only a window. Close it and the session carries on; open it from another
 machine and you see the same transcript; two people can open the same session at once.
+What Troupe does unasked, and what it never does, is in
+[security](../admin/security.md#2-what-it-does-unasked-and-what-it-never-does).
 
 ## First run
 
@@ -93,15 +95,10 @@ and the others link to it.
 - [Configuration](configuration.md): the files and every key;
   [which file wins](configuration-layers.md), [seeing and changing
   settings](configuration-settings.md) and the [cookbook](configuration/cookbook.md).
-- [Notifications, news and what is new](notifications.md): what you are told of, who sends it, a message from your organisation in the desktop app,
-  which you read and dismiss, and each release's notes, said once after an update.
-- [Notifications](notifications.md): what you are told of, who sends it, and what became of
-  each one your platform sent you.
+- [Notifications, news and what is new](notifications.md): what you are told of, who sends it,
+  what became of each one your platform sent you, a message from your organisation in the
+  desktop app, and each release's notes, said once after an update.
 - [Updating Troupe](updating.md): `troupe update`, the desktop app's update, and what a
   plane recommends.
 - [Troupe in VS Code](vscode.md): the extension.
 
-## What Troupe never does
-
-What Troupe does unasked, and what it never does, is in
-[security](../admin/security.md#2-what-it-does-unasked-and-what-it-never-does).

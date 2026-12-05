@@ -22,7 +22,7 @@ Four ideas carry the rest, and each is drawn below:
   client view, restart and audit is a fold over it ([Sessions and profiles](sessions-and-profiles.md#actors-sessions-profiles)).
 - **The plane is not in the data path, with one exception.** It routes and checks
   permissions; session content goes from the client to the pod. The exception: while the
-  owner of a private session offers it for steering, what it says passes through the plane
+  owner of a laptop session offers it for steering, what it says passes through the plane
   unsealed, and the plane keeps none of it ([the plane and the pods](#the-plane-and-the-pods),
   [security](../admin/security.md#what-it-never-does)).
 - **A laptop and a pod run the same harness.** The daemon and the worker are one codebase

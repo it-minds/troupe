@@ -13,7 +13,7 @@ Clones use a read-only token for one repository, which the agent's shell never h
 pod's own tools push only the session's `troupe/*` branch, never with force, only to
 repositories the team lists, and private ones unless the profile allows public. A pull
 request opens as a draft, and no tool merges
-([how far a run may go](../admin/github.md#7-how-far-a-run-may-go)).
+([the fix loop](../admin/github-runs.md#the-fix-loop)).
 
 ## Egress
 

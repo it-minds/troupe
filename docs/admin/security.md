@@ -58,7 +58,7 @@ Troupe sends no telemetry. Nothing in it reports usage or crashes anywhere, and 
   plane's OpenBao policy cannot read ([section 4](#4-keys-and-tokens)), and no admin method
   returns what a session said (`admin_parity_test.exs`). One exception, stated in
   [section 9](#9-what-is-logged-and-how-a-session-is-erased-or-kept-private): while the
-  owner of a private session offers it for steering, what it says passes through the plane
+  owner of a laptop session offers it for steering, what it says passes through the plane
   unsealed, and the plane keeps none of it.
 - **It never writes where you cannot see.** Every file change goes through a tool that is
   either an approval prompt or a durable event in the log. The one thing it writes unasked

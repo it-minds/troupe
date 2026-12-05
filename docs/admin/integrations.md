@@ -134,7 +134,7 @@ endpoint, and, for models that endpoint does not price, `llm.prices`.
 | Item | Requirement |
 |---|---|
 | CNI | one that enforces NetworkPolicy (kind's does not, silently); Cilium for egress by hostname |
-| Version | the floor is in [installing.md §0](installing.md#0-before-the-first-command): 1.33 with the default worker user namespaces, 1.30 for `ValidatingAdmissionPolicy` alone. `admission.install: false` leaves the operator's check alone. CI validates the chart against 1.31 |
+| Version | the floor is in [installing.md §0](installing.md#0-before-the-first-command). `admission.install: false` leaves the operator's check alone. CI validates the chart against 1.31 |
 | CRDs | applied by hand on every upgrade ([upgrading.md §2](upgrading.md#2-the-crds)) |
 | ingress-nginx | 3600 s proxy timeouts and a 16m body ([installing.md §6](installing.md#6-a-worked-example-on-managed-services)); name its namespace in `operator.ingressNamespace` ([installing.md §0](installing.md#0-before-the-first-command)) |
 | cert-manager | a ClusterIssuer, `letsencrypt` in the example: HTTP-01, one certificate per pod hostname, no wildcard |

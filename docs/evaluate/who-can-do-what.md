@@ -28,7 +28,7 @@ wins, and everyone is told who gave it.
 
 No role can read session content, and no admin method returns what a session said. The
 plane holds who, which profile, which state and what it cost. One exception: while the
-owner of a private session offers it for steering, what it says passes through the plane
+owner of a laptop session offers it for steering, what it says passes through the plane
 unsealed, and the plane keeps none of it. The audit trail records administrative changes;
 who approved each tool call is in the session's own log, which administrators cannot read
 either.

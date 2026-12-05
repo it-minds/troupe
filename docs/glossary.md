@@ -94,7 +94,7 @@ endpoint.
 
 The server your team signs in to. It knows who you are, which teams you are in, which
 profiles they may use, where each remote session runs and what it cost. It keeps none of
-what a session said, though a private session offered for steering
+what a session said, though a laptop session offered for steering
 [passes through it unsealed](user/sessions-shared.md#a-private-session).
 
 ### Policy

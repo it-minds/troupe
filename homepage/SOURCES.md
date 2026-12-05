@@ -77,7 +77,7 @@ this page: a heading, a caption or a control, which states nothing the source do
 | A profile that must keep its key from the agent denies `shell`. | same |
 | Without Cilium a worker reaches any public address on 443 and 80, and the allowlist is checked only when a profile is admitted. | docs/admin/security.md#3-a-worker-isolation-and-egress ("Network") |
 | What the agent can touch (link) | docs/evaluate/what-it-can-touch.md title |
-| Security: a worker (link) | **new label** for docs/admin/security.md#3-a-worker-isolation-and-egress |
+| Egress, with and without Cilium (link) | **new label** for docs/admin/profiles-and-policy.md#4-troupepolicy, which owns it |
 
 ## How Troupe works
 
@@ -92,7 +92,7 @@ this page: a heading, a caption or a control, which states nothing the source do
 | Diagram 2's words | docs/diagrams/media/02-where-the-work-runs.svg |
 | The plane and the pods | docs/how-it-works/index.md#the-plane-and-the-pods |
 | The plane handles routing and permissions | docs/how-it-works/index.md#the-plane-and-the-pods |
-| and never reads a session. One exception: while its owner offers a private session for steering, what it says passes through the plane unsealed, and the plane keeps none of it. | docs/admin/security.md#what-it-never-does ("The plane never reads a session … One exception"), #9-what-is-logged-and-how-a-session-is-erased-or-kept-private ("A private session"); docs/developer/architecture-remote.md ("A laptop's session offered for steering") |
+| and never reads a session. One exception: while its owner offers a laptop session for steering, what it says passes through the plane unsealed, and the plane keeps none of it. | docs/admin/security.md#what-it-never-does ("The plane never reads a session … One exception"), #9-what-is-logged-and-how-a-session-is-erased-or-kept-private ("A private session"); docs/developer/architecture-remote.md ("A laptop's session offered for steering") |
 | Diagram 3's words | docs/diagrams/media/03-the-plane-and-the-pods.svg (its FIVE IMAGES row left out), except the two below |
 | 3 · The session, directly. The plane never reads it. | docs/admin/security.md#what-it-never-does ("The plane never reads a session"), in place of the diagram's "never sees it" |
 | Offered for steering, what it says passes through the plane unsealed, and the plane keeps none of it. (the daemon's box) | docs/admin/security.md#9-what-is-logged-and-how-a-session-is-erased-or-kept-private ("A private session") |

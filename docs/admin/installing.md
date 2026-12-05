@@ -17,7 +17,7 @@ plane and its own worker from one compose file, and names what that gives up.
 | Kubernetes ≥ 1.33 | with the default `worker.userNamespaces: true`, each worker pod runs in a user namespace of its own (last row). `ValidatingAdmissionPolicy` alone needs 1.30 | below 1.30 the operator still refuses a bad profile and the cluster no longer does; below 1.33 see the last row |
 | `kubectl`, `helm` | everything below | — |
 | A CNI that enforces NetworkPolicy | a worker's isolation is a NetworkPolicy | **policies are accepted and enforced by nothing** (kind's default CNI) |
-| Cilium, optionally | egress by hostname: a worker reaches its allowlist and nothing else | what that means is in [security.md §3](security.md#3-a-worker-isolation-and-egress) |
+| Cilium, optionally | egress by hostname: a worker reaches its allowlist and nothing else | what that means is in [profiles-and-policy.md §4](profiles-and-policy.md#4-troupepolicy) |
 | An ingress controller | how a client reaches a worker | sessions are created and cannot be attached to from outside |
 | Nodes that allow unprivileged user namespaces, and the chart's seccomp profile on them | every command on a pod runs in bubblewrap, which builds its sandbox from a user namespace ([the workers' sandbox](worker-sandbox.md#the-workers-seccomp-profile)) | a pod refuses every command, saying bubblewrap could not start |
 | Where nodes enforce AppArmor (Ubuntu's), the chart's AppArmor profile loaded on them | the runtime's default AppArmor profile, and Ubuntu's restriction on unprivileged user namespaces, stop bubblewrap ([the workers' sandbox](worker-sandbox.md#the-workers-apparmor-profile)) | a pod refuses every command, saying bubblewrap could not start; on nodes without AppArmor, `worker.appArmor.enabled: false` |
@@ -197,7 +197,7 @@ every value that has to be yours marked `CHANGE ME`. It assumes this shape:
 
 | Need | How | Why |
 | --- | --- | --- |
-| Kubernetes | a managed cluster, with Cilium as its CNI where that is offered | egress by hostname ([security.md §3](security.md#3-a-worker-isolation-and-egress)) |
+| Kubernetes | a managed cluster, with Cilium as its CNI where that is offered | egress by hostname ([profiles-and-policy.md §4](profiles-and-policy.md#4-troupepolicy)) |
 | PostgreSQL | the provider's managed PostgreSQL, point-in-time recovery on | the session index, ledger, audit trail and identity mirror |
 | Sealed session data | an S3-compatible object store, versioning **on** | erasure needs versioning |
 | Worker disks | a block-storage class, `ReadWriteOnce` | one volume per pod |
