@@ -90,6 +90,11 @@ defmodule Troupe.Plane.Application do
       # Every hour, the minutes of the fleet's record past `fleet_history_days`. A `:global`
       # singleton with a keeper, as above.
       Troupe.Plane.Fleet.History.Sweep.Keeper,
+      # The plane's own model: its answers kept ten minutes per question, and every hour
+      # the record of its calls past thirteen months. A `:global` singleton with a keeper,
+      # as above.
+      Troupe.Plane.Assistant.Answers,
+      Troupe.Plane.Assistant.Sweep.Keeper,
       # A release being mirrored into the object store, copied after `admin.releases.mirror`
       # has answered (`Releases`), and which copies are under way. Before the endpoint,
       # which is where that call arrives.

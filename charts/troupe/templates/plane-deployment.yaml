@@ -400,6 +400,15 @@ spec:
                   name: {{ .Values.plane.scim.secretName }}
                   key: {{ .Values.plane.scim.secretKey }}
             {{- end }}
+            {{- if .Values.plane.assistant.secretName }}
+            # The key the plane's own model is asked with; never a setting, read from here alone.
+            - name: TROUPE_ASSISTANT_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.plane.assistant.secretName }}
+                  key: {{ .Values.plane.assistant.secretKey }}
+                  optional: true
+            {{- end }}
             {{- if .Values.plane.breakglass.secretName }}
             # The break-glass door, `POST /auth/breakglass`, which the console's sign-in
             # screen offers. Rendered only where a secret is named, because absent means

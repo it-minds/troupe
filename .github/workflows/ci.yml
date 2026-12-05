@@ -454,6 +454,20 @@ jobs:
             exit 1
           fi
 
+      # The plane's own model's key comes from a Secret only where one is named.
+      - name: The chart hands the plane its model's key only from a named Secret
+        run: |
+          if helm template troupe charts/troupe --show-only templates/plane-deployment.yaml | grep -q TROUPE_ASSISTANT_KEY; then
+            echo "TROUPE_ASSISTANT_KEY rendered with no plane.assistant.secretName"
+            exit 1
+          fi
+          named=$(helm template troupe charts/troupe --set plane.assistant.secretName=troupe-plane-assistant \
+            --show-only templates/plane-deployment.yaml)
+          if ! grep -A4 'name: TROUPE_ASSISTANT_KEY' <<<"$named" | grep -q 'name: troupe-plane-assistant'; then
+            echo "plane.assistant.secretName did not become TROUPE_ASSISTANT_KEY's secretKeyRef"
+            exit 1
+          fi
+
       # A worker's seccomp profile the kubelet would not take is a pod that never starts, and
       # the installer mounts the profile's own directory from every node, so a path that
       # climbs out of the kubelet's seccomp directory would mount another.

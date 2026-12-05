@@ -112,6 +112,15 @@ defmodule Troupe.Plane.PlatformBudget do
     }
   end
 
+  @doc "The platform's monthly ceiling in force, in millionths, or `nil` for none."
+  @spec ceiling_micros() :: pos_integer() | nil
+  def ceiling_micros do
+    case ceiling() do
+      :unlimited -> nil
+      {_scope, cap} -> cap
+    end
+  end
+
   # What the deployment was given, and what a platform admin has said within it.
   defp ceiling do
     tightest(deployment: deployment_cap(), platform: platform_cap())

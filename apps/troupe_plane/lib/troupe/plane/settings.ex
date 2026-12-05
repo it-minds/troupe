@@ -55,6 +55,7 @@ defmodule Troupe.Plane.Settings do
   alias Troupe.Plane.Repo
   alias Troupe.Plane.Settings.Setting
   alias Troupe.Plane.Settings.Stored
+  alias Troupe.Plane.Triggers.Notify
   alias Troupe.Protocol.Organisation
 
   @settings [
@@ -777,8 +778,96 @@ defmodule Troupe.Plane.Settings do
           "so those hosts must be on the egress allowlist. A message says which run ended and how, never what its session said. " <>
           "Off, nothing is sent, and a browser that subscribed is told nothing until it is on again.",
       effect: :immediate
+    },
+    # The plane's own model (`Troupe.Plane.Assistant`): off until somebody decides the plane
+    # may spend the deployment's key, and each purpose a switch of its own under it.
+    %Setting{
+      key: "assistant",
+      label: "The plane may ask a model",
+      unit: :switch,
+      group: :assistant,
+      type: :boolean,
+      fallback: false,
+      summary:
+        "Whether the plane may ask a model of its own, for the purposes below that are on. Never a session's words: what the plane already holds.",
+      consequence:
+        "Every call spends on the deployment's key, TROUPE_ASSISTANT_KEY, and is kept in the plane's record of its calls; no team's or person's budget counts it. " <>
+          "On with the key, the address or the model missing, every ask answers not configured.",
+      effect: :immediate
+    },
+    %Setting{
+      key: "assistant_provider",
+      label: "Provider of the plane's model",
+      unit: :choice,
+      choices:
+        Enum.map(
+          Troupe.Plane.Assistant.providers(),
+          &{&1, Troupe.Protocol.ProviderTypes.fetch(&1).label}
+        ),
+      group: :assistant,
+      type: :enum,
+      values: Troupe.Plane.Assistant.providers(),
+      fallback: :openai,
+      summary:
+        "The type of API the plane asks, one that speaks OpenAI's Chat Completions: " <>
+          Enum.map_join(Troupe.Plane.Assistant.providers(), ", ", &to_string/1) <>
+          ". A gateway such as LiteLLM is openai with its address; anthropic is reached through one.",
+      consequence:
+        "The type picks the default address, the header the key goes in and Azure's api-version. A gateway, openai with an address, is also told troupe-plane, the version and the purpose in LiteLLM's metadata.",
+      effect: :immediate
+    },
+    %Setting{
+      key: "assistant_base_url",
+      label: "Address of the plane's model",
+      unit: :url,
+      group: :assistant,
+      type: :string,
+      summary:
+        "Where the provider is: a gateway's URL, Azure's resource, an Ollama server; empty for the provider's own API.",
+      consequence:
+        "Held to what a trigger's notify_url is: absolute, not loopback, link-local, unspecified or a cloud metadata address, by name and by every address it resolves to, at save and again at every call, no redirect followed. " <>
+          "A model on the cluster's own network is a private address, which passes. The host must be on the plane's egress allowlist.",
+      effect: :immediate
+    },
+    %Setting{
+      key: "assistant_auth",
+      label: "How the plane presents its key",
+      unit: :choice,
+      choices: [api_key: "The provider's own header", bearer: "Authorization: Bearer"],
+      group: :assistant,
+      type: :enum,
+      values: [:api_key, :bearer],
+      fallback: :api_key,
+      summary:
+        "How the deployment's key is presented: the provider's own header (api-key for Azure, a bearer token for the rest), or Authorization: Bearer.",
+      consequence: "Wrong, and every ask is refused by the provider.",
+      effect: :immediate
+    },
+    %Setting{
+      key: "assistant_model",
+      label: "The plane's model",
+      unit: :text,
+      group: :assistant,
+      type: :string,
+      summary: "The model the plane asks, as the provider names it; for Azure, the deployment's name.",
+      consequence: "Empty, and every ask answers not configured.",
+      effect: :immediate
     }
-  ]
+  ] ++
+    Enum.map(Troupe.Plane.Assistant.purposes(), fn purpose ->
+      %Setting{
+        key: Troupe.Plane.Assistant.Purpose.setting(purpose),
+        label: purpose.label(),
+        unit: :switch,
+        group: :assistant,
+        type: :boolean,
+        fallback: false,
+        shown_when: "assistant",
+        summary: purpose.summary(),
+        consequence: purpose.consequence(),
+        effect: :immediate
+      }
+    end)
 
   @by_key Map.new(@settings, &{&1.key, &1})
 
@@ -807,6 +896,9 @@ defmodule Troupe.Plane.Settings do
      "A record of each profile's pods and sessions, a row a minute, that its page draws: how many ran at once, how full the pods were and how long people waited. No person, session or team is in it."},
     {:notifications, "What people are told away from the app",
      "Whether the plane reaches a person's browser while the app is closed, through the push service that browser uses. Those services are outside the deployment."},
+    {:assistant, "What the plane may ask a model",
+     "A model of the plane's own, off by default, asked only for the purposes switched on here and handed only what the plane already holds, never a session's words. " <>
+       "The spend is on the deployment's key, TROUPE_ASSISTANT_KEY, and every call is kept. The first purpose reads a month's spend for Overview's Ask the plane."},
     {:sign_in, "Where people sign in",
      "The identity provider, on its own screen: saved behind a check against what the provider publishes, undone with reset, and never a lock-out because the break-glass door does not need a provider."},
     {:deployment, "What this plane was deployed with",
@@ -900,6 +992,8 @@ defmodule Troupe.Plane.Settings do
 
     base =
       if setting.type == :enforced, do: Map.put(base, :enforceable, enforceable()), else: base
+
+    base = if setting.shown_when, do: Map.put(base, :shown_when, setting.shown_when), else: base
 
     if setting.secret, do: base, else: Map.put(base, :value, display(setting, value))
   end
@@ -1120,6 +1214,18 @@ defmodule Troupe.Plane.Settings do
 
       _other ->
         if String.trim(value) == "", do: {:ok, ""}, else: {:error, {:invalid, not_a_url()}}
+    end
+  end
+
+  # Where the plane's model is: held to exactly what a trigger's `notify_url` is at save, by
+  # the same check, which `Notify.request/2` makes again at every call. Blank is the
+  # provider's own address.
+  defp parse(%Setting{key: "assistant_base_url"}, value) do
+    url = value |> String.trim() |> String.trim_trailing("/")
+
+    case Notify.validate(url) do
+      :ok -> {:ok, url}
+      {:error, reason} -> {:error, {:invalid, "the address " <> reason}}
     end
   end
 

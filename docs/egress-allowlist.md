@@ -40,6 +40,7 @@ Three kinds, and the difference is what an operator needs:
 | `object_store.endpoint` | named by a setting | the bucket a session's log and workspace live in |
 | `notify_url (per trigger)` | named by a setting | where a trigger posts its outcome, held to the address and egress rules in [security](admin/security.md#what-it-never-does) |
 | `a browser's push endpoint (setting web_push, off by default)` | named by a setting | where a person's browser takes Web Push: Google's (fcm.googleapis.com), Mozilla's (updates.push.services.mozilla.com), Apple's (*.push.apple.com) or Microsoft's (*.notify.windows.com), named by the browser; held to what notify_url is, and nothing is sent until an administrator turns it on |
+| `assistant_base_url (setting assistant, off by default)` | named by a setting | the plane's own model: a gateway, Azure's resource, an Ollama server or, with none set, the provider's own API (api.openai.com, openrouter.ai, generativelanguage.googleapis.com). Held to exactly what notify_url is, at save and at every call; a model on the cluster's own network is a private address, which passes, and nothing is asked until an administrator turns it on ([the plane's model](admin/assistant.md)) |
 
 ## operator
 

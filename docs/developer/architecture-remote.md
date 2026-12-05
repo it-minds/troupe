@@ -72,7 +72,10 @@ laptop's session offered for steering, below
 ([How it works](../how-it-works/index.md#the-plane-and-the-pods)). **Identity**: it is a plain OIDC relying party;
 `/auth/exchange` verifies the provider's token and mints a plane token signed through
 OpenBao's transit engine, so the plane holds no key it could leak (`kid` is the RFC 7638
-thumbprint, so plane and workers agree with nothing kept in step).
+thumbprint, so plane and workers agree with nothing kept in step). Its own model, where an
+administrator turns it on ([assistant.md](../admin/assistant.md)), keeps that true: the
+plane asks it about what the plane already holds, never a live session's words, and no
+session's call goes through it.
 
 **The control channel.** Workers dial an internal TCP listener, never exposed through
 ingress, with their projected ServiceAccount token; a `TokenReview` validates it and **the

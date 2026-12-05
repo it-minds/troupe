@@ -34,6 +34,7 @@ defmodule Troupe.Plane.Admin do
 
   alias Troupe.Plane.{
     Artifacts,
+    Assistant,
     Audit,
     Breakglass,
     Budget,
@@ -178,9 +179,72 @@ defmodule Troupe.Plane.Admin do
            read_only: count_sessions(actor, "read_only")
          }
        }
-       |> then(
-         &if(actor.role == :platform_admin, do: Map.put(&1, :openbao, KMSCheck.run()), else: &1)
-       )}
+       |> then(&if(actor.role == :platform_admin, do: platform_overview(&1), else: &1))}
+    end
+  end
+
+  # The key manager and the plane's own model are the platform's: a team admin can change
+  # neither, and the model's spend is on the deployment's key, nobody's budget.
+  defp platform_overview(overview) do
+    overview
+    |> Map.put(:openbao, KMSCheck.run())
+    |> Map.put(:assistant, Map.put(Assistant.month(), :asks, Assistant.asks()))
+  end
+
+  # -- the plane's own model --------------------------------------------------
+
+  @doc """
+  A short written reading of a month's spend, by the plane's own model (`usage_analysis`):
+  where it went, what is unpriced, and what will bind first. For every team, or one.
+
+  A platform admin's: the model is handed the ledger's figures by model, profile and team
+  and the ceilings of the platform, the teams and the profiles, never a person, a session
+  or anything a session said, and it spends on the deployment's key. An answer is kept ten
+  minutes per team and period and served again, with the `asked_at` of the call that made
+  it.
+  """
+  @spec assistant_usage(actor(), String.t() | nil, String.t() | nil) :: result()
+  def assistant_usage(actor, team, period) do
+    with :ok <- require_platform_admin(actor),
+         {:ok, period} <- assistant_period(period),
+         {:ok, found} <- assistant_team(team) do
+      case Assistant.ask(Assistant.UsageAnalysis, %{team: found, period: period},
+             actor: actor.subject,
+             cache: {found && found.name, period}
+           ) do
+        {:ok, %{"analysis" => analysis}, usage} ->
+          {:ok,
+           %{
+             analysis: analysis,
+             model: usage.model,
+             cost_micros: usage.cost_micros,
+             priced: usage.priced,
+             asked_at: usage.asked_at
+           }}
+
+        {:error, %Error{} = error} ->
+          {:error, error}
+
+        {:error, class} ->
+          {:error, Assistant.error(class)}
+      end
+    end
+  end
+
+  defp assistant_period(period) when period in [nil, "", "this_month"], do: {:ok, :this_month}
+  defp assistant_period("last_month"), do: {:ok, :last_month}
+
+  defp assistant_period(_other),
+    do:
+      {:error,
+       Error.new(:invalid_params, %{field: "period", reason: "is this_month or last_month"})}
+
+  defp assistant_team(name) when name in [nil, ""], do: {:ok, nil}
+
+  defp assistant_team(name) do
+    case Identity.get_team(name) do
+      nil -> {:error, Error.new(:not_found, %{team: name})}
+      team -> {:ok, team}
     end
   end
 
@@ -2533,9 +2597,15 @@ defmodule Troupe.Plane.Admin do
   @spec settings_list(actor()) :: result()
   def settings_list(actor) do
     with :ok <- require_admin(actor) do
+      # The plane's model's group says, beside its sentence, whether the deployment set a
+      # key and what an ask still lacks: the key is never a setting, so no row could.
       groups =
-        Enum.map(Settings.groups(), fn {key, title, blurb} ->
-          %{key: key, title: title, blurb: blurb}
+        Enum.map(Settings.groups(), fn
+          {:assistant = key, title, blurb} ->
+            %{key: key, title: title, blurb: blurb, note: Assistant.note()}
+
+          {key, title, blurb} ->
+            %{key: key, title: title, blurb: blurb}
         end)
 
       {:ok,

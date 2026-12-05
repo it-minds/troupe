@@ -17,7 +17,8 @@
 // HOLD_MS holds every admin answer that long (250 by default), so the loading states are
 // there to be seen; HOLD_MS=0 for none. GITOPS=1 is a plane in gitops mode, whose profiles
 // and triggers a repository holds, so the Configure area shows them locked, and one
-// channel's bundle with them.
+// channel's bundle with them. ASSISTANT=1 is a plane whose own model may read the month's
+// spend, so Overview has its Ask the plane card; ASSISTANT=refused has its provider refuse.
 //
 // Sessions' Mine has something of the person's own: a laptop's session offered to them and
 // one of their sessions on a worker; Client versions two of their clients' versions; Memory
@@ -61,6 +62,13 @@ if (unpricedProfile) {
   const profile = admin.profiles.find((p) => p.name === unpricedProfile);
   if (profile) profile.unpriced = { calls: 14, tokens: 182_400 };
   for (const team of admin.teams.values()) if (team.grants.some((g) => g.profile === unpricedProfile)) team.unpriced_calls = 14;
+}
+const assistant = process.env["ASSISTANT"];
+if (assistant) {
+  for (const key of ["assistant", "assistant_usage_analysis"]) admin.stored.set(key, true);
+  admin.stored.set("assistant_base_url", "https://llm-gw.example.com/v1");
+  admin.stored.set("assistant_model", "gpt-5-mini");
+  if (assistant === "refused") admin.assistantFailure = { class: "provider_refused", reason: "The model's provider refused the request. Check the key, the model and the address on Policy." };
 }
 if (process.env["GITOPS"]) {
   admin.mode = "gitops";

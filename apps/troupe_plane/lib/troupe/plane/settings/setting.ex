@@ -14,6 +14,7 @@ defmodule Troupe.Plane.Settings.Setting do
     :values,
     :app_key,
     :fallback,
+    :shown_when,
     effect: :immediate,
     editable: true,
     secret: false
@@ -71,6 +72,9 @@ defmodule Troupe.Plane.Settings.Setting do
           app_key: atom() | [atom()] | nil,
           fallback: term(),
           effect: :immediate | :next_team | :next_session | :restart,
+          # The switch this one is shown under: listed only while that setting is on, as a
+          # purpose of the plane's model is only while `assistant` is.
+          shown_when: String.t() | nil,
           editable: boolean(),
           secret: boolean()
         }
