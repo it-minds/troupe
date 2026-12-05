@@ -129,8 +129,9 @@ plane:
   # never a link to a 404. A cluster whose people bring their own client points this at
   # it.
   appUrl: ""
-  # Where the documentation is: the index page at `/` links to it, `/docs` links to it and
-  # to this release's notes, and clients read it from `/.well-known/troupe` (as `plane.docs`).
+  # Where the documentation is: the index page at `/` links to it and to this release's
+  # notes, `/docs` redirects to it, and clients read it from `/.well-known/troupe` (as
+  # `plane.docs`).
   # The public site by default; point it at a mirror or an internal copy, or set it empty
   # for a plane with no documentation door.
   docsUrl: "https://it-minds.github.io/troupe/docs/"

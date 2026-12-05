@@ -13,7 +13,7 @@ paths:
   - apps/troupe_plane/lib/troupe/plane/web/endpoint.ex
   - apps/troupe_plane/priv/static/theme.js
   - clients/gui/scripts/tokens.ts
-gist: "/ is a welcome (name, URL, beta, the maintainer's line, the version's release notes), the doors (app, documentation, console or /admin), the sign-in steps written against this plane and the homepage's plane-and-pods drawing with the relay exception; no protocol cards or endpoint table; /docs is no page but a redirect to the documentation (to /#sign-in where there is none); / and /admin wear the homepage's look, Afterglow by default with its radio switcher; pnpm tokens writes themes.css into priv/static too (mix troupe.theme and Signal's theme.css retired); fonts self-hosted, Google out of the CSP"
+gist: "/ is a welcome (name, URL, beta and version with its release notes, a welcome line), the doors (app, documentation, console or /admin), the sign-in steps written against this plane and the homepage's plane-and-pods drawing with the relay exception; no protocol cards or endpoint table; /docs is no page but a redirect to the documentation (to /#sign-in where there is none); / and /admin wear the homepage's look, Afterglow by default with its radio switcher; pnpm tokens writes themes.css into priv/static too (mix troupe.theme and Signal's theme.css retired); fonts self-hosted, Google out of the CSP"
 ---
 
 A plane's `/` was built for somebody wiring up a client, and repeated what the
@@ -39,7 +39,8 @@ documentation owns. Its reader knows what Troupe is: their organisation installe
   are not in the terminal client's command lines, and went with it.
 - **One drawing of where the work runs.** The homepage's "The plane and the pods", copied
   into `Diagrams` because the plane's image has no `homepage/`; a test compares the two.
-  Its caption keeps the relay exception word for word.
+  Its note keeps the relay exception word for word, and the caption above it says the
+  same of "this host".
 - **The homepage's look on every plane page.** `/` and `/admin` without a console
   share one shell: Afterglow by default, the four-theme, dark and light board of radio
   inputs that needs no script and moves nothing, and the mask lit in cream. Signal and

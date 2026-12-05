@@ -6,16 +6,14 @@ status: accepted
 paths:
   - apps/troupe_plane/lib/troupe/plane/web/index.ex
   - apps/troupe_plane/lib/troupe/plane/web/router.ex
-  - apps/troupe_plane/lib/troupe/plane/web/router.ex
   - config/runtime.exs
   - charts/troupe/values.yaml
   - clients/gui/apps/desktop/src/views/Launcher.tsx
   - clients/gui/apps/desktop/src/views/Onboarding/Finish.tsx
   - clients/gui/apps/desktop/src/views/docs.ts
 symbols:
-  - Troupe.Plane.Web.Docs
   - docsOf
-gist: "TROUPE_DOCS_URL / plane.docsUrl (default the public site's /docs/, empty = no door) is published as plane.docs in /.well-known/troupe; the plane's /docs shrinks to its sign-in steps, one docs link and its version's release notes at <docs>/releases/<version>/; the doors row's Documentation goes to it; the desktop launcher and first-run finish read plane.docs, falling back to the public site; docs are not pinned per version before 1.0"
+gist: "TROUPE_DOCS_URL / plane.docsUrl (default the public site's /docs/, empty = no door) is published as plane.docs in /.well-known/troupe; the plane links its version's release notes at <docs>/releases/<version>/ (1182 moves them and the sign-in steps onto / and makes /docs a redirect); the doors row's Documentation goes to it; the desktop launcher and first-run finish read plane.docs, falling back to the public site; docs are not pinned per version before 1.0"
 ---
 
 Everything written about Troupe is now one site: a homepage at the site's root and the
@@ -38,7 +36,8 @@ comes from and what the plane's page is for.
   and fall back to the public site with no plane, an older plane, or one that does not
   answer. That fallback is the laptop-only case, which is most first runs. The VS Code
   extension has no sign-in of its own; its two links name the public site's new paths.
-- **The plane's `/docs` keeps what only the plane knows.** The sign-in steps, written
+- **The plane's `/docs` keeps what only the plane knows** (replaced by 1182: these now sit
+  on `/` and `/docs` redirects to the documentation). The sign-in steps, written
   against this plane's own URL, with the app link where one is mounted; one link to the
   documentation; and the running version with a link to that version's release notes. The
   story, the figures, the promises and the glossary are gone: they are the documentation's.

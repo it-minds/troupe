@@ -415,7 +415,7 @@ ${homeBlocks.join("\n\n")}
 `;
 writeFileSync(`${root}../../homepage/themes.css`, home);
 
-// The plane's own pages (`/`, `/docs`, and `/admin` on a plane without the console) wear
+// The plane's own pages (`/`, and `/admin` on a plane without the console) wear
 // the homepage's design and switch the same way, so they get the same file, byte for byte,
 // in the plane's static files: the plane's image is built without `homepage/`, and this is
 // the one generator of both copies.

@@ -195,7 +195,7 @@ and `priv/` where it ships data, and shares the root's `_build`, `deps`, `mix.lo
 | `apps/troupe_gateway/test/conformance/` | the Python conformance client, a test fixture |
 | `apps/troupe_daemon/` | its own `config/runtime.exs` and README |
 | `charts/troupe/crds/` | `WorkerProfile`, `TeamVolume`, `TroupePolicy`, `Trigger`, hand-written; the admission policy is a template |
-| `clients/gui/docs/design/themes/*.tokens.json` | the four themes: the GUI's and the TUI's, and the front page's (Signal), one copy |
+| `clients/gui/docs/design/themes/*.tokens.json` | the four themes: the GUI's, the TUI's, the homepage's and the plane's front page's, one copy |
 
 Generated files and what writes them: [build.md §3](build.md#3-generated-committed-files).
 

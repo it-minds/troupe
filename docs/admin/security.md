@@ -56,10 +56,10 @@ Troupe sends no telemetry. Nothing in it reports usage or crashes anywhere, and 
 - **The plane never reads a session.** It holds who, which profile, which state and what it
   cost. The transcript lives in the pod's log and, sealed, in object storage, under keys the
   plane's OpenBao policy cannot read ([section 4](#4-keys-and-tokens)), and no admin method
-  returns what a session said (`admin_parity_test.exs`). One exception, stated in
-  [section 9](#9-what-is-logged-and-how-a-session-is-erased-or-kept-private): while the
-  owner of a laptop session offers it for steering, what it says passes through the plane
-  unsealed, and the plane keeps none of it.
+  returns what a session said (`admin_parity_test.exs`). One exception: while the owner of
+  a laptop session offers it for steering, what it says passes through the plane unsealed,
+  and the plane keeps none of it. A private session is offered only after its owner agrees
+  ([section 9](#9-what-is-logged-and-how-a-session-is-erased-or-kept-private)).
 - **It never writes where you cannot see.** Every file change goes through a tool that is
   either an approval prompt or a durable event in the log. The one thing it writes unasked
   is the project brief in the repository's `.troupe/`, above.

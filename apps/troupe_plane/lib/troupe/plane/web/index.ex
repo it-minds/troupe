@@ -258,7 +258,9 @@ defmodule Troupe.Plane.Web.Index do
   defp run_step(app_url) do
     """
     #{Page.pre("troupe --remote")}
-    <p>Your teams, their profiles and their sessions on this plane. Or one task on a profile: <code>troupe run "fix the flaky test" --profile NAME</code>.#{run_step_app(app_url)}</p>
+    <p>Your teams, their profiles and their sessions on this plane.</p>
+    #{Page.pre(~s(troupe run "fix the flaky test" --profile NAME))}
+    <p>One task on one of those profiles.#{run_step_app(app_url)}</p>
     """
   end
 

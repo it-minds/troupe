@@ -2,8 +2,8 @@ defmodule Troupe.Plane.Web.Router do
   @moduledoc """
   The plane's HTTP surface, which is deliberately small.
 
-      GET  /                           this plane's welcome and its doors, for a browser
-      GET  /docs                       how to sign in to this plane, for a browser
+      GET  /                           this plane's welcome, its doors and how to sign in
+      GET  /docs                       a redirect to the documentation
       GET  /admin, /admin/<page>       where the console the plane once served went
       GET  /healthz                    liveness, for Kubernetes
       GET  /.well-known/troupe         where to log in, and what to call this plane

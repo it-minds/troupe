@@ -75,7 +75,7 @@ this page: a heading, a caption or a control, which states nothing the source do
 | A rule is not a sandbox. A script, `sh -c '...'` or an alias runs what the rule never sees. | docs/user/configuration/permissions.md#recipe-per-tool-permission-rules ("A shell line is the commands it runs") |
 | An allowed command sees the worker's environment, the profile's model key among it, until the sandbox clears it (#625). | docs/admin/security.md#3-a-worker-isolation-and-egress ("What a command inherits") |
 | A profile that must keep its key from the agent denies `shell`. | same |
-| Without Cilium a worker reaches any public address on 443 and 80, and the allowlist is checked only when a profile is admitted. | docs/admin/security.md#3-a-worker-isolation-and-egress ("Network") |
+| Without Cilium a worker reaches any public address on 443 and 80, and the allowlist is checked only when a profile is admitted. | docs/admin/profiles-and-policy.md#4-troupepolicy ("Without Cilium the external ones are one wide rule, public addresses on 443 and 80, and the allowlist is a check at admission and reconcile, not on the wire.") |
 | What the agent can touch (link) | docs/evaluate/what-it-can-touch.md title |
 | Egress, with and without Cilium (link) | **new label** for docs/admin/profiles-and-policy.md#4-troupepolicy, which owns it |
 
@@ -97,7 +97,7 @@ this page: a heading, a caption or a control, which states nothing the source do
 | 3 · The session, directly. The plane never reads it. | docs/admin/security.md#what-it-never-does ("The plane never reads a session"), in place of the diagram's "never sees it" |
 | Offered for steering, what it says passes through the plane unsealed, and the plane keeps none of it. (the daemon's box) | docs/admin/security.md#9-what-is-logged-and-how-a-session-is-erased-or-kept-private ("A private session") |
 | A profile is the configuration | docs/diagrams/media/14-a-profile-is-the-config.svg (title) |
-| Usually each laptop decides its own model, tools and approvals. On a team's plane an administrator decides them once, in a profile, and each session is pinned to the version it started on, so an audit can say months later which agents and tools applied to a turn. | docs/how-it-works/sessions-and-profiles.md (the bundle paragraph: pinned, the audit months later; the laptop-layers paragraph: each machine decides its own model, approvals and tools) |
+| Usually each laptop decides its own model, tools and approvals. On a team's plane an administrator decides them once, in a profile and the bundle it follows, and each session is pinned to the bundle version it started on, so an audit can say months later which agents and tools applied to a turn. | docs/how-it-works/sessions-and-profiles.md (the bundle paragraph: pinned, the audit months later; the laptop-layers paragraph: each machine decides its own model, approvals and tools) |
 | Diagram 4's words, example names and values | docs/diagrams/media/14-a-profile-is-the-config.svg (simplified) |
 | How it works: sessions and profiles / where the work runs / the plane and the pods / policy, profile, bundle (links) | **new label**, after the target headings |
 | Diagram descriptions (aria-label) | **new label**, each restating its diagram |

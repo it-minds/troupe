@@ -22,14 +22,15 @@ defmodule Troupe.Plane.Web.Endpoint do
   # What the plane's own pages are drawn with. `themes.css` is the homepage's four themes,
   # which `pnpm tokens` in clients/gui writes here too; `fonts/` the homepage's fonts and
   # their licences; `theme.js` remembers the reader's choice of theme, from a file because
-  # the origin runs no inline script; `brand/` the mask's bitmaps and favicons. They change
-  # only when the release does, so a year is safe and a reload is not a re-download.
+  # the origin runs no inline script; `brand/` the mask's bitmaps and favicons. Their names
+  # carry no version and an upgrade can change them, so a browser asks again each time and
+  # the ETag makes an unchanged file a 304 rather than a download.
   plug(Plug.Static,
     at: "/static",
     from: :troupe_plane,
     gzip: false,
     only: ~w(themes.css theme.js fonts brand),
-    cache_control_for_etags: "public, max-age=31536000, immutable"
+    cache_control_for_etags: "public, no-cache"
   )
 
   plug(Plug.RequestId)

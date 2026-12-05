@@ -38,7 +38,8 @@
       });
     });
 
-    // The replay: each played event in log order, then the approval, which stays.
+    // The replay: each played event in log order, then the pause (the refusal, or an
+    // approval in a recording without one), which stays.
     var stage = document.getElementById("stage");
     var steps = stage ? Array.prototype.slice.call(stage.querySelectorAll("[data-step]")) : [];
     var button = stage && stage.querySelector(".replay");
