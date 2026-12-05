@@ -8,6 +8,116 @@ import type { ReleaseNotes } from "./releaseNotes.js";
 
 export const RELEASES: readonly ReleaseNotes[] = [
   {
+    "version": "0.58.0-beta",
+    "date": "2026-12-05",
+    "title": "The plane can ask a model of its own, and one site for everything written",
+    "summary": "The plane gets a model of its own to ask, off until an administrator turns it on and keyed by the deployment, with one first use: a written reading of the month's spend on the console's Overview. Everything written about Troupe is one site, a homepage at the root and the documentation under `/docs/`, and the plane's front page is a welcome in its design. Three advisories in the desktop app's dependencies are closed.",
+    "entries": [
+      {
+        "tag": "new",
+        "headline": "The plane can ask a model of its own",
+        "detail": "Off by default. An administrator turns it on under *What the plane may ask a model* on Policy, names the provider (any that speaks the OpenAI shape, a gateway included), the address and the model; the key comes from the deployment, never from a setting. Each thing the plane may ask is its own switch, and the plane hands a model only what the plane already holds, never a session's words. Every call is kept, with its cost, and the month's figures are on Overview ([assistant.md](../admin/assistant.md)).",
+        "refs": [
+          1441
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "A written reading of the month's spend",
+        "detail": "With the assistant and its first purpose on, Overview's *Ask the plane* card reads this month's figures by model, profile and team, what is unpriced and which ceiling binds first, and says so in a paragraph, with the model and the cost of the reading under it. Also `admin.assistant.usage`.",
+        "refs": [
+          1441
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "One site for everything written about Troupe",
+        "detail": "A homepage at the root and the documentation under `/docs/`, built together; every old documentation address redirects. A tech-lead track under *Evaluate* is eight pages.",
+        "refs": [
+          1439
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "The plane's front page is a welcome",
+        "detail": "The plane's name, address and version with a link to its release's notes, three doors (the app, the documentation, the console), and the sign-in steps from a terminal written against the plane's own address. `/docs` on a plane goes to the documentation.",
+        "refs": [
+          1439
+        ]
+      },
+      {
+        "tag": "changed",
+        "headline": "Dependency updates",
+        "detail": "jsdom 31, highlight.js 11.12, marked 18.4, and the Tauri group (api 2.13, plugin-http 2.10, plugin-dialog 2.9, tauri-build 2.8, plugin-window-state 2.5.1).",
+        "refs": [
+          1440
+        ]
+      },
+      {
+        "tag": "changed",
+        "headline": "The plane's static files revalidate",
+        "detail": "instead of being cached for a year under names that carry no version. The fonts are self-hosted, so the plane's content security policy no longer names a fonts host.",
+        "refs": [
+          1439
+        ]
+      },
+      {
+        "tag": "security",
+        "headline": "ws 8.22.0 → 8.23.1",
+        "detail": "closes GHSA-37g9-w4hg-h9qr (desktop app).",
+        "refs": [
+          1440
+        ]
+      },
+      {
+        "tag": "security",
+        "headline": "dompurify 3.4.18 → 3.5.1",
+        "detail": "closes GHSA-hrxw-jjj6-2g2j (diagram rendering in the desktop app).",
+        "refs": [
+          1440
+        ]
+      },
+      {
+        "tag": "security",
+        "headline": "cookie 0.18.2 → 0.18.3",
+        "detail": "closes GHSA-8wcq-xq25-7fhm (desktop app).",
+        "refs": [
+          1440
+        ]
+      },
+      {
+        "tag": "security",
+        "headline": "The glib advisory stays open",
+        "detail": "GHSA-wrw7-89jp-8q8g has no fixed version published.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "One migration, `assistant_calls`",
+        "detail": "Additive; `helm rollback` leaves it unused.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "One new optional chart value, `plane.assistant.secretName` / `secretKey`",
+        "detail": "The Secret that carries the plane's model key as `TROUPE_ASSISTANT_KEY`. Leave it unset and the assistant stays off.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "A plane that turns the assistant on must reach the model host it names",
+        "detail": "Allow it in egress ([egress-allowlist.md](../egress-allowlist.md)); nothing else there changes.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "No CRD change, no new grant",
+        "detail": "",
+        "refs": []
+      }
+    ]
+  },
+  {
     "version": "0.57.0-beta",
     "date": "2026-12-04",
     "title": "Troupe in your pocket",
