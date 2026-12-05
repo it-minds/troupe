@@ -296,6 +296,22 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; align-
 .answer.deny { color: var(--denied-fg); border-color: transparent; }
 .answer.scoped { grid-column: 1 / -1; font: var(--t-note); color: var(--text-secondary); border-color: var(--border-hairline); }
 
+/* A call a profile's rule refused: the same panel in the denied colour, and in place of the
+   answers the rule that decided, since nobody is asked. */
+.approval.refused { border-color: var(--denied-bd); border-top-color: var(--denied-fg); }
+.pill.denied { color: var(--denied-fg); background: var(--denied-bg); border: var(--bw-hairline) solid var(--denied-bd); }
+.verdict { grid-area: answers; margin-top: var(--space-5); font: var(--t-note); color: var(--text-secondary); }
+.verdict .rule { margin-bottom: var(--space-2); }
+.verdict .rule code {
+  display: inline-block;
+  padding: var(--space-1) var(--space-3);
+  font: var(--t-code);
+  color: var(--denied-fg);
+  border: var(--bw-hairline) solid var(--denied-bd);
+  box-shadow: var(--space-1) var(--space-1) 0 var(--bg-shadow);
+}
+.refused .diff pre span { white-space: pre-wrap; overflow-wrap: anywhere; }
+
 /* The replay: the played events arrive in order and the approval comes up last. Only with
    script, and never under prefers-reduced-motion (home.js): without either, the page is the
    paused end state, as written. */

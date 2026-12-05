@@ -279,7 +279,7 @@ that matches a call decides; across scopes the strictest holds, `deny` over `ask
 `allow`, so nothing in a repository's
 `.troupe/config.yaml` loosens them, and a profile's `allow` stands under
 `managed_permission_rules_only` as the organisation's does. A refused call names the rule
-and the profile ("refused by the rule deny shell(curl), from the worker profile fixing"),
+and the profile ("refused by the rule deny shell(curl), from the profile fixing"),
 and an asked one says so on its approval in the TUI and the desktop app. A `deny` for
 `shell` also refuses a command a person types with `!` in a session on these pods
 (`forbidden`, `setting: permissions`); an `ask` does not, since the person typing it is who

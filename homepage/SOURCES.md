@@ -22,15 +22,15 @@ this page: a heading, a caption or a control, which states nothing the source do
 | Beta · Apache-2.0 · nothing to sign up for | docs/quick-start.md#quick-start ("Troupe is a beta, Apache-2.0, and has nothing to sign up for.") |
 | The desktop app, unsigned for now | origin/main:docs/README.md#troupe |
 | The Troupe mask (image name) | afterglow.tokens.json `mark` |
-| The quick start's first session, fix add.py, paused on its approval. (hidden caption) | **new label**; describes homepage/replay/fix-add-py.json, a recorded session of the quick start's example |
+| A session on a profile whose rules deny curl, paused where the rule refused its call. (hidden caption) | **new label**; describes homepage/replay/refused-curl.json |
 | ↻ Replay | **new label** |
-| The played lines: > fix add.py · session created as build · I'll start by looking at the file. · ✓ read_file add.py · 2 lines · ✓ list_files **/* · … edit_file add.py, and the approval's diff | homepage/replay/fix-add-py.json: an excerpt of the events.jsonl of `troupe run "fix add.py" --headless` (troupe 0.52.0-beta, 2026-12-04), from its first event to its first approval_requested; the model's words are its own |
-| waiting for you | docs/assets/tui-session.png; clients/gui/apps/desktop/src/App.tsx ("Waiting for you") |
-| Change a file? | clients/gui/packages/client/src/calls.ts `callHeadline` |
-| The session wants to change a file in its workspace. | clients/gui/packages/client/src/calls.ts `callConsequence` (laptop) |
-| diff · add.py +1 −1, and the diff | homepage/replay/fix-add-py.json (the recorded edit_file call, applied to the add.py its read_file returned) |
-| Allow once · Deny | clients/gui/apps/desktop/src/views/Approval.tsx |
-| Allow every file change for this session | clients/gui/packages/client/src/calls.ts `callScopedLabel` |
+| The played lines: > Check with curl whether https://example.com answers, and tell me the status code. · session created as build · ✗ shell curl -sS -o /dev/null -w '%{http_code}\n' https://example.com | homepage/replay/refused-curl.json: an excerpt of the worker's events.jsonl of `troupe run "..." --profile fixing --headless` on the development stack (troupe 0.57.0-beta, 2026-12-05), a profile with `permissions: {deny: ["shell(curl)"]}`, from its first event to the refused call; the model's words and the harness's are their own |
+| refused | homepage/replay/refused-curl.json (the harness's message: "This call to shell was refused by the rule ...") |
+| Refused by the profile fixing. | homepage/replay/refused-curl.json: "refused by the rule deny shell(curl), from the profile fixing" (apps/troupe_core/lib/troupe/tool.ex, `describe({:denied_by_rule, ...})`; `Permissions.describe/1`) |
+| The session wanted to run this. A rule on its profile refuses it, so it did not run. | the same message: "It did not run."; docs/admin/profile-options.md#per-tool-rules-on-a-profile |
+| shell, and the command | homepage/replay/refused-curl.json (the recorded shell call's args) |
+| deny shell(curl) | the same message's rule |
+| Nobody was asked. The harness checked the rule before the command ran, with no model call in it. | docs/evaluate/what-it-can-touch.md ("The check runs in the harness before the tool runs, with no model call in it."); the recording has no approval_requested for the call |
 
 ## Facts
 

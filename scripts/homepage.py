@@ -18,8 +18,9 @@ Writes into DIR and nowhere else; the repository is only read. In order:
            the first block docs/quick-start.md marks for that shell, under its heading
            "1. Install", verbatim (HTML-escaped). A missing marker is an error, so the page
            cannot show an install command the quick start, which CI runs, does not.
-       <!--inject:replay-->, <!--inject:approval-->
-           the hero's replay, paused on its approval, drawn from homepage/replay/*.json.
+       <!--inject:replay-->, <!--inject:pause-->
+           the hero's replay, drawn from homepage/replay/refused-curl.json, paused where it
+           stops: a call a rule refused, or else an approval.
      A placeholder left unfilled is an error.
 
 Python's standard library only.
@@ -39,7 +40,7 @@ SOURCE = ROOT / "homepage"
 QUICK_START = ROOT / "docs" / "quick-start.md"
 FONTS = ROOT / "docs" / "assets" / "fonts"
 DOC_FONTS = ["figtree-latin-400-normal.woff2", "figtree-latin-700-normal.woff2", "figtree-latin-900-normal.woff2", "figtree-OFL.txt"]
-REPLAY = SOURCE / "replay" / "fix-add-py.json"
+REPLAY = SOURCE / "replay" / "refused-curl.json"
 NOT_PUBLISHED = {".md"}
 
 
@@ -207,7 +208,7 @@ def file_text(content):
 
 def inject_replay(page):
     data = json.loads(REPLAY.read_text(encoding="utf-8"))
-    files, items, pending, approval = {}, [], [], None
+    files, items, pending, approval, refusal = {}, [], [], None, None
     for event in data["events"]:
         kind, body = event["type"], event.get("data", {})
         if kind == "session_created":
@@ -239,16 +240,47 @@ def inject_replay(page):
                 tail = ""
             glyph, cls = ("&#10003;", "ok") if body.get("ok") else ("&#10007;", "bad")
             items[at] = ("tool", tool_line(glyph, cls, name, args, tail))
+            refused = refused_by(content) if not body.get("ok") and isinstance(content, str) else None
+            if refused:
+                refusal = {"tool": name, "args": args, **refused}
         elif kind == "approval_requested":
             approval = body
-    if approval is None:
-        fail(f"{REPLAY.name} has no approval_requested: the replay pauses on one")
+    if refusal is None and approval is None:
+        fail(f"{REPLAY.name} has neither a refused call nor an approval_requested: the replay pauses on one")
 
     played = "\n".join(
         f'<li class="ev {cls}" data-step="{n}">{text}</li>' for n, (cls, text) in enumerate(items, 1)
     )
     page = page.replace("<!--inject:replay-->", played)
-    return page.replace("<!--inject:approval-->", draw_approval(approval, files, len(items) + 1))
+    pause = draw_refusal(refusal, len(items) + 1) if refusal else draw_approval(approval, files, len(items) + 1)
+    return page.replace("<!--inject:pause-->", pause)
+
+
+# The harness's words for a call a per-tool rule refused (Troupe.Tool.describe/1 with
+# {:denied_by_rule, tool, rule}): the rule, then whose it is.
+REFUSED = re.compile(r"refused by the rule (?P<rule>(?:deny|ask) \S+?(?:\([^)]*\))?), from (?P<whose>[^.]+)\. It did not run\.")
+
+
+def refused_by(content):
+    m = REFUSED.search(content)
+    return {"rule": m["rule"], "whose": m["whose"]} if m else None
+
+
+def draw_refusal(body, step):
+    args = body["args"]
+    target = args.get("command") or args.get("path") or args.get("url") or ""
+    return f"""<section class="approval refused" data-step="{step}" aria-labelledby="ask">
+  <div class="ask-head">
+    <span class="pill denied">refused</span>
+  </div>
+  <h2 id="ask">Refused by {e(body["whose"])}.</h2>
+  <p class="consequence">The session wanted to run this. A rule on its profile refuses it, so it did not run.</p>
+  <div class="diff"><div class="fhead">{e(body["tool"])}</div><pre><span class="d">{e(target)}</span></pre></div>
+  <div class="verdict">
+    <p class="rule"><code>{e(body["rule"])}</code></p>
+    <p>Nobody was asked. The harness checked the rule before the command ran, with no model call in it.</p>
+  </div>
+</section>"""
 
 
 def draw_approval(body, files, step):
