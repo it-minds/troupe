@@ -172,6 +172,18 @@ defmodule Troupe.Egress do
           "(*.notify.windows.com), named by the browser; held to what notify_url is, and nothing " <>
           "is sent until an administrator turns it on"
     },
+    %{
+      component: "plane",
+      kind: :configured,
+      host: nil,
+      setting: "assistant_base_url (setting assistant, off by default)",
+      why:
+        "the plane's own model: a gateway, Azure's resource, an Ollama server or, with none set, " <>
+          "the provider's own API (api.openai.com, openrouter.ai, generativelanguage.googleapis.com). " <>
+          "Held to exactly what notify_url is, at save and at every call; a model on the cluster's " <>
+          "own network is a private address, which passes, and nothing is asked until an " <>
+          "administrator turns it on ([the plane's model](admin/assistant.md))"
+    },
 
     # -- what the operator dials ---------------------------------------------
     %{

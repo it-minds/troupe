@@ -469,6 +469,9 @@ if config_env() == :prod do
          end),
       groups_claim: System.get_env("TROUPE_GROUPS_CLAIM", "groups"),
       scim_token: presence.(System.get_env("TROUPE_SCIM_TOKEN")),
+      # The key the plane's own model is asked with (`Troupe.Plane.Assistant`): the
+      # deployment's, from the chart's `plane.assistant.secretName`, and never a setting.
+      assistant_key: presence.(System.get_env("TROUPE_ASSISTANT_KEY")),
       platform_admin_group: System.get_env("TROUPE_PLATFORM_ADMIN_GROUP"),
       # The ceiling on everything this plane spends in a month, in millionths; 0 is none.
       # The deployment's, and the floor of the argument: a platform admin's own may narrow

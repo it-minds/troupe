@@ -311,6 +311,12 @@ plane:
     secretKey: token
     subject: breakglass
     lifetimeSeconds: 900
+  # The key the plane's own model is asked with, as TROUPE_ASSISTANT_KEY (docs/admin/assistant.md).
+  # Empty renders no variable; the model is off until a platform admin turns `assistant` on,
+  # and its address is a setting held to what a trigger's notify_url is.
+  assistant:
+    secretName: ""
+    secretKey: api-key
   scim:
     enabled: false
     secretName: troupe-plane-scim

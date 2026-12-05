@@ -70,6 +70,8 @@ defmodule Troupe.Plane.Admin.Console do
   @placements %{
     # -- Watch ---------------------------------------------------------------
     overview: {:area, :overview},
+    # Ask the plane, a card on Overview while its switches are on.
+    assistant_usage: {:area, :overview},
     sessions_list: {:area, :sessions},
     session_erase: {:area, :sessions},
     session_erase_preview: {:area, :sessions},

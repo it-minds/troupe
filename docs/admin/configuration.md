@@ -83,6 +83,7 @@ session reads](client-config.md).
 | `TROUPE_PLATFORM_ADMIN_GROUP` | unset (nobody); the chart's is `troupe-platform-admins` | deployed `platform_admin_group` | `plane.platformAdminGroup` |
 | `TROUPE_DEPLOYMENT_BUDGET_MICROS` | `0` (no ceiling) | the deployment's monthly ceiling on everything the plane spends, in millionths ([budgets.md](budgets.md#the-ceilings)) | `plane.deploymentBudgetMicros` |
 | `TROUPE_SCIM_TOKEN` | unset | the deployment's SCIM bearer; the console can mint its own | `plane.scim.*` |
+| `TROUPE_ASSISTANT_KEY` | unset | the key [the plane's own model](assistant.md) is asked with, read from here alone and never a setting; unset, an ask with `assistant` on answers not configured unless the provider is `ollama` | `plane.assistant.secretName`/`secretKey`, optional |
 | `TROUPE_PLANE_AUDIENCE` | `troupe-plane-api` | `aud` of plane tokens | none |
 | `TROUPE_PROVISIONING_MODE` | `direct` | `direct`: the console writes profiles to the cluster. `gitops`: a repository holds the `WorkerProfile`, `TroupePolicy`, `Trigger` and `GitHubApp` resources and something else applies them ([gitops.md](gitops.md)). Deployment only; in `gitops` the chart's Role drops `create` and `delete` on `WorkerProfile` and reads `Trigger` and `GitHubApp` | `plane.provisioningMode` |
 | `TROUPE_GITOPS_TRIGGERS` | `repository` | who holds the triggers in `gitops` mode. `repository`: `Trigger` resources the plane follows and refuses every write to. `plane`: the repository keeps the profiles and the policy, and the triggers are rows the console, team admins and members make, as on a direct plane; `Trigger` resources are listed to copy, and the chart's Role gets only `get` and `list` on them ([gitops.md](gitops.md#triggers-made-on-a-gitops-plane)). Read only in `gitops` mode; deployment only | `plane.gitops.triggers` |
@@ -236,6 +237,9 @@ card on the console's **Sign-in** page — and `subject_claim`, shown there and 
 (the provider and models people's own machines take as their organisation's defaults,
 `client_key_help` and `client_key`, where a key comes from and one handed to everybody, and
 `client_enforced`, what those machines may not go past: [the config.yaml a session reads](client-config.md#defaults-and-limits-for-peoples-machines)),
+**what the plane may ask a model** (`assistant`, off; `assistant_provider`, `assistant_base_url`,
+`assistant_auth` and `assistant_model`; and a switch per purpose, `assistant_usage_analysis`
+first, listed while `assistant` is on: [assistant.md](assistant.md)),
 and **deployment** keys that are shown but only change with a rollout.
 
 `admin.settings.list`, `admin.setting.effective`, `admin.setting.put` and

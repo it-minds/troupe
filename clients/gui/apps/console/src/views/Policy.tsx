@@ -57,12 +57,15 @@ export function Policy(): JSX.Element {
             <Ladder list={list} />
             {list.groups.map((g) => {
               const elsewhere = ELSEWHERE[g.key];
-              const settings = list.settings.filter((s) => s.group === g.key);
+              // A setting listed under a switch (a purpose of the plane's model under `assistant`) only while that switch is on.
+              const on = (key: string) => list.settings.find((s) => s.key === key)?.value === true;
+              const settings = list.settings.filter((s) => s.group === g.key && (!s.shown_when || on(s.shown_when)));
               if (settings.length === 0) return null;
               return (
                 <section key={g.key} aria-label={g.title}>
                   <Region>{g.title}</Region>
                   <p className="note">{g.blurb}</p>
+                  {g.note && <p className="hint">{g.note}</p>}
                   {elsewhere ? (
                     <p>
                       On <a href={href({ page: elsewhere.page })}>{elsewhere.label}</a>.

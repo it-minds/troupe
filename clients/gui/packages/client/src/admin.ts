@@ -432,6 +432,31 @@ export interface FleetOverview {
   sessions: { active: number; dormant: number; read_only: number };
   /** A platform admin's only: what the plane's OpenBao role may do. */
   openbao?: OpenBaoCheck;
+  /** A platform admin's only: the plane's own model's calls this calendar month, and what it may be asked now. */
+  assistant?: AssistantMonth;
+}
+
+/**
+ * The plane's own model's calls in the calendar month (UTC), from `admin.overview`: how
+ * many, what they cost, how many nobody priced, since when, and `asks`, the purposes that
+ * may be asked now (none while the setting `assistant` is off).
+ */
+export interface AssistantMonth {
+  calls: number;
+  cost_micros: number;
+  unpriced: number;
+  since: string;
+  asks: string[];
+}
+
+/** A reading of a month's spend by the plane's own model (`admin.assistant.usage`). */
+export interface AssistantUsage {
+  analysis: string;
+  model: string;
+  cost_micros: number;
+  /** False where the gateway said nothing of what the call cost. */
+  priced: boolean;
+  asked_at: string;
 }
 
 /**
@@ -1141,12 +1166,15 @@ export interface PlatformSetting extends SettingNaming {
   secret?: boolean;
   set?: boolean;
   deployed?: unknown;
+  /** The switch this one is listed under: shown only while that setting is on. */
+  shown_when?: string;
   [k: string]: unknown;
 }
 
 /** What `admin.settings.list` answers with: the settings, their panels, and the ladder. */
 export interface SettingsList {
-  groups: Array<{ key: string; title: string; blurb: string }>;
+  /** `note`, where a panel has one: what the plane says of it now, such as whether a key is set. */
+  groups: Array<{ key: string; title: string; blurb: string; note?: string }>;
   settings: PlatformSetting[];
   ladder: unknown;
   laddered: string[];
@@ -1869,6 +1897,11 @@ export class AdminApi {
 
   overview(): Promise<FleetOverview> {
     return this.rpc<FleetOverview>("admin.overview", {});
+  }
+
+  /** A reading of a month's spend by the plane's own model: every team's, or one's; this month or the last. */
+  assistantUsage(opts: { team?: string; period?: "this_month" | "last_month" } = {}): Promise<AssistantUsage> {
+    return this.rpc<AssistantUsage>("admin.assistant.usage", { ...(opts.team ? { team: opts.team } : {}), ...(opts.period ? { period: opts.period } : {}) });
   }
 
   profiles(): Promise<AdminProfile[]> {
