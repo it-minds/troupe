@@ -103,7 +103,7 @@ tools included.
 
 ## The GUI and the VS Code extension (pnpm)
 
-376 packages, from `clients/gui/pnpm-lock.yaml` and `clients/vscode/pnpm-lock.yaml`,
+369 packages, from `clients/gui/pnpm-lock.yaml` and `clients/vscode/pnpm-lock.yaml`,
 build and test tools included; the VS Code extension's are all build and test tools. A
 package's builds for one operating system and processor, such as esbuild's, are checked
 and not listed: each is under its parent's licence, and which of them are installed
@@ -112,8 +112,6 @@ depends on the machine.
 | package | licence |
 |---|---|
 | `@antfu/install-pkg` | MIT |
-| `@asamuzakjp/css-color` | MIT |
-| `@asamuzakjp/dom-selector` | MIT |
 | `@azure/abort-controller` | MIT |
 | `@azure/core-auth` | MIT |
 | `@azure/core-client` | MIT |
@@ -127,7 +125,6 @@ depends on the machine.
 | `@azure/msal-common` | MIT |
 | `@azure/msal-node` | MIT |
 | `@braintree/sanitize-url` | MIT |
-| `@bramus/specificity` | MIT |
 | `@chevrotain/types` | Apache-2.0 |
 | `@codemirror/autocomplete` | MIT |
 | `@codemirror/commands` | MIT |
@@ -147,12 +144,6 @@ depends on the machine.
 | `@codemirror/state` | MIT |
 | `@codemirror/streamparser` | MIT |
 | `@codemirror/view` | MIT |
-| `@csstools/color-helpers` | MIT-0 |
-| `@csstools/css-calc` | MIT |
-| `@csstools/css-color-parser` | MIT |
-| `@csstools/css-parser-algorithms` | MIT |
-| `@csstools/css-syntax-patches-for-csstree` | MIT-0 |
-| `@csstools/css-tokenizer` | MIT |
 | `@exodus/bytes` | MIT |
 | `@fontsource/dm-mono` | OFL-1.1 |
 | `@fontsource/figtree` | OFL-1.1 |
@@ -249,7 +240,8 @@ depends on the machine.
 | `assertion-error` | MIT |
 | `azure-devops-node-api` | MIT |
 | `balanced-match` | MIT |
-| `bidi-js` | MIT |
+| `bcp-47` | MIT |
+| `bcp-47-match` | MIT |
 | `binaryextensions` | Artistic-2.0 |
 | `boundary` | BSD-2-Clause |
 | `brace-expansion` | MIT |
@@ -268,7 +260,6 @@ depends on the machine.
 | `core-util-is` | MIT |
 | `cose-base` | MIT |
 | `crelt` | MIT |
-| `css-tree` | MIT |
 | `csstype` | MIT |
 | `cytoscape` | MIT |
 | `cytoscape-cose-bilkent` | MIT |
@@ -355,6 +346,9 @@ depends on the machine.
 | `import-meta-resolve` | MIT |
 | `inherits` | ISC |
 | `internmap` | ISC |
+| `is-alphabetical` | MIT |
+| `is-alphanumerical` | MIT |
+| `is-decimal` | MIT |
 | `is-docker` | MIT |
 | `is-in-ssh` | MIT |
 | `is-inside-container` | MIT |
@@ -391,7 +385,6 @@ depends on the machine.
 | `magic-string` | MIT |
 | `marked` | MIT |
 | `math-intrinsics` | MIT |
-| `mdn-data` | CC0-1.0 |
 | `mermaid` | MIT |
 | `mime` | MIT |
 | `mimic-function` | MIT |
@@ -407,6 +400,7 @@ depends on the machine.
 | `package-manager-detector` | MIT |
 | `pako` | (MIT AND Zlib) |
 | `parse5` | MIT |
+| `parse5-parser-stream` | MIT |
 | `path-data-parser` | MIT |
 | `pend` | MIT |
 | `picocolors` | ISC |
@@ -423,7 +417,6 @@ depends on the machine.
 | `react-dom` | MIT |
 | `read` | ISC |
 | `readable-stream` | MIT |
-| `require-from-string` | MIT |
 | `restore-cursor` | MIT |
 | `retry` | MIT |
 | `robust-predicates` | Unlicense |
@@ -494,7 +487,7 @@ depends on the machine.
 
 ## The desktop app (Cargo)
 
-543 crates, from `clients/gui/apps/desktop/src-tauri/Cargo.lock`, for every
+545 crates, from `clients/gui/apps/desktop/src-tauri/Cargo.lock`, for every
 platform, build dependencies included.
 
 | package | licence |
@@ -554,6 +547,7 @@ platform, build dependencies included.
 | `clipboard-win` | BSL-1.0 |
 | `combine` | MIT |
 | `concurrent-queue` | Apache-2.0 OR MIT |
+| `const-oid` | Apache-2.0 OR MIT |
 | `const-random` | MIT OR Apache-2.0 |
 | `const-random-macro` | MIT OR Apache-2.0 |
 | `constant_time_eq` | CC0-1.0 OR MIT-0 OR Apache-2.0 |
@@ -667,6 +661,7 @@ platform, build dependencies included.
 | `http-body` | MIT |
 | `http-body-util` | MIT |
 | `httparse` | MIT OR Apache-2.0 |
+| `hybrid-array` | MIT OR Apache-2.0 |
 | `hyper` | MIT |
 | `hyper-rustls` | Apache-2.0 OR ISC OR MIT |
 | `hyper-util` | MIT |
@@ -761,6 +756,7 @@ platform, build dependencies included.
 | `objc2-security` | Zlib OR Apache-2.0 OR MIT |
 | `objc2-service-management` | Zlib OR Apache-2.0 OR MIT |
 | `objc2-ui-kit` | Zlib OR Apache-2.0 OR MIT |
+| `objc2-uniform-type-identifiers` | Zlib OR Apache-2.0 OR MIT |
 | `objc2-user-notifications` | Zlib OR Apache-2.0 OR MIT |
 | `objc2-web-kit` | Zlib OR Apache-2.0 OR MIT |
 | `once_cell` | MIT OR Apache-2.0 |
@@ -796,8 +792,6 @@ platform, build dependencies included.
 | `powerfmt` | MIT OR Apache-2.0 |
 | `precomputed-hash` | MIT |
 | `proc-macro-crate` | MIT OR Apache-2.0 |
-| `proc-macro-error` | MIT OR Apache-2.0 |
-| `proc-macro-error-attr` | MIT OR Apache-2.0 |
 | `proc-macro2` | MIT OR Apache-2.0 |
 | `psl-types` | MIT/Apache-2.0 |
 | `publicsuffix` | MIT/Apache-2.0 |
@@ -873,6 +867,7 @@ platform, build dependencies included.
 | `soup3` | MIT |
 | `soup3-sys` | MIT |
 | `stable_deref_trait` | MIT OR Apache-2.0 |
+| `static_vcruntime` | MIT OR Apache-2.0 OR Zlib |
 | `string_cache` | MIT OR Apache-2.0 |
 | `string_cache_codegen` | MIT OR Apache-2.0 |
 | `strsim` | MIT |
