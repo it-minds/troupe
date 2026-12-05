@@ -12,7 +12,8 @@
 // change, waiting on Memory. An empty list says so in a sentence, because an empty
 // region and one that has not loaded look the same. Clients behind the recommended version
 // are one line there, linked to Client versions, where there are any (#657). Read again
-// every few seconds, keeping what is on the screen until the new answer replaces it.
+// every few seconds, keeping what is on the screen until the new answer replaces it. While
+// the plane's own model may read the month's spend, a card asks it (`AskThePlane`).
 
 import { useEffect } from "react";
 import type { JSX, ReactNode } from "react";
@@ -22,6 +23,7 @@ import { useConsole, useLoad } from "../console";
 import { Checks, Empty, Loaded, Region, Status, count } from "./bits";
 import type { StatusKind } from "./bits";
 import { Spend } from "./Teams";
+import { AskThePlane } from "./AskThePlane";
 import { moneyWords } from "@troupe/client";
 
 const REFRESH_MS = 10_000;
@@ -115,6 +117,8 @@ export function Overview(): JSX.Element {
                   ))}
                 </ul>
               )}
+
+              {overview.assistant?.asks.includes("usage_analysis") && <AskThePlane />}
 
               {overview.openbao && <KeyManager check={overview.openbao} />}
 

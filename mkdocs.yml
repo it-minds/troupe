@@ -183,6 +183,7 @@ nav:
       - "A trigger fired by a sender's signature": admin/trigger-signatures.md
       - "A browser told a run ended, through Web Push": admin/web-push.md
       - Notifications and news: admin/notifications.md
+      - "The plane's own model": admin/assistant.md
       - "Views: a session's pages that call its tools": admin/artifacts.md
       - Integrations: admin/integrations.md
       - What OpenBao must grant: admin/openbao.md

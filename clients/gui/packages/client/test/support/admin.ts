@@ -580,6 +580,8 @@ interface Setting {
   secret?: boolean;
   /** `false` for what belongs to the deployment and is listed here to be read. */
   editable?: boolean;
+  /** The switch it is listed under, shown only while that one is on. */
+  shown_when?: string;
 }
 
 /** A setting more than one rung decides: the team's column, and which way narrower runs. */
@@ -730,6 +732,20 @@ const SETTINGS: Setting[] = [
     summary: "How many days the plane keeps its record of each profile's pods and sessions, a row a minute, which each profile's page draws for sizing it.",
     consequence: "Checked every hour: a minute older than this is deleted and cannot be had back. From 1 to 366 days.",
   },
+  { key: "assistant", group: "assistant", type: "boolean", fallback: false, summary: "Whether the plane may ask a model of its own, for the purposes below that are on.", consequence: "Every call spends on the deployment's key and is kept; no budget counts it." },
+  { key: "assistant_provider", group: "assistant", type: "enum", values: ["openai", "ollama", "openrouter", "azure_openai", "gemini"], fallback: "openai", summary: "The type of API the plane asks, one that speaks OpenAI's Chat Completions.", consequence: "The type picks the default address and the key's header." },
+  { key: "assistant_base_url", group: "assistant", type: "string", summary: "Where the provider is; empty for the provider's own API.", consequence: "Held to what a trigger's notify_url is, at save and at every call." },
+  { key: "assistant_auth", group: "assistant", type: "enum", values: ["api_key", "bearer"], fallback: "api_key", summary: "How the deployment's key is presented.", consequence: "Wrong, and every ask is refused by the provider." },
+  { key: "assistant_model", group: "assistant", type: "string", summary: "The model the plane asks, as the provider names it.", consequence: "Empty, and every ask answers not configured." },
+  {
+    key: "assistant_usage_analysis",
+    group: "assistant",
+    type: "boolean",
+    fallback: false,
+    shown_when: "assistant",
+    summary: "Whether a platform admin may ask the plane's model for a written reading of a month's spend.",
+    consequence: "The model is handed the ledger's figures and the ceilings: never a person, a session or anything a session said.",
+  },
   { key: "issuer", group: "sign_in", type: "string", summary: "The identity provider's issuer URL.", consequence: "Wrong, and nobody signs in. Saved behind a check; reset puts the deployment's back." },
   { key: "client_id", group: "sign_in", type: "string", summary: "This plane's client id at the provider.", consequence: "The provider refuses a sign-in for a client it does not know." },
   { key: "client_secret", group: "sign_in", type: "string", secret: true, summary: "The client's secret, for the console's code exchange.", consequence: "Never shown. A blank field keeps it." },
@@ -815,6 +831,29 @@ const NAMING: Record<string, { label: string; unit: string; choices?: Array<{ va
   artifacts_keep_versions_days: { label: "Old versions of an artifact kept", unit: "days_or_off" },
   artifacts_keep_unopened_days: { label: "An artifact nobody opens kept", unit: "days_or_off" },
   fleet_history_days: { label: "How long the record of the pods' use is kept", unit: "days" },
+  assistant: { label: "The plane may ask a model", unit: "switch" },
+  assistant_provider: {
+    label: "Provider of the plane's model",
+    unit: "choice",
+    choices: [
+      { value: "openai", label: "OpenAI" },
+      { value: "ollama", label: "Ollama" },
+      { value: "openrouter", label: "OpenRouter" },
+      { value: "azure_openai", label: "Azure OpenAI" },
+      { value: "gemini", label: "Gemini" },
+    ],
+  },
+  assistant_base_url: { label: "Address of the plane's model", unit: "url" },
+  assistant_auth: {
+    label: "How the plane presents its key",
+    unit: "choice",
+    choices: [
+      { value: "api_key", label: "The provider's own header" },
+      { value: "bearer", label: "Authorization: Bearer" },
+    ],
+  },
+  assistant_model: { label: "The plane's model", unit: "text" },
+  assistant_usage_analysis: { label: "The plane may read the month's spend", unit: "switch" },
   issuer: { label: "Identity provider's issuer", unit: "url" },
   client_id: { label: "Client ID", unit: "text" },
   client_secret: { label: "Client secret", unit: "text" },
@@ -852,6 +891,11 @@ const GROUPS = [
   { key: "sessions", title: "What a new session runs with", blurb: "Defaults for work started after the change." },
   { key: "artifacts", title: "What people may publish", blurb: "Pages and files people and their agents publish, for the organisation or a profile's people to open." },
   { key: "fleet", title: "What the plane remembers of its pods", blurb: "A record of each profile's pods and sessions, a row a minute, that its page draws. No person, session or team is in it." },
+  {
+    key: "assistant",
+    title: "What the plane may ask a model",
+    blurb: "A model of the plane's own, off by default, handed only what the plane already holds. The spend is on the deployment's key. The first purpose reads a month's spend for Overview's Ask the plane.",
+  },
   { key: "sign_in", title: "Where people sign in", blurb: "The identity provider, on its own screen." },
   { key: "deployment", title: "What this plane was deployed with", blurb: "Read-only here on purpose. Change them in the deployment and roll it." },
 ];
@@ -1331,6 +1375,15 @@ export class FakeAdmin {
     teams_from_groups: false,
   };
 
+  /** Whether the deployment gave the plane's own model a key (`TROUPE_ASSISTANT_KEY`). */
+  assistantKeySet = true;
+  /** A class `admin.assistant.usage` refuses with, and its sentence; a test sets it. */
+  assistantFailure: { class: string; reason: string } | null = null;
+  /** The cost of each call the plane's model made, for the overview's month. */
+  readonly assistantCalls: number[] = [];
+  /** The answers kept ten minutes, by team and period. */
+  readonly assistantAnswers = new Map<string, { analysis: string; model: string; cost_micros: number; priced: boolean; asked_at: string }>();
+
   /** What `admin.overview` says the plane's OpenBao role may do; a test takes a grant away. */
   openbao: OpenBaoCheck = {
     ok: true,
@@ -1601,10 +1654,48 @@ export class FakeAdmin {
               unpriced_calls: t.unpriced_calls ?? 0,
             })),
             sessions: { active: count("active"), dormant: count("dormant"), read_only: count("read_only") },
-            // The key manager is the platform's: a team admin's overview says nothing of it.
-            ...(role === "platform_admin" ? { openbao: this.openbao } : {}),
+            // The key manager and the plane's own model are the platform's: a team admin's
+            // overview says nothing of either.
+            ...(role === "platform_admin"
+              ? {
+                  openbao: this.openbao,
+                  assistant: {
+                    calls: this.assistantCalls.length,
+                    cost_micros: this.assistantCalls.reduce((n, c) => n + c, 0),
+                    unpriced: 0,
+                    since: new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1)).toISOString(),
+                    asks: this.assistantAsks(),
+                  },
+                }
+              : {}),
           },
         };
+      }
+
+      case "admin.assistant.usage": {
+        if (role !== "platform_admin") return notPlatform;
+        const unavailable = (cls: string, reason: string) => refuse(UNAVAILABLE, "unavailable", { class: cls, reason });
+        if (!this.assistantAsks().includes("usage_analysis")) {
+          return unavailable("assistant_off", "The plane may not ask its model for this: assistant, or this purpose's switch, is off on Policy.");
+        }
+        if (!this.assistantKeySet || !this.valueOf(SETTINGS.find((s) => s.key === "assistant_model")!)) {
+          return unavailable("assistant_not_configured", "The plane's model is not configured: the key or the model is missing. Policy says which.");
+        }
+        if (this.assistantFailure) return unavailable(this.assistantFailure.class, this.assistantFailure.reason);
+        const key = `${String(params["team"] ?? "")}:${String(params["period"] ?? "this_month")}`;
+        const kept = this.assistantAnswers.get(key);
+        if (kept && Date.now() - Date.parse(kept.asked_at) < 600_000) return { result: kept };
+        const answer = {
+          analysis:
+            "Most of this month's $412.50 went on the dev profile's large model, nearly all of it the core team's. 14 of dev's calls had no price and count as free, so its real spend is higher than shown. At this rate the core team reaches its $500 ceiling around the 24th; no other ceiling is close.",
+          model: "gpt-5-mini",
+          cost_micros: 3_120,
+          priced: true,
+          asked_at: new Date().toISOString(),
+        };
+        this.assistantCalls.push(answer.cost_micros);
+        this.assistantAnswers.set(key, answer);
+        return { result: answer };
       }
 
       case "admin.profiles.list":
@@ -3009,7 +3100,7 @@ export class FakeAdmin {
         if (!admin) return notAdmin;
         return {
           result: {
-            groups: GROUPS,
+            groups: GROUPS.map((g) => (g.key === "assistant" ? { ...g, note: this.assistantNote() } : g)),
             settings: SETTINGS.map((s) => this.describe(s)),
             ladder: ["deployment", "platform", "team", "profile", "session"],
             laddered: Object.keys(LADDERED).sort(),
@@ -4088,7 +4179,24 @@ export class FakeAdmin {
       // A secret is in the answer as whether it is set, and nothing else.
       ...(setting.secret ? {} : { deployed: shown(deployed), value: shown(value) }),
       ...(setting.type === "enforced" && this.enforceable ? { enforceable: this.enforceable } : {}),
+      ...(setting.shown_when ? { shown_when: setting.shown_when } : {}),
     };
+  }
+
+  /** The names of the plane's model's purposes that may be asked now, as `admin.overview` says them. */
+  private assistantAsks(): string[] {
+    const on = (key: string) => this.valueOf(SETTINGS.find((s) => s.key === key)!) === true;
+    return on("assistant") && on("assistant_usage_analysis") ? ["usage_analysis"] : [];
+  }
+
+  /** What the settings screen says under the plane's model's group: the key, and what an ask lacks. */
+  private assistantNote(): string {
+    const key = this.assistantKeySet ? "Key: set." : "Key: missing.";
+    const model = this.valueOf(SETTINGS.find((s) => s.key === "assistant_model")!);
+    const on = this.valueOf(SETTINGS.find((s) => s.key === "assistant")!) === true;
+    const missing = [...(this.assistantKeySet ? [] : ["the key (TROUPE_ASSISTANT_KEY)"]), ...(model ? [] : ["the model (assistant_model)"])];
+    if (!on) return key;
+    return missing.length === 0 ? `${key} Every piece is there.` : `${key} Not configured: every ask answers so until ${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} set.`;
   }
 
   private parse(setting: Setting, raw: unknown): { value: unknown } | { error: string } {

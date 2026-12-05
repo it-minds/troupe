@@ -582,8 +582,30 @@ defmodule Troupe.Plane.Admin.API do
       name: "admin.overview",
       function: :overview,
       summary:
-        "Fleet health, active sessions and spend per team, scoped to what the caller administers. The first call to make. A team's unpriced_calls is how many calls of its period nobody priced (no cost from the gateway, no catalog entry, no llm.prices), which its spend counts as free. A platform admin's carries `openbao`: each grant the plane's OpenBao role needs, checked look-only, and for one it lacks a sentence and the `bao` lines an OpenBao administrator runs to grant it.",
+        "Fleet health, active sessions and spend per team, scoped to what the caller administers. The first call to make. A team's unpriced_calls is how many calls of its period nobody priced (no cost from the gateway, no catalog entry, no llm.prices), which its spend counts as free. A platform admin's carries `openbao`: each grant the plane's OpenBao role needs, checked look-only, and for one it lacks a sentence and the `bao` lines an OpenBao administrator runs to grant it. And `assistant`, the plane's own model's calls this calendar month (UTC): {calls, cost_micros, unpriced, since}, zeros with since at the month's start where there were none, and asks, the names of its purposes that may be asked now (none while the setting assistant is off).",
       risk: :read
+    },
+    %Method{
+      name: "admin.assistant.usage",
+      function: :assistant_usage,
+      role: :platform_admin,
+      summary:
+        "A short written reading of a month's spend by the plane's own model: where it went, what is unpriced, and which ceiling will bind first. The model is handed the ledger's figures for the period by model, profile and team, the totals, the unpriced calls, and the ceilings of the platform, the teams and the profiles with a monthly budget; never a person's subject, name, ceiling or spend, no session id and nothing a session said. Answers {analysis, model, cost_micros, priced, asked_at}; cost_micros is what the gateway said the call cost, priced false where it said nothing. An answer is kept ten minutes per team and period and served again with its asked_at, spending nothing. Needs the settings assistant and assistant_usage_analysis on; the spend is on the deployment's key and every call is kept. Refused as unavailable with data.class: assistant_off, assistant_not_configured (the key, the address or the model missing), provider_refused, provider_unreachable or malformed_answer, and data.reason a sentence to show.",
+      risk: :read,
+      arguments: [
+        %Argument{
+          name: "team",
+          type: :string,
+          description: "One team's name: its figures and ceiling alone. Absent is every team."
+        },
+        %Argument{
+          name: "period",
+          type: :string,
+          values: ["this_month", "last_month"],
+          description:
+            "this_month (the default), the calendar month in UTC so far, or last_month, the one before."
+        }
+      ]
     },
     %Method{
       name: "admin.profiles.list",

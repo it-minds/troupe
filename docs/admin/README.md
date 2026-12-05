@@ -20,6 +20,7 @@ and backups on top.
 | [budgets.md](budgets.md) | Money budgets: the ceilings and who sets each, periods, reservation then spend, what happens at a cap, unpriced calls, the reconcile |
 | [trigger-signatures.md](trigger-signatures.md) | A webhook trigger fired by a sender's HMAC signature (Linear, Slack, Standard Webhooks) beside its key, and where the secret is |
 | [web-push.md](web-push.md) | A person's browser, a phone's included, told that a trigger's run ended with the app closed: the setting, the push services the plane must reach, the key, and what is sent |
+| [assistant.md](assistant.md) | The plane's own model: off by default, keyed by the deployment, what it is handed and never, its settings and egress, the record of its calls, and its purposes, each a switch; the first reads a month's spend on Overview |
 | [notifications.md](notifications.md) | What reaches people: webhook notification channels (Teams, Slack and Rocket.Chat by a preset each, a relay by the plain form, a template of your own, the signature, delivery and gone, channels from a repository) and platform news |
 | [artifacts.md](artifacts.md) | Views: an MCP server's page for a tool's result and an agent's page with the bridge, what each may reach, and how its tool calls are approved |
 | [integrations.md](integrations.md) | What the identity provider, OpenBao, PostgreSQL, object storage, the LLM gateway, Kubernetes, MCP, SCIM and the GUI require |

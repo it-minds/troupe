@@ -348,6 +348,8 @@ export { openRemote, remoteRefusal, watchRemote, when as remoteWhen } from "./re
 export type { RemoteListRow, RemoteWatch, RemoteWatchOptions, RunEnded } from "./remote.js";
 export { AdminApi, bundleErrors, ceilingAboveWords, clientStanding, releaseVersion, requiredRole, versionOlder } from "./admin.js";
 export type {
+  AssistantMonth,
+  AssistantUsage,
   AdminFilter,
   AdminPod,
   AdminProfile,

@@ -744,6 +744,13 @@ p.recommend {
   border: var(--bw-hairline) solid var(--border-hairline);
   background: var(--bg-panel);
 }
+
+/* What the plane's model answered, or why it did not, under the button that asked. */
+.card.ask .answer,
+.card.ask .field-error {
+  margin-top: var(--space-4);
+}
+
 .card > header {
   display: flex;
   flex-wrap: wrap;
