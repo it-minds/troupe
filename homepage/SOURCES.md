@@ -10,12 +10,12 @@ this page: a heading, a caption or a control, which states nothing the source do
 
 | On the page | Source |
 | --- | --- |
-| `<title>` Troupe: an open-source harness for coding agents | origin/main:docs/README.md#troupe |
-| Evaluate it · Reference · GitHub (top links) | **new label** (the brief's two doors) |
-| Theme / Mode legends; Dark / Light | **new label** |
-| Afterglow, Signal, Footlight, Limelight | clients/gui/docs/design/themes/*.tokens.json `name` |
+| `<title>` Troupe: an open-source harness for AI agents, run under profiles you control | the lede below |
+| The description, Open Graph and Twitter tags | the lede below; the image is docs/assets/social-card.png and its alt text the documentation's (docs/overrides/main.html) |
+| troupe (the bar's mark and name) | the name |
+| Evaluate it · Docs · GitHub (top links) | **new label** (the brief's two doors) |
 | troupe (wordmark) | the name |
-| An agent reads your code, changes it and runs commands in a session that outlives the window you started it from. | origin/main:docs/README.md#troupe, its "asking first" left out: every agent harness asks |
+| An open-source harness for running AI agents remotely, under deterministic profiles: a profile decides which tools and MCP servers its agents can use, and the harness checks every call against it. | the maintainers' wording (2026-12-06); docs/admin/profile-options.md#per-tool-rules-on-a-profile ("an enforced layer"), docs/evaluate/what-it-can-touch.md ("The check runs in the harness before the tool runs, with no model call in it.") |
 | On Linux or macOS / On Windows, in PowerShell | docs/quick-start.md#1-install |
 | The two install commands | injected at build from docs/quick-start.md#1-install (`<!-- quick-start: sh -->`, `<!-- quick-start: powershell -->`) |
 | Copy / Copied | **new label** |
@@ -26,10 +26,10 @@ this page: a heading, a caption or a control, which states nothing the source do
 | ↻ Replay | **new label** |
 | The played lines: > Check with curl whether https://example.com answers, and tell me the status code. · session created as build · ✗ shell curl -sS -o /dev/null -w '%{http_code}\n' https://example.com | homepage/replay/refused-curl.json: an excerpt of the worker's events.jsonl of `troupe run "..." --profile fixing --headless` on the development stack (troupe 0.57.0-beta, 2026-12-05), a profile with `permissions: {deny: ["shell(curl)"]}`, from its first event to the refused call; the model's words and the harness's are their own |
 | refused | homepage/replay/refused-curl.json (the harness's message: "This call to shell was refused by the rule ...") |
-| Refused by the profile fixing. | homepage/replay/refused-curl.json: "refused by the rule deny shell(curl), from the profile fixing" (apps/troupe_core/lib/troupe/tool.ex, `describe({:denied_by_rule, ...})`; `Permissions.describe/1`) |
-| The session wanted to run this. A rule on its profile refuses it, so it did not run. | the same message: "It did not run."; docs/admin/profile-options.md#per-tool-rules-on-a-profile |
+| Refused by the harness itself. | the maintainers' wording (2026-12-06); homepage/replay/refused-curl.json: the refusal is the harness's message (apps/troupe_core/lib/troupe/tool.ex, `describe({:denied_by_rule, ...})`; `Permissions.describe/1`) |
+| Nothing in the agent's own permissions stopped this call. A rule on its profile did, and no agent, repository or prompt can loosen that rule. | the recording: the agent `build` allows `shell` (apps/troupe_core/priv/agents/build.md), the refusal names the profile's rule; docs/admin/profile-options.md#per-tool-rules-on-a-profile ("across scopes the strictest holds", "nothing in a repository's .troupe/config.yaml loosens them") |
 | shell, and the command | homepage/replay/refused-curl.json (the recorded shell call's args) |
-| deny shell(curl) | the same message's rule |
+| deny shell(curl) from the profile fixing | the same message: "refused by the rule deny shell(curl), from the profile fixing" |
 | Nobody was asked. The harness checked the rule before the command ran, with no model call in it. | docs/evaluate/what-it-can-touch.md ("The check runs in the harness before the tool runs, with no model call in it."); the recording has no approval_requested for the call |
 
 ## Facts
@@ -51,8 +51,9 @@ this page: a heading, a caption or a control, which states nothing the source do
 | Close the terminal and the agent carries on. | same |
 | `troupe daemon run`; Every client on the machine then sees the same sessions. | docs/quick-start.md#3-a-first-session |
 | Quick start, a first session (link) | **new label** |
-| One protocol, and no other way in | origin/main:docs/README.md#one-protocol-and-no-other-way-in |
-| The terminal client and the desktop app speak only the protocol, which is complete on its own, with JSON Schema for every message: a program of yours gets everything they get. | same |
+| An open protocol: bring your own client | the maintainers' wording (2026-12-06) for origin/main:docs/README.md#one-protocol-and-no-other-way-in |
+| The protocol is a published contract, with JSON Schema for every message, and the terminal client and the desktop app have no other way in. Implement it and a script, a bot or an editor plugin of yours is a client too. | origin/main:docs/README.md#one-protocol-and-no-other-way-in ("a program of yours gets everything they get") |
+| What every client reads is the session's own event stream, the events its log keeps, in order. | PROTOCOL.md (`subscribe` streams the log's events); diagram 2's "one protocol · same events everywhere" |
 | `protocol/schema/v1/` | the directory the schema lives in |
 | The conformance client is a client in Python's standard library that CI runs against a real daemon. | origin/main:docs/README.md#writing-a-client (item 3) |
 | The conformance client (link) | **new label** |
@@ -66,10 +67,18 @@ this page: a heading, a caption or a control, which states nothing the source do
 | On the page | Source |
 | --- | --- |
 | // IT signs off the tools | **new label** (reports/docs-consolidation/PLAN.md §6a) |
-| Every session on a profile's pods obeys the rules on that profile. | docs/admin/profile-options.md#per-tool-rules-on-a-profile ("every session on its pods obeys them") |
-| An administrator puts deny, ask and allow rules for each tool on a worker profile. | same |
-| Within one scope the most specific rule decides; across scopes the strictest holds, so nothing in a repository's `.troupe/config.yaml` loosens them. | same |
-| A refused call names the rule and the profile. | same |
+| An agent's tool list decides who does the work. The profile decides what can reach the session. | the maintainers' brief (2026-12-06): a profile's tool config against an agent's tool permissions; docs/admin/profile-options.md#which-agents-a-profile-has ("`agents` says who exists, `permissions` says what any of them may do") |
+| The `support` profile, `account-desk` and `writer`, `mcp.crm.getClient` | **new label**: example names; an MCP tool's name is `mcp.<server>.<tool>` (apps/troupe_core/lib/troupe/mcp.ex, `tool_name/2`) |
+| the harness refuses writer's own call | apps/troupe_core/lib/troupe/agent/definition.ex, `allows_tool?/2` ("The allowlist is enforced here, in the harness") |
+| writer can delegate to account-desk and get the client's record back | apps/troupe_core/lib/troupe/tools/delegate.ex (a child's `finish` comes back to its parent) |
+| a repository can bring an agent of its own that lists the tool | docs/admin/profile-options.md#a-repositorys-agents-and-skills-on-a-pod ("Other names are read as on a laptop") |
+| in most harnesses they are the only line there is | the maintainers' claim (2026-12-06) |
+| On the agent · agents/writer.md; its `tools:` list | an agent file's front matter (apps/troupe_core/priv/agents/answer.md) |
+| Which agent may call what, inside one session. Another agent in the same session can still make the call. | the rows above |
+| On the profile · WorkerProfile build; `permissions: deny: ["mcp(crm)"]` | docs/admin/profile-options.md#per-tool-rules-on-a-profile; `mcp(server)` is every tool of a server (docs/user/configuration/permissions.md) |
+| What any session on the profile's pods may do. No agent, repository or prompt loosens it: across scopes the strictest rule holds. | docs/admin/profile-options.md#per-tool-rules-on-a-profile ("every session on its pods obeys them", "across scopes the strictest holds") |
+| Troupe adds the profile. A team keeps support, with the CRM, beside build, which denies it, and privileged and restricted work run side by side, in different sessions on different profiles. Every session on build has its CRM calls refused, whichever agent asks. | the maintainers' brief (2026-12-06); docs/admin/profile-options.md#per-tool-rules-on-a-profile |
+| Within one scope the most specific rule decides, and a refused call names the rule and the profile. | docs/admin/profile-options.md#per-tool-rules-on-a-profile |
 | The desktop app's profile page, on its offline example data: one profile's rules and what each does. | **new label**; the images are the desktop app's profile page on its fake plane (reports/docs-consolidation/it-signoff) |
 | What a rule does not do | **new label** |
 | A rule is not a sandbox. A script, `sh -c '...'` or an alias runs what the rule never sees. | docs/user/configuration/permissions.md#recipe-per-tool-permission-rules ("A shell line is the commands it runs") |
@@ -78,6 +87,17 @@ this page: a heading, a caption or a control, which states nothing the source do
 | Without Cilium a worker reaches any public address on 443 and 80, and the allowlist is checked only when a profile is admitted. | docs/admin/profiles-and-policy.md#4-troupepolicy ("Without Cilium the external ones are one wide rule, public addresses on 443 and 80, and the allowlist is a check at admission and reconcile, not on the wire.") |
 | What the agent can touch (link) | docs/evaluate/what-it-can-touch.md title |
 | Egress, with and without Cilium (link) | **new label** for docs/admin/profiles-and-policy.md#4-troupepolicy, which owns it |
+
+## Built on Elixir
+
+| On the page | Source |
+| --- | --- |
+| // Built on Elixir | **new label** |
+| Built on Elixir, on the Erlang VM, which was made to run telephone switches that were not allowed to go down. | the stack (mix.exs); Erlang's origin at Ericsson, for telephone switches, is its own history (erlang.org) |
+| Every agent is a state machine; An agent is an OTP gen_statem moving between idle, thinking, acting, compacting and done. The model call and each tool call run in processes of their own, the tool calls side by side, so the agent never blocks, and a message that arrives mid-turn waits for the turn's end instead of cutting into it. | apps/troupe_core/lib/troupe/agent/server.ex, the moduledoc ("The mailbox never blocks", "Input arriving while busy is postponed") |
+| Event-sourced; A session's snapshots and checkpoints are only a cache: throw one away and replaying the log gives the same state. Every event carries a schema version, so a new release reads a log an old one wrote without rewriting a byte of it. | docs/developer/architecture.md#5-reading-old-logs ("Snapshots are cache", "A checkpoint event is cache in the chain", "Every durable event carries a schema version", "The hash chain is not recomputed") |
+| Failure is supervised; An agent that crashes is restarted by its supervisor and rebuilt from its own log, and its tasks, its OS processes and its subagents go down with it rather than run on unwatched. A tool that fails becomes an error the model reads and corrects for. | apps/troupe_core/lib/troupe/agent/server.ex, the moduledoc ("Failure is supervision") |
+| The architecture: the harness (link) | **new label** for docs/developer/architecture.md#1-the-harness |
 
 ## How Troupe works
 
@@ -91,6 +111,8 @@ this page: a heading, a caption or a control, which states nothing the source do
 | The same harness runs on your laptop as the daemon and on the cluster as a worker. | same |
 | Diagram 2's words | docs/diagrams/media/02-where-the-work-runs.svg |
 | The plane and the pods | docs/how-it-works/index.md#the-plane-and-the-pods |
+| The plane is the server a team runs on its own Kubernetes cluster. People sign in there, administrators keep the profiles there, and it is what sends each session to a pod. | docs/how-it-works/index.md#the-plane-and-the-pods ("The plane assigns a pod"); docs/admin/installing.md; docs/admin/profiles-and-policy.md |
+| A laptop needs none of it, since the daemon on it is the whole harness. | docs/how-it-works/index.md#the-plane-and-the-pods ("A laptop's daemon starts a session on its own, without the plane"); the "You work alone on one machine" row below |
 | The plane handles routing and permissions | docs/how-it-works/index.md#the-plane-and-the-pods |
 | and never reads a session. One exception: while its owner offers a laptop session for steering, what it says passes through the plane unsealed, and the plane keeps none of it. | docs/admin/security.md#what-it-never-does ("The plane never reads a session … One exception"), #9-what-is-logged-and-how-a-session-is-erased-or-kept-private ("A private session"); docs/developer/architecture-remote.md ("A laptop's session offered for steering") |
 | Diagram 3's words | docs/diagrams/media/03-the-plane-and-the-pods.svg (its FIVE IMAGES row left out), except the two below |
@@ -127,5 +149,5 @@ this page: a heading, a caption or a control, which states nothing the source do
 | Where next (hidden heading) | **new label** |
 | A session on a pod keeps going with no client attached, sleeps when idle and wakes when opened. | origin/main:docs/why-troupe.md#what-the-plane-buys |
 | the ghost light stays on | docs/design/lines.json |
-| Evaluate it · Reference | **new label** (the brief's two doors) |
+| Evaluate it · Docs | **new label** (the brief's two doors) |
 | Figtree, DM Mono and VT323, under the SIL Open Font License: | **new label**; homepage/fonts/*-OFL.txt, docs/assets/fonts |

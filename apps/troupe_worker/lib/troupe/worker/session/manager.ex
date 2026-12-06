@@ -50,7 +50,7 @@ defmodule Troupe.Worker.Session.Manager do
   use GenServer, restart: :temporary
 
   alias Troupe.ObjectStore
-  alias Troupe.Protocol.Event
+  alias Troupe.Protocol.{Event, Words}
   alias Troupe.Session.{Log, Sensitive}
   alias Troupe.Session.Summary
   alias Troupe.Sessions.{Cipher, Storage}
@@ -76,6 +76,8 @@ defmodule Troupe.Worker.Session.Manager do
   # tree rather than the events since the last one, and skipped entirely when nothing has
   # changed.
   @archive_every_ms 5 * 60 * 1000
+  # How many of the symlinks a restore left out the session is told of by name.
+  @left_out_named 5
   # The least time between two status notifications for one session. An agent moves
   # `thinking -> acting -> thinking` several times a second on a fast tool, and the
   # plane's row does not need to see each of them.
@@ -400,13 +402,15 @@ defmodule Troupe.Worker.Session.Manager do
     with {:ok, context} <- context(opts),
          :ok <- check_epoch(context),
          root = Restore.workspace_root(context, opts),
-         {:ok, log, sealer, session} <- put_back(state, context, root) do
+         {:ok, log, sealer, session, tree} <- put_back(state, context, root) do
       # The session records that it came back. A reader who was subscribed the whole
       # time sees a gap in wall-clock time and nothing else without this.
       Log.append(context.session_id, ["root"], :session_activated, %{
         "epoch" => Integer.to_string(context.epoch),
         "pod" => System.get_env("HOSTNAME")
       })
+
+      left_out_note(context.session_id, tree.left_out)
 
       record_upgrade(context.session_id, Keyword.get(opts, :bundle))
 
@@ -460,10 +464,10 @@ defmodule Troupe.Worker.Session.Manager do
            :ok <- Clone.ensure(context.session_id, root, tree, state.opts),
            {:ok, sealer} <- start_sealer(state, context, log),
            {:ok, session} <- start_tree(context, root, state.opts) do
-        {:ok, log, sealer, session}
+        {:ok, log, sealer, session, tree}
       end
     else
-      {:ok, _log, _sealer, _session} = restored ->
+      {:ok, _log, _sealer, _session, _tree} = restored ->
         restored
 
       failed ->
@@ -543,6 +547,26 @@ defmodule Troupe.Worker.Session.Manager do
     end
 
     unless found.workspace, do: Workspace.erase(root)
+    :ok
+  end
+
+  # The symlinks the restore left out, said in the session as what its workspace came back
+  # without. Once: a link left out is not in the tree, so the next archive does not hold
+  # it and no later wake says it again.
+  defp left_out_note(_session_id, []), do: :ok
+
+  defp left_out_note(session_id, left_out) do
+    {named, rest} = Enum.split(left_out, @left_out_named)
+    others = if rest == [], do: [], else: [Words.count(length(rest), "other")]
+
+    Log.append(session_id, ["root"], :config_note, %{
+      "key" => "workspace",
+      "message" =>
+        "The workspace came back without #{Words.count(length(left_out), "symlink")}: " <>
+          "#{Words.and_list(named ++ others)}. A symlink is put back only where it " <>
+          "points inside the workspace."
+    })
+
     :ok
   end
 

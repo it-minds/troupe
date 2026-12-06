@@ -122,6 +122,10 @@ defmodule Troupe.Plane.Harness do
 
   @term_keys ~w(budget_micros max_turns wall_clock_seconds approvals allow)
 
+  # A person's part of chat channels, which the administrator's `chat_channels` withholds.
+  @chat_methods ~w(me.notifications.handle.set me.notifications.test me.notifications.channel.put
+                   me.notifications.channel.delete me.notifications.channel.test)
+
   @typedoc """
   Who is calling, and through which door.
 
@@ -464,7 +468,7 @@ defmodule Troupe.Plane.Harness do
 
   # `/rpc` keeps no connection, so the handshake is a call like any other, and every later
   # call stands on its own token. What it adds to `me` is the version policy for the kind
-  # of client this is (Decision 868): the policy as `client_update`, or `update_required`
+  # of client this is: the policy as `client_update`, or `update_required`
   # for a client below the minimum or on a blocked version, with what to run. A client the
   # plane cannot place — no name it knows, as a script's — is held to no policy.
   #
@@ -503,21 +507,24 @@ defmodule Troupe.Plane.Harness do
          # `me.notifications.deliveries`. `notification_webhooks`: `me.notifications`'s
          # `webhooks`, `me.notifications.handle.set` and `me.notifications.test`.
          # `notification_own_webhooks`: `me.notifications.channel.put`, `.delete` and
-         # `.test`, and `me.notifications`'s `own_most`. `push_devices`: `me.push`'s
-         # `devices`, `me.push.device.set`, and `me.push.unsubscribe` by `id`. `news`:
-         # `me.news` and `.dismiss`.
-         "capabilities" => %{
-           "lifespans" => true,
-           "sensitive" => true,
-           "own_triggers" => true,
-           "web_push" => true,
-           "notifications" => true,
-           "notification_events" => true,
-           "notification_webhooks" => true,
-           "notification_own_webhooks" => true,
-           "push_devices" => true,
-           "news" => true
-         }
+         # `.test`, and `me.notifications`'s `own_most`; neither of these two while the
+         # administrator has chat channels off. `push_devices`: `me.push`'s `devices`,
+         # `me.push.device.set`, and `me.push.unsubscribe` by `id`. `news`: `me.news` and
+         # `.dismiss`.
+         "capabilities" =>
+           Map.merge(
+             %{
+               "lifespans" => true,
+               "sensitive" => true,
+               "own_triggers" => true,
+               "web_push" => true,
+               "notifications" => true,
+               "notification_events" => true,
+               "push_devices" => true,
+               "news" => true
+             },
+             chat_capabilities()
+           )
        }}
     end
   end
@@ -868,20 +875,18 @@ defmodule Troupe.Plane.Harness do
   defp handle("me.notifications.deliveries", params, %{user: user}),
     do: Notifications.Deliveries.of(user, params)
 
-  defp handle("me.notifications.handle.set", params, %{user: user}),
-    do: Notifications.set_handle(user, params)
-
-  defp handle("me.notifications.test", params, %{user: user}),
-    do: Notifications.test(user, params)
-
-  defp handle("me.notifications.channel.put", params, %{user: user}),
-    do: Notifications.put_channel(user, params)
-
-  defp handle("me.notifications.channel.delete", params, %{user: user}),
-    do: Notifications.delete_channel(user, params)
-
-  defp handle("me.notifications.channel.test", params, %{user: user}),
-    do: Notifications.test_channel(user, params)
+  # A person's part of chat channels answers as a plane without them does while the
+  # administrator has them off: `method_not_found`, which a client reads as not offered.
+  defp handle(method, params, context) when method in @chat_methods do
+    if Notifications.chat_channels?(),
+      do: chat(method, params, context),
+      else:
+        {:error,
+         Error.new(:method_not_found, %{
+           method: method,
+           reason: "chat channels are switched off on this plane"
+         })}
+  end
 
   defp handle("me.news", _params, %{user: user}), do: {:ok, News.of(user)}
 
@@ -2402,8 +2407,9 @@ defmodule Troupe.Plane.Harness do
   # A session no pod holds takes the raise at its next wake, which is the row's to say.
   defp raise_now(%Session{state: "active", worker_id: worker_id} = session, team, target, user)
        when is_binary(worker_id) do
-    with {:ok, worker} <- worker_of(session) do
-      case Router.push(worker, "session.restart", restart_params(session, team), @archive_ms) do
+    with {:ok, worker} <- worker_of(session),
+         {:ok, params} <- restart_params(session, team) do
+      case Router.push(worker, "session.restart", params, @archive_ms) do
         {:ok, %{"restarted" => true}} ->
           {:ok, pinned} = Sessions.pin_bundle(session.id, target.version, target.channel)
           {:ok, session_json(pinned, user)}
@@ -2432,15 +2438,20 @@ defmodule Troupe.Plane.Harness do
   # What an activation carries that a raise reads again, the pin the raise moves it to among
   # them; the epoch, the placement and the budget slice stay as they are.
   defp restart_params(session, team) do
-    %{
-      "session_id" => session.id,
-      "epoch" => session.epoch,
-      "profile" => session.profile,
-      "agent" => run_as(session, team),
-      "entitlements" => entitlement_set(session, team)
-    }
-    |> Map.merge(bundle_params(session))
-    |> Map.merge(memory_params(session, team))
+    with {:ok, bundle} <- bundle_params(session) do
+      params =
+        %{
+          "session_id" => session.id,
+          "epoch" => session.epoch,
+          "profile" => session.profile,
+          "agent" => run_as(session, team),
+          "entitlements" => entitlement_set(session, team)
+        }
+        |> Map.merge(bundle)
+        |> Map.merge(memory_params(session, team))
+
+      {:ok, params}
+    end
   end
 
   # One audit row each way; an archive that put a pod's session to sleep names the pod.
@@ -3635,6 +3646,20 @@ defmodule Troupe.Plane.Harness do
   # Sending only the version made every create fail the moment a channel had a bundle to
   # pin at all — which is to say, as soon as the feature was used.
   defp start_on_pod(worker, session, team, agent, prompt, opts \\ []) do
+    case bundle_params(session) do
+      {:ok, bundle} ->
+        push_start(worker, session, team, agent, prompt, bundle, opts)
+
+      # The rules it would start under could not be read, so no pod is asked: what is left
+      # of it is what a pod's refusal leaves.
+      {:error, refused} ->
+        Placement.release(session.profile, session.id)
+        unplaced(session, team, Keyword.get(opts, :on_failure, :delete))
+        {:error, refused}
+    end
+  end
+
+  defp push_start(worker, session, team, agent, prompt, bundle, opts) do
     params =
       %{
         "session_id" => session.id,
@@ -3647,7 +3672,7 @@ defmodule Troupe.Plane.Harness do
         "usage_seq" => session.usage_seq,
         "entitlements" => entitlement_set(session, team)
       }
-      |> Map.merge(bundle_params(session))
+      |> Map.merge(bundle)
       |> Map.merge(memory_params(session, team))
       |> Map.merge(session_terms(session))
       |> Map.merge(idle_params(team))
@@ -4023,6 +4048,18 @@ defmodule Troupe.Plane.Harness do
   defp first_start_params(%Session{}), do: %{}
 
   defp restore_on_pod(worker, session, opts \\ []) do
+    case bundle_params(session) do
+      {:ok, bundle} ->
+        push_restore(worker, session, bundle, opts)
+
+      # As for a start: no pod is asked, and the session is left as a pod's refusal leaves it.
+      {:error, refused} ->
+        not_restored(worker, session, Keyword.get(opts, :on_failure, :strand))
+        {:error, refused}
+    end
+  end
+
+  defp push_restore(worker, session, bundle, opts) do
     params =
       %{
         "session_id" => session.id,
@@ -4043,7 +4080,7 @@ defmodule Troupe.Plane.Harness do
         # pinned version. The pod records the re-resolved set on its `config_upgraded`.
         "entitlements" => entitlement_set(session, team_of(session))
       }
-      |> Map.merge(bundle_params(session))
+      |> Map.merge(bundle)
       |> Map.merge(memory_params(session, team_of(session)))
       |> Map.merge(session_terms(session))
       |> Map.merge(idle_params(team_of(session)))
@@ -4832,49 +4869,86 @@ defmodule Troupe.Plane.Harness do
   # only once the pod has started it there (`activated/3`, or the restart's answer): a push
   # that fails leaves the old pin, and the raise still owed.
   defp bundle_params(session) do
-    with %{} = profile <- Fleet.get_profile(session.profile),
-         resolved <- resolve_pin(session, profile) do
-      pin =
-        case resolved do
-          {:keep, bundle} ->
-            %{
-              "bundle_version" => bundle.version,
-              "bundle_hash" => bundle.hash,
-              "channel" => bundle.channel
-            }
-
-          {:upgrade, from, bundle, why} ->
-            Map.merge(why, %{
-              "bundle_version" => bundle.version,
-              "bundle_hash" => bundle.hash,
-              "channel" => bundle.channel,
-              "bundle_upgraded_from" => from
-            })
-
-          {:error, _reason} ->
-            %{"bundle_version" => session.bundle_version, "channel" => pin_channel(session, profile)}
-        end
-
-      pin
-      |> Map.put("repository_overrides_bundle", repository_overrides?(profile))
-      |> Map.put("personal_tools", personal_tools(profile))
-      |> Map.put("refuse_stale_writes", refuse_stale_writes?(profile))
-      # The per-tool rules of the profile and of every profile above it, each with the one
-      # that wrote it: an enforced layer for every session on its pods. Read again at every
-      # activation like the two above, so a rule reaches a session at its next wake and
-      # restarts no pod; an empty list takes away what was there.
-      |> Map.put("permission_rules", Extends.rules(profile))
-      # What makes a session sensitive and what a sensitive one is refused, the chain's in
-      # effect with the profile's name, read again at every activation like the rules.
-      |> put_sensitive_rules(profile)
-      # Which agents exist on the profile's pods, the chain's rule composed, for the pod
-      # to apply to its subagents too: the entitlement set already carries the primaries
-      # it leaves. Read again at every activation like the rules; left out where the
-      # profile says nothing, which the pod reads as no rule.
-      |> put_agent_rule(agent_rule_of(profile))
-    else
-      _ -> %{"bundle_version" => session.bundle_version}
+    case Fleet.get_profile(session.profile) do
+      %{} = profile -> {:ok, session |> pin_params(profile) |> profile_params(profile)}
+      nil -> unrecorded_params(session)
     end
+  end
+
+  defp pin_params(session, profile) do
+    case resolve_pin(session, profile) do
+      {:keep, bundle} ->
+        %{
+          "bundle_version" => bundle.version,
+          "bundle_hash" => bundle.hash,
+          "channel" => bundle.channel
+        }
+
+      {:upgrade, from, bundle, why} ->
+        Map.merge(why, %{
+          "bundle_version" => bundle.version,
+          "bundle_hash" => bundle.hash,
+          "channel" => bundle.channel,
+          "bundle_upgraded_from" => from
+        })
+
+      {:error, _reason} ->
+        %{"bundle_version" => session.bundle_version, "channel" => pin_channel(session, profile)}
+    end
+  end
+
+  # A profile the plane has no row for was applied to the cluster directly, and its pods
+  # run what its resource says: so do its sessions, the resource read at every activation
+  # as a row is. The pin stays the session's version alone, as it always was for one: the
+  # channel and its raises are a row's. A cluster that will not answer refuses the start:
+  # the rules are a control an administrator wrote, and a session started without them
+  # would be one that runs as if they had not.
+  defp unrecorded_params(session) do
+    pin = %{"bundle_version" => session.bundle_version}
+
+    case Provision.unrecorded(session.profile) do
+      {:ok, %{} = profile} ->
+        {:ok, profile_params(pin, profile)}
+
+      {:ok, nil} ->
+        {:ok, pin}
+
+      {:error, reason} ->
+        Logger.error(
+          "troupe plane: the plane has no row for #{session.profile} and could not read its " <>
+            "WorkerProfile, so session #{session.id} does not start: #{inspect(reason)}"
+        )
+
+        {:error,
+         Error.new(:unavailable, %{
+           reason:
+             "the plane could not read the WorkerProfile #{session.profile} from the cluster, " <>
+               "so it cannot know the rules its sessions obey and starts none on it until it can",
+           failed_reason: "profile_rules_unavailable",
+           profile: session.profile,
+           detail: inspect(reason)
+         })}
+    end
+  end
+
+  defp profile_params(pin, profile) do
+    pin
+    |> Map.put("repository_overrides_bundle", repository_overrides?(profile))
+    |> Map.put("personal_tools", personal_tools(profile))
+    |> Map.put("refuse_stale_writes", refuse_stale_writes?(profile))
+    # The per-tool rules of the profile and of every profile above it, each with the one
+    # that wrote it: an enforced layer for every session on its pods. Read again at every
+    # activation like the two above, so a rule reaches a session at its next wake and
+    # restarts no pod; an empty list takes away what was there.
+    |> Map.put("permission_rules", Extends.rules(profile))
+    # What makes a session sensitive and what a sensitive one is refused, the chain's in
+    # effect with the profile's name, read again at every activation like the rules.
+    |> put_sensitive_rules(profile)
+    # Which agents exist on the profile's pods, the chain's rule composed, for the pod
+    # to apply to its subagents too: the entitlement set already carries the primaries
+    # it leaves. Read again at every activation like the rules; left out where the
+    # profile says nothing, which the pod reads as no rule.
+    |> put_agent_rule(agent_rule_of(profile))
   end
 
   defp put_sensitive_rules(params, %{name: name, spec: %{"sensitive" => %{} = sensitive}}) do
@@ -5114,6 +5188,28 @@ defmodule Troupe.Plane.Harness do
 
     %{"versions" => versions, "release" => %{"url" => ClientVersions.release_url()}}
   end
+
+  # `initialize`'s word on chat channels: offered while the administrator has them on.
+  defp chat_capabilities do
+    if Notifications.chat_channels?(),
+      do: %{"notification_webhooks" => true, "notification_own_webhooks" => true},
+      else: %{}
+  end
+
+  defp chat("me.notifications.handle.set", params, %{user: user}),
+    do: Notifications.set_handle(user, params)
+
+  defp chat("me.notifications.test", params, %{user: user}),
+    do: Notifications.test(user, params)
+
+  defp chat("me.notifications.channel.put", params, %{user: user}),
+    do: Notifications.put_channel(user, params)
+
+  defp chat("me.notifications.channel.delete", params, %{user: user}),
+    do: Notifications.delete_channel(user, params)
+
+  defp chat("me.notifications.channel.test", params, %{user: user}),
+    do: Notifications.test_channel(user, params)
 
   # What the two signed answers would say now, as one digest: it changes when either does.
   defp policy_revision do

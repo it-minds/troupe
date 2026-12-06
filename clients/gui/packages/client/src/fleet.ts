@@ -200,6 +200,11 @@ export interface FleetRow {
   /** Questions still open: the agent's `ask_user`, or the budget's or the failure guard's. */
   pendingQuestions: number;
   costMicros: number | null;
+  /**
+   * When the session was made, as its source says; absent from a row that does not say it
+   * (a laptop's offer, an invitation). Not `lastActiveAt`, which every wake moves.
+   */
+  createdAt?: string | null;
   lastActiveAt: string | null;
   pinned: boolean;
   /**
@@ -293,6 +298,7 @@ export function rowFromPlane(row: SessionRow, source = "plane"): FleetRow {
     pendingApprovals: row.pending_approvals ?? 0,
     pendingQuestions: row.pending_questions ?? 0,
     costMicros: row.cost_micros ?? null,
+    createdAt: row.created_at ?? null,
     lastActiveAt: row.last_active_at ?? null,
     pinned: Boolean(row.pinned),
     archived: row.archived === true,

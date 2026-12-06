@@ -40,6 +40,8 @@ let focused = true;
 beforeEach(async () => {
   localStorage.clear();
   localStorage.setItem("troupe.pref.localOnly", "yes");
+  // Notifications turned on, as a person does: they start off (troupe #1454).
+  localStorage.setItem("troupe.pref.notify", "on");
   resetNotifications();
   FakeNotification.sent = [];
   (globalThis as { Notification?: unknown }).Notification = FakeNotification;

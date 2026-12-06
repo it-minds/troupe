@@ -142,6 +142,22 @@ export async function sessionCard(): Promise<HTMLElement> {
   return card;
 }
 
+/**
+ * The backstage's Shared with tab, open, as a person opens it: the head's ⋯, then the tab.
+ * Its section, once it is drawn.
+ */
+export async function sharedWithPane(): Promise<HTMLElement> {
+  const backstage = await showBackstage();
+  const tab = await waitFor(() => button("Shared with", backstage.querySelector(".tabs") ?? backstage), "the Shared with tab");
+  if (tab.getAttribute("aria-selected") !== "true") tab.click();
+  return waitFor(() => backstage.querySelector<HTMLElement>("section.shared-with"), "the Shared with pane");
+}
+
+/** One of the reader's switches in the session's head ("Every turn's working open", "Scratchpad"), once it is drawn. */
+export function headSwitch(label: string): Promise<HTMLButtonElement> {
+  return waitFor(() => document.querySelector<HTMLButtonElement>(`.session-head button.head-switch[aria-label="${label}"]`), `the head's ${label}`);
+}
+
 /** The card's row for the fact `term` ("Name", "In the list"), once the card is open. */
 export async function cardRow(term: string): Promise<HTMLElement> {
   const card = await sessionCard();

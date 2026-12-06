@@ -5,7 +5,7 @@
 // team's channels alone, against the fake plane's `admin.notification.*`.
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { PEOPLE, button, field, freshBrowser, opener, says, sees, startFake, type, waitFor } from "./support";
+import { PEOPLE, button, field, freshBrowser, opener, says, sees, sleep, startFake, type, waitFor } from "./support";
 import type { FakeDeployment } from "./support";
 
 let fake: FakeDeployment;
@@ -107,6 +107,22 @@ describe("notification channels", () => {
     button("Remove it")!.click();
     await waitFor(() => row("core-teams") === null, "the channel removed");
     expect(fake.admin.channels.get("core-teams")).toBeUndefined();
+  });
+
+  it("says, while chat channels are off, that nothing is posted until they are on, and links the setting (troupe #1455)", async () => {
+    await open("#/integrations");
+    await waitFor(() => row("core-teams"), "the channels");
+    const note = await waitFor(() => card().querySelector<HTMLElement>("p.chat-off"), "the note that chat channels are off");
+    await sees("Nothing is posted to any channel here until Chat channels is on", note);
+    await sees("the part people choose from is being redesigned", note);
+    expect(note.querySelector("a")?.getAttribute("href")).toBe("#/policy");
+    close();
+
+    fake.admin.stored.set("chat_channels", true);
+    await open("#/integrations");
+    await waitFor(() => row("core-teams"), "the channels");
+    await sleep(50);
+    expect(card().querySelector("p.chat-off")).toBeNull();
   });
 
   it("is a team admin's for their teams alone", async () => {

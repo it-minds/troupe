@@ -117,7 +117,8 @@ describe("making a session on this computer sensitive", () => {
     await waitFor(() => fact.querySelector("dd")?.textContent?.startsWith("Sensitive since") || null, "the fact once set");
     expect(fact.textContent).toContain("marked by");
     expect(button("Make it sensitive", pop)).toBeNull();
-    expect(pop.querySelector(".card-line")?.textContent).toContain("sensitive");
+    // Among what cannot be undone.
+    expect(fact.closest(".card-group")?.getAttribute("aria-label")).toBe("Cannot be undone");
   });
 
   it("is not offered where the daemon does not mark sessions", async () => {

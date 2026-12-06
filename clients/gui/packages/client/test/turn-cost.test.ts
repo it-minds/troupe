@@ -170,3 +170,18 @@ describe("the turn line's figures", () => {
     assert.match(line({ cost_micros: 410_000 }), / · \$0\.41$/);
   });
 });
+
+describe("the session's unpriced calls (troupe #1470)", () => {
+  it("are summed from each root turn's end, a subagent's left to its parent's turn, and none said is none counted", () => {
+    seq = 0;
+    assert.equal(foldAll([...turn("go", 1), durable("turn_ended", { turn: TURN })]).unpriced, undefined);
+    const state = foldAll([
+      durable("turn_ended", { turn: { ...TURN, unpriced: 2 } }),
+      // The subagent's own end: its parent's turn counts it already.
+      durable("agent_done", { reason: "finished", turn: { ...TURN, unpriced: 5 } }, ["root", "helper"]),
+      durable("cancelled", { turn: { ...TURN, unpriced: 5 } }),
+      durable("agent_done", { reason: "finished", turn: { ...TURN, unpriced: 1 } }),
+    ]);
+    assert.equal(state.unpriced, 8);
+  });
+});

@@ -29,6 +29,13 @@ defmodule Troupe.SettingsTest do
       assert {:ok, %{type: :bool, effect: :now}} = Settings.fetch("ui.blink")
     end
 
+    # The switch both clients share through the daemon starts off, so nothing asks the
+    # browser or the system until a person turns it on; a file that says true keeps it (#1454).
+    test "notifications on a computer start off" do
+      assert {_path, %{default: false}} =
+               Enum.find(Schema.settings(), fn {path, _spec} -> path == ~w(ui notifications) end)
+    end
+
     test "the theme is a menu of every theme the tokens define, in the desktop app's order" do
       {:ok, field} = Settings.fetch("ui.theme")
       choices = Settings.choices(field, %Config{}, "footlight")

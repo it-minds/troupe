@@ -12,7 +12,7 @@ import { WebSocket as NodeWebSocket } from "ws";
 import { App } from "../src/App";
 import { NARROW_QUERY } from "../src/narrow";
 import { FakeDaemon } from "../../../packages/client/test/support/daemon.js";
-import { backstageButton, button, render, seesButton, startOnTheList, waitFor } from "./support";
+import { backstageButton, button, headSwitch, render, seesButton, startOnTheList, waitFor } from "./support";
 
 Element.prototype.scrollIntoView = function scrollIntoView() {};
 globalThis.WebSocket = NodeWebSocket as unknown as typeof WebSocket;
@@ -126,7 +126,7 @@ describe("the desktop app at phone width", () => {
 
     (await backstageButton()).click();
     await waitFor(() => document.querySelector(".stagearea > .backstage"), "the backstage");
-    (await seesButton("Scratchpad", document.querySelector(".backstage .switches")!)).click();
+    (await headSwitch("Scratchpad")).click();
     await waitFor(() => document.querySelector(".stagearea > .scratchpad"), "the scratchpad");
     expect(document.querySelector(".backstage")).toBeNull();
 
@@ -149,7 +149,7 @@ describe("the desktop app at phone width", () => {
     await waitFor(() => document.querySelector(".stream .scratch-card"), "the card");
     (await backstageButton()).click();
     await waitFor(() => document.querySelector(".stagearea > .backstage"), "the backstage");
-    (await seesButton("Scratchpad", document.querySelector(".backstage .switches")!)).click();
+    (await headSwitch("Scratchpad")).click();
     await waitFor(() => document.querySelector(".stagearea > .scratchpad"), "the scratchpad");
     expect(document.querySelector(".stagearea > .backstage")).not.toBeNull();
   });

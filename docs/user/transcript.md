@@ -9,9 +9,10 @@ design both clients follow is [docs/design/frames.md](../design/frames.md), and 
 own way of drawing it is [below](#in-the-terminal).
 
 - **In the desktop app** a click on that line opens the whole turn, every frame in it, and
-  another click shuts it. `/detail quiet`, `/detail tools` or `/detail everything` in the
-  command palette changes how much of every turn is open in this session's window, and
-  draws the history again: `tools` opens each call's frame, its result cut past 24 lines
+  another click shuts it. The switch *Every turn's working open*, `≡` beside the session
+  head's ⋯ (not on a phone's narrow head), opens every turn's working at once and shuts it
+  again. `/detail quiet`, `/detail tools` or `/detail everything` in the command palette changes how much of every
+  turn is open in this session's window, and draws the history again: `tools` opens each call's frame, its result cut past 24 lines
   to its first 20 (a press on `… 42 more lines` shows the rest in place) and its reasoning
   to `▸ thinking · 12s`; `everything` collapses nothing, arguments included, which is what
   a bug report wants. Whatever the level, a call that failed is open with its error, an
@@ -30,8 +31,10 @@ own way of drawing it is [below](#in-the-terminal).
   in the colour that means you.
 - **The default** for every session is the `transcript.detail` setting (`quiet`, `tools`
   or `everything`), from your `config.yaml`, a repository's `.troupe/config.yaml` or your
-  organisation's, as any setting. `/detail` changes it for one session and writes nothing;
-  the session's log is the same at every level.
+  organisation's, as any setting. `/detail`, and the head's switch, change it for one
+  session: the desktop app keeps that choice for the session on this computer, across
+  restarts, until the session is erased, and writes nothing to a setting or to the
+  session's log, which is the same at every level.
 
 ## In the terminal
 

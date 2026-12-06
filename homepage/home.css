@@ -79,8 +79,12 @@ button:hover { color: var(--text-primary); border-color: var(--border-strong); }
 #mask-sm .m-rim { stroke-width: var(--mark-stroke-sm); }
 #mask-hollow .m-rim { stroke-width: var(--mark-stroke-md); }
 
-/* ---- The bar: the doors, and the lighting board ------------------------------------- */
+/* ---- The bar: the mark and the doors, at the top of the window while the page scrolls -- */
+html { scroll-padding-top: var(--composer-min-height); }
 .bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -89,43 +93,12 @@ button:hover { color: var(--text-primary); border-color: var(--border-strong); }
   min-height: var(--composer-min-height);
   padding-top: var(--space-2);
   padding-bottom: var(--space-2);
-}
-.doors-top { display: flex; gap: var(--space-6); font: var(--t-ui-small); }
-.board { display: flex; align-items: center; gap: var(--space-5); }
-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; align-items: center; }
-.lights { gap: var(--space-1); padding-right: var(--space-5); border-right: var(--bw-hairline) solid var(--border-hairline); }
-.lights label, .mode label {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-2);
-  font: var(--t-micro);
-  letter-spacing: var(--tracking-micro);
-  text-transform: uppercase;
-  color: var(--text-label);
-  border-bottom: var(--bw-edge) solid transparent;
-  cursor: pointer;
-}
-/* Each tile is drawn in its own theme: its ground, its ink, the mask lit in that ink. */
-.tile {
-  display: inline-flex;
-  padding: var(--space-half);
   background: var(--bg-canvas);
-  color: var(--text-primary);
-  border: var(--bw-hairline) solid var(--border-strong);
+  border-bottom: var(--bw-hairline) solid var(--border-hairline);
 }
-.tile svg { width: var(--avatar-sm); height: var(--avatar-sm); display: block; }
-.lights input:checked + label,
-.mode input:checked + label { color: var(--text-primary); border-bottom-color: var(--text-primary); }
-.lights input:focus-visible + label,
-.mode input:focus-visible + label { outline: var(--bw-focus) solid var(--focus); outline-offset: var(--space-half); }
-.lights label:hover, .mode label:hover { color: var(--text-primary); }
-/* With no mode chosen the page follows the system; the mode it is in is marked lightly. */
-:root:not(:has(.mode input:checked)) label[for="mode-dark"] { border-bottom-color: var(--border-strong); }
-@media (prefers-color-scheme: light) {
-  :root:not(:has(.mode input:checked)) label[for="mode-dark"] { border-bottom-color: transparent; }
-  :root:not(:has(.mode input:checked)) label[for="mode-light"] { border-bottom-color: var(--border-strong); }
-}
+.home { display: inline-flex; align-items: center; gap: var(--space-2); font: var(--t-ui); color: var(--text-primary); text-decoration: none; }
+.home svg { width: var(--avatar-sm); height: var(--avatar-sm); display: block; }
+.doors-top { display: flex; gap: var(--space-6); font: var(--t-ui-small); }
 
 /* ---- The house -------------------------------------------------------------------------- */
 .house {
@@ -349,22 +322,29 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; align-
 .three article { padding: var(--space-6) var(--space-6) 0 0; display: flex; flex-direction: column; gap: var(--space-4); }
 .three article + article { padding-left: var(--space-6); border-left: var(--bw-hairline) solid var(--border-hairline); }
 .three p { max-width: var(--measure-narrow); }
+.act h2 + .three { margin-top: var(--space-8); }
 .proof { margin-top: auto; padding-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); font: var(--t-ui-small); color: var(--text-secondary); }
 .proof .log code { font: var(--t-code-small); color: var(--text-secondary); }
 
 /* IT signs off the tools: the claim, the evidence, and the limits in the same place. */
-.it { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "claim claim" "shot limits"; gap: var(--space-8) var(--space-9); }
+.it { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "claim claim" "layers layers" "then then" "shot limits"; gap: var(--space-8) var(--space-9); }
 .it-claim { grid-area: claim; }
 .it-claim h2 { max-width: var(--measure-claim); }
+.layers { grid-area: layers; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-top: var(--bw-hairline) solid var(--border-hairline); }
+.layers article { padding: var(--space-6) var(--space-6) 0 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.layers article + article { padding-left: var(--space-6); padding-right: 0; border-left: var(--bw-hairline) solid var(--border-hairline); }
+.layers .micro { font: var(--t-micro); letter-spacing: var(--tracking-micro); text-transform: uppercase; color: var(--text-label); }
+.layers .micro code { text-transform: none; }
+.layers article > p:last-child { max-width: var(--measure-narrow); color: var(--text-secondary); }
+.it-then { grid-area: then; font: var(--t-lede); max-width: var(--measure-narrow); }
+.it-then code { font: var(--t-code); }
 .shot { grid-area: shot; }
 .shot img { display: block; width: 100%; height: auto; border: var(--bw-hairline) solid var(--border-hairline); }
 .shot figcaption { margin-top: var(--space-2); font: var(--t-ui-small); color: var(--text-secondary); }
 .shot .shot-light { display: none; }
-:root:has(#mode-light:checked) .shot .shot-light { display: block; }
-:root:has(#mode-light:checked) .shot .shot-dark { display: none; }
 @media (prefers-color-scheme: light) {
-  :root:not(:has(#mode-dark:checked)) .shot .shot-light { display: block; }
-  :root:not(:has(#mode-dark:checked)) .shot .shot-dark { display: none; }
+  .shot .shot-light { display: block; }
+  .shot .shot-dark { display: none; }
 }
 .limits { grid-area: limits; }
 .limits h3 { font: var(--t-heading); letter-spacing: var(--tracking-heading); }
@@ -500,7 +480,10 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; align-
   .three { grid-template-columns: minmax(0, 1fr); }
   .three article + article { padding-left: 0; border-left: 0; border-top: var(--bw-hairline) solid var(--border-hairline); margin-top: var(--space-6); }
   .three article { padding-right: 0; }
-  .it { grid-template-columns: minmax(0, 1fr); grid-template-areas: "claim" "shot" "limits"; }
+  .it { grid-template-columns: minmax(0, 1fr); grid-template-areas: "claim" "layers" "then" "shot" "limits"; }
+  .layers { grid-template-columns: minmax(0, 1fr); }
+  .layers article { padding-right: 0; }
+  .layers article + article { padding-left: 0; border-left: 0; border-top: var(--bw-hairline) solid var(--border-hairline); margin-top: var(--space-6); }
   .paths { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-flow: row; }
   .path:nth-child(3) { grid-column: auto; grid-row: auto; }
   .rules { grid-template-columns: minmax(0, 1fr); }
@@ -511,10 +494,6 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; align-
   .wrap { padding-left: var(--space-4); padding-right: var(--space-4); }
   .house { grid-template-areas: "word mask" "lede lede" "install install"; column-gap: var(--space-4); padding-top: var(--space-5); align-items: center; }
   .mask-big { width: var(--mark-narrow); }
-  .lights { padding-right: var(--space-3); }
-  .lights .name { position: absolute; width: var(--space-px); height: var(--space-px); overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .lights label { padding: var(--space-1); }
-  .board { gap: var(--space-3); }
   .played { flex-direction: column; gap: var(--space-1); }
   .floor { flex-direction: column; align-items: stretch; }
   .replay { align-self: flex-start; margin-bottom: var(--space-3); }

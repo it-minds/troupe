@@ -40,11 +40,19 @@ defmodule Troupe.Plane.Notifications do
 
   alias Troupe.Plane.Identity.User
   alias Troupe.Plane.Notifications.{Deliveries, Instance, Instances, Own, Preference, Webhook}
-  alias Troupe.Plane.Repo
+  alias Troupe.Plane.{Repo, Settings}
   alias Troupe.Protocol.Error
 
   @events ~w(waiting turn_ended loop_stopped run_ended run_failed)
   @topic "notifications"
+
+  @doc """
+  Whether the plane offers and posts to webhook channels at all: the administrator's
+  `chat_channels`, off until turned on (#1455). Off, no webhook instance is anybody's to
+  choose or told anything, and the channels and the choices made for them are kept.
+  """
+  @spec chat_channels?() :: boolean()
+  def chat_channels?, do: Settings.get("chat_channels") == true
 
   @doc "The events a person chooses among, in the order a client lists them."
   @spec events() :: [String.t()]
@@ -52,13 +60,18 @@ defmodule Troupe.Plane.Notifications do
 
   @doc """
   The channel instances `user` may choose, by name: the two built in, `app` and `push`, the
-  webhook instances of the organisation and of their teams, and their own.
+  webhook instances of the organisation and of their teams, and their own; the two built in
+  alone while chat channels are off.
   """
   @spec instances(User.t()) :: [String.t()]
-  def instances(%User{} = user),
-    do: Enum.map(Deliveries.built_in(), &elem(&1, 0)) ++ webhook_names(user)
+  def instances(%User{} = user), do: names(webhooks(user))
 
-  defp webhook_names(user), do: Enum.map(Instances.for_person(user), & &1.name)
+  defp names(webhooks),
+    do: Enum.map(Deliveries.built_in(), &elem(&1, 0)) ++ Enum.map(webhooks, & &1.name)
+
+  defp webhook_names(user), do: Enum.map(webhooks(user), & &1.name)
+
+  defp webhooks(user), do: if(chat_channels?(), do: Instances.for_person(user), else: [])
 
   @doc """
   What `me.notifications` answers: every event on every instance the person may choose,
@@ -68,6 +81,7 @@ defmodule Troupe.Plane.Notifications do
   whether it is on by default, and the person's handle there; one of the person's own
   (`scope: person`) says too the name they gave it, its URL's host, its preset or template,
   why it is gone and its key's version. `own_most` is how many of their own they may have.
+  Neither is there while chat channels are off (`chat_channels?/0`), nor any webhook instance.
   """
   @spec of(User.t()) :: map()
   def of(%User{id: user_id} = user) do
@@ -77,13 +91,14 @@ defmodule Troupe.Plane.Notifications do
         &{{&1.event, &1.instance}, &1.enabled}
       )
 
-    webhooks = Instances.for_person(user)
+    chat = chat_channels?()
+    webhooks = if chat, do: Instances.for_person(user), else: []
     handles = Instances.handles(user_id)
     defaults = Map.new(Deliveries.built_in(), &{elem(&1, 0), true})
     defaults = Enum.reduce(webhooks, defaults, &Map.put(&2, &1.name, &1.default_on))
-    instances = instances(user)
+    instances = names(webhooks)
 
-    %{
+    answer = %{
       "instances" => instances,
       "kinds" => instances,
       "events" =>
@@ -93,7 +108,14 @@ defmodule Troupe.Plane.Notifications do
             "channels" =>
               Map.new(instances, &{&1, Map.get(chosen, {event, &1}, Map.fetch!(defaults, &1))})
           }
-        end,
+        end
+    }
+
+    if chat, do: Map.merge(answer, chat_fields(webhooks, handles)), else: answer
+  end
+
+  defp chat_fields(webhooks, handles) do
+    %{
       "webhooks" =>
         Enum.map(webhooks, fn instance ->
           Map.merge(
