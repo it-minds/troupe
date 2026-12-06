@@ -10,12 +10,13 @@
 // be signed in: in local mode there is no `auth`, the screens that only a plane can fill
 // are not offered, and nothing here calls a plane.
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { JSX } from "react";
 import { PlaneOwn, appLink, awaitingYou, onThisComputer, planeAddress } from "@troupe/client";
 import type { AuthSession, FleetRow, OwnPlane, SessionKind } from "@troupe/client";
 import { useAdmin, useArchived, useDaemon, useFleet, useLifespans, useMarks, useOwnTriggerSource } from "./hooks";
 import { useUpdates } from "./updates";
+import { DraftContext } from "./draft";
 import { UpdateBanner } from "./views/Update";
 import { Agents } from "./views/Agents";
 import { chooseLocalOnly, storedLocalOnly } from "./mode";
@@ -122,11 +123,12 @@ function DaemonReady({ onRefresh }: { onRefresh: () => void }): JSX.Element {
 }
 
 /**
- * Whether a field the person typed into or changed on the screen still holds something:
- * a text field with text in it, or any other control they changed. A field the screen has
- * since dropped holds nothing.
+ * Whether the person changed the screen and it still holds it: a text field with text in
+ * it, any other control they changed, or a fill or choice a button made and said so
+ * (`marked`). A field the screen has since dropped holds nothing.
  */
-function hasDraft(fields: Set<Element>): boolean {
+function hasDraft({ fields, marked }: { fields: Set<Element>; marked: boolean }): boolean {
+  if (marked) return true;
   for (const el of fields) {
     if (!el.isConnected) continue;
     if (el instanceof HTMLTextAreaElement) {
@@ -239,10 +241,15 @@ export function App(): JSX.Element {
   const readySince = daemon.opened > entered.opened || (readiness.linked && !entered.linked);
   const refreshScreen = (): void => setEntered({ place, ...readiness, remount: entered.remount + 1 });
   // What the person has typed into on the screen on show since it was entered or
-  // refreshed: the fields an input or a change came from, kept for that screen alone.
+  // refreshed: the fields an input or a change came from, and whether a button said it
+  // filled or chose something, kept for that screen alone.
   const screenKey = `${place}#${entered.remount}`;
-  const typed = useRef<{ key: string; fields: Set<Element> }>({ key: screenKey, fields: new Set() });
-  if (typed.current.key !== screenKey) typed.current = { key: screenKey, fields: new Set() };
+  const typed = useRef<{ key: string; fields: Set<Element>; marked: boolean }>({ key: screenKey, fields: new Set(), marked: false });
+  if (typed.current.key !== screenKey) typed.current = { key: screenKey, fields: new Set(), marked: false };
+  // What a button that fills or chooses calls: it fires neither an input nor a change.
+  const markDraft = useCallback(() => {
+    typed.current.marked = true;
+  }, []);
   // Heard on the screens' container, whenever it is drawn: the sign-in and setup screens
   // come before it.
   const main = useCallback((el: HTMLElement | null) => {
@@ -296,10 +303,10 @@ export function App(): JSX.Element {
   const readySinceSaid = readySince && where.screen !== "new" && where.screen !== "sessions" && !(ownPlane && !localOnly && (where.screen === "memory" || where.screen === "artifacts"));
   const remountsItself = readySinceSaid && where.screen !== "session";
   useEffect(() => {
-    if (remountsItself && !hasDraft(typed.current.fields)) refreshScreen();
+    if (remountsItself && !hasDraft(typed.current)) refreshScreen();
     // Asked once as the daemon turns ready for this screen, not at every render after.
   }, [remountsItself, screenKey]);
-  const readySinceShown = readySinceSaid && (!remountsItself || hasDraft(typed.current.fields));
+  const readySinceShown = readySinceSaid && (!remountsItself || hasDraft(typed.current));
   const appearance = useAppearance();
   // On a phone the rail is a top bar, and its destinations a sheet opened from it.
   const narrow = useNarrow();
@@ -836,7 +843,7 @@ export function App(): JSX.Element {
         {linkBanners}
 
         {/* Keyed so a refresh is a remount of the screen alone, never of the window. */}
-        <Fragment key={entered.remount}>
+        <DraftContext.Provider key={entered.remount} value={markDraft}>
           {where.screen === "sessions" && (
             <Sessions
               rows={snapshot.rows}
@@ -995,7 +1002,7 @@ export function App(): JSX.Element {
               />
             </Opened>
           )}
-        </Fragment>
+        </DraftContext.Provider>
       </main>
       {/* News from the organisation and what is new in this version, over whatever screen is up. */}
       <Notices auth={planeAuth} />
