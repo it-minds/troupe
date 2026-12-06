@@ -732,6 +732,15 @@ const SETTINGS: Setting[] = [
     summary: "How many days the plane keeps its record of each profile's pods and sessions, a row a minute, which each profile's page draws for sizing it.",
     consequence: "Checked every hour: a minute older than this is deleted and cannot be had back. From 1 to 366 days.",
   },
+  {
+    key: "chat_channels",
+    group: "notifications",
+    type: "boolean",
+    fallback: false,
+    summary: "Webhook channels (Teams, Slack, Rocket.Chat, a relay) may reach people.",
+    consequence:
+      "Off: nothing is posted to any webhook channel, the apps show no chat section, and the person-facing part is being redesigned (#1456). On: as before, with the choices people made kept.",
+  },
   { key: "assistant", group: "assistant", type: "boolean", fallback: false, summary: "Whether the plane may ask a model of its own, for the purposes below that are on.", consequence: "Every call spends on the deployment's key and is kept; no budget counts it." },
   { key: "assistant_provider", group: "assistant", type: "enum", values: ["openai", "ollama", "openrouter", "azure_openai", "gemini"], fallback: "openai", summary: "The type of API the plane asks, one that speaks OpenAI's Chat Completions.", consequence: "The type picks the default address and the key's header." },
   { key: "assistant_base_url", group: "assistant", type: "string", summary: "Where the provider is; empty for the provider's own API.", consequence: "Held to what a trigger's notify_url is, at save and at every call." },
@@ -831,6 +840,7 @@ const NAMING: Record<string, { label: string; unit: string; choices?: Array<{ va
   artifacts_keep_versions_days: { label: "Old versions of an artifact kept", unit: "days_or_off" },
   artifacts_keep_unopened_days: { label: "An artifact nobody opens kept", unit: "days_or_off" },
   fleet_history_days: { label: "How long the record of the pods' use is kept", unit: "days" },
+  chat_channels: { label: "Chat channels", unit: "switch" },
   assistant: { label: "The plane may ask a model", unit: "switch" },
   assistant_provider: {
     label: "Provider of the plane's model",
@@ -891,6 +901,7 @@ const GROUPS = [
   { key: "sessions", title: "What a new session runs with", blurb: "Defaults for work started after the change." },
   { key: "artifacts", title: "What people may publish", blurb: "Pages and files people and their agents publish, for the organisation or a profile's people to open." },
   { key: "fleet", title: "What the plane remembers of its pods", blurb: "A record of each profile's pods and sessions, a row a minute, that its page draws. No person, session or team is in it." },
+  { key: "notifications", title: "What people are told away from the app", blurb: "Whether the plane posts people's notifications to chat channels." },
   {
     key: "assistant",
     title: "What the plane may ask a model",
@@ -4151,6 +4162,12 @@ export class FakeAdmin {
   }
 
   // -- settings ------------------------------------------------------------------------
+
+  /** A switch's value as the plane reads it: the stored one, else the deployment's, else off. */
+  settingOn(key: string): boolean {
+    const setting = SETTINGS.find((s) => s.key === key);
+    return setting ? this.valueOf(setting) === true : false;
+  }
 
   private valueOf(setting: Setting): unknown {
     if (setting.key === "provisioning_mode") return this.mode;

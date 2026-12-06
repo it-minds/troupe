@@ -416,4 +416,11 @@ export const prefs = {
       /* preferences are a convenience */
     }
   },
+  delete(key: string): void {
+    try {
+      globalThis.localStorage?.removeItem(`troupe.pref.${key}`);
+    } catch {
+      /* preferences are a convenience */
+    }
+  },
 };

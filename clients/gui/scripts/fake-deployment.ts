@@ -49,6 +49,9 @@ const plane = await FakePlane.start({
   // (#1329), so the Notifications page keeps the platform's news with this computer's.
   ...(process.env["BEFORE_NOTIFICATIONS"] ? { beforeNotifications: true } : {}),
   ...(process.env["BEFORE_NEWS"] ? { beforeNews: true } : {}),
+  // CHAT_CHANNELS=1: the administrator turned chat channels on (#1455), so the Notifications
+  // page offers them; off, as a plane starts, it says nothing of chat.
+  ...(process.env["CHAT_CHANNELS"] ? { chatChannels: true } : {}),
   // WEB_PUSH=1: the plane sends Web Push, and Alice's phone and a laptop are told by it, which
   // the Notifications page lists, names and removes (#1347).
   ...(process.env["WEB_PUSH"] ? { webPush: { publicKey: "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U" } } : {}),

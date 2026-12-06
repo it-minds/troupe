@@ -717,8 +717,9 @@ defmodule Troupe.Config.Schema do
              spec(
                "notifications",
                :boolean,
-               "The desktop app says when a session nobody is reading finishes a turn or waits for you.",
-               default: true,
+               "The desktop app says when a session nobody is reading finishes a turn or waits for you. " <>
+                 "Off until a person turns it on, which is when the browser or the system is asked.",
+               default: false,
                label: "notifications"
              )
            ]},

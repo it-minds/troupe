@@ -92,6 +92,26 @@ defmodule Troupe.NotificationsScreenTest do
     assert text =~ ~r/^║    gone: nothing is posted/m
   end
 
+  test "shows the app and the browsers alone, and nothing of chat, from a plane with chat channels off (#1455)" do
+    off = %{
+      "instances" => ["app", "push"],
+      "kinds" => ["app", "push"],
+      "events" =>
+        for(
+          event <- @events,
+          do: %{"event" => event, "channels" => %{"app" => true, "push" => true}}
+        )
+    }
+
+    {pid, session} = on_screen(notifications: off)
+    open(pid)
+
+    text = screen_text(pid, session)
+    assert text =~ ~r/app\s+browsers\s*║/
+    assert text =~ ~r/Waiting for you\s+on\s+on\s*║/
+    refute text =~ ~r/chat|webhook|posting to/i
+  end
+
   test "says a plane from before it keeps nothing to show" do
     {pid, session} = on_screen()
     open(pid)

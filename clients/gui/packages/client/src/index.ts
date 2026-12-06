@@ -214,6 +214,7 @@ export { applicationServerKey, deviceWords, knowsPushDevices, knowsWebPush, plan
 export type { PushAbout, PushDevice, PushSubscriptionWire } from "./push.js";
 export {
   DELIVERY_STATE_WORDS,
+  NOTIFICATIONS_DEFAULT,
   NOTIFY_EVENTS,
   NOTIFY_EVENT_WORDS,
   SESSION_EVENTS,

@@ -20,7 +20,8 @@ Each is on until you turn it off on **Notifications** in the desktop app or the 
 you choose there for your platform is kept with your account, so it is the same in every app
 you sign in to; what you choose for the sessions on this computer is kept on it. This
 computer's own switch, at the top of the page, says whether it shows notifications at all.
-The terminal's `/notifications` shows the same choices, read-only, and says where to change
+It starts **Off**, and nothing asks for permission by itself: choosing **On** is what asks
+the browser or the system, and the line under the switch says where it stands. The terminal's `/notifications` shows the same choices, read-only, and says where to change
 them.
 
 ## Who sends them
@@ -53,49 +54,16 @@ browser** there again. On an iPhone or iPad it works only in the app added to th
 not in a Safari tab. Shown where your platform has Web Push on
 ([web-push.md](../admin/web-push.md)).
 
-## In a chat channel
+## Chat channels
 
-Where an administrator made a chat channel for your team or the organisation (Teams, Slack,
-Rocket.Chat, or another system), **Notifications** lists it under *In a chat channel*, each
-with its events. Each is **off** until you turn an event on, unless the administrator made it
-on for everybody who has not chosen; whatever you turn on is posted to that channel, which
-other people read, so it says what happened and never what the session said.
-
-- **Your handle there** is what the channel's message uses to name you: on Slack your member
-  ID as `<@U0123ABC>` (the only form that notifies you), on Teams your sign-in address.
-  Leave it empty and the message names you by your name alone. It is yours, per channel, and
-  nobody else sets it.
-- **Send me a test** posts a sample, a session waiting for an answer, to the channel now,
-  with your name and handle, and says whether the channel took it.
-- A channel marked **Gone** answered that it no longer exists; nothing is posted to it until
-  an administrator gives it a new address.
-
-## A webhook of your own
-
-Under *Your own*, add up to **three** webhooks that post to you alone: in Slack, Teams or
-Rocket.Chat, an incoming webhook to a direct message with yourself, which needs no account
-of Troupe's in the chat tool. Give it a name (lower-case letters, digits and hyphens, such as
-`slack-dm`), paste the address the chat tool gave you, and say which tool it is; another
-system takes the plain event. A fourth is refused, with the limit; remove one to add another.
-
-- It is kept with your account, so every Troupe app you sign in to uses it, and it is yours
-  alone: nobody else sees it or chooses it, an administrator included. The page shows its
-  address by its host only, since the address is what posts to it.
-- Like a team's channel it is **off** for every event until you turn one on, and what is
-  posted says what happened, never what the session said.
-- Its **signing key** is shown once, when it is added. A chat tool ignores it; a relay of
-  yours that checks what Troupe sends needs it. For a new key, remove it and add it again.
-- **Send me a test** posts the sample to it now. A webhook marked **Gone** answered that it
-  no longer exists; give it a new address on the page and it is posted to again.
-- The address is held to what your platform may post to: the chat tool's host must be on its
-  egress allowlist, which your administrator keeps.
+An administrator may offer chat channels (Teams, Slack, Rocket.Chat) later; until then
+nothing is posted to one, and **Notifications** shows none.
 
 ## What became of each one
 
 Your platform records every notification it sends you: what it was, where it went and how
 it ended. **Notifications** lists your last ones under *What your platform sent you*, by where
-each went: **In the app**, **In your browser**, and each chat channel or webhook of yours by
-its name.
+each went: **In the app** and **In your browser**.
 
 - **Told**: an app or a browser of yours took it.
 - **Not told**: it was tried three times, the second about ten seconds after the first and
@@ -103,7 +71,7 @@ its name.
   most often that no app of yours was open then, or that the plane was stopped before it
   was sent. The session's list still says what happened.
 - **Gone**: the browser it was for no longer takes Web Push, and the platform has forgotten
-  that browser; or the chat channel answered that it no longer exists.
+  that browser.
 - **Being tried**: it is between two attempts.
 
 Nobody else reads this list, an administrator included. A notification is told once on each
@@ -156,8 +124,5 @@ the same text is in [the repository](../releases/README.md) and on each release'
 - [Reruns on a schedule](reruns.md#told-when-a-run-ends): being told when a run of your own
   trigger ends.
 - [PROTOCOL.md](../../PROTOCOL.md): `me.notifications`, `me.notifications.set`,
-  `me.notifications.deliveries`, `me.notifications.handle.set`, `me.notifications.test`,
-  `me.notifications.channel.put`, `.delete` and `.test`, `me.push` and its `devices`, and the
-  watch's `notifications.event`.
-- [Notification channels](../admin/notifications.md), for an administrator: making a chat
-  channel, and the signature a relay checks.
+  `me.notifications.deliveries`, `me.push` and its `devices`, and the watch's
+  `notifications.event`.
