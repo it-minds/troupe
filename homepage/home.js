@@ -1,29 +1,7 @@
-// The home page's script, all of it optional: the page reads, switches theme and mode
-// (radio inputs, read by themes.css with :has()) and shows its paused replay without it.
-// With it: the choice of theme and mode is remembered, the copy buttons work, and the
-// replay plays once unless the reader asked for reduced motion.
-//
-// Loaded right after the lighting board, so the remembered choice is in place before the
-// rest of the page is drawn.
+// The home page's script, all of it optional: the page reads and shows its paused replay
+// without it. With it the copy buttons work, and the replay plays once unless the reader
+// asked for reduced motion.
 (function () {
-  var KEYS = { theme: "troupe.home.theme", mode: "troupe.home.mode" };
-
-  function store(key, value) {
-    try { localStorage.setItem(key, value); } catch (e) { /* private mode: not remembered */ }
-  }
-  function stored(key) {
-    try { return localStorage.getItem(key); } catch (e) { return null; }
-  }
-
-  ["theme", "mode"].forEach(function (name) {
-    var value = stored(KEYS[name]);
-    var input = value && document.getElementById(name + "-" + value);
-    if (input) input.checked = true;
-    document.querySelectorAll('input[name="' + name + '"]').forEach(function (radio) {
-      radio.addEventListener("change", function () { if (radio.checked) store(KEYS[name], radio.value); });
-    });
-  });
-
   document.addEventListener("DOMContentLoaded", function () {
     // Copy: the command exactly as the quick start has it.
     document.querySelectorAll(".copy").forEach(function (button) {

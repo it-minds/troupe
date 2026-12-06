@@ -9,6 +9,8 @@ Writes into DIR and nowhere else; the repository is only read. In order:
      fonts kept there. The Markdown notes and the replay's data stay behind.
   2. Copies Figtree 400, 700 and 900 and their licence from `docs/assets/fonts/`, where the
      documentation already keeps them, into DIR/fonts, so no font is committed twice.
+     Copies the favicons from the plane's `priv/static/brand/`, which
+     `scripts/brand-icons.py` draws from the mask, for the same reason.
   3. Checks that `homepage/themes.css`, which `pnpm tokens` generates in clients/gui, is there,
      and that every width in a media query in `homepage/home.css`, the one length that
      stylesheet writes out because a media query cannot read a custom property, is the
@@ -39,6 +41,9 @@ ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "homepage"
 QUICK_START = ROOT / "docs" / "quick-start.md"
 FONTS = ROOT / "docs" / "assets" / "fonts"
+# The mark as a favicon, drawn by scripts/brand-icons.py into the plane's static files.
+BRAND = ROOT / "apps" / "troupe_plane" / "priv" / "static" / "brand"
+ICONS = ["favicon.svg", "favicon.ico", "apple-touch-icon.png"]
 DOC_FONTS = ["figtree-latin-400-normal.woff2", "figtree-latin-700-normal.woff2", "figtree-latin-900-normal.woff2", "figtree-OFL.txt"]
 REPLAY = SOURCE / "replay" / "refused-curl.json"
 NOT_PUBLISHED = {".md"}
@@ -81,6 +86,8 @@ def main():
         copy(src, out / rel)
     for name in DOC_FONTS:
         copy(FONTS / name, out / "fonts" / name)
+    for name in ICONS:
+        copy(BRAND / name, out / name)
     (out / "index.html").write_text(page, encoding="utf-8", newline="\n")
     print(f"homepage: wrote {out / 'index.html'}")
 
@@ -273,11 +280,11 @@ def draw_refusal(body, step):
   <div class="ask-head">
     <span class="pill denied">refused</span>
   </div>
-  <h2 id="ask">Refused by {e(body["whose"])}.</h2>
-  <p class="consequence">The session wanted to run this. A rule on its profile refuses it, so it did not run.</p>
+  <h2 id="ask">Refused by the harness itself.</h2>
+  <p class="consequence">Nothing in the agent's own permissions stopped this call. A rule on its profile did, and no agent, repository or prompt can loosen that rule.</p>
   <div class="diff"><div class="fhead">{e(body["tool"])}</div><pre><span class="d">{e(target)}</span></pre></div>
   <div class="verdict">
-    <p class="rule"><code>{e(body["rule"])}</code></p>
+    <p class="rule"><code>{e(body["rule"])}</code> from {e(body["whose"])}</p>
     <p>Nobody was asked. The harness checked the rule before the command ran, with no model call in it.</p>
   </div>
 </section>"""
