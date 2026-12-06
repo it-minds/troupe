@@ -384,8 +384,9 @@ kc rollout status -n "$namespace" deployment/troupe-operator --timeout=180s
 # -- a profile ----------------------------------------------------------------
 #
 # Created as a WorkerProfile rather than through the panel, because the panel needs a
-# platform admin and a platform admin needs somebody to have logged in. The plane learns
-# about it when a pod of it enrols.
+# platform admin and a platform admin needs somebody to have logged in. The plane keeps no
+# record of it: its pods enrol as the profile's, and the plane reads the resource's rules
+# and the other session settings in its spec at every wake, so `kubectl edit` changes them.
 
 step "8. A worker profile"
 kc apply -f - <<YAML

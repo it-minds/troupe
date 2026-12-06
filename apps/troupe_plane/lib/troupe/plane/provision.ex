@@ -790,6 +790,43 @@ defmodule Troupe.Plane.Provision do
   end
 
   @doc """
+  A profile the plane has no row for, as its `WorkerProfile` says it: one somebody applied
+  to the cluster directly (`kubectl apply`, `scripts/remote-up`), whose pods run and whose
+  sessions obey what its spec says all the same. `{:ok, nil}` where the cluster has no
+  resource of the name, or the plane no cluster.
+
+  Read when asked and never written to a row. A row would make the plane the profile's
+  writer in direct mode, its scaler rewriting the resource from a size class and its
+  replicas from demand, which is not what whoever applied it asked for; read here, the
+  resource stays the only record of it, and a change to it holds from the next read. The
+  struct carries the spec and, where it names one, the profile it extends with the spec as
+  what it wrote, so `Troupe.Plane.Fleet.Extends.rules/1` walks the rows above it.
+  """
+  @spec unrecorded(String.t()) :: {:ok, Profile.t() | nil} | {:error, term()}
+  def unrecorded(name) do
+    case live_resource(%Profile{name: name}) do
+      {:ok, resource} -> {:ok, as_unrecorded(name, resource)}
+      {:error, :no_cluster} -> {:ok, nil}
+      {:error, %K8s.Client.APIError{reason: "NotFound"}} -> {:ok, nil}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  # What a row keeps out of `spec`, as a gitops pass reads a resource into one: the image,
+  # the parent and the budget in columns of their own, and the count and the teams the
+  # plane's.
+  @not_spec ~w(image replicas teams extends budgetMicros)
+
+  defp as_unrecorded(name, resource) do
+    spec = Map.drop(resource["spec"] || %{}, @not_spec)
+
+    case WorkerProfile.extends(resource) do
+      nil -> %Profile{name: name, spec: spec}
+      parent -> %Profile{name: name, spec: spec, extends: parent, own: %{"spec" => spec}}
+    end
+  end
+
+  @doc """
   Where a profile's upgrade stands, as the cluster holds it: the pods the operator reports
   on an older revision (`status.podsBehind`), and the drains the plane has recorded as
   finished (the `troupe.dev/drained` annotation). Decision 726.

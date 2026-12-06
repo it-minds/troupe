@@ -460,11 +460,15 @@ defmodule Troupe.Plane.Fleet.Extends do
   strictest holds, so a child's `allow` cannot loosen its parent's `ask`, which it would if
   the two were one list and the child's the more specific. A chain the plane cannot walk
   any more gives the profile's own rules alone.
+
+  The profile given stands for its own row, so one the plane has no row for, read from its
+  resource (`Troupe.Plane.Provision.unrecorded/1`), is walked the same way, through the
+  rows above it.
   """
   @spec rules(Profile.t()) :: [map()]
   def rules(%Profile{name: name} = profile) do
     chain =
-      case chain(name) do
+      case chain(name, %{name => %{extends: profile.extends, written: written(profile)}}) do
         {:ok, chain} -> chain
         {:error, _reason} -> [{name, written(profile)}]
       end
