@@ -29,7 +29,7 @@ function asPref(name: SharedPref, value: unknown): string | null {
 }
 
 function asSetting(name: SharedPref, value: string): unknown {
-  return name === "notify" ? value !== "off" : value;
+  return name === "notify" ? value === "on" : value;
 }
 
 /** The daemon reached, when it keeps these. */

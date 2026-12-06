@@ -20,6 +20,13 @@ import type { RunEnded } from "./remote.js";
 /** What a person may be told of. */
 export type NotifyEvent = "waiting" | "turn_ended" | "loop_stopped" | "run_ended" | "run_failed";
 
+/**
+ * Whether a computer shows notifications at all before the person has chosen
+ * (`ui.notifications` unset): off, so the browser or the system is asked only when the
+ * person turns them on (troupe #1454). The daemon's key table says the same of the key.
+ */
+export const NOTIFICATIONS_DEFAULT = false;
+
 /** The five, in the order a page lists them. */
 export const NOTIFY_EVENTS: readonly NotifyEvent[] = ["waiting", "turn_ended", "loop_stopped", "run_ended", "run_failed"];
 

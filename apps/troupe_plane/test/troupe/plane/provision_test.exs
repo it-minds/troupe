@@ -9,7 +9,8 @@ defmodule Troupe.Plane.ProvisionTest do
 
   use Troupe.Plane.DataCase, async: false
 
-  alias Troupe.Plane.{Admin, Fleet, Identity, Provision}
+  alias Troupe.Plane.{Admin, FakeCluster, FakeWorkerProfiles, Fleet, Identity, Provision}
+  alias Troupe.Plane.Fleet.Extends
 
   @moduletag timeout: 60_000
 
@@ -310,6 +311,75 @@ defmodule Troupe.Plane.ProvisionTest do
       # cannot reach does not make the record wrong.
       assert Fleet.get_profile("dev").image == "ghcr.io/troupe/worker:2"
     end
+  end
+
+  # Issue #1438: a profile applied to the cluster directly has no row, and is read from its
+  # resource without one being made.
+  describe "a profile with no row" do
+    test "is its resource's spec, its rules and its parent included, and makes no row" do
+      FakeCluster.start()
+
+      :ok =
+        FakeCluster.put(
+          resource("fixing", %{
+            "replicas" => 1,
+            "permissions" => %{"deny" => ["shell(curl)"]},
+            "personalTools" => "forbid"
+          })
+        )
+
+      assert {:ok, profile} = Provision.unrecorded("fixing")
+      assert profile.spec["permissions"] == %{"deny" => ["shell(curl)"]}
+      assert profile.spec["personalTools"] == "forbid"
+      refute Map.has_key?(profile.spec, "image") or Map.has_key?(profile.spec, "replicas")
+      assert profile.extends == nil
+
+      assert Extends.rules(profile) == [
+               %{"action" => "deny", "rule" => "shell(curl)", "profile" => "fixing"}
+             ]
+
+      assert Fleet.get_profile("fixing") == nil
+
+      # One that extends a profile the plane has: the parent's rules first, then its own.
+      {:ok, _} = Fleet.put_profile(%{name: "dev", spec: %{"permissions" => %{"ask" => ["shell"]}}})
+
+      :ok =
+        FakeCluster.put(
+          resource("child", %{
+            "extends" => "dev",
+            "permissions" => %{"deny" => ["shell(curl)"]}
+          })
+        )
+
+      assert {:ok, child} = Provision.unrecorded("child")
+      assert child.extends == "dev"
+
+      assert Extends.rules(child) == [
+               %{"action" => "ask", "rule" => "shell", "profile" => "dev"},
+               %{"action" => "deny", "rule" => "shell(curl)", "profile" => "child"}
+             ]
+    end
+
+    test "is none where the cluster has no such resource, or the plane no cluster" do
+      assert Provision.unrecorded("fixing") == {:ok, nil}
+
+      FakeCluster.start()
+      assert Provision.unrecorded("fixing") == {:ok, nil}
+    end
+
+    test "is an error where the cluster does not answer" do
+      FakeWorkerProfiles.start(%{"fixing" => :exit})
+      assert {:error, _reason} = Provision.unrecorded("fixing")
+    end
+  end
+
+  defp resource(name, spec) do
+    %{
+      "apiVersion" => "troupe.dev/v1alpha1",
+      "kind" => "WorkerProfile",
+      "metadata" => %{"name" => name, "namespace" => FakeCluster.namespace()},
+      "spec" => Map.put(spec, "image", %{"repository" => "ghcr.io/troupe/worker", "tag" => "1"})
+    }
   end
 
   # `max_sessions_per_pod` is an option because a size class is now what decides that

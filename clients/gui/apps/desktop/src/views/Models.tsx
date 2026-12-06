@@ -37,6 +37,7 @@ import {
   providerTypes,
 } from "@troupe/client";
 import type { AuthSession, ClientDefaults, DaemonClient, ModelConfig, ModelDiscovery, ModelForm, ModelRole, ProviderTypeInfo } from "@troupe/client";
+import { useMarkDraft } from "../draft";
 import { Failed, Loading, Pill } from "./bits";
 
 /**
@@ -92,6 +93,7 @@ function sameForm(a: ModelForm, b: ModelForm): boolean {
 
 export function Models({ client, auth }: { client: DaemonClient; auth: AuthSession | null }): JSX.Element {
   const [saved, setSaved] = useState<ModelConfig | null>(null);
+  const markDraft = useMarkDraft();
   const [form, setForm] = useState<ModelForm | null>(null);
   const [readError, setReadError] = useState<string | null>(null);
   const [discovery, setDiscovery] = useState<ModelDiscovery | null>(null);
@@ -221,6 +223,7 @@ export function Models({ client, auth }: { client: DaemonClient; auth: AuthSessi
 
   const useOrg = (): void => {
     if (!org) return;
+    markDraft();
     edit(applyClientDefaults(form, org));
     setDiscovery(null);
     setOutcome({

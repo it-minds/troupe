@@ -114,12 +114,14 @@ describe("the Notifications page's chat channels", () => {
     await sees("core-teams did not take the sample: hooks.example.com answered 403.", core);
   });
 
-  it("shows no chat channels, and asks for none, on a platform without them", async () => {
+  it("shows no chat channels, says nothing of chat, and asks for none, on a platform without them or with chat_channels off (troupe #1455)", async () => {
     const { auth, asked } = planeAuth({ webhooks: false });
     show(auth);
     await waitFor(() => document.querySelector(".notifications section.from-plane"), "the platform's rows");
     await sleep(50);
     expect(document.querySelector(".notifications section.chat")).toBeNull();
+    expect(document.querySelector(".notifications")!.textContent).not.toMatch(/chat/i);
     expect(asked.filter(([m]) => m === "me.notifications").length).toBe(1);
+    expect(asked.some(([m]) => m.startsWith("me.notifications.channel") || m === "me.notifications.handle.set" || m === "me.notifications.test")).toBe(false);
   });
 });

@@ -165,7 +165,7 @@ function audienceWords(a: Artifact, audience: ArtifactAudience): { long: string;
 }
 
 /** Open an artifact, or one version, from its host: a window of the shell's, or a tab of its own. */
-async function show(via: OwnPlane, a: { id: string; title: string }, version?: number): Promise<void> {
+export async function show(via: OwnPlane, a: { id: string; title: string }, version?: number): Promise<void> {
   const ticket = await via.openArtifact(a.id, version);
   const title = version === undefined ? a.title : `${a.title} (version ${version})`;
   const open = shell()?.openArtifactWindow;

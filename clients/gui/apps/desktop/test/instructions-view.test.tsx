@@ -60,16 +60,26 @@ const layers = (organisation: number) => ({
   memory_from: { source: "https://plane.example.test", fetched_at: "2026-10-23T09:00:00Z" },
 });
 
-/** The pane's rows, as `layer | what | from | version`. */
+/** The pane's rows, as `layer | what | version | read`, a row's notes after its what. */
 function rows(): string[] {
   return [...backstage().querySelectorAll("tbody tr")].map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent ?? "").join(" | "));
 }
 
+const YOURS_HERE = "Your own instructions on the plane are read and changed in Memory. Open Memory";
+
 describe("a session on this computer", () => {
-  it("lists every layer in order with its source and version, and reads them again when a save reaches the session", async () => {
+  it("lists every layer in order with its version and when it is read, and reads them again when a save reaches the session", async () => {
     localStorage.setItem("troupe.pref.localOnly", "yes");
-    daemon.instructions = layers(3);
+    const three = layers(3);
+    daemon.instructions = {
+      ...three,
+      files: [...three.files, { scope: "brief", path: "/home/alice/notes/.troupe/memory.md", size: 20, chars: 20, budget: 6000, status: "whole", hash: "sha256:cccccccc33" }],
+    };
     const session = daemon.seed("/home/alice/notes");
+    for (const id of ["k1", "k2"]) {
+      session.log.append("tool_call_started", { call_id: id, name: "skill", args: {} }, undefined, ["root"]);
+      session.log.append("tool_call_completed", { call_id: id, name: "skill", content: "", ok: true, skill: "release-notes" }, undefined, ["root"]);
+    }
 
     unmount = render(<App />).unmount;
     const row = await waitFor(
@@ -80,17 +90,25 @@ describe("a session on this computer", () => {
     (await showBackstage(), await waitFor(() => button("Instructions", backstage()), "the Instructions tab")).click();
 
     await sees("the organisation's memory");
+    await sees("release-notes, read 2 times");
     expect(rows()).toEqual([
-      "Organisation | the organisation's memory | https://plane.example.test, fetched 2026-10-23T09:00:00Z | version 3",
-      "Team | the team design's memory | https://plane.example.test, fetched 2026-10-23T09:00:00Z | version 5",
-      "Your own | /home/alice/.config/troupe/AGENTS.md | your config directory, on this machine | aaaaaaaa",
-      "Repository | /home/alice/notes/AGENTS.md | the repository's root | bbbbbbbb",
-      "Repository | /home/alice/notes/CLAUDE.mdnot read: run troupe onboard | the repository's root | ",
+      "Agent | buildits definition |  | at session start",
+      "Organisation | the organisation's memory | version 3 | next turn",
+      "Team | the team design's memory | version 5 | next turn",
+      `Yours | AGENTS.md${YOURS_HERE} | aaaaaaaa | next turn`,
+      "Repository | AGENTS.md | bbbbbbbb | next turn",
+      "Repository | CLAUDE.mdnot read: run troupe onboard |  | next turn",
+      "Project | .troupe/memory.mdwhole | cccccccc | next turn",
+      "Skills read | release-notes, read 2 times |  | when an agent asks for it",
     ]);
     const pane = [...backstage().querySelectorAll("section")].find((s) => s.querySelector("h3")?.textContent === "Instructions")!;
+    // A file is written short of the repository, its whole path its title; no word but instructions.
+    expect([...pane.querySelectorAll("code")].map((c) => c.getAttribute("title"))).toContain("/home/alice/notes/.troupe/memory.md");
+    expect(pane.textContent).not.toMatch(/\bbrief\b/i);
+    expect(pane.textContent).toContain("Read says when the session picks up a change.");
     // Nothing on it changes anything: its one button goes to the Memory view.
     expect(pane.querySelectorAll("input, select, textarea")).toHaveLength(0);
-    expect([...pane.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Open your memory"]);
+    expect([...pane.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Open Memory"]);
 
     // A save on the plane reached the session: its turn says so, and the pane follows.
     daemon.instructions = layers(4);
@@ -98,7 +116,7 @@ describe("a session on this computer", () => {
     session.log.append("memory_changed", { changes: [{ scope: "organisation", name: null, from: 3, to: 4 }], message });
 
     await sees(message);
-    await waitFor(() => rows()[0]?.endsWith("version 4"), "the pane to read the layers again");
+    await waitFor(() => rows()[1]?.includes("version 4"), "the pane to read the layers again");
   });
 });
 
@@ -121,9 +139,9 @@ describe("your own memory", () => {
     (await showBackstage(), await waitFor(() => button("Instructions", backstage()), "the Instructions tab")).click();
 
     await sees("your own memory");
-    expect(rows()[1]).toBe("Your memory | your own memory | https://plane.example.test, fetched 2026-10-23T09:00:00Z | version 2");
+    expect(rows()[2]).toBe(`Yours | your own memory${YOURS_HERE} | version 2 | next turn`);
     expect(backstage().querySelector("textarea")).toBeNull();
-    (await seesButton("Open your memory", backstage())).click();
+    (await seesButton("Open Memory", backstage())).click();
     await waitFor(() => document.querySelector(".memory-screen"), "the Memory view");
   });
 });
@@ -147,10 +165,13 @@ describe("a team session", () => {
 
     await sees("the profile dev's memory");
     expect(rows()).toEqual([
-      "Organisation | the organisation's memory | the plane, when the session started | version 3",
-      "Team | the team engineering's memory | the plane, when the session started | version 2",
-      "Profile | the profile dev's memory | the plane, when the session started | version 1",
-      "Repository | /state/workspaces/team-1/AGENTS.md | the repository's root | abcdef01",
+      "Agent | buildits definition |  | at session start",
+      "Organisation | the organisation's memory | version 3 | next turn",
+      "Team | the team engineering's memory | version 2 | next turn",
+      "Profile | the profile dev's memory | version 1 | next turn",
+      "Yours | none yetYour own instructions on the plane are changed in Memory in the Troupe app, or with troupe memory --edit. |  | next turn",
+      "Repository | AGENTS.md | abcdef01 | next turn",
+      "Skills read | none yet |  | when an agent asks for it",
     ]);
     // The pod writes its labels and sources in the reader's words, and the app shows them
     // as they came: nothing on the way rewrites them, so nothing of an operator's is left.

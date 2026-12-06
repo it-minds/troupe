@@ -296,6 +296,39 @@ defmodule Troupe.Plane.ArtifactsTest do
                call(context.bo, "artifact.get", %{"id" => dev["id"]})
     end
 
+    test "narrowed to one session, its artifacts the caller may see and no other's", context do
+      session = "20261206T101112-q3Vx_A"
+      other = "20261206T101113-Zz9_-b"
+
+      {:ok, _} =
+        publish(context.ada, %{"title" => "Its page", "teams" => ["engineering"], "session_id" => session})
+
+      {:ok, _} =
+        publish(context.ada, %{"title" => "Its notes", "visibility" => "organisation", "session_id" => session})
+
+      {:ok, _} = publish(context.ada, %{"title" => "Elsewhere", "teams" => ["engineering"], "session_id" => other})
+      {:ok, _} = publish(context.ada, %{"title" => "From no session", "teams" => ["engineering"]})
+
+      assert {:ok, %{"artifacts" => seen}} =
+               call(context.bo, "artifact.list", %{"session_id" => session})
+
+      assert Enum.sort(Enum.map(seen, & &1["title"])) == ["Its notes", "Its page"]
+      assert Enum.all?(seen, &(&1["origin"]["session_id"] == session))
+
+      # Who may see one is unchanged: Cy is not in the team, so only the organisation's.
+      assert {:ok, %{"artifacts" => [%{"title" => "Its notes"}]}} =
+               call(context.cy, "artifact.list", %{"session_id" => session})
+
+      # Beside another narrowing, both hold.
+      assert {:ok, %{"artifacts" => [%{"title" => "Its page"}]}} =
+               call(context.ada, "artifact.list", %{"session_id" => session, "team" => "engineering"})
+
+      for malformed <- ["../etc", "s-laptop-1", 42, ""] do
+        assert {:error, %{message: "invalid_params", data: %{field: "session_id"}}} =
+                 call(context.ada, "artifact.list", %{"session_id" => malformed})
+      end
+    end
+
     test "only platform administrators publish to the whole organisation where the setting says so",
          context do
       {:ok, _} =

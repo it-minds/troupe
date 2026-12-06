@@ -223,7 +223,8 @@ empty, so there the plane's certificate is yours to provide. With `replicas: 1` 
 of what a platform admin may change without a rollout, stored in `platform_settings`: each
 key's group, type, deployed source, fallback and when it takes effect. A stored value that
 parses wins over the deployed value (the variable in Part A), which wins over the shipped
-fallback; `reset` deletes the row. Reads are cached for five seconds per node. Secrets read
+fallback; `reset` deletes the row, and so does putting an empty value for a free-text
+setting (the audit log records it as a reset). Reads are cached for five seconds per node. Secrets read
 back as set or unset, never as values.
 
 The groups: **administration** (`platform_admin_group`, `groups_claim`, the platform
@@ -240,6 +241,9 @@ card on the console's **Sign-in** page — and `subject_claim`, shown there and 
 **what the plane may ask a model** (`assistant`, off; `assistant_provider`, `assistant_base_url`,
 `assistant_auth` and `assistant_model`; and a switch per purpose, `assistant_usage_analysis`
 first, listed while `assistant` is on: [assistant.md](assistant.md)),
+**what people are told away from the app** (`web_push`, off: [web-push.md](web-push.md); and
+`chat_channels`, off, which while off posts to no webhook channel and offers none to people:
+[notifications.md](notifications.md#off-until-you-turn-them-on)),
 and **deployment** keys that are shown but only change with a rollout.
 
 `admin.settings.list`, `admin.setting.effective`, `admin.setting.put` and

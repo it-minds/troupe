@@ -1583,13 +1583,14 @@ defmodule Troupe.Protocol.Schema do
       },
       # The person's own artifacts on the plane (#62), for a client's "Publish a new version
       # of…": `mine`, `shared`, `teams`, `team` (one team's name) or `visibility` narrows it, as the plane's
-      # `artifact.list`.
+      # `artifact.list`; `session_id` beside any of them, to those one session published.
       "artifact.list" => %{
         "mine" => optional(:boolean),
         "shared" => optional(:boolean),
         "teams" => optional(:boolean),
         "team" => optional(:string),
-        "visibility" => optional(:string)
+        "visibility" => optional(:string),
+        "session_id" => optional(:string)
       },
       # The desktop app's viewer (#62): each the plane's method of the same name, sent with
       # the daemon's sign-in. One artifact with its versions; a one-time ticket that opens it,

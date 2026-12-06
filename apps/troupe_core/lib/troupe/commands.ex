@@ -708,8 +708,8 @@ defmodule Troupe.Commands do
         detail:
           "What you chose to hear of from your Troupe plane, read from it: each event (waiting " <>
             "for you, a turn ended, a loop stopped, a trigger's run ended or failed) on each " <>
-            "channel you may choose: an app of yours that is open, your browsers, a chat channel " <>
-            "of the organisation's or a team's, and webhooks of your own. Read-only: you change " <>
+            "channel you may choose: an app of yours that is open, your browsers, and the chat " <>
+            "channels your administrator offers, where they do. Read-only: you change " <>
             "it on the Notifications page of the desktop app or the web app, which keeps it " <>
             "with your account. q or Esc closes it.",
         example: "/notifications"

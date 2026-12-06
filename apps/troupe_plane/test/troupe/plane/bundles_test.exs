@@ -13,7 +13,9 @@ defmodule Troupe.Plane.BundlesTest do
   alias Troupe.Plane.{
     Admin,
     Bundles,
+    FakeCluster,
     FakePod,
+    FakeWorkerProfiles,
     Fleet,
     Harness,
     Identity,
@@ -703,6 +705,117 @@ defmodule Troupe.Plane.BundlesTest do
              ]
     end
 
+    # Issue #1438: a profile applied to the cluster directly (`kubectl apply`,
+    # `scripts/remote-up`) has no row, and its rules come from its resource, read again at
+    # every wake.
+    test "a profile with no row has the rules its WorkerProfile carries, read at every wake",
+         context do
+      FakeCluster.start()
+      {:ok, v1} = Bundles.publish("stable", %{"agents" => ["build"]}, announce: false)
+      pod = fake_pod(context.port, "dev-token", "troupe-w-dev-0")
+      user = granted_user()
+      :ok = Fleet.delete_profile("dev")
+      first = dormant_session(user, "dev", v1.version)
+      second = dormant_session(user, "dev", v1.version)
+
+      :ok = FakeCluster.put(applied("dev", %{"permissions" => %{"deny" => ["shell(curl)"]}}))
+
+      assert pushed(pod, first, user)["permission_rules"] == [
+               %{"action" => "deny", "rule" => "shell(curl)", "profile" => "dev"}
+             ]
+
+      assert Fleet.get_profile("dev") == nil
+
+      # Changed with `kubectl`: the next wake has the change.
+      :ok =
+        FakeCluster.put(
+          applied("dev", %{
+            "permissions" => %{"deny" => ["shell(curl)"], "ask" => ["mcp(issues.delete)"]},
+            "personalTools" => "forbid"
+          })
+        )
+
+      changed = pushed(pod, second, user)
+
+      assert changed["permission_rules"] == [
+               %{"action" => "deny", "rule" => "shell(curl)", "profile" => "dev"},
+               %{"action" => "ask", "rule" => "mcp(issues.delete)", "profile" => "dev"}
+             ]
+
+      assert changed["personal_tools"] == "forbid"
+    end
+
+    test "a profile with no row that extends one has its parent's rules too", context do
+      FakeCluster.start()
+      {:ok, v1} = Bundles.publish("stable", %{"agents" => ["build"]}, announce: false)
+      pod = fake_pod(context.port, "dev-token", "troupe-w-dev-0")
+      user = granted_user()
+      :ok = Fleet.delete_profile("dev")
+      session = dormant_session(user, "dev", v1.version)
+
+      {:ok, _} =
+        Fleet.put_profile(%{
+          name: "standard",
+          image: "ghcr.io/troupe/worker:1",
+          spec: %{"permissions" => %{"deny" => ["shell(curl)"]}}
+        })
+
+      :ok =
+        FakeCluster.put(
+          applied("dev", %{
+            "extends" => "standard",
+            "permissions" => %{"ask" => ["mcp(issues.delete)"]}
+          })
+        )
+
+      assert pushed(pod, session, user)["permission_rules"] == [
+               %{"action" => "deny", "rule" => "shell(curl)", "profile" => "standard"},
+               %{"action" => "ask", "rule" => "mcp(issues.delete)", "profile" => "dev"}
+             ]
+    end
+
+    test "a profile the plane has a row for is never read from its resource", context do
+      FakeCluster.start()
+      {:ok, v1} = Bundles.publish("stable", %{"agents" => ["build"]}, announce: false)
+      pod = fake_pod(context.port, "dev-token", "troupe-w-dev-0")
+      user = granted_user()
+      session = dormant_session(user, "dev", v1.version)
+
+      # The console's row says nothing of rules; a resource of the same name does.
+      :ok = FakeCluster.put(applied("dev", %{"permissions" => %{"deny" => ["shell(curl)"]}}))
+
+      assert pushed(pod, session, user)["permission_rules"] == []
+      assert Fleet.get_profile("dev").spec["permissions"] == nil
+    end
+
+    # The rules are a control: a wake that cannot know them does not happen, and nothing is
+    # pushed to the pod.
+    test "a profile with no row whose resource cannot be read refuses the wake and says why",
+         context do
+      {:ok, v1} = Bundles.publish("stable", %{"agents" => ["build"]}, announce: false)
+      pod = fake_pod(context.port, "dev-token", "troupe-w-dev-0")
+      user = granted_user()
+      :ok = Fleet.delete_profile("dev")
+      session = dormant_session(user, "dev", v1.version)
+      id = session.id
+      FakeWorkerProfiles.start(%{"dev" => :exit})
+      open = %{"session_id" => id, "mode" => "activate"}
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          assert {:error, error} = Harness.call("session.open", open, context(user))
+          assert error.message == "unavailable"
+          assert error.data.failed_reason == "profile_rules_unavailable"
+          assert error.data.profile == "dev"
+          assert error.data.reason =~ "could not read the WorkerProfile dev"
+        end)
+
+      assert log =~ "[error]"
+      assert log =~ "could not read its WorkerProfile, so session #{id} does not start"
+      refute_received {:pushed, ^pod, "session.activate", %{"session_id" => ^id}}
+      refute Sessions.get(id).state == "active"
+    end
+
     test "activating on a version that is still live is not an upgrade", context do
       {:ok, v1} = Bundles.publish("stable", %{"agents" => ["build"]}, announce: false)
       pod = fake_pod(context.port, "dev-token", "troupe-w-dev-0")
@@ -801,6 +914,20 @@ defmodule Troupe.Plane.BundlesTest do
         }
       ]
     )
+  end
+
+  # A WorkerProfile as `kubectl apply` leaves it, with this beside its image.
+  defp applied(name, spec) do
+    %{
+      "apiVersion" => "troupe.dev/v1alpha1",
+      "kind" => "WorkerProfile",
+      "metadata" => %{"name" => name, "namespace" => FakeCluster.namespace()},
+      "spec" =>
+        Map.merge(
+          %{"image" => %{"repository" => "ghcr.io/troupe/worker", "tag" => "1"}, "replicas" => 1},
+          spec
+        )
+    }
   end
 
   # A dormant session opened to activate, and the push its pod was sent for it.

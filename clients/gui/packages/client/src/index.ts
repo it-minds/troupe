@@ -214,6 +214,7 @@ export { applicationServerKey, deviceWords, knowsPushDevices, knowsWebPush, plan
 export type { PushAbout, PushDevice, PushSubscriptionWire } from "./push.js";
 export {
   DELIVERY_STATE_WORDS,
+  NOTIFICATIONS_DEFAULT,
   NOTIFY_EVENTS,
   NOTIFY_EVENT_WORDS,
   SESSION_EVENTS,
@@ -294,9 +295,11 @@ export type {
   Compaction,
 } from "./transcript.js";
 export { CHECKPOINTS, CHECKPOINT_SHAPE, CHECKPOINT_SHAPES, EARLIER_PAGE, TranscriptFeed, fromCheckpoint, isCheckpoint, withEarlier } from "./opening.js";
-export { callFailed, callWords, countCall, countedWords, countsOf, mcpServerOf, noCalls, skillRows, toolGroups } from "./toolCounts.js";
-export type { ToolCount, ToolCounts, ToolGroup, ToolRow } from "./toolCounts.js";
+export { callFailed, callWords, countCall, countedWords, countsOf, mcpServerOf, noCalls, ruleNames, skillRows, toolGroups } from "./toolCounts.js";
+export type { ToolCount, ToolCounts, ToolGroup, ToolRow, ToolRule } from "./toolCounts.js";
 export type { Subscribed } from "./opening.js";
+export { subagentRows } from "./subagents.js";
+export type { SubagentRow, SubagentState } from "./subagents.js";
 export {
   FleetStore,
   PlaneSource,
@@ -598,7 +601,7 @@ export type {
   SessionConfig,
 } from "./config.js";
 export { PATH_TOOLS, RULE_ACTIONS, checkRuleSet, parseRule, ruleKind, ruleParts } from "./rules.js";
-export { instructionLayers } from "./instructions.js";
+export { AT_START, NEXT_TURN, WHEN_ASKED, instructionLayers, skillsWords } from "./instructions.js";
 export type { InstructionFile, InstructionLayer, InstructionRow, InstructionsContext, MemoryProposal, MemoryStatus, OwnMemory, OwnMemoryHistory, OwnMemoryPreview, OwnMemorySaved } from "./instructions.js";
 export type { ReadRule, RuleAction, RuleKind, RuleSet } from "./rules.js";
 export {

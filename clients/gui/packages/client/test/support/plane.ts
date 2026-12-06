@@ -171,6 +171,13 @@ export interface PlaneOptions {
    */
   beforeNews?: boolean;
   /**
+   * Chat channels switched on (troupe #1455), where there is no admin half to say: its
+   * `initialize` says `notification_webhooks` and `notification_own_webhooks`, and
+   * `me.notifications` lists the webhooks. With an admin half, its setting `chat_channels`
+   * says. Off, as a plane starts, none of it is there and the methods are not found.
+   */
+  chatChannels?: boolean;
+  /**
    * Web Push switched on (troupe #1315): `me.push` answers it on, with this public key, and
    * takes subscriptions. None is a plane that has it off, which refuses a subscription.
    */
@@ -467,6 +474,11 @@ export class FakePlane {
   /** Webhook channels where there is no admin half: a person's own (troupe #1347) are kept here. */
   private readonly ownChannels = new FakeChannels();
 
+  /** Whether the plane offers chat channels: the admin half's `chat_channels`, else `chatChannels`. */
+  get chatChannelsOn(): boolean {
+    return this.opts.admin ? this.opts.admin.settingOn("chat_channels") : this.opts.chatChannels === true;
+  }
+
   /** The webhook channels: the admin half's store where there is one, so both read the same. */
   get channels(): FakeChannels {
     return this.opts.admin?.channels ?? this.ownChannels;
@@ -615,12 +627,14 @@ export class FakePlane {
   }
 
   /** What `me.notifications` answers for a person: each event on each kind, on unless they turned it off. */
-  notificationsOf(subject: string): { instances: string[]; kinds: string[]; events: Array<{ event: string; channels: Record<string, boolean> }>; webhooks: Array<Record<string, unknown>>; own_most: number } {
+  notificationsOf(subject: string): { instances: string[]; kinds: string[]; events: Array<{ event: string; channels: Record<string, boolean> }>; webhooks?: Array<Record<string, unknown>>; own_most?: number } {
     const off = this.notificationsOff.get(subject);
     // The webhook channels an administrator made (troupe #1346): the organisation's and the
-    // person's teams'; then the person's own (troupe #1347).
+    // person's teams'; then the person's own (troupe #1347). None while chat channels are
+    // off (troupe #1455), and no `webhooks` or `own_most` said.
     const store = this.channels;
-    const hooks = store.forPerson(this.teamsOf(subject), subject);
+    const chat = this.chatChannelsOn;
+    const hooks = chat ? store.forPerson(this.teamsOf(subject), subject) : [];
     const instances = ["app", "push", ...hooks.map((c) => c.name)];
     return {
       instances,
@@ -629,19 +643,24 @@ export class FakePlane {
         event,
         channels: { app: !off?.has(`${event}:app`), push: !off?.has(`${event}:push`), ...Object.fromEntries(hooks.map((c) => [c.name, store!.wants(subject, event, c)])) },
       })),
-      webhooks: hooks.map((c) => ({
-        name: c.name,
-        scope: c.owner ? "person" : c.team ? "team" : "organisation",
-        team: c.team,
-        state: c.state,
-        default_on: c.default_on,
-        handle: store.handleOf(subject, c.name),
-        ...(c.owner
-          ? { label: c.name.split(".")[0], host: c.url ? new URL(c.url).hostname : null, preset: c.preset, template: c.template, gone_reason: c.gone_reason, key_version: c.key.version }
-          : {}),
-      })),
-      own_most: OWN_MOST,
+      ...(chat ? { webhooks: this.webhooksOf(subject, hooks), own_most: OWN_MOST } : {}),
     };
+  }
+
+  /** The webhooks in `me.notifications`, each as the person reads it. */
+  private webhooksOf(subject: string, hooks: ReturnType<FakeChannels["forPerson"]>): Array<Record<string, unknown>> {
+    const store = this.channels;
+    return hooks.map((c) => ({
+      name: c.name,
+      scope: c.owner ? "person" : c.team ? "team" : "organisation",
+      team: c.team,
+      state: c.state,
+      default_on: c.default_on,
+      handle: store.handleOf(subject, c.name),
+      ...(c.owner
+        ? { label: c.name.split(".")[0], host: c.url ? new URL(c.url).hostname : null, preset: c.preset, template: c.template, gone_reason: c.gone_reason, key_version: c.key.version }
+        : {}),
+    }));
   }
 
   /**
@@ -1845,7 +1864,7 @@ export class FakePlane {
             // What this plane takes that one before it did not (troupe #1209, #1239).
             ...(this.opts.beforeLifespans
               ? {}
-              : { capabilities: { lifespans: true, ...(this.opts.beforeSensitive ? {} : { sensitive: true }), ...(this.opts.beforeOwnTriggers ? {} : { own_triggers: true, web_push: true }), ...(this.opts.beforeNotifications ? {} : { notifications: true }), ...(this.opts.beforeNotifications || this.opts.beforeNotificationEvents ? {} : { notification_events: true }), ...(this.opts.beforeNotifications ? {} : { notification_webhooks: true, notification_own_webhooks: true }), ...(this.opts.beforeOwnTriggers ? {} : { push_devices: true }), ...(this.opts.beforeNews ? {} : { news: true }) } }),
+              : { capabilities: { lifespans: true, ...(this.opts.beforeSensitive ? {} : { sensitive: true }), ...(this.opts.beforeOwnTriggers ? {} : { own_triggers: true, web_push: true }), ...(this.opts.beforeNotifications ? {} : { notifications: true }), ...(this.opts.beforeNotifications || this.opts.beforeNotificationEvents ? {} : { notification_events: true }), ...(this.opts.beforeNotifications || !this.chatChannelsOn ? {} : { notification_webhooks: true, notification_own_webhooks: true }), ...(this.opts.beforeOwnTriggers ? {} : { push_devices: true }), ...(this.opts.beforeNews ? {} : { news: true }) } }),
           },
         });
         if (!component) return hello(null);
@@ -2159,7 +2178,7 @@ export class FakePlane {
         // The instance by name, or as `kind` by a client from before instances.
         const kind = String(params["instance"] ?? params["kind"] ?? "");
         if (!NOTIFY_EVENT_NAMES.includes(event)) return { error: { code: -32602, message: "invalid_params", data: { field: "event", reason: `is one of ${NOTIFY_EVENT_NAMES.join(", ")}` } } };
-        const hooks = this.notificationsOf(subject).webhooks.map((w) => String(w["name"]));
+        const hooks = (this.notificationsOf(subject).webhooks ?? []).map((w) => String(w["name"]));
         if (kind !== "app" && kind !== "push" && !hooks.includes(kind)) return { error: { code: -32602, message: "invalid_params", data: { field: params["instance"] !== undefined ? "instance" : "kind", reason: `is one of ${["app", "push", ...hooks].join(", ")}` } } };
         if (typeof params["enabled"] !== "boolean") return { error: { code: -32602, message: "invalid_params", data: { field: "enabled", reason: "is true or false" } } };
         if (hooks.includes(kind)) {
@@ -2180,7 +2199,7 @@ export class FakePlane {
       // A person's handle on a webhook channel, and a sample sent to it (troupe #1346).
       case "me.notifications.handle.set":
       case "me.notifications.test": {
-        if (this.opts.beforeNotifications) return { error: { code: -32601, message: "method_not_found", data: { method } } };
+        if (this.opts.beforeNotifications || !this.chatChannelsOn) return { error: { code: -32601, message: "method_not_found", data: { method } } };
         const store = this.channels;
         const channel = store.forPerson(this.teamsOf(subject), subject).find((c) => c.name === params["instance"]);
         if (!channel) return { error: { code: -32602, message: "invalid_params", data: { field: "instance", reason: "names a webhook channel you may choose" } } };
@@ -2195,7 +2214,7 @@ export class FakePlane {
 
       // A webhook of the person's own (troupe #1347): made or changed, removed, and a sample.
       case "me.notifications.channel.put": {
-        if (this.opts.beforeNotifications) return { error: { code: -32601, message: "method_not_found", data: { method } } };
+        if (this.opts.beforeNotifications || !this.chatChannelsOn) return { error: { code: -32601, message: "method_not_found", data: { method } } };
         const attrs = params["channel"];
         if (typeof attrs !== "object" || attrs === null) return { error: { code: -32602, message: "invalid_params", data: { field: "channel", reason: "is {name, url, preset or template, default_on, secret}" } } };
         const put = this.channels.putOwn(subject, attrs as Record<string, unknown>);
@@ -2205,7 +2224,7 @@ export class FakePlane {
         return { result: { ...chosen, channel: put.channel.name, created: put.created, ...(put.secret ? { secret: put.secret } : {}) } };
       }
       case "me.notifications.channel.delete": {
-        if (this.opts.beforeNotifications) return { error: { code: -32601, message: "method_not_found", data: { method } } };
+        if (this.opts.beforeNotifications || !this.chatChannelsOn) return { error: { code: -32601, message: "method_not_found", data: { method } } };
         const channel = this.channels.ownNamed(subject, params["name"]);
         if (!channel) return { error: { code: -32005, message: "not_found", data: { channel: params["name"] } } };
         this.channels.delete(channel);
@@ -2214,7 +2233,7 @@ export class FakePlane {
         return { result: chosen };
       }
       case "me.notifications.channel.test": {
-        if (this.opts.beforeNotifications) return { error: { code: -32601, message: "method_not_found", data: { method } } };
+        if (this.opts.beforeNotifications || !this.chatChannelsOn) return { error: { code: -32601, message: "method_not_found", data: { method } } };
         const channel = this.channels.ownNamed(subject, params["name"]);
         if (!channel) return { error: { code: -32005, message: "not_found", data: { channel: params["name"] } } };
         return { result: this.channels.test(channel, this.opts.admin?.names[subject] ?? subject, this.channels.handleOf(subject, channel.name), subject) };
@@ -2319,6 +2338,10 @@ export class FakePlane {
       // answer carries what a file holds.
       case "artifact.list": {
         const enabled = this.opts.artifactsEnabled ?? true;
+        const session = params["session_id"];
+        if (session !== undefined && !(typeof session === "string" && /^\d{8}T\d{6}-[A-Za-z0-9_-]{6}$/.test(session))) {
+          return { error: { code: -32602, message: "invalid_params", data: { field: "session_id", reason: "not a session id" } } };
+        }
         const rows = enabled
           ? [...this.artifacts.values()]
               .filter((a) => this.mayRead(a, subject))
@@ -2327,6 +2350,7 @@ export class FakePlane {
               .filter((a) => params["teams"] !== true || (readersOf(a).length > 0 && (this.forThem(a, subject) || this.opts.admin?.role(subject) === "platform_admin")))
               .filter((a) => typeof params["team"] !== "string" || readersOf(a).includes(params["team"]))
               .filter((a) => typeof params["visibility"] !== "string" || a.visibility === params["visibility"])
+              .filter((a) => session === undefined || a.origin.session_id === session)
               .map((a) => this.artifactJson(a, subject))
               .sort((x, y) => String(y["published_at"]).localeCompare(String(x["published_at"])))
           : [];
@@ -3015,7 +3039,8 @@ export class FakePlane {
       terms: null,
       reviewed_by: row.reviewed_by,
       reviewed_at: row.reviewed_by ? new Date().toISOString() : null,
-      your_role: row.owner === subject ? "owner" : "collaborator",
+      // Somebody invited to follow it reads it; anybody else here may steer it.
+      your_role: row.owner === subject ? "owner" : this.invitations.get(row.id)?.get(subject)?.role === "observe" ? "viewer" : "collaborator",
       bundle_version: row.bundle_version,
       bundle_channel: "stable",
       bundle_current: this.bundleCurrent.get(row.profile) ?? 3,

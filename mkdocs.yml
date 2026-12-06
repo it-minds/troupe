@@ -38,6 +38,8 @@ not_in_nav: |
 theme:
   name: material
   custom_dir: docs/overrides
+  # The mark, from the site root, where scripts/homepage.py puts the plane's favicons.
+  favicon: ../favicon.svg
   # No font service: the text face is the product's Figtree, served from assets/fonts/ by
   # assets/site.css, and the code face the system's, so a page asks no third party for
   # anything. (A page with a Mermaid diagram still loads Mermaid from the theme's CDN.)

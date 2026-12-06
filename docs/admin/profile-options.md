@@ -293,8 +293,13 @@ the reader's sentence. The rules ride the activation like `personalTools`. A pro
 extends another has its parent's rules as well as its own, each a scope of its own on the
 pods, so a child adds rules and cannot loosen or drop its parent's. The console's profile
 editor edits a profile's own rules, and its page lists every rule in effect with the
-profile it came from. `spec.sensitive` uses the same rules to say which calls make a session
-sensitive and what it is refused after: [sensitive sessions](sensitive-sessions.md).
+profile it came from. A profile applied to the cluster directly (`kubectl apply`,
+`scripts/remote-up`), which the plane has no record of, has its rules, and the rest of what
+a session takes from the spec, read from its `WorkerProfile` at every wake, so a change
+made with `kubectl` holds from a session's next wake; a wake while the plane cannot read the
+resource is refused (`profile_rules_unavailable`). The plane makes no record of such a
+profile and does not scale or rewrite it. `spec.sensitive` uses the same rules to say which
+calls make a session sensitive and what it is refused after: [sensitive sessions](sensitive-sessions.md).
 
 ## Which agents a profile has
 
