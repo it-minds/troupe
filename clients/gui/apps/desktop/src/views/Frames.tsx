@@ -523,14 +523,14 @@ function Parts({ parts }: { parts: Array<[string, string]> }): JSX.Element {
 }
 
 /** A file's extension, the language its source is highlighted in, as the terminal takes it. */
-function extensionOf(path: string): string | undefined {
+export function extensionOf(path: string): string | undefined {
   const name = path.split(/[\\/]/).pop() ?? "";
   const dot = name.lastIndexOf(".");
   return dot > 0 ? name.slice(dot + 1) : name.toLowerCase() === "dockerfile" ? "dockerfile" : undefined;
 }
 
 /** A file read as numbered source: its line numbers in a gutter of their own, the code highlighted for the file's language. */
-function Numbered({ lines, language, full }: { lines: Array<[string, string]>; language: string | undefined; full: boolean }): JSX.Element {
+export function Numbered({ lines, language, full }: { lines: Array<[string, string]>; language: string | undefined; full: boolean }): JSX.Element {
   const code = useMemo(() => lines.map(([, c]) => c).join("\n"), [lines]);
   const highlighted = useHighlight(code, language);
   const rows = useMemo(() => lines.map(([n, c], i): [string, Segment[]] => [n, highlighted?.[i] ?? (c ? [{ text: c }] : [])]), [lines, highlighted]);

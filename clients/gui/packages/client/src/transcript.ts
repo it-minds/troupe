@@ -362,6 +362,13 @@ export interface PendingInput {
   queued: boolean;
 }
 
+/** A subagent's calls and end as the events folded say them. */
+export interface AgentFacts {
+  calls: number;
+  /** The `agent_done` reason, once it has ended; absent while it runs. */
+  ended?: string;
+}
+
 export interface TranscriptState {
   entries: Entry[];
   /** Text of the answer currently streaming, root agent only. Cleared by `llm_response`. */
@@ -372,6 +379,12 @@ export interface TranscriptState {
   thinkingAt: number | undefined;
   /** Per-agent-path state from `agent_state` ephemerals; `""` is the root. */
   agentState: Record<string, string>;
+  /**
+   * What the events this view folded say of each subagent, by the same path key: the calls
+   * of its that ended, and why it ended once it has. A checkpoint carries neither, so a
+   * view opened from one counts from there (`earlier` is set).
+   */
+  agentFacts: Record<string, AgentFacts>;
   /** What the root agent has been through in its turn, for the curtain line (troupe #474). Live only. */
   curtain: CurtainState;
   /** Optimistic sends, in send order, keyed by command id. */
@@ -413,6 +426,12 @@ export interface TranscriptState {
    * (`compacted.gateway`); undefined if none said.
    */
   costMicros: number | undefined;
+  /**
+   * The model calls nobody priced, which `costMicros` leaves out: summed from the `turn`
+   * on each event that ends a root turn (`turn_ended`, `cancelled`, `agent_done`), which
+   * counts its subagents' too. Undefined until a turn said one; a checkpoint says none.
+   */
+  unpriced?: number | undefined;
   /** The session's tokens: every `llm_response.usage`, and a compaction's summariser's. */
   usage: TokenUsage | undefined;
   /**
@@ -628,6 +647,7 @@ export const emptyTranscript: TranscriptState = {
   thinking: "",
   thinkingAt: undefined,
   agentState: {},
+  agentFacts: {},
   curtain: { phases: {}, since: undefined, sentAt: undefined, requestAt: undefined, byteAt: undefined, turn: 0, turnAt: undefined },
   pending: [],
   todo: [],
@@ -654,6 +674,8 @@ export const emptyTranscript: TranscriptState = {
 /** The root agent is the one-element path; everything deeper is a subagent. */
 export const isRoot = (agent: string[]): boolean => agent.length <= 1;
 const pathKey = (agent: string[]): string => agent.slice(1).join("/");
+const withFacts = (facts: Record<string, AgentFacts>, agent: string[], change: (was: AgentFacts) => AgentFacts): Record<string, AgentFacts> =>
+  isRoot(agent) ? facts : { ...facts, [pathKey(agent)]: change(facts[pathKey(agent)] ?? { calls: 0 }) };
 const samePath = (a: string[], b: string[]): boolean => a.length === b.length && a.every((p, i) => p === b[i]);
 
 /** The brief a delegation handed its child, as the child's first message at `seq`. */
@@ -1088,6 +1110,19 @@ function spent(base: { seq: number; agent: string[] }, d: DurableEvent): Entry[]
   const t = raw as Record<string, unknown>;
   const turn: TurnCost = { calls, ...usage, cost_micros: count(t["cost_micros"]), unpriced: count(t["unpriced"]) };
   return [{ kind: "turn", ...base, turn, text: turnLine(turn) }];
+}
+
+/** The events that end a turn and carry what it cost as `turn`. */
+const TURN_ENDS: ReadonlySet<string> = new Set(["turn_ended", "cancelled", "agent_done"]);
+
+/**
+ * The unpriced calls after an event: a root turn's end adds its `turn.unpriced`. A
+ * subagent's end is left out, since its parent's turn already counts what it spent.
+ */
+function unpricedAfter(state: TranscriptState, d: DurableEvent): { unpriced?: number } {
+  if (!TURN_ENDS.has(d.type) || !isRoot(d.agent)) return {};
+  const n = count((d.data["turn"] as { unpriced?: unknown } | undefined)?.unpriced);
+  return n > 0 ? { unpriced: (state.unpriced ?? 0) + n } : {};
 }
 
 /** A comment on an artifact this session published, as one line: who, on which, and what. */
@@ -1608,6 +1643,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
     ...(laptop && laptop.state === "away" ? { laptop } : {}),
     lastSeq: Math.max(state.lastSeq, d.seq),
     ...(d.seq === 1 ? { startedAt: writtenAt(d) } : {}),
+    ...unpricedAfter(state, d),
   };
   const base = { seq: d.seq, agent: d.agent };
 
@@ -1785,6 +1821,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
       return {
         ...next,
         toolCounts: countCall(next.toolCounts, d.data),
+        agentFacts: withFacts(next.agentFacts, d.agent, (was) => ({ ...was, calls: was.calls + 1 })),
         entries: changed(state.entries, callKey(id), (en) =>
           en.kind === "tool" && en.callId === id
             ? { ...en, ok, content: contentOf(d.data["content"]), endedAt: writtenAt(d), ...(refused ? { refused } : {}), ...(view ? { view } : {}), ...(viewError ? { viewError } : {}) }
@@ -2219,6 +2256,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
         doneReason: isRoot(d.agent) ? str(d.data["reason"], "finished") : next.doneReason,
         doneLimit: isRoot(d.agent) ? str(d.data["limit"]) || undefined : next.doneLimit,
         agentState: { ...next.agentState, [pathKey(d.agent)]: "done" },
+        agentFacts: withFacts(next.agentFacts, d.agent, (was) => ({ ...was, ended: str(d.data["reason"], "finished") })),
         entries: added(withChanged(state.entries, d), { kind: "system", ...base, type: d.type, text: systemText(d) }, ...spent(base, d)),
       };
 

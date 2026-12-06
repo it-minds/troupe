@@ -2314,6 +2314,7 @@ evoked where nothing is set and there was a sign-in. */
           // Each row says which gallery tab it is under, as the plane does where a row does not.
           const rows = mine
             .filter((a) => (params["mine"] === true ? a["mine"] === true : params["shared"] === true ? a["shared"] === true : true))
+            .filter((a) => typeof params["session_id"] !== "string" || (a["origin"] as { session_id?: unknown } | undefined)?.session_id === params["session_id"])
             .map((a) => ({ scope: a["mine"] === true ? "mine" : a["shared"] === true ? "shared" : a["visibility"], teams: [], organisation: a["visibility"] === "organisation", ...a, kept: a["kept"] === true }));
           return reply(ws, id, { enabled: true, profiles: [], teams: this.myTeams, publish_organisation: "everyone", public_links: false, gallery_url: "https://plane.example.test/console#/artifacts", plane_url: "https://plane.example.test", artifacts: rows });
         }

@@ -14,7 +14,7 @@ import { castingTiming } from "../src/views/StartSession";
 import { FakeDaemon } from "../../../packages/client/test/support/daemon.js";
 import { startHarness } from "../../../packages/client/test/support/harness.js";
 import type { Harness } from "../../../packages/client/test/support/harness.js";
-import { button, cardRow, render, says, seesButton, sessionCard, startOnTheList, type, waitFor } from "./support";
+import { button, cardRow, render, says, seesButton, sessionCard, sharedWithPane, startOnTheList, type, waitFor } from "./support";
 
 Element.prototype.scrollIntoView = function scrollIntoView() {};
 globalThis.WebSocket = NodeWebSocket as unknown as typeof WebSocket;
@@ -209,7 +209,7 @@ describe("sharing a sensitive session", () => {
     const h = await signedIn({ sensitiveSharing: "deny" });
     const row = h.plane.seed(ME, { title: "Ann's record", visibility: "private", sensitive: BY_CALL });
     await openSession("Ann's record");
-    const pop = await menu();
+    const pop = await sharedWithPane();
     (await seesButton("Give it to", pop)).click();
     await waitFor(
       () => document.querySelector(".banner.error")?.textContent === "This session is sensitive and dev does not allow sharing it outside the people who already read it.",
@@ -222,7 +222,7 @@ describe("sharing a sensitive session", () => {
     const h = await signedIn({ sensitiveSharing: "ask" });
     const row = h.plane.seed(ME, { title: "Ann's record", visibility: "private", sensitive: BY_CALL });
     await openSession("Ann's record");
-    const pop = await menu();
+    const pop = await sharedWithPane();
     (await seesButton("Give it to", pop)).click();
     await waitFor(() => [...document.querySelectorAll(".banner.sensitive")].some((b) => b.textContent?.includes("waiting on a team administrator") && b.textContent.includes("(it waits)")), "the waiting sentence");
     expect(row.visibility).toBe("private");
@@ -233,7 +233,7 @@ describe("sharing a sensitive session", () => {
     const h = await signedIn({ sensitiveSharing: "ask" });
     const row = h.plane.seed(ME, { title: "Ann's record", visibility: "private", sensitive: BY_CALL });
     await openSession("Ann's record");
-    const group = await waitFor(() => document.querySelector<HTMLElement>('[aria-label="Shared with"]'), "the invitations");
+    const group = await waitFor(() => document.querySelector<HTMLElement>('.session-head [aria-label="Invite"]'), "the invitations");
     (await waitFor(() => button("Invite", group), "Invite")).click();
     const box = await waitFor(() => document.querySelector<HTMLElement>('[role="dialog"][aria-label="Invite somebody"]'), "the dialog");
     type(box.querySelector<HTMLInputElement>(".invite-form input")!, "Be");

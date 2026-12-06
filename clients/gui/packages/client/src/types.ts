@@ -207,6 +207,8 @@ export interface FsEntry {
   name: string;
   kind: "file" | "directory" | "other" | string;
   size: number;
+  /** When it last changed, ISO 8601 in UTC; null where the mount cannot say, absent from an older server. */
+  modified?: string | null;
   [k: string]: unknown;
 }
 

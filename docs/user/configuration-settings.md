@@ -65,8 +65,11 @@ the plane you are signed in to, without waking it. A pod adds `profile` (the pro
 models its worker profile gave it), `session` (the terms the session was created with),
 `enforced` (what the platform enforces) and the profile's per-tool rules, each named by its
 profile; a repository's own files count as on any pod, no trusted key taken from them. The
-TUI's `/settings` in a pod session, and the desktop app's **Settings** pane beside a team
-session, show the same and change none of it. A session that is asleep has nothing in
+TUI's `/settings` in a pod session shows the same and changes none of it. The desktop app's
+**Configuration** pane beside a team session shows the keys, for administrators and support,
+in three groups (the model and its provider, the organisation's policy, the runtime), the
+key as set or not set; its per-tool rules are on the **Tools** pane, beside the tools they
+name. A session that is asleep has nothing in
 force: open it, and ask again.
 
 Secrets are masked everywhere. `troupe-daemon config` takes the same arguments but `pull`,

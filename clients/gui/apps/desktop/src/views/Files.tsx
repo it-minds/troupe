@@ -2,15 +2,20 @@
 // table, so this is confined to exactly what the agent can see: there is no separate file
 // API and no way to climb out of a mount.
 //
-// A file opens in the code editor (troupe #1351), a page of its own framed beside the list:
-// served by the plane's artifacts host in a browser, and from the app's own files in its
-// window, sandboxed either way and granted nothing but its scripts. It reads and saves only
+// Above the list, what the session published: its artifacts on the plane, from
+// `artifact.list` narrowed to the session, asked again as the session publishes one. The
+// list says each entry's size and when it last changed. A file chosen in it opens to read
+// in a dialog that takes the stage (`FileViewer`), read-only.
+//
+// Edit at the viewer's head opens it in the code editor (troupe #1351), a page of its own
+// framed beside the list: served by the plane's artifacts host in a browser, and from the
+// app's own files in its window, sandboxed either way and granted nothing but its scripts. It reads and saves only
 // by asking this view over the bridge (`ViewBridge` with `files`), which reads with
 // `fs.read` and saves with `fs.upload` held to the hash that read gave, so the frame never
 // holds a token. A save over a change made in the session meanwhile is refused, and the
 // file as it is now is shown here beside the editor, where the person keeps theirs, takes
-// the file's, or copies theirs; nothing is merged. Where there is no editor to frame, a file
-// is shown as text, read-only, and this says why.
+// the file's, or copies theirs; nothing is merged. Where there is no editor to frame, the
+// viewer is all there is.
 //
 // The listing refreshes on `fs_changed`, which is the same feed the transcript folds, and
 // the editor is told of each, so a file open in it with no unsaved edits reloads and one
@@ -18,10 +23,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
-import { ViewBridge, errorText, uploadConflict } from "@troupe/client";
-import type { EditorFile, EditorKey, EditorSaved, FsConflict, FsEntry, SessionView } from "@troupe/client";
+import { ViewBridge, bytes, errorText, uploadConflict } from "@troupe/client";
+import type { Artifact, EditorFile, EditorKey, EditorSaved, FsConflict, FsEntry, OwnPlane, SessionView } from "@troupe/client";
 import { copyText } from "../clipboard";
-import { Loading } from "./bits";
+import { show } from "./Artifacts";
+import { Loading, When } from "./bits";
+import { FileViewer, notText } from "./FileViewer";
 import { inTheApp } from "./ViewFrame";
 
 /** Past this a file opens read-only: a refused save's answer carries no more of the file's text. */
@@ -39,7 +46,7 @@ export function readOnlyWhy(file: { path: string; content: string; size: number 
   if (!checked) return "This session's server does not hold a save to what was read, so its files open read-only here.";
   if (file.path.startsWith("scratch:/")) return "The scratchpad is written by the agents' show, so it opens read-only.";
   if (file.size > EDITABLE_BYTES) return "Past 1 MiB a file opens read-only: a change made to it in the session meanwhile could not be shown beside yours.";
-  if (file.content.includes("\u0000") || file.content.includes("�")) return "This file is not text, so it opens read-only.";
+  if (notText(file.content)) return "This file is not text, so it opens read-only.";
   return null;
 }
 
@@ -58,10 +65,22 @@ function shownTheme(): "light" | "dark" {
 type Refused = FsConflict & { mine: string };
 type Editor = { url: string } | { none: string } | null;
 
-export function Files({ view, readOnly = false }: { view: SessionView | null; readOnly?: boolean }): JSX.Element {
+export function Files({
+  view,
+  readOnly = false,
+  artifacts = null,
+}: {
+  view: SessionView | null;
+  readOnly?: boolean;
+  /** Where the person's artifacts are listed from: the plane, or this computer's daemon; null for neither. */
+  artifacts?: OwnPlane | null;
+}): JSX.Element {
   const [path, setPath] = useState(".");
   const [entries, setEntries] = useState<FsEntry[]>([]);
-  const [shown, setShown] = useState<{ path: string; content: string; hash: string } | null>(null);
+  const [viewing, setViewing] = useState<FsEntry | null>(null);
+  const [published, setPublished] = useState<Artifact[]>([]);
+  const [publishedAsked, setPublishedAsked] = useState(0);
+  const [notOpened, setNotOpened] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [editor, setEditor] = useState<Editor>(null);
@@ -120,6 +139,32 @@ export function Files({ view, readOnly = false }: { view: SessionView | null; re
       if (typeof d["path"] === "string") bridge.current?.fileChanged(d["path"], typeof d["hash"] === "string" ? d["hash"] : null);
     });
   }, [view, list, path]);
+
+  // What the session published, asked at mount and again each time it publishes one. A
+  // server that cannot say (signed in to no plane, Local only) leaves the section out.
+  useEffect(() => {
+    if (!view || !artifacts) {
+      setPublished([]);
+      return;
+    }
+    let live = true;
+    const session = view.sessionId;
+    artifacts.artifacts({ session_id: session }).then(
+      (l) => live && setPublished(l.artifacts.filter((a) => a.origin?.session_id === session)),
+      () => live && setPublished([]),
+    );
+    return () => {
+      live = false;
+    };
+  }, [view, artifacts, publishedAsked]);
+
+  useEffect(() => {
+    if (!view) return;
+    return view.listen((e) => {
+      const d = (e as { data?: Record<string, unknown> }).data;
+      if (e.type === "tool_call_completed" && d?.["artifact"]) setPublishedAsked((n) => n + 1);
+    });
+  }, [view]);
 
   // The frame's messages, taken only from its window.
   useEffect(() => {
@@ -184,21 +229,18 @@ export function Files({ view, readOnly = false }: { view: SessionView | null; re
     for (const p of waiting.current.splice(0)) bridge.current.openFile(p);
   };
 
-  const read = async (entry: FsEntry): Promise<void> => {
-    if (!view) return;
+  const edit = (entry: FsEntry): void => {
     setError(null);
-    if (editor && "url" in editor) {
-      setFramed(true);
-      if (bridge.current) bridge.current.openFile(entry.path);
-      else waiting.current.push(entry.path);
-      return;
-    }
-    try {
-      const file = await view.fsRead(entry.path);
-      setShown({ path: file.path, content: file.content, hash: file.hash });
-    } catch (e) {
-      setError(errorText(e));
-    }
+    setViewing(null);
+    setFramed(true);
+    if (bridge.current) bridge.current.openFile(entry.path);
+    else waiting.current.push(entry.path);
+  };
+
+  const openPublished = (a: Artifact): void => {
+    if (!artifacts) return;
+    setNotOpened(null);
+    show(artifacts, a).catch((e: unknown) => setNotOpened(`${a.title} did not open: ${errorText(e)}`));
   };
 
   const keepMine = async (r: Refused): Promise<void> => {
@@ -241,6 +283,29 @@ export function Files({ view, readOnly = false }: { view: SessionView | null; re
 
   return (
     <div className="files">
+      {published.length > 0 && (
+        <section className="published" aria-label="Published">
+          <h4>Published</h4>
+          <ul>
+            {published.map((a) => (
+              <li key={a.id}>
+                <a
+                  href={a.url}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    openPublished(a);
+                  }}
+                >
+                  {a.title}
+                </a>
+                <span className="fact">version {a.version}</span>
+                <When iso={a.published_at} />
+              </li>
+            ))}
+          </ul>
+          {notOpened && <p className="note error">{notOpened}</p>}
+        </section>
+      )}
       <div className="tree">
         <header className="crumbs">
           <code>{path === "." ? "/" : path}</code>
@@ -258,9 +323,10 @@ export function Files({ view, readOnly = false }: { view: SessionView | null; re
         <ul>
           {entries.map((e) => (
             <li key={e.path}>
-              <button className={`entry ${e.kind}`} onClick={() => (e.kind === "directory" ? void list(e.path) : void read(e))}>
+              <button className={`entry ${e.kind}`} onClick={() => (e.kind === "directory" ? void list(e.path) : setViewing(e))}>
                 <span className="name">{e.name}</span>
-                {e.kind === "file" && <span className="when">{e.size}</span>}
+                {e.kind === "file" && <span className="size">{bytes(e.size)}</span>}
+                {typeof e.modified === "string" && <When iso={e.modified} />}
               </button>
             </li>
           ))}
@@ -302,31 +368,26 @@ export function Files({ view, readOnly = false }: { view: SessionView | null; re
               </p>
             )}
           </>
-        ) : shown ? (
-          <>
-            <header>
-              <code>{shown.path}</code>
-              <span className="when" title={shown.hash}>
-                {shown.hash.slice(7, 19)}
-              </span>
-              <button className="link" onClick={() => setShown(null)}>
-                close
-              </button>
-            </header>
-            <pre>{shown.content}</pre>
-          </>
         ) : (
           <p className="note">
-            {editor === null
-              ? "Choose a file to read it."
+            {!view
+              ? "The session is not attached, so its files cannot be opened."
               : canEdit
                 ? readOnly
-                  ? "Choose a file to read it. You follow this session, so files open read-only."
-                  : "Choose a file to open it in the editor."
-                : `Choose a file to read it. Files open read-only here: ${editor.none}`}
+                  ? "Choose a file to read it. You follow this session, so its files open read-only."
+                  : "Choose a file to read it; Edit at its head opens it in the editor."
+                : "Choose a file to read it. It opens read-only here."}
           </p>
         )}
       </div>
+      {viewing && view && (
+        <FileViewer
+          view={view}
+          entry={viewing}
+          edit={canEdit && viewing.kind === "file" ? { label: readOnly ? "Open in the editor" : "Edit", open: () => edit(viewing) } : undefined}
+          onClose={() => setViewing(null)}
+        />
+      )}
     </div>
   );
 }

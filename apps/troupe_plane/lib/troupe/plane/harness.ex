@@ -737,9 +737,13 @@ defmodule Troupe.Plane.Harness do
   # came from as provenance; a pod's agent publishes over its control link instead, where
   # the plane reads the session off its own row.
   defp handle("artifact.list", params, %{user: user} = context) do
-    Artifacts.list(user, Map.take(params, ["mine", "shared", "teams", "team", "visibility"]),
-      platform_admin?: admin?(context)
-    )
+    with :ok <- listed_session(params["session_id"]) do
+      Artifacts.list(
+        user,
+        Map.take(params, ["mine", "shared", "teams", "team", "visibility", "session_id"]),
+        platform_admin?: admin?(context)
+      )
+    end
   end
 
   defp handle("artifact.put", params, %{user: user} = context),
@@ -3585,6 +3589,10 @@ defmodule Troupe.Plane.Harness do
   defp session_id_for(session_id) do
     with :ok <- shaped(session_id), do: {:ok, session_id}
   end
+
+  # A list narrowed to one session names it as ours are shaped, or is refused.
+  defp listed_session(nil), do: :ok
+  defp listed_session(session_id), do: shaped(session_id)
 
   defp shaped(session_id) do
     if SessionId.valid?(session_id),

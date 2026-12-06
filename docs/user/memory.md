@@ -73,7 +73,8 @@ made elsewhere meanwhile is said rather than overwritten:
   entry (below).
 - **The desktop app**: *Memory* in the rail (below), read from the plane the app is signed
   in to, or through this computer's daemon and its sign-in when the app is not. A session's
-  *Instructions* pane lists it as *Your memory* and opens *Memory* for it.
+  *Instructions* pane lists it under *Yours*, with every other layer its prompt reads and
+  when each is picked up, and opens *Memory* for it.
 - **The console**, under *Your own* on *Memory*: a change is previewed line by line before it
   is saved.
 

@@ -1,7 +1,8 @@
 // Inviting a person into a session by name (troupe #765). The owner's head: a picker of the
 // people the plane says may be invited, observe or control, the invitation sent to the plane
-// for a pod session and to the daemon for a private one, whom it is shared with named, a
-// refusal said in its words, and each invitation taken back. The invitee's list: a pod
+// for a pod session and to the daemon for a private one, and a refusal said in its words.
+// The backstage's Shared with tab (troupe #1470): everyone who may open it, each invitation
+// changed and taken back there and not in the head. The invitee's list: a pod
 // session marked with who invited them, somebody's private session listed as shared with
 // them and read from its sealed copy through this computer's daemon, and a session open
 // under an invitation closed with a sentence as soon as the plane says it was taken back.
@@ -13,7 +14,7 @@ import { App } from "../src/App";
 import { FakeDaemon } from "../../../packages/client/test/support/daemon.js";
 import { startHarness } from "../../../packages/client/test/support/harness.js";
 import type { Harness } from "../../../packages/client/test/support/harness.js";
-import { button, render, sees, startOnTheList, type, waitFor } from "./support";
+import { button, render, sees, seesButton, sharedWithPane, startOnTheList, type, waitFor } from "./support";
 
 Element.prototype.scrollIntoView = function scrollIntoView() {};
 globalThis.WebSocket = NodeWebSocket as unknown as typeof WebSocket;
@@ -54,7 +55,10 @@ async function signedIn(): Promise<void> {
 
 const row = (text: string): HTMLButtonElement | undefined =>
   [...document.querySelectorAll<HTMLButtonElement>("button.row")].find((b) => b.textContent?.includes(text));
-const shared = (): HTMLElement | null => document.querySelector<HTMLElement>('[aria-label="Shared with"]');
+const shared = (): HTMLElement | null => document.querySelector<HTMLElement>('.session-head [aria-label="Invite"]');
+/** The Shared with table's row for a person, by the name in its first cell. */
+const person = (pane: HTMLElement, name: string): HTMLTableRowElement | undefined =>
+  [...pane.querySelectorAll<HTMLTableRowElement>("tbody tr")].find((r) => r.cells[0]?.textContent === name);
 const dialog = (): HTMLElement | null => document.querySelector<HTMLElement>('[role="dialog"][aria-label="Invite somebody"]');
 
 /** Opens the invitation from the head: it comes up in a dialog, never inside the head. */
@@ -77,8 +81,8 @@ async function invite(person: string, pick: string, role: "observe" | "control")
 }
 
 describe("the owner of a session", () => {
-  it("invites somebody into a pod session from a picker, sees whom it is shared with, and takes it back", async () => {
-    harness.plane.seed(ME, { id: "s-pod-1", title: "billing fix" });
+  it("invites somebody into a pod session from a picker, sees everyone who may open it in Shared with, changes one and takes one back", async () => {
+    harness.plane.seed(ME, { id: "s-pod-1", title: "billing fix", visibility: "team" });
     await signedIn();
     unmount = render(<App />).unmount;
     (await waitFor(() => row("billing fix"), "the pod session's row")).click();
@@ -86,15 +90,34 @@ describe("the owner of a session", () => {
     await invite("Be", "Bea", "observe");
     await waitFor(() => harness.plane.invitations.get("s-pod-1")?.get("bea@example.com"), "the invitation at the plane");
     expect(harness.plane.invitations.get("s-pod-1")!.get("bea@example.com")!.role).toBe("observe");
-    await waitFor(() => shared()?.textContent?.includes("Shared with Bea (follows)"), "whom it is shared with, named");
-
     // Ben is offered, and Bea, who is in already, is not.
     await invite("Be", "Ben", "control");
-    await waitFor(() => shared()?.textContent?.includes("Ben (steers)"), "Ben steering it");
+    await waitFor(() => harness.plane.invitations.get("s-pod-1")?.get("ben@example.com"), "Ben's invitation at the plane");
+    // The head names nobody: whom it is shared with is the tab's.
+    expect(shared()!.textContent).not.toContain("Bea");
 
-    button("Remove Bea", shared()!)!.click();
+    const pane = await sharedWithPane();
+    expect([...pane.querySelectorAll("thead th")].map((th) => th.textContent)).toEqual(["Who", "Can", "Through", ""]);
+    const owner = await waitFor(() => person(pane, "you"), "the owner's row");
+    expect(owner.cells[1]!.textContent).toBe("own it");
+    const team = await waitFor(() => person(pane, "everyone on the core team"), "the team's row");
+    expect(team.cells[2]!.textContent).toBe("the session opens for its team");
+    await seesButton("Only me again", team);
+    const bea = await waitFor(() => person(pane, "Bea"), "Bea's row");
+    expect(bea.cells[1]!.textContent).toBe("follow it");
+    expect(bea.cells[2]!.textContent).toMatch(/^invited by you, /);
+    const ben = await waitFor(() => person(pane, "Ben"), "Ben's row");
+    expect(ben.cells[1]!.textContent).toBe("steer it");
+    expect([...pane.querySelectorAll(".levels dt")].map((dt) => dt.textContent)).toEqual(["Follow", "Steer", "Own"]);
+
+    // Change is the invitation again at the other level.
+    (await seesButton("Change to steer", bea)).click();
+    await waitFor(() => harness.plane.invitations.get("s-pod-1")?.get("bea@example.com")?.role === "control" || null, "Bea steering it at the plane");
+    await waitFor(() => person(pane, "Bea")?.cells[1]?.textContent === "steer it" || null, "Bea's row saying so");
+
+    (await waitFor(() => person(pane, "Bea")?.querySelector<HTMLButtonElement>('button[aria-label="Remove Bea"]'), "Remove Bea")).click();
     await waitFor(() => !harness.plane.invitations.get("s-pod-1")?.has("bea@example.com"), "the invitation taken back at the plane");
-    await waitFor(() => !shared()?.textContent?.includes("Bea"), "Bea no longer named");
+    await waitFor(() => person(pane, "Bea") === undefined || null, "Bea no longer listed");
   });
 
   it("opens the invitation in a dialog, not inside the session's head, and Escape or the scrim closes it", async () => {
@@ -145,9 +168,11 @@ describe("the owner of a session", () => {
     await waitFor(() => daemon.invited.get(mine.id)?.some((p) => p.subject === "bea@example.com"), "the invitation made by the daemon");
     // Not at the plane directly: the key is this computer's to hand over.
     expect(harness.plane.invitations.get(mine.id)).toBeUndefined();
-    await waitFor(() => shared()?.textContent?.includes("Shared with bea@example.com (follows)"), "whom it is shared with");
+    const pane = await sharedWithPane();
+    const bea = await waitFor(() => person(pane, "bea@example.com"), "whom it is shared with");
+    expect(bea.cells[1]!.textContent).toBe("follow it");
 
-    button("Remove bea@example.com", shared()!)!.click();
+    bea.querySelector<HTMLButtonElement>('button[aria-label="Remove bea@example.com"]')!.click();
     await waitFor(() => daemon.rekeyed.includes(mine.id), "the daemon re-keyed it forward");
   });
 });

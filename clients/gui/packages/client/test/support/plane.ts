@@ -2338,6 +2338,10 @@ export class FakePlane {
       // answer carries what a file holds.
       case "artifact.list": {
         const enabled = this.opts.artifactsEnabled ?? true;
+        const session = params["session_id"];
+        if (session !== undefined && !(typeof session === "string" && /^\d{8}T\d{6}-[A-Za-z0-9_-]{6}$/.test(session))) {
+          return { error: { code: -32602, message: "invalid_params", data: { field: "session_id", reason: "not a session id" } } };
+        }
         const rows = enabled
           ? [...this.artifacts.values()]
               .filter((a) => this.mayRead(a, subject))
@@ -2346,6 +2350,7 @@ export class FakePlane {
               .filter((a) => params["teams"] !== true || (readersOf(a).length > 0 && (this.forThem(a, subject) || this.opts.admin?.role(subject) === "platform_admin")))
               .filter((a) => typeof params["team"] !== "string" || readersOf(a).includes(params["team"]))
               .filter((a) => typeof params["visibility"] !== "string" || a.visibility === params["visibility"])
+              .filter((a) => session === undefined || a.origin.session_id === session)
               .map((a) => this.artifactJson(a, subject))
               .sort((x, y) => String(y["published_at"]).localeCompare(String(x["published_at"])))
           : [];
@@ -3034,7 +3039,8 @@ export class FakePlane {
       terms: null,
       reviewed_by: row.reviewed_by,
       reviewed_at: row.reviewed_by ? new Date().toISOString() : null,
-      your_role: row.owner === subject ? "owner" : "collaborator",
+      // Somebody invited to follow it reads it; anybody else here may steer it.
+      your_role: row.owner === subject ? "owner" : this.invitations.get(row.id)?.get(subject)?.role === "observe" ? "viewer" : "collaborator",
       bundle_version: row.bundle_version,
       bundle_channel: "stable",
       bundle_current: this.bundleCurrent.get(row.profile) ?? 3,

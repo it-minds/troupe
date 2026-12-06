@@ -2962,12 +2962,23 @@ defmodule Troupe.Gateway.Dispatch do
       "path" => Workspace.relative(workspace, path),
       "name" => Path.basename(path),
       "kind" => kind_of(stat),
-      "size" => size_of(stat)
+      "size" => size_of(stat),
+      "modified" => modified_of(stat)
     }
   end
 
   defp size_of({:ok, %File.Stat{size: size}}), do: size
   defp size_of(_stat), do: 0
+
+  # When it last changed, ISO 8601 in UTC; null where the mount cannot say.
+  defp modified_of({:ok, %File.Stat{mtime: mtime}}) when is_integer(mtime) do
+    case DateTime.from_unix(mtime) do
+      {:ok, at} -> DateTime.to_iso8601(at)
+      {:error, _reason} -> nil
+    end
+  end
+
+  defp modified_of(_stat), do: nil
 
   defp kind_of({:ok, %File.Stat{type: :directory}}), do: "directory"
   defp kind_of({:ok, %File.Stat{type: :regular}}), do: "file"

@@ -442,6 +442,8 @@ export interface ArtifactFilter {
   shared?: boolean;
   /** Only the teams' own: those of the teams the caller is in or administers. */
   teams?: boolean;
+  /** Only those this session published (`origin.session_id`), beside any of the others. */
+  session_id?: string;
 }
 
 /** Whether a team owns it, which its members read whatever it is for. */

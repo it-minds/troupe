@@ -1,6 +1,7 @@
 // Your own MCP servers as one session on this computer has them: a line under the
 // session's head saying how each stands there, and, opened, what to do about one that
-// has failed, wants you signed in, or was added after the session began.
+// has failed, wants you signed in, or was added after the session began. The backstage's
+// Tools pane draws the same list, always open, under Connected MCP servers.
 //
 // The daemon says (`mcp.list` with the session's id): `ready`, `connecting`, `error`,
 // `pending` (the workspace's question is unanswered: it waits in the transcript),
@@ -52,15 +53,19 @@ export function SessionServers({
   sessionId,
   workspace,
   onManage,
+  listed = false,
 }: {
   daemon: DaemonClient;
   sessionId: string;
   workspace: string | null;
   /** Open Tools and skills, where servers are added and changed. */
   onManage?: (() => void) | undefined;
+  /** Drawn as a list always open, in the backstage's Tools pane, rather than as the head's line. */
+  listed?: boolean;
 }): JSX.Element | null {
   const [servers, setServers] = useState<LocalServer[] | null>(null);
-  const [open, setOpen] = useState(false);
+  const [toggled, setOpen] = useState(false);
+  const open = listed || toggled;
   const [busy, setBusy] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
 
@@ -82,6 +87,7 @@ export function SessionServers({
     };
   }, [read]);
 
+  if (listed && servers?.length === 0) return <p className="note">No MCP server of yours in this session.</p>;
   if (!servers || servers.length === 0) return null;
 
   const act = async (what: string, run: () => Promise<string>): Promise<void> => {
@@ -112,19 +118,21 @@ export function SessionServers({
   const trouble = servers.filter((s) => !s.disabled && s.state !== "ready").length;
 
   return (
-    <div className="session-servers" role="region" aria-label="Your servers in this session">
-      <button className="link" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        Servers:{" "}
-        {servers.map((s) => {
-          const { glyph } = standing(s);
-          return (
-            <span key={s.name} className="mono micro">
-              {glyph} {s.name}{" "}
-            </span>
-          );
-        })}
-        {trouble > 0 && <span className="micro">({trouble} need you)</span>}
-      </button>
+    <div className={listed ? "session-servers listed" : "session-servers"} role="region" aria-label={listed ? "Your servers, connected" : "Your servers in this session"}>
+      {!listed && (
+        <button className="link" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+          Servers:{" "}
+          {servers.map((s) => {
+            const { glyph } = standing(s);
+            return (
+              <span key={s.name} className="mono micro">
+                {glyph} {s.name}{" "}
+              </span>
+            );
+          })}
+          {trouble > 0 && <span className="micro">({trouble} need you)</span>}
+        </button>
+      )}
       {open && (
         <ul className="session-servers-list">
           {servers.map((s) => {

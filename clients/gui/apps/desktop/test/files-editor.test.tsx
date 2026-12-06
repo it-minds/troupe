@@ -1,5 +1,6 @@
 // The Files view frames the code editor (troupe #1351) and answers its file methods over the
-// bridge: a file chosen in the list opens in the frame, read with `fs.read`; a save goes with
+// bridge: a file chosen in the list opens in the viewer, whose Edit opens it in the frame,
+// read with `fs.read`; a save goes with
 // the hash that read gave; a save over the agent's change is refused, and the file as it is
 // now is shown beside the editor with Keep mine, Take the file's and Copy mine; an `fs_changed`
 // is passed on; a follower's files open read-only. No page loads in jsdom's frame, so the
@@ -48,8 +49,11 @@ async function open(): Promise<{ view: SessionView; session: Session }> {
 }
 
 // The editor's half: what the frame posts, and what it is sent.
-async function frame(): Promise<{ win: Window; got: any[]; ask: (method: string, params: Record<string, unknown>) => Promise<any>; notify: (method: string, params?: Record<string, unknown>) => void }> {
+async function frame(into = "Edit"): Promise<{ win: Window; got: any[]; ask: (method: string, params: Record<string, unknown>) => Promise<any>; notify: (method: string, params?: Record<string, unknown>) => void }> {
   (await waitFor(() => button("notes.md"), "the file in the list")).click();
+  const viewer = await waitFor(() => document.querySelector<HTMLElement>("[role=dialog]"), "the file's viewer");
+  (await waitFor(() => button(into, viewer), `${into} at the viewer's head`)).click();
+  await waitFor(() => !document.querySelector("[role=dialog]"), "the viewer closed for the editor");
   const el = await waitFor(() => document.querySelector<HTMLIFrameElement>("iframe.file-editor"), "the editor's frame");
   expect(el.getAttribute("sandbox")).toBe(EDITOR_SANDBOX);
   expect(el.getAttribute("src")).toMatch(/editor\/index\.html$/);
@@ -71,7 +75,7 @@ describe("the Files view's editor", () => {
   it("opens the chosen file in the frame, saves with the hash it read, and shows the agent's change beside it when a save is refused", async () => {
     const { view } = await open();
     unmount = render(<Files view={view} readOnly={false} />).unmount;
-    await sees("Choose a file to open it in the editor.");
+    await sees("Choose a file to read it; Edit at its head opens it in the editor.");
     const f = await frame();
 
     const init = await f.ask("ui/initialize", {});
@@ -135,8 +139,8 @@ describe("the Files view's editor", () => {
   it("opens a follower's files read-only and refuses their save without sending it", async () => {
     const { view } = await open();
     unmount = render(<Files view={view} readOnly={true} />).unmount;
-    await sees("You follow this session, so files open read-only.");
-    const f = await frame();
+    await sees("Choose a file to read it. You follow this session, so its files open read-only.");
+    const f = await frame("Open in the editor");
     const init = await f.ask("ui/initialize", {});
     expect(init.result.hostCapabilities[EDITOR_FILES].readOnly).toBe(true);
     const read = await f.ask(EDITOR_METHODS.read, { path: "notes.md" });
