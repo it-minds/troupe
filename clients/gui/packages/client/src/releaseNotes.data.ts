@@ -10,15 +10,87 @@ export const RELEASES: readonly ReleaseNotes[] = [
   {
     "version": "0.59.0-beta",
     "date": "2026-12-06",
-    "title": "Notifications start off, chat channels wait, and a dormant session wakes again",
-    "summary": "A fix release. Notifications on a computer start off, and choosing On is what asks the browser. Chat channels are withheld behind a plane setting until the person-facing part is redesigned. A dormant session whose workspace holds the symlinks npm writes opens again, a WorkerProfile applied to the cluster directly has its rules honoured, and three smaller things are put right.",
+    "title": "The backstage restructured with a file viewer, and notifications start off",
+    "summary": "The desktop backstage is restructured: the session card in five groups, a Shared with tab that lists everyone who may open a session, Tools with its rules, Instructions as every layer, and a Files tab that says when a file changed, lists what the session published, and opens a file to read on the whole stage. Notifications on a computer start off, and choosing On is what asks the browser. Chat channels are withheld behind a plane setting until the person-facing part is redesigned. A dormant session whose workspace holds the symlinks npm writes opens again, a WorkerProfile applied to the cluster directly has its rules honoured, and three smaller things are put right.",
     "entries": [
+      {
+        "tag": "new",
+        "headline": "A file in the backstage's Files tab opens in a read-only viewer that takes the stage",
+        "detail": "Markdown is rendered as the chat renders a reply, code is highlighted with line numbers, CSV and other text shown as written, and a file that is not text is said so. Edit at its head opens the code editor as before; Escape closes it.",
+        "refs": [
+          1471
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "A Shared with tab in the backstage lists everyone who can open a session",
+        "detail": "Its owner, its team where it opens for one, and each invited person with who invited them and when; the owner changes or removes an invitation there, and the head's Share control stays the way to add someone.",
+        "refs": [
+          1470
+        ]
+      },
+      {
+        "tag": "improved",
+        "headline": "The backstage's Files tab says each file's size in units and when it last changed",
+        "detail": "It also lists what the session published, with a link to each artifact, its version and when.",
+        "refs": [
+          1471
+        ]
+      },
+      {
+        "tag": "improved",
+        "headline": "The backstage's Tools tab shows each tool's rule beside its calls",
+        "detail": "A tool a rule names is listed even when it was never called, the rules' source is said once, and the session's connected MCP servers are listed under it.",
+        "refs": [
+          1472
+        ]
+      },
+      {
+        "tag": "improved",
+        "headline": "The backstage's Instructions tab lists every layer the session's prompt reads",
+        "detail": "They run from the agent's own definition to the skills read, and the tab says when each one picks up a change.",
+        "refs": [
+          1472
+        ]
+      },
+      {
+        "tag": "improved",
+        "headline": "The backstage's Configuration tab, once Settings, groups what is in force",
+        "detail": "into model and provider, organisation policy and runtime, says whether a key is set rather than masking it, and names a source only where it is not the profile.",
+        "refs": [
+          1472
+        ]
+      },
+      {
+        "tag": "improved",
+        "headline": "The backstage's Tasks tab lists the session's subagents",
+        "detail": "under the tasks: what each was asked, whether it is running, done, failed or stopped, and how many calls it made.",
+        "refs": [
+          1473
+        ]
+      },
       {
         "tag": "improved",
         "headline": "The homepage says what Troupe is in its first line",
         "detail": "An open-source harness for running AI agents remotely, under profiles that decide which tools and MCP servers they may use, checked on every call. The hero names the profile whose rule refused the call, an act shows an agent's tool list against its profile's rules, another what is built on Elixir, and the page carries sharing tags.",
         "refs": [
           1457
+        ]
+      },
+      {
+        "tag": "changed",
+        "headline": "The backstage's session card is in five groups",
+        "detail": "Who and when, what it runs on (the agent, the profile, the model and its configuration), who opens it and how long it lasts, what cannot be undone, and its id for support. Created says when the session was made; it used to show the last wake. The cost says \"unpriced\" where the gateway priced none of the calls instead of a zero. An owner can erase the session from the card after typing its name.",
+        "refs": [
+          1470
+        ]
+      },
+      {
+        "tag": "changed",
+        "headline": "The switch that opens every turn's working sits in the session's head",
+        "detail": "It stands beside the backstage button and the scratchpad, and the app remembers the choice for each session.",
+        "refs": [
+          1470
         ]
       },
       {
@@ -81,6 +153,12 @@ export const RELEASES: readonly ReleaseNotes[] = [
         "tag": "admin",
         "headline": "A plane that posts to chat channels today must turn `chat_channels` on after upgrading",
         "detail": "Otherwise its channels go quiet. Everything made stays.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "Two protocol additions, both backward compatible",
+        "detail": "`fs.list` entries carry `modified`, and `artifact.list` takes a `session_id` filter; an older daemon or plane answers as before and the app shows no time and no Published section.",
         "refs": []
       },
       {
