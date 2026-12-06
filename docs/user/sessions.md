@@ -237,10 +237,15 @@ stops the turn and asks whether to go on, even with every limit lifted.
 
 ## What a session used
 
-The desktop app's backstage has a **Tools** pane: each tool the session's agents called
-(the built-ins, a client's own, and each MCP server's under the server's name) with how many
-times and, where any did, how many failed; then each skill read through the `skill` tool,
-with how many times. The counts are the whole session's, its subagents' calls too, kept by
+The desktop app's backstage has a **Tools** pane: what the session's agent may do and what
+it did, in one table. Each tool the session's agents called (the built-ins, a client's own,
+and each MCP server's under the server's name) with how many times and, where any did, how
+many failed, and beside it the per-tool rules that name it: a team session's profile's, as
+the plane gives them, or for a session on this computer your configuration's. A tool a rule
+names that nobody called is listed at no calls, so a refused tool shows beside the ones
+used. Under the table, each skill read through the `skill` tool with how many times, and the
+MCP servers the session has: its profile's, with whose credential each is called, or your
+own on this computer, as the session's head lists them. The counts are the whole session's, its subagents' calls too, kept by
 the harness, so a session opened from its summary or joined late says what one followed
 from the start says, and they rise as calls end. A call the harness ended itself, by a
 cancel or a restart, is a call and not a failure. A session on a server from before the

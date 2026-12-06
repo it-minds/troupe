@@ -1,7 +1,8 @@
 // What a session's next prompt is read from (`context.get`), as layers a person reads
-// (troupe #55): the organisation's memory, a team's, a profile's chain, the person's
-// own instruction file, the repository's files and its brief, in the order the prompt
-// reads them, nearer later. The terminal UI's `/context` says the same in a line.
+// (troupe #55): the agent's definition, the organisation's memory, a team's, a profile's
+// chain, the person's own instruction file, the repository's files and its
+// `.troupe/memory.md`, in the order the prompt reads them, nearer later, and the skills its
+// agents read. The terminal UI's `/context` says the same in a line.
 //
 // The organisation's memory documents come from the plane: their source is the plane's URL
 // and when this machine fetched them, or when the session started on the platform, and they carry
@@ -148,15 +149,19 @@ export interface OwnMemoryPreview {
 
 /** One line of a session's instructions view. */
 export interface InstructionRow {
-  layer: InstructionLayer;
+  layer: InstructionLayer | "agent" | "skills";
   /** The layer, as a person reads it. */
   heading: string;
-  /** The document or file: a memory document's label, a file's path. */
+  /** The document or file: a memory document's label, a file's path short of the workspace. */
   what: string;
+  /** A file's whole path, where `what` is short of it; else null. */
+  path: string | null;
   /** Where it came from. */
   source: string;
   /** `version 5` for a memory document, the start of a file's hash, or empty. */
   version: string;
+  /** When the session picks up a change to it. */
+  read: string;
   /** Whether it reaches the prompt, and if not, why. */
   inForce: boolean;
   note: string;
@@ -175,11 +180,20 @@ const HEADINGS: Record<InstructionLayer, string> = {
   organisation: "Organisation",
   team: "Team",
   profile: "Profile",
-  person: "Your memory",
-  yours: "Your own",
+  person: "Yours",
+  yours: "Yours",
   repository: "Repository",
-  brief: "Project brief",
+  brief: "Project",
 };
+
+/**
+ * When a change reaches the session. The memory documents and the files are read as each
+ * turn begins: a save on the plane, or an edit on disk, is in the next turn's prompt. The
+ * agent's definition is read as the session starts; a skill each time an agent asks for it.
+ */
+export const NEXT_TURN = "next turn";
+export const AT_START = "at session start";
+export const WHEN_ASKED = "when an agent asks for it";
 
 function memorySource(from: InstructionsContext["memory_from"]): string {
   if (!from || !from.source) return "the plane";
@@ -212,31 +226,95 @@ function shortHash(hash: string | null | undefined): string {
 
 function noteOf(f: InstructionFile): string {
   if (f.reason) return f.reason;
-  if (f.status === "trimmed") return `${f.trimmed ?? 0} characters cut`;
+  if (f.status === "trimmed") return f.scope === "brief" ? `trimmed: ${f.trimmed ?? 0} characters cut` : `${f.trimmed ?? 0} characters cut`;
   if (f.status === "dropped") return "left out: the budget was spent on nearer files";
   if (f.status === "absent") return "absent";
   if (f.status === "disabled") return "off";
+  if (f.scope === "brief" && f.status === "whole") return "whole";
   return f.applies ?? "";
 }
 
+/** The directory a path is in, either separator. */
+const dirOf = (path: string): string => path.replace(/[\\/][^\\/]*$/, "");
+
+/** `path` from `base` on, where it lies under it; else null. */
+function under(base: string | null, path: string): string | null {
+  if (!base) return null;
+  const rest = path.slice(base.length);
+  return path.startsWith(base) && /^[\\/]/.test(rest) ? rest.slice(1) : null;
+}
+
 /**
- * Every layer in force for the session, in the order its prompt reads them: the
- * organisation's, a team's and a worker profile's memory, the person's own memory, then
- * their own file, the repository's and the brief. A file found and not read stays listed,
- * saying why, so nobody looks for one that never reached the prompt.
+ * Where the repository's files are written from: the root's own file's directory, else
+ * the directory that holds the project's `.troupe/memory.md`; and the person's own
+ * directory, their file's.
  */
-export function instructionLayers(context: InstructionsContext): InstructionRow[] {
-  return context.files.map((f) => {
+function bases(files: InstructionFile[]): { repository: string | null; yours: string | null } {
+  const root = files.find((f) => f.scope === "root" && !f.imported_by);
+  const brief = files.find((f) => f.scope === "brief");
+  const own = files.find((f) => f.scope === "user" && !f.imported_by);
+  return {
+    repository: root ? dirOf(root.path) : brief ? dirOf(dirOf(brief.path)) : null,
+    yours: own ? dirOf(own.path) : null,
+  };
+}
+
+/** The skills an agent of the session read, each with how many times; none yet, said. */
+export function skillsWords(skills: ReadonlyArray<{ name: string; calls: number }>): string {
+  if (skills.length === 0) return "none yet";
+  return skills.map((s) => `${s.name}, read ${s.calls === 1 ? "once" : `${s.calls} times`}`).join("; ");
+}
+
+/**
+ * Every layer of the session's prompt, in the order it reads them: the agent's own
+ * definition first, then the organisation's, a team's and a worker profile's memory
+ * documents, the person's own, their own file, the repository's files and the project's
+ * `.troupe/memory.md`, and last the skills its agents read, which reach the conversation
+ * as they ask for them. A file found and not read stays listed, saying why, so nobody looks
+ * for one that never reached the prompt. A file is written short of the repository (or of
+ * the person's own directory), its whole path kept beside. The agent is named where the
+ * session says which; neither `context.get` nor `instructions_loaded` carries its
+ * definition's version, so its row has none.
+ */
+export function instructionLayers(context: InstructionsContext, session: { agent?: string | null; skills?: ReadonlyArray<{ name: string; calls: number }> } = {}): InstructionRow[] {
+  const base = bases(context.files);
+  const files = context.files.map((f): InstructionRow => {
     const layer = layerOf(f.scope);
     const memory = MEMORY.has(f.scope);
+    const short = memory ? null : under(f.scope === "user" ? base.yours : base.repository, f.path);
     return {
       layer,
       heading: HEADINGS[layer],
-      what: memory ? (f.label ?? f.path) : f.path,
+      what: memory ? (f.label ?? f.path) : (short ?? f.path),
+      path: short === null ? null : f.path,
       source: memory ? memorySource(context.memory_from) : fileSource(f),
       version: memory ? `version ${f.version ?? "?"}` : shortHash(f.hash),
+      read: NEXT_TURN,
       inForce: ["whole", "trimmed"].includes(f.status) || (memory && f.status !== "skipped"),
       note: noteOf(f),
     };
   });
+  const agent: InstructionRow = {
+    layer: "agent",
+    heading: "Agent",
+    what: session.agent ?? "the session's agent",
+    path: null,
+    source: "",
+    version: "",
+    read: AT_START,
+    inForce: true,
+    note: "its definition",
+  };
+  const skills: InstructionRow = {
+    layer: "skills",
+    heading: "Skills read",
+    what: skillsWords(session.skills ?? []),
+    path: null,
+    source: "",
+    version: "",
+    read: WHEN_ASKED,
+    inForce: true,
+    note: "",
+  };
+  return [agent, ...files, skills];
 }
