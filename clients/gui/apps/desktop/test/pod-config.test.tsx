@@ -1,5 +1,5 @@
 // A team session says what is in force in it on its pod (troupe #655's follow-up): its
-// Settings pane asks the pod `config.get` naming the session, over the session's own
+// Configuration pane asks the pod `config.get` naming the session, over the session's own
 // connection, and lists each key something set and each rule with where it came from — the
 // worker profile, the platform, the session's terms, the repository's file — and offers
 // nothing to change. A session on this computer has no such pane: its settings are the
@@ -56,7 +56,7 @@ describe("a team session's settings", () => {
       "the team session's row",
     );
     row.click();
-    (await showBackstage(), await waitFor(() => button("Settings", backstage()), "the Settings tab")).click();
+    (await showBackstage(), await waitFor(() => button("Configuration", backstage()), "the Configuration tab")).click();
 
     await sees("In force in this session on the platform");
     const pane = (): HTMLElement => backstage();
@@ -101,7 +101,7 @@ describe("a team session's settings, for someone who may only watch it", () => {
 });
 
 describe("a session on this computer", () => {
-  it("has no settings pane: its settings are the computer's", async () => {
+  it("has no Configuration pane: its settings are the computer's", async () => {
     daemon.seed("/home/alice/notes");
     localStorage.setItem("troupe.pref.localOnly", "yes");
     unmount = render(<App />).unmount;
@@ -113,7 +113,7 @@ describe("a session on this computer", () => {
     row.click();
     await showBackstage();
     await waitFor(() => button("Files", backstage()), "the session's panes");
-    expect(button("Settings", backstage())).toBeNull();
+    expect(button("Configuration", backstage())).toBeNull();
   });
 });
 

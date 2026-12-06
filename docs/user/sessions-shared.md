@@ -14,7 +14,10 @@ Everybody in the session sees whom it is shared with.
 
 - **In the desktop app**, open the session and choose *Invite* in its head. Start typing a
   name or an email and pick the person, choose *Follow it* or *Steer it*, and *Invite*.
-  *Shared with* then names them with what they may do, and *Remove* takes it back.
+  The **Shared with** tab in the session's backstage (its head's ⋯) lists everyone who may
+  open it: you, the team where it is the team's, and each person invited, with what they may
+  do, who invited them and when. There *Change* lets them steer instead of follow, or the
+  other way, and *Remove* takes it back.
 - **In the terminal**, `/invite bea@example.com` invites Bea to follow the session,
   `/invite bea@example.com control` to steer it, `/invite` alone says whom it is shared
   with, and `/uninvite bea@example.com` takes it back
@@ -56,7 +59,7 @@ Invitations stay as they are either way, and somebody both invited and on the te
 whichever of the two lets them do more.
 
 - **In the desktop app**, open the session's backstage (its head's ⋯) and choose **Give it to
-  the eng team** in its card, or **Only me again** on one the team has. The list and the head say *only you* in place
+  the eng team** in its **Shared with** tab, or **Only me again** on one the team has. The list and the head say *only you* in place
   of *Team* while it is yours alone, and *Team* again once it is the team's.
 - **In the terminal**, `/share team` gives it to the team, `/share me` takes it back, and
   `/share` alone says whose it is; the status line says *only you* while it is yours alone.

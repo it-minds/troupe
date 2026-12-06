@@ -1469,8 +1469,10 @@ main {
   flex-direction: column;
   gap: 2px;
 }
-/* The head's ⋯ while the backstage is open. */
-.session .backstage-switch[aria-pressed="true"] {
+/* The head's ⋯ while the backstage is open, and the reader's switches beside it (every
+   turn's working open, the scratchpad) while they are on. */
+.session .backstage-switch[aria-pressed="true"],
+.session .head-switch[aria-pressed="true"] {
   color: var(--text-primary);
   background: var(--bg-raised);
 }
@@ -2706,48 +2708,9 @@ details.advanced > summary {
   font: var(--t-micro);
   color: var(--text-secondary);
 }
-.backstage .card-line {
-  margin: 2px 0 0;
-  padding: 0 var(--space-4);
-  font: var(--t-ui-small);
-  color: var(--text-secondary);
-}
-.backstage .switches {
-  padding: var(--space-1) var(--space-4);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-4);
-}
-.backstage .switch-word {
-  min-height: 32px;
-  padding: 4px 0;
-  border: none;
-  background: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font: var(--t-ui-small);
-  color: var(--text-secondary);
-  text-align: left;
-}
-.backstage .switch-word:hover:not(:disabled),
-.backstage .switch-word[aria-pressed="true"] {
-  filter: none;
-  color: var(--text-primary);
-}
-.backstage .switch-word .tick {
-  flex: none;
-  width: 10px;
-  height: 10px;
-  border: var(--bw-hairline) solid var(--text-secondary);
-}
-.backstage .switch-word[aria-pressed="true"] .tick {
-  background: var(--running-solid);
-  border-color: var(--running-solid);
-}
 .backstage .card-more {
   align-self: flex-start;
-  margin: 0 var(--space-4) var(--space-3);
+  margin: var(--space-1) var(--space-4) var(--space-3);
   font: var(--t-ui-small);
   font-weight: 600;
 }
@@ -2756,6 +2719,31 @@ details.advanced > summary {
 }
 .backstage .card-more[aria-expanded="true"]::after {
   content: " ▴";
+}
+/* The card's facts in groups, each under a small heading. */
+.backstage .card-facts {
+  border-top: var(--bw-hairline) solid var(--border-hairline);
+}
+.backstage .card .card-group {
+  gap: 0;
+}
+.backstage .card-group h4 {
+  margin: 0;
+  padding: var(--space-3) var(--space-4) 0;
+  font: var(--t-micro);
+  font-weight: 600;
+  letter-spacing: var(--tracking-micro);
+  text-transform: uppercase;
+  color: var(--running-fg);
+}
+.backstage .card-group .pairs {
+  border-top: none;
+}
+/* What a fact means, under it: a lifespan, the configuration. */
+.backstage .pairs dd.fact-line {
+  grid-column: 2;
+  font: var(--t-micro);
+  color: var(--text-muted);
 }
 /* A fact, and under its value the actions that change it: one row. */
 .backstage .pairs {
@@ -2829,6 +2817,41 @@ details.advanced > summary {
   padding: var(--space-3) var(--space-4);
   border-top: var(--bw-hairline) solid var(--border-hairline);
 }
+/* SharedWith: who may open the session, the table's action column a column of links, and
+   under it what each level lets a person do. */
+.backstage .shared-with .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+}
+.backstage .shared-with h4 {
+  margin: var(--space-2) 0 0;
+  font: var(--t-micro);
+  font-weight: 600;
+  letter-spacing: var(--tracking-micro);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.backstage .shared-with .levels {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.backstage .shared-with .levels div {
+  display: grid;
+  grid-template-columns: 4.5em minmax(0, 1fr);
+  gap: var(--space-3);
+  font: var(--t-ui-small);
+}
+.backstage .shared-with .levels dt {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.backstage .shared-with .levels dd {
+  margin: 0;
+  color: var(--text-body);
+}
 /* Side by side: the backstage does not scroll as one; each deck scrolls on its own, so a
    long pane does not carry the card away. The card's column is too narrow for a row, so
    its term stands over its value. */
@@ -2849,7 +2872,8 @@ details.advanced > summary {
 .backstage[data-decks="two"] .pair {
   grid-template-columns: minmax(0, 1fr);
 }
-.backstage[data-decks="two"] .pairs dd.acts {
+.backstage[data-decks="two"] .pairs dd.acts,
+.backstage[data-decks="two"] .pairs dd.fact-line {
   grid-column: 1;
 }
 /* The running order: done is struck through, the one in progress is lit along its
@@ -5067,9 +5091,10 @@ details.advanced > summary {
   .app.narrow main .run-actions > button.link {
     min-height: var(--touch-target);
   }
-  /* The session head on a phone keeps the way back, the title, the status, Invite and ⋯;
-     who it is shared with by name is in Invite's dialog. */
-  .session-head .invites .shared {
+  /* The session head on a phone keeps the way back, the title, the status, Invite, the
+     scratchpad while it has a document, and ⋯; the fold gives way, and /detail in the
+     composer is how a phone reader opens every turn's working. */
+  .session-head .head-switch.fold {
     display: none;
   }
   .screen-head,

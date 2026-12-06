@@ -10,7 +10,8 @@ exits ([command reference](cli-reference.md)). A session you erase reads
 erased at the plane too and goes from your machine once the key is gone; erased elsewhere,
 the copy on your machine goes the next time your client signs your daemon in. Erasing one
 on your machine needs that sign-in: without it the daemon erases nothing and says which
-plane it is sealed at.
+plane it is sealed at. In the desktop app the owner erases a session with **Erase this
+session** in its backstage's card, under *Cannot be undone*, once they have typed its name.
 
 A session on your machine whose agent cannot read something in its log does not wake: the
 message you send is refused with what the agent raised. You can wake it anyway, with `w` in

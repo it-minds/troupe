@@ -1,6 +1,7 @@
 // A session's owner gives it to the team, or takes it back, after it started (troupe #1169).
-// The session's backstage offers "Give it to the core team" on one only its owner opens and "Only me
-// again" on one the team's, to its owner alone; the head's mark follows the log's
+// The backstage's Shared with tab offers "Give it to the core team" on one only its owner opens and
+// "Only me again" on one the team's, to its owner alone; the card's Opens row says whom it
+// opens for and offers nothing; the head's mark follows the log's
 // `session_visibility_changed` at once, and a refusal shows in the view's banner. /share
 // in the palette does the same. The app rendered, the fakes on real sockets.
 
@@ -9,7 +10,7 @@ import { WebSocket as NodeWebSocket } from "ws";
 import { App } from "../src/App";
 import { startHarness } from "../../../packages/client/test/support/harness.js";
 import type { Harness } from "../../../packages/client/test/support/harness.js";
-import { button, cardRow, render, says, seesButton, sessionCard, startOnTheList, type, waitFor } from "./support";
+import { button, cardRow, render, says, seesButton, sharedWithPane, startOnTheList, type, waitFor } from "./support";
 
 Element.prototype.scrollIntoView = function scrollIntoView() {};
 globalThis.WebSocket = NodeWebSocket as unknown as typeof WebSocket;
@@ -31,8 +32,8 @@ async function open(text: string): Promise<HTMLElement> {
   return waitFor(() => document.querySelector<HTMLElement>(".session-head"), "the session");
 }
 
-/** The backstage's session card, open on its details: where the session's own actions are. */
-const menu = sessionCard;
+/** The backstage's Shared with tab: where giving it to the team and taking it back are. */
+const menu = sharedWithPane;
 
 async function run(command: string): Promise<void> {
   const composer = await waitFor(() => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]'), "the composer");
@@ -83,15 +84,17 @@ describe("a team session", () => {
 
     const opens = await cardRow("Opens");
     await waitFor(() => opens.querySelector("dd")?.textContent === "for only you and the people you invited", "whom it opens for");
+    // The card says it; the actions are the Shared with tab's.
+    expect(opens.querySelectorAll("button")).toHaveLength(0);
     const give = await seesButton("Give it to the core team", await menu());
-    expect(give.textContent).toContain("Everyone on the core team can open it, and steer it where the team allows");
+    expect(give.title).toBe("Everyone on the core team can open it, and steer it where the team allows");
     give.click();
     await waitFor(() => mark() === "Team", "the team's mark");
     expect(sketch.visibility).toBe("team");
     await waitFor(() => says("Ada gave this session to the team: everyone on it can open it"), "the log's line");
 
     const back = await seesButton("Only me again", await menu());
-    expect(back.textContent).toContain("Only you and the people you invited can open it");
+    expect(back.title).toBe("Only you and the people you invited can open it");
     back.click();
     await waitFor(() => mark() === "only you", "the only-you mark again");
     expect(sketch.visibility).toBe("private");
@@ -127,9 +130,10 @@ describe("a team session", () => {
     await open("Bob's migration");
     await waitFor(() => mark() === "Team", "the team's mark");
 
-    const pop = await menu();
     const opens = await cardRow("Opens");
     await waitFor(() => opens.querySelector("dd")?.textContent === "for everyone on its team", "whom it opens for");
+    const pop = await menu();
+    await waitFor(() => pop.textContent?.includes("everyone on the core team") || null, "the team's row");
     expect(button("Only me again", pop)).toBeNull();
     expect(button("Give it to the core team", pop)).toBeNull();
 

@@ -34,6 +34,7 @@ import {
   TroupeRpcError,
   withEarlier,
 } from "@troupe/client";
+import { keepDetail } from "./frames";
 import { storedLocalOnly } from "./mode";
 import { ownTriggerSource } from "./views/OwnTriggers";
 import type { OwnTriggerSource } from "./views/OwnTriggers";
@@ -368,7 +369,8 @@ export function useMarks(store: FleetStore, auth: AuthSession | null, daemon: Da
     },
     [store, where],
   );
-  // Erased where it runs, and out of the list at once: an erased session is listed nowhere.
+  // Erased where it runs, and out of the list at once: an erased session is listed nowhere,
+  // and this browser forgets how its turns were folded.
   const erase = useCallback(
     async (row: FleetRow) => {
       await where<unknown>(
@@ -376,6 +378,7 @@ export function useMarks(store: FleetStore, auth: AuthSession | null, daemon: Da
         (d) => d.eraseSession(row.id),
         (a, token) => a.plane.eraseSession(token, row.id),
       );
+      keepDetail(row.id, null);
       store.drop(row.id);
       await store.refreshAfterChange();
     },

@@ -231,7 +231,7 @@ describe("archiving a team session", () => {
 
     await open("Bob's migration");
     const pop = await menu();
-    await sees("you are a collaborator");
+    await sees("you steer it");
     expect(button("Archive", pop)).toBeNull();
     key(document, "Escape");
 
