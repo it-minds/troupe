@@ -8,6 +8,29 @@ whether they are told on it and of what ([notifications.md](../user/notification
 Swapping Teams for Slack is a new URL and another preset. Troupe has no code for any chat
 tool, holds no bot token and maps no accounts.
 
+## Off until you turn them on
+
+The setting `chat_channels` (**Chat channels**, under *What people are told away from the
+app* on **Policy and settings**) is off by default, because the part people choose from is
+being redesigned (an administrator sets the connection up, a person only opts in). While it
+is off:
+
+- nothing is posted to any webhook channel, the organisation's, a team's or a person's own,
+  and no delivery to one is recorded;
+- `initialize` says neither `notification_webhooks` nor `notification_own_webhooks`, so the
+  apps show no chat section; `me.notifications` lists no `webhooks` and no `own_most`; and
+  `me.notifications.handle.set`, `me.notifications.test` and
+  `me.notifications.channel.put`, `.delete` and `.test` answer `method_not_found`, as a
+  plane without them does;
+- the channels themselves stay: the console's *Notification channels* lists, makes, tests
+  and removes them, with a note at the top that nothing is posted until the setting is on,
+  so a connection can be set up ahead of time; `admin.notification.channel.*` works as
+  before.
+
+Turned on, everything is as described below, with the choices and handles people made
+before kept. A plane that posted to chat channels before this setting existed must turn it
+on after upgrading, or its channels go quiet.
+
 ## What is sent
 
 The same events the app is told of, for the people who chose the channel: a session waiting

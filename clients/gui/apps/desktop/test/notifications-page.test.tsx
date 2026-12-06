@@ -135,6 +135,8 @@ describe("the Notifications page, signed in to a platform that sends its own new
       ["In your browser", [["gone", NOTIFY_EVENT_WORDS.turn_ended.label, "Gone: it is no longer there to tell"]]],
     ]);
     await sees("Only you see this list", section("sent")!);
+    // A platform that offers no chat channels has the page say nothing of them (troupe #1455).
+    expect(document.querySelector(".notifications")!.textContent).not.toMatch(/chat/i);
     expect(asked.map(([method]) => method).sort()).toEqual(["initialize", "me.notifications", "me.notifications.deliveries"]);
     // The choices are kept as before, with the two built-in channels.
     expect(rowsOf("from-plane")).toEqual([...NOTIFY_EVENTS]);

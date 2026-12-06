@@ -240,6 +240,9 @@ card on the console's **Sign-in** page — and `subject_claim`, shown there and 
 **what the plane may ask a model** (`assistant`, off; `assistant_provider`, `assistant_base_url`,
 `assistant_auth` and `assistant_model`; and a switch per purpose, `assistant_usage_analysis`
 first, listed while `assistant` is on: [assistant.md](assistant.md)),
+**what people are told away from the app** (`web_push`, off: [web-push.md](web-push.md); and
+`chat_channels`, off, which while off posts to no webhook channel and offers none to people:
+[notifications.md](notifications.md#off-until-you-turn-them-on)),
 and **deployment** keys that are shown but only change with a rollout.
 
 `admin.settings.list`, `admin.setting.effective`, `admin.setting.put` and

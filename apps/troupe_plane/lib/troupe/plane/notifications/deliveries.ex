@@ -86,9 +86,14 @@ defmodule Troupe.Plane.Notifications.Deliveries do
   # The built-in two, on unless turned off; the webhook instances an event of `team`
   # reaches, each with its administrator's default; and the own instances of the people
   # told, each for its owner alone.
+  # None of the webhook instances while chat channels are off: nothing is recorded or posted.
   defp instances(team, user_ids) do
     Enum.map(built_in(), fn {name, channel} -> {name, channel, true, nil} end) ++
-      Enum.map(Instances.reaching(team), &{&1.name, Webhook, &1.default_on, nil}) ++
+      if Notifications.chat_channels?(), do: webhook_instances(team, user_ids), else: []
+  end
+
+  defp webhook_instances(team, user_ids) do
+    Enum.map(Instances.reaching(team), &{&1.name, Webhook, &1.default_on, nil}) ++
       Enum.map(Instances.own_reaching(user_ids), &{&1.name, Webhook, &1.default_on, &1.user_id})
   end
 

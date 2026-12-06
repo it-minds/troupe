@@ -5,6 +5,8 @@ defmodule Troupe.Plane.NotificationWebhooksTest do
   key in OpenBao transit; a team's instance is told its sessions' events, for the people
   who chose it; a URL that answers 410 to every attempt marks it gone, and a new one clears
   it. A person's own (#1347): at most three, told their events alone, read by nobody else.
+  All of it only while the administrator has `chat_channels` on (#1455); off, none of it is
+  offered and nothing is posted, and the channels and choices are kept for when it is on.
 
   Against the development OpenBao's transit engine, which holds each instance's key, and a
   receiver on one of this machine's own addresses that the URL checks allow.
@@ -14,7 +16,7 @@ defmodule Troupe.Plane.NotificationWebhooksTest do
 
   import Phoenix.ConnTest
 
-  alias Troupe.Plane.{Admin, Audit, OIDC, Sessions, Tokens, TransitHmac}
+  alias Troupe.Plane.{Admin, Audit, OIDC, Sessions, Settings, Tokens, TransitHmac}
   alias Troupe.Plane.Notifications
 
   alias Troupe.Plane.Notifications.{
@@ -66,6 +68,9 @@ defmodule Troupe.Plane.NotificationWebhooksTest do
 
     Application.put_env(:troupe_plane, :egress_allowed, fn _host -> true end)
     on_exit(fn -> Application.delete_env(:troupe_plane, :egress_allowed) end)
+
+    # On, as an administrator turns it; the tests of it off turn it off again.
+    {:ok, _} = Settings.put("chat_channels", "true", "root@example.test")
 
     start_supervised!(%{
       id: Receiver,
@@ -753,6 +758,82 @@ defmodule Troupe.Plane.NotificationWebhooksTest do
       # Another team's is nobody else's to choose or test.
       assert %{"error" => %{"data" => %{"field" => "instance"}}} =
                rpc(context.di, "me.notifications.test", %{"instance" => "eng-slack"})
+    end
+  end
+
+  describe "with chat channels off" do
+    setup context do
+      {:ok, _} =
+        keep(context.root, %{
+          "name" => "eng-teams",
+          "url" => context.url <> "/teams",
+          "team" => "engineering",
+          "preset" => "teams"
+        })
+
+      # Bo chose it and named his handle while it was on.
+      rpc(context.bo, "me.notifications.set", %{
+        "event" => "waiting",
+        "instance" => "eng-teams",
+        "enabled" => true
+      })
+
+      rpc(context.bo, "me.notifications.handle.set", %{
+        "instance" => "eng-teams",
+        "handle" => "bo@example.test"
+      })
+
+      {:ok, _} = Settings.put("chat_channels", "false", "root@example.test")
+      :ok
+    end
+
+    test "the plane says neither capability and lists no webhooks", context do
+      assert %{"result" => %{"capabilities" => capabilities}} =
+               rpc(context.bo, "initialize", %{})
+
+      assert capabilities["notifications"] == true
+      refute Map.has_key?(capabilities, "notification_webhooks")
+      refute Map.has_key?(capabilities, "notification_own_webhooks")
+
+      assert %{"result" => answer} = rpc(context.bo, "me.notifications", %{})
+      assert answer["instances"] == ["app", "push"]
+      refute Map.has_key?(answer, "webhooks")
+      refute Map.has_key?(answer, "own_most")
+      assert Enum.all?(answer["events"], &(Map.keys(&1["channels"]) == ["app", "push"]))
+    end
+
+    test "a person's chat methods answer as a plane without them", context do
+      for {method, params} <- [
+            {"me.notifications.channel.put",
+             %{"channel" => %{"name" => "slack-dm", "url" => context.url, "preset" => "slack"}}},
+            {"me.notifications.channel.delete", %{"name" => "slack-dm"}},
+            {"me.notifications.channel.test", %{"preset" => "slack"}},
+            {"me.notifications.handle.set", %{"instance" => "eng-teams", "handle" => "bo"}},
+            {"me.notifications.test", %{"instance" => "eng-teams"}}
+          ] do
+        assert %{"error" => %{"code" => -32_601, "data" => %{"method" => ^method}}} =
+                 rpc(context.bo, method, params)
+      end
+
+      refute_receive {:posted, _, _, _, _}, 200
+      assert Repo.aggregate(from(i in Instance, where: not is_nil(i.user_id)), :count) == 0
+    end
+
+    test "nothing is posted or recorded on a webhook, and turning it on brings the choice back",
+         context do
+      assert :ok = Events.session(report("s-bo", "waiting", "call:c-1", "question"))
+      refute_receive {:posted, "/teams", _, _, _}, 500
+      assert webhook_deliveries() == []
+
+      {:ok, _} = Settings.put("chat_channels", "true", "root@example.test")
+
+      assert %{"result" => %{"webhooks" => [%{"name" => "eng-teams", "handle" => "bo@example.test"}]} = answer} =
+               rpc(context.bo, "me.notifications", %{})
+
+      assert Enum.find(answer["events"], &(&1["event"] == "waiting"))["channels"]["eng-teams"]
+
+      assert :ok = Events.session(report("s-bo", "waiting", "call:c-2", "question"))
+      assert_receive {:posted, "/teams", _headers, _body, _at}, 5_000
     end
   end
 

@@ -12,11 +12,13 @@
 //      app, by the browser's offer or iOS's two steps, or said to be installed. A browser's.
 //   2b. With the app closed (troupe #1315, #1347): whether this browser is told by Web Push,
 //      and every browser of yours the platform pushes to, each named and removable.
-//   2c. Its chat channels (troupe #1346): each webhook channel an administrator made for
-//      the organisation or one of your teams, off until you turn an event on there unless
-//      it was made on for everybody, with your handle there and a test sent to it; and up
-//      to three webhooks of your own (troupe #1347), a direct message to yourself in Slack,
-//      Teams or Rocket.Chat, added here with its signing key shown once.
+//   2c. Its chat channels (troupe #1346), only where the platform offers them, which it does
+//      while its administrator has them on (troupe #1455): each webhook channel an
+//      administrator made for the organisation or one of your teams, off until you turn an
+//      event on there unless it was made on for everybody, with your handle there and a test
+//      sent to it; and up to three webhooks of your own (troupe #1347), a direct message to
+//      yourself in Slack, Teams or Rocket.Chat, added here with its signing key shown once.
+//      Where it offers none, nothing on the page speaks of chat.
 //   3. What your platform sent you, and whether it reached you (troupe #1345): its last
 //      notifications, by the channel each went to, with how it ended, and why where it did
 //      not. Shown where the platform sends its sessions' news itself and records it; nobody
@@ -379,7 +381,10 @@ export function NotificationSettings({ auth, local }: { auth: AuthSession | null
           {plane && sent && (
             <section className="notify sent">
               <h2 className="screen">What your platform sent you</h2>
-              <p className="note">Your platform sends these itself and records whether each one reached you, by where it went: the app, your browsers, a chat channel. Only you see this list.</p>
+              <p className="note">
+                Your platform sends these itself and records whether each one reached you, by where it went: the app, your browsers{hooks.webhooks ? ", a chat channel" : ""}. Only you
+                see this list.
+              </p>
               <Sent deliveries={sent} />
             </section>
           )}

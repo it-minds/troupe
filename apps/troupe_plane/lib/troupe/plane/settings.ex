@@ -779,6 +779,22 @@ defmodule Troupe.Plane.Settings do
           "Off, nothing is sent, and a browser that subscribed is told nothing until it is on again.",
       effect: :immediate
     },
+    # Chat channels (#1455): withheld until the person-facing part is redesigned (#1456). Off,
+    # the plane posts to no webhook channel and offers none; the channels and the choices
+    # people made stay, so an administrator may set one up ahead.
+    %Setting{
+      key: "chat_channels",
+      label: "Chat channels",
+      unit: :switch,
+      group: :notifications,
+      type: :boolean,
+      fallback: false,
+      summary: "Webhook channels (Teams, Slack, Rocket.Chat, a relay) may reach people.",
+      consequence:
+        "Off: nothing is posted to any webhook channel, the apps show no chat section, and the person-facing part is being redesigned (#1456). " <>
+          "On: as before, with the choices people made kept.",
+      effect: :immediate
+    },
     # The plane's own model (`Troupe.Plane.Assistant`): off until somebody decides the plane
     # may spend the deployment's key, and each purpose a switch of its own under it.
     %Setting{
@@ -895,7 +911,7 @@ defmodule Troupe.Plane.Settings do
     {:fleet, "What the plane remembers of its pods",
      "A record of each profile's pods and sessions, a row a minute, that its page draws: how many ran at once, how full the pods were and how long people waited. No person, session or team is in it."},
     {:notifications, "What people are told away from the app",
-     "Whether the plane reaches a person's browser while the app is closed, through the push service that browser uses. Those services are outside the deployment."},
+     "Whether the plane reaches a person's browser while the app is closed, through the push service that browser uses, and whether it posts to chat channels. Both reach hosts outside the deployment."},
     {:assistant, "What the plane may ask a model",
      "A model of the plane's own, off by default, asked only for the purposes switched on here and handed only what the plane already holds, never a session's words. " <>
        "The spend is on the deployment's key, TROUPE_ASSISTANT_KEY, and every call is kept. The first purpose reads a month's spend for Overview's Ask the plane."},
