@@ -18,7 +18,7 @@ import { FakeDaemon } from "../../../packages/client/test/support/daemon.js";
 import { startHarness } from "../../../packages/client/test/support/harness.js";
 import { keptBy } from "../../../packages/client/test/support/kept.js";
 import type { Harness } from "../../../packages/client/test/support/harness.js";
-import { nav, render, says, sees, seesButton, sleep, startOnTheList, type, waitFor } from "./support";
+import { button, nav, render, says, sees, seesButton, sleep, startOnTheList, type, waitFor } from "./support";
 
 Element.prototype.scrollIntoView = function scrollIntoView() {};
 globalThis.WebSocket = NodeWebSocket as unknown as typeof WebSocket;
@@ -140,6 +140,40 @@ describe("a screen entered before this computer's daemon was ready", () => {
     expect((await folder()).value).toBe("~/dev/placement");
     (await seesButton("Refresh")).click();
     await waitFor(() => !says(READY), "the banner gone at the refresh");
+  });
+
+  // A fill made by a button fires neither an input nor a change, and is as much the
+  // person's as a typed one.
+  it("with a fill made by a button, says so once the daemon links and keeps the fill", async () => {
+    daemon.delayMs["identity.link"] = 3000;
+    await open();
+    (await waitFor(() => nav("This computer"), "the rail")).click();
+    await waitFor(() => says("Models"), "the Models panel");
+    const address = (): HTMLInputElement | null => document.querySelector<HTMLInputElement>('input[aria-label="Address"]');
+    (await waitFor(() => button("Use organisation defaults"), "the organisation's fill")).click();
+    await sees("Filled in from your organisation");
+    await waitFor(() => daemon.linked !== null && daemon.linked !== undefined, "the daemon linked", 10_000);
+    await sees(READY);
+    // The fill is still there: the screen was not drawn again under it.
+    expect(address()?.value).toBe("https://llm-gw.example/v1");
+    await sees("Filled in from your organisation");
+    (await seesButton("Refresh")).click();
+    await waitFor(() => !says(READY), "the banner gone at the refresh");
+    expect(says("Filled in from your organisation")).toBe(false);
+  });
+
+  // A click that only opens something changes nothing a person would lose.
+  it("remounts by itself once the daemon links after a click that only opened a panel", async () => {
+    daemon.delayMs["identity.link"] = 3000;
+    await open();
+    (await waitFor(() => nav("This computer"), "the rail")).click();
+    await waitFor(() => says("Models"), "the Models panel");
+    const advanced = await waitFor(() => document.querySelector<HTMLDetailsElement>("details.advanced"), "the advanced settings");
+    advanced.querySelector("summary")?.click();
+    await waitFor(() => advanced.open, "the advanced settings open");
+    await waitFor(() => daemon.linked !== null && daemon.linked !== undefined, "the daemon linked", 10_000);
+    await waitFor(() => !advanced.isConnected, "the screen drawn again by itself");
+    expect(says(READY)).toBe(false);
   });
 
   // Signed in, Memory and Artifacts read the plane, so the daemon becoming ready changes
