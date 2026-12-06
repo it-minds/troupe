@@ -4832,49 +4832,78 @@ defmodule Troupe.Plane.Harness do
   # only once the pod has started it there (`activated/3`, or the restart's answer): a push
   # that fails leaves the old pin, and the raise still owed.
   defp bundle_params(session) do
-    with %{} = profile <- Fleet.get_profile(session.profile),
-         resolved <- resolve_pin(session, profile) do
-      pin =
-        case resolved do
-          {:keep, bundle} ->
-            %{
-              "bundle_version" => bundle.version,
-              "bundle_hash" => bundle.hash,
-              "channel" => bundle.channel
-            }
-
-          {:upgrade, from, bundle, why} ->
-            Map.merge(why, %{
-              "bundle_version" => bundle.version,
-              "bundle_hash" => bundle.hash,
-              "channel" => bundle.channel,
-              "bundle_upgraded_from" => from
-            })
-
-          {:error, _reason} ->
-            %{"bundle_version" => session.bundle_version, "channel" => pin_channel(session, profile)}
-        end
-
-      pin
-      |> Map.put("repository_overrides_bundle", repository_overrides?(profile))
-      |> Map.put("personal_tools", personal_tools(profile))
-      |> Map.put("refuse_stale_writes", refuse_stale_writes?(profile))
-      # The per-tool rules of the profile and of every profile above it, each with the one
-      # that wrote it: an enforced layer for every session on its pods. Read again at every
-      # activation like the two above, so a rule reaches a session at its next wake and
-      # restarts no pod; an empty list takes away what was there.
-      |> Map.put("permission_rules", Extends.rules(profile))
-      # What makes a session sensitive and what a sensitive one is refused, the chain's in
-      # effect with the profile's name, read again at every activation like the rules.
-      |> put_sensitive_rules(profile)
-      # Which agents exist on the profile's pods, the chain's rule composed, for the pod
-      # to apply to its subagents too: the entitlement set already carries the primaries
-      # it leaves. Read again at every activation like the rules; left out where the
-      # profile says nothing, which the pod reads as no rule.
-      |> put_agent_rule(agent_rule_of(profile))
-    else
-      _ -> %{"bundle_version" => session.bundle_version}
+    case Fleet.get_profile(session.profile) do
+      %{} = profile -> session |> pin_params(profile) |> profile_params(profile)
+      nil -> unrecorded_params(session)
     end
+  end
+
+  defp pin_params(session, profile) do
+    case resolve_pin(session, profile) do
+      {:keep, bundle} ->
+        %{
+          "bundle_version" => bundle.version,
+          "bundle_hash" => bundle.hash,
+          "channel" => bundle.channel
+        }
+
+      {:upgrade, from, bundle, why} ->
+        Map.merge(why, %{
+          "bundle_version" => bundle.version,
+          "bundle_hash" => bundle.hash,
+          "channel" => bundle.channel,
+          "bundle_upgraded_from" => from
+        })
+
+      {:error, _reason} ->
+        %{"bundle_version" => session.bundle_version, "channel" => pin_channel(session, profile)}
+    end
+  end
+
+  # A profile the plane has no row for was applied to the cluster directly, and its pods
+  # run what its resource says: so do its sessions, the resource read at every activation
+  # as a row is. The pin stays the session's version alone, as it always was for one: the
+  # channel and its raises are a row's. A cluster that will not answer is said, and the
+  # session starts without the profile's rules rather than not at all.
+  defp unrecorded_params(session) do
+    pin = %{"bundle_version" => session.bundle_version}
+
+    case Provision.unrecorded(session.profile) do
+      {:ok, %{} = profile} ->
+        profile_params(pin, profile)
+
+      {:ok, nil} ->
+        pin
+
+      {:error, reason} ->
+        Logger.warning(
+          "troupe plane: the plane has no row for #{session.profile} and could not read its " <>
+            "WorkerProfile, so session #{session.id} starts without the profile's rules: " <>
+            inspect(reason)
+        )
+
+        pin
+    end
+  end
+
+  defp profile_params(pin, profile) do
+    pin
+    |> Map.put("repository_overrides_bundle", repository_overrides?(profile))
+    |> Map.put("personal_tools", personal_tools(profile))
+    |> Map.put("refuse_stale_writes", refuse_stale_writes?(profile))
+    # The per-tool rules of the profile and of every profile above it, each with the one
+    # that wrote it: an enforced layer for every session on its pods. Read again at every
+    # activation like the two above, so a rule reaches a session at its next wake and
+    # restarts no pod; an empty list takes away what was there.
+    |> Map.put("permission_rules", Extends.rules(profile))
+    # What makes a session sensitive and what a sensitive one is refused, the chain's in
+    # effect with the profile's name, read again at every activation like the rules.
+    |> put_sensitive_rules(profile)
+    # Which agents exist on the profile's pods, the chain's rule composed, for the pod
+    # to apply to its subagents too: the entitlement set already carries the primaries
+    # it leaves. Read again at every activation like the rules; left out where the
+    # profile says nothing, which the pod reads as no rule.
+    |> put_agent_rule(agent_rule_of(profile))
   end
 
   defp put_sensitive_rules(params, %{name: name, spec: %{"sensitive" => %{} = sensitive}}) do
