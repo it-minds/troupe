@@ -61,6 +61,8 @@ interface Session {
   approvals: Map<string, { tool: string; args: unknown; resolvedBy: string | null; decision: string | null }>;
   blobs: Map<string, Buffer>;
   files: Map<string, string>;
+  /** When each file last changed, ISO 8601 in UTC, as `fs.list` says it. */
+  modified: Map<string, string>;
   /** What the session's `show` calls wrote (issue #472). */
   scratch: FakeScratch;
   pendingApprovalCount: number;
@@ -207,6 +209,10 @@ export class FakeWorker {
       files: new Map([
         ["README.md", "# a workspace\n"],
         ["lib/a.ex", "defmodule A do\nend\n"],
+      ]),
+      modified: new Map([
+        ["README.md", new Date(Date.now() - 3 * 3600_000).toISOString()],
+        ["lib/a.ex", new Date(Date.now() - 2 * 86_400_000).toISOString()],
       ]),
       scratch: new FakeScratch(),
       pendingApprovalCount: 0,
@@ -775,7 +781,10 @@ export class FakeWorker {
         const entries = [...names].map((name) => {
           const full = at ? `${at}/${name}` : name;
           const file = session.files.get(full);
-          return { path: full, name, kind: file === undefined ? "directory" : "file", size: file?.length ?? 0 };
+          // A directory changed when the newest file under it did, as a file system has it.
+          const times = file === undefined ? [...session.modified].filter(([p]) => p.startsWith(`${full}/`)).map(([, t]) => t) : [session.modified.get(full)];
+          const modified = times.filter((t): t is string => t !== undefined).sort().at(-1) ?? null;
+          return { path: full, name, kind: file === undefined ? "directory" : "file", size: file === undefined ? 0 : Buffer.byteLength(file), modified };
         });
         return reply(ws, id, { path: at || ".", entries });
       }
@@ -813,6 +822,7 @@ export class FakeWorker {
         const actor = { kind: "user", subject: client.token.sub };
         const put = (path: string, content: string): { path: string; bytes: number } => {
           session.files.set(path, content);
+          session.modified.set(path, new Date().toISOString());
           session.log.append("fs_changed", { path, hash: `sha256:${createHash("sha256").update(content).digest("hex")}`, size: Buffer.byteLength(content) }, actor);
           return { path, bytes: Buffer.byteLength(content) };
         };
@@ -941,6 +951,7 @@ export class FakeWorker {
     const path = space < 0 ? what : what.slice(0, space);
     const content = `${space < 0 ? "" : what.slice(space + 1)}\n`;
     session.files.set(path, content);
+    session.modified.set(path, new Date().toISOString());
     session.log.append("fs_changed", { path, hash: hashOf(content), size: Buffer.byteLength(content) }, { kind: "session" });
     this.respond(session, `Wrote ${path}.`);
     this.setStatus(session, "idle");

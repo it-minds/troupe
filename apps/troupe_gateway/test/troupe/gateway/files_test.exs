@@ -124,6 +124,15 @@ defmodule Troupe.Gateway.FilesTest do
     assert "lib" in names
     assert Enum.find(result["entries"], &(&1["name"] == "lib"))["kind"] == "directory"
 
+    # Each entry says when it last changed, in UTC, as the file system has it.
+    readme = Enum.find(result["entries"], &(&1["name"] == "README.md"))
+    {:ok, %File.Stat{mtime: mtime}} = File.stat(Path.join(context.workspace, "README.md"), time: :posix)
+    assert {:ok, at, 0} = DateTime.from_iso8601(readme["modified"])
+    assert DateTime.to_unix(at) == mtime
+    assert String.ends_with?(readme["modified"], "Z")
+    lib = Enum.find(result["entries"], &(&1["name"] == "lib"))
+    assert {:ok, _at, 0} = DateTime.from_iso8601(lib["modified"])
+
     assert {:error, error} =
              Dispatch.call("fs.list", %{"session_id" => context.session.id, "path" => "/etc"}, context(:observe))
 

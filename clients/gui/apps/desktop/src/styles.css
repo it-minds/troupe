@@ -3858,6 +3858,110 @@ details.advanced > summary {
   padding: var(--space-3);
 }
 
+/* -- files: published, sizes and times, the viewer ---------------------------- */
+
+/* What the session published stands over the list and the editor, the whole pane wide:
+   a title that opens it, its version and when, a row each, wrapping in a narrow pane. */
+.files .published {
+  flex: 1 1 100%;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: var(--bw-hairline) solid var(--border-hairline);
+}
+.files .published h4 {
+  margin: 0 0 var(--space-1);
+}
+.files .published ul {
+  padding: 0;
+}
+.files .published li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-1) 0;
+}
+.files .published li a {
+  flex: 1 1 12ch;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.files .published .fact,
+.files .entry .size,
+.files .entry .when {
+  flex: none;
+  color: var(--text-muted);
+}
+.files .published .fact,
+.files .entry .size {
+  font: var(--t-micro);
+  letter-spacing: var(--tracking-micro);
+}
+.files .published .note {
+  padding: var(--space-1) 0 0;
+}
+
+/* A file read takes the stage, the rail left in sight, a margin all round; on a phone the
+   whole screen. Its head stays put while the body scrolls, both ways for wide source. */
+.scrim.on-stage {
+  place-items: stretch;
+  padding: var(--space-5);
+  padding-left: calc(var(--rail-width) + var(--space-5));
+}
+.dialog.file-viewer {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  overflow: hidden;
+  padding: 0;
+  gap: 0;
+}
+.file-viewer-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: var(--bw-hairline) solid var(--border-hairline);
+  background: var(--bg-sunken);
+}
+.file-viewer-head .path {
+  flex: 1 1 20ch;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.file-viewer-head .fact {
+  font: var(--t-micro);
+  letter-spacing: var(--tracking-micro);
+  color: var(--text-muted);
+}
+.file-viewer-head button {
+  min-height: var(--touch-target);
+}
+.dialog.file-viewer > .note,
+.file-viewer-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-4);
+}
+.file-viewer-body > .note {
+  margin: 0 0 var(--space-3);
+}
+.file-viewer-body > .frame {
+  width: auto;
+  min-width: 0;
+  max-width: none;
+}
+@media (max-width: 719px) {
+  .scrim.on-stage {
+    padding: 0;
+  }
+  .dialog.file-viewer {
+    border: none;
+    box-shadow: none;
+  }
+}
+
 /* -- memory ----------------------------------------------------------------- */
 
 /* The repository's facts by kind. A fact whose file changed or went since it was written

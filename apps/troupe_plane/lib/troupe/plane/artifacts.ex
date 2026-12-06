@@ -1421,7 +1421,8 @@ defmodule Troupe.Plane.Artifacts do
   @doc """
   What `user` may see, newest published first, narrowed by `mine`, `shared` (the ones a link
   or a grant by name gave them), `teams` (those a team of theirs reads), `team` (those one
-  team reads) or `visibility`. Each row says its `scope`, the gallery tab it is under, and
+  team reads) or `visibility`, and by `session_id` (those whose origin is that session) beside
+  any of them. Each row says its `scope`, the gallery tab it is under, and
   who reads it (`teams`, `organisation`). `teams` beside them is the caller's own;
   `profiles` is always empty, kept for the clients that still read it.
   """
@@ -1440,6 +1441,7 @@ defmodule Troupe.Plane.Artifacts do
         user
         |> visible_query(audience, admin?)
         |> narrow(params, user, audience, admin?)
+        |> of_session(params)
         |> order_by([a], desc: a.id in ^kept, desc: a.updated_at)
         |> limit(500)
         |> preload([:owner, :owner_team, :team, team_grants: :team])
@@ -1521,6 +1523,12 @@ defmodule Troupe.Plane.Artifacts do
     do: where(query, [a], a.visibility == ^visibility)
 
   defp narrow(query, _params, _user, _audience, _admin?), do: query
+
+  # Those one session published: what the caller may see of them and nothing more.
+  defp of_session(query, %{"session_id" => id}) when is_binary(id),
+    do: where(query, [a], fragment("?->>'session_id'", a.origin) == ^id)
+
+  defp of_session(query, _params), do: query
 
   @doc """
   One artifact with its versions, if `user` may see it; for an owner, who reads it

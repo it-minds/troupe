@@ -183,7 +183,7 @@ defmodule Troupe.Gateway.Artifacts do
     with url when is_binary(url) <- Plane.url(),
          true <- Plane.linked?(),
          {:ok, answer} <-
-           Plane.call("artifact.list", Map.take(params, ~w(mine shared teams team visibility))) do
+           Plane.call("artifact.list", Map.take(params, ~w(mine shared teams team visibility session_id))) do
       {:ok, Map.put(answer, "plane_url", url)}
     else
       {:error, :unlinked} -> {:error, :signed_out}

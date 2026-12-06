@@ -343,8 +343,24 @@ daemon.artifacts = [
   artifact({ id: "art-oncall", title: "On-call handover", kind: "markdown", visibility: "private", teams: ["design"], scope: "team:design", published_at: day(5) }),
   artifact({ id: "art-interviews", title: "Field interview guide", kind: "file", visibility: "private", shared: true, role: "view", published_at: day(4) }),
   artifact({ id: "art-mine", title: "Placement loop benchmarks", mine: true, role: "owner", owner: { subject: "alice@example.com", display_name: "Alice" }, teams: ["core"], version: 2, current: 2, published_at: day(12), may_delete: true }),
+  // A second the audit published, so its Files pane lists two under Published (#1471).
+  artifact({ id: "art-licence-table", title: "Licence changes, as a table", kind: "file", origin: { session_id: stopped.id, profile: "dev", agent: "agent:writer", where: "pod" }, published_at: day(1) }),
 ];
 daemon.myTeams = ["core", "design"];
+// The audit's working files (#1471), for the Files pane and its viewer: the report in
+// Markdown, the script that built it and its table, each changed a while ago.
+{
+  const audit = worker.sessions.get(stopped.id)!;
+  const files: Array<[string, string, number]> = [
+    ["report/audit.md", "# Weekly licence audit\n\nThree packages changed licence this week; **none is copyleft**.\n\n| package | before | after |\n| --- | --- | --- |\n| fast-json | BSD-2 | MIT |\n", 3],
+    ["report/audit.py", 'import csv\n\n\ndef changed(rows):\n    """The packages whose licence moved."""\n    return [r for r in rows if r["before"] != r["after"]]\n', 26],
+    ["report/packages.csv", "package,before,after\nleft-pad,MIT,MIT\nfast-json,BSD-2,MIT\n", 50],
+  ];
+  for (const [path, text, hours] of files) {
+    audit.files.set(path, text);
+    audit.modified.set(path, new Date(Date.now() - hours * 3600_000).toISOString());
+  }
+}
 daemon.profileTeams = { dev: ["core", "clinics"] };
 daemon.coveredPeople = [{ subject: "dana@example.com", display_name: "Dana Example", email: "dana@example.com" }];
 // A picture its publisher sent for one card (troupe #977), served by the fake plane as the
