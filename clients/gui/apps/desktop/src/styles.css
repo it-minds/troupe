@@ -3003,6 +3003,59 @@ details.advanced > summary {
 .tool-group h4 .mono {
   text-transform: none;
 }
+/* The Tools pane's table: an MCP server's heading a row across it, the counts at the right
+   in figures that line up, a failure in the error colour; under it the servers the session
+   has, a name and a line each. */
+.backstage .table .tool-server th {
+  font: var(--t-micro);
+  letter-spacing: var(--tracking-micro);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.backstage .table .tool-server th .mono {
+  text-transform: none;
+}
+.backstage .table td.tool-calls {
+  min-width: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.backstage .table td.tool-failed {
+  color: var(--error-fg);
+}
+.tool-servers {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font: var(--t-note);
+}
+.tool-servers li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  align-items: baseline;
+}
+.session-servers.listed {
+  padding: 0;
+}
+
+/* The Instructions pane: four columns of short words in a 380px pane, so no cell holds a
+   width of its own beyond its longest word, and the gutter is the narrowest. */
+.backstage .instruction-layers .table td {
+  min-width: 0;
+}
+.backstage .instruction-layers .table th,
+.backstage .instruction-layers .table td {
+  padding-inline: var(--space-1);
+}
+
+/* The Configuration pane: three groups, each a heading over its table. */
+.config-group h4 {
+  margin: var(--space-3) 0 var(--space-2);
+}
 
 /* -- the approval ----------------------------------------------------------- */
 

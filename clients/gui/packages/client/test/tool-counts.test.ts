@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { callWords, countedWords, emptyTranscript, fold, foldMany, fromCheckpoint, skillRows, toolGroups } from "../src/index.js";
+import { callWords, countedWords, emptyTranscript, fold, foldMany, fromCheckpoint, ruleNames, skillRows, toolGroups } from "../src/index.js";
 import type { DurableEvent, TranscriptState } from "../src/index.js";
 
 let seq = 0;
@@ -108,6 +108,44 @@ describe("the session's calls", () => {
     );
     assert.equal(callWords({ calls: 41, failed: 2 }), "41 calls · 2 failed");
     assert.equal(callWords({ calls: 1, failed: 0 }), "1 call");
+  });
+
+  it("puts each rule beside the tool it names, and a rule's tool nobody called at no calls", () => {
+    const counts = {
+      tools: {
+        shell: { calls: 4, failed: 0 },
+        read_file: { calls: 2, failed: 0 },
+        "mcp.jira.search_issues": { calls: 3, failed: 0 },
+      },
+      skills: {},
+    };
+    const rule = (tool: string, pattern: string | null, access: string, from: string | null = null) => ({ tool, pattern, access, from, ignored: null });
+    const rules = [
+      rule("shell", "git push", "deny"),
+      rule("shell", "mix test", "allow"),
+      rule("web_fetch", null, "deny", "the organisation"),
+      rule("mcp", "jira.search_*", "allow"),
+      rule("mcp", "github.delete_*", "deny"),
+      rule("mcp", "tracker", "ask"),
+    ];
+    const drawn = toolGroups(counts, rules).map((g) => [g.server, g.rows.map((r) => [r.label, r.calls, r.rules.map((x) => `${x.access} ${x.pattern ?? ""}`.trim())])]);
+    assert.deepEqual(drawn, [
+      [
+        null,
+        [
+          ["shell", 4, ["deny git push", "allow mix test"]],
+          ["read_file", 2, []],
+          ["web_fetch", 0, ["deny"]],
+        ],
+      ],
+      ["jira", [["search_issues", 3, ["allow jira.search_*"]]]],
+      ["github", [["delete_*", 0, ["deny github.delete_*"]]]],
+      ["tracker", [["every tool", 0, ["ask tracker"]]]],
+    ]);
+    assert.equal(ruleNames({ tool: "mcp", pattern: null }, "mcp.jira.get_issue"), true);
+    assert.equal(ruleNames({ tool: "mcp", pattern: "jira" }, "mcp.jira.get_issue"), true);
+    assert.equal(ruleNames({ tool: "mcp", pattern: "jira.search_*" }, "mcp.jira.get_issue"), false);
+    assert.equal(ruleNames({ tool: "shell", pattern: "git" }, "mcp.shell.git"), false);
   });
 
   it("a checkpoint that counted no calls counts on from its through, and says so", () => {

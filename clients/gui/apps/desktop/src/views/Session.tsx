@@ -135,6 +135,9 @@ import { Mask } from "./brand";
 import { RenameField } from "./Rename";
 import { Tasks } from "./Tasks";
 import { Tools } from "./Tools";
+import type { ToolsHere } from "./Tools";
+import { skillRows } from "@troupe/client";
+import type { ProfileView } from "@troupe/client";
 import type { TodoEdit } from "./Tasks";
 
 /**
@@ -998,6 +1001,11 @@ export function Session({
                   }
                 : null
             }
+            tools={{
+              readProfile: auth ? (name) => auth.withToken((plane, token) => plane.profile(token, name)) : daemon ? (name) => daemon.profile(name) : undefined,
+              here: here && daemon ? { daemon, sessionId, workspace: workspaceOf(row) ?? workspace ?? null } : null,
+              onManage: onGo ? () => onGo("connect") : undefined,
+            }}
           />
         )}
       </div>
@@ -2663,6 +2671,8 @@ interface BackstageProps {
     team: string | null;
     onWaiting: (sentence: string) => void;
   } | null;
+  /** What the Tools pane reads: a profile's rules and servers from the plane, this computer's servers. */
+  tools: { readProfile?: ((name: string) => Promise<ProfileView>) | undefined; here: ToolsHere | null; onManage?: (() => void) | undefined };
 }
 
 /**
@@ -2922,22 +2932,12 @@ function Backstage(p: BackstageProps): JSX.Element {
           {shown === "settings" ? (
             <section>
               <h3>Configuration</h3>
-              {onPlane && (
-                <p className="note">
-                  On <span className="mono">{onPlane}</span>
-                  {p.onProfile && (
-                    <button className="link profile-link" onClick={() => p.onProfile?.(onPlane)}>
-                      What this profile can reach
-                    </button>
-                  )}
-                </p>
-              )}
-              <PodConfig view={view.view} />
+              <PodConfig view={view.view} profile={onPlane} onTools={() => onPane("tools")} />
             </section>
           ) : shown === "instructions" ? (
             <section>
               <h3>Instructions</h3>
-              <Instructions view={view.view} daemon={team ? null : daemon} onOpenMemory={p.onOpenMemory} />
+              <Instructions view={view.view} daemon={team ? null : daemon} onOpenMemory={p.onOpenMemory} agent={c.agent} skills={skillRows(view.state.toolCounts)} />
             </section>
           ) : shown === "shared" && p.sharing && row ? (
             <section>
@@ -2970,7 +2970,14 @@ function Backstage(p: BackstageProps): JSX.Element {
           ) : shown === "tools" ? (
             <section>
               <h3>Tools</h3>
-              <Tools counts={view.state.toolCounts} />
+              <Tools
+                counts={view.state.toolCounts}
+                view={view.view}
+                profile={onPlane ? { name: onPlane, read: p.tools.readProfile } : null}
+                here={team ? null : p.tools.here}
+                onReach={onPlane && p.onProfile ? () => p.onProfile?.(onPlane) : undefined}
+                onManage={p.tools.onManage}
+              />
             </section>
           ) : shown === "tasks" ? (
             <section>
