@@ -118,7 +118,8 @@ it and commit the result after changing a key. `TROUPE_PROVIDER=fake` and
 
 ## 7. The clients
 
-`clients/tui`: `mise exec -- mix check` there, `scripts/dev` to run it from source,
+`clients/tui`: `mise exec -- mix check` there, `scripts/dev` to run it from source (a
+subcommand works too: `scripts/dev schedule list`),
 `scripts/build-local` for a binary ([clients/tui/CLAUDE.md](../../clients/tui/CLAUDE.md)).
 `clients/gui`: `pnpm install`, then `pnpm dev:local` - the default. It runs a second
 instance of the installed `troupe-daemon` with the scripted `fake` provider, under
