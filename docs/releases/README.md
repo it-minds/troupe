@@ -7,6 +7,7 @@ at the launcher's foot and at the foot of the console's map opens them again.
 
 | Release | Day | |
 |---|---|---|
+| [0.59.0-beta](0.59.0-beta.md) | 6 December 2026 | Notifications start off, chat channels wait, and a dormant session wakes again |
 | [0.58.0-beta](0.58.0-beta.md) | 5 December 2026 | The plane can ask a model of its own, and one site for everything written |
 | [0.57.0-beta](0.57.0-beta.md) | 4 December 2026 | Troupe in your pocket |
 | [0.56.0-beta](0.56.0-beta.md) | 4 December 2026 | Shared files you can trust |
