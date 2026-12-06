@@ -8,9 +8,29 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<title>Troupe: an open-source harness for coding agents</title>
-<meta name="description" content="Troupe is an open-source harness for coding agents, on your own machine and on your team's Kubernetes cluster.">
+<title>Troupe: an open-source harness for AI agents, run under profiles you control</title>
+<meta name="description" content="Troupe is an open-source harness for AI agents, on your laptop and on your team's Kubernetes cluster. A profile decides which tools and MCP servers its agents can use, and the harness checks every call against it.">
 <link rel="canonical" href="https://it-minds.github.io/troupe/">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#0B0B12">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Troupe">
+<meta property="og:title" content="Troupe: an open-source harness for AI agents, run under profiles you control">
+<meta property="og:description" content="Run AI agents on your laptop or your team's Kubernetes cluster. A profile decides which tools and MCP servers they can use, and the harness checks every call against it.">
+<meta property="og:url" content="https://it-minds.github.io/troupe/">
+<meta property="og:image" content="https://it-minds.github.io/troupe/docs/assets/social-card.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Troupe: coding agents on your own machine and on your team's Kubernetes cluster">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Troupe: an open-source harness for AI agents, run under profiles you control">
+<meta name="twitter:description" content="Run AI agents on your laptop or your team's Kubernetes cluster. A profile decides which tools and MCP servers they can use, and the harness checks every call against it.">
+<meta name="twitter:image" content="https://it-minds.github.io/troupe/docs/assets/social-card.png">
+<meta name="twitter:image:alt" content="Troupe: coding agents on your own machine and on your team's Kubernetes cluster">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareSourceCode","name":"Troupe","description":"An open-source harness for AI agents, on your laptop and on your team's Kubernetes cluster, under profiles that decide which tools and MCP servers the agents can use.","url":"https://it-minds.github.io/troupe/","codeRepository":"https://github.com/it-minds/troupe","license":"https://www.apache.org/licenses/LICENSE-2.0","programmingLanguage":"Elixir","author":{"@type":"Organization","name":"The Troupe contributors"}}</script>
 <link rel="preload" href="fonts/figtree-latin-900-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="themes.css">
 <link rel="stylesheet" href="home.css">
@@ -49,43 +69,24 @@
   </defs>
 </svg>
 
+<!-- The bar stays at the top while the page scrolls. The page wears the default theme and
+     follows the system's light or dark mode. -->
 <header class="bar wrap">
+  <a class="home" href="./"><svg aria-hidden="true"><use href="#mask-sm"/></svg><span>troupe</span></a>
   <nav class="doors-top" aria-label="Site">
     <a href="docs/evaluate/should-we/">Evaluate it</a>
-    <a href="docs/">Reference</a>
+    <a href="docs/">Docs</a>
     <a href="https://github.com/it-minds/troupe">GitHub</a>
   </nav>
-  <div class="board">
-    <!-- The lighting board: four masks, each drawn in its own theme (data-theme on the tile),
-         and the mode. Plain radio inputs; themes.css reads them with :has(). -->
-    <fieldset class="lights">
-      <legend class="vh">Theme</legend>
-      <input class="vh" type="radio" name="theme" id="theme-afterglow" value="afterglow" checked>
-      <label for="theme-afterglow"><span class="tile" data-theme="afterglow"><svg aria-hidden="true"><use href="#mask-sm"/></svg></span><span class="name">Afterglow</span></label>
-      <input class="vh" type="radio" name="theme" id="theme-signal" value="signal">
-      <label for="theme-signal"><span class="tile" data-theme="signal"><svg aria-hidden="true"><use href="#mask-sm"/></svg></span><span class="name">Signal</span></label>
-      <input class="vh" type="radio" name="theme" id="theme-footlight" value="footlight">
-      <label for="theme-footlight"><span class="tile" data-theme="footlight"><svg aria-hidden="true"><use href="#mask-sm"/></svg></span><span class="name">Footlight</span></label>
-      <input class="vh" type="radio" name="theme" id="theme-limelight" value="limelight">
-      <label for="theme-limelight"><span class="tile" data-theme="limelight"><svg aria-hidden="true"><use href="#mask-sm"/></svg></span><span class="name">Limelight</span></label>
-    </fieldset>
-    <fieldset class="mode">
-      <legend class="vh">Mode</legend>
-      <input class="vh" type="radio" name="mode" id="mode-dark" value="dark">
-      <label for="mode-dark">Dark</label>
-      <input class="vh" type="radio" name="mode" id="mode-light" value="light">
-      <label for="mode-light">Light</label>
-    </fieldset>
-  </div>
 </header>
-<script src="home.js"></script>
+<script src="home.js" defer></script>
 
 <main>
 
 <!-- The house: the wordmark, one sentence and the command, the mask lit from the right. -->
 <div class="house wrap">
   <h1 class="word">troupe</h1>
-  <p class="lede">An agent reads your code, changes it and runs commands in a session that <strong>outlives the window you started it from</strong>.</p>
+  <p class="lede">An open-source harness for running AI agents remotely, under deterministic profiles: <strong>a profile decides which tools and MCP servers its agents can use</strong>, and the harness checks every call against it.</p>
   <div class="install-hero">
     <div class="cmd-head"><span>On Linux or macOS</span><button class="copy" type="button" hidden>Copy</button></div>
     <pre class="cmd"><code data-quick-start="sh"><!--inject:quick-start:sh--></code></pre>
@@ -129,8 +130,8 @@
       </div>
     </article>
     <article>
-      <h3>One protocol, and no other way in</h3>
-      <p>The terminal client and the desktop app speak only the protocol, which is complete on its own, with JSON Schema for every message: a program of yours gets everything they get.</p>
+      <h3>An open protocol: bring your own client</h3>
+      <p>The protocol is a published contract, with JSON Schema for every message, and the terminal client and the desktop app have no other way in. Implement it and a script, a bot or an editor plugin of yours is a client too. What every client reads is the session's own event stream, the events its log keeps, in order.</p>
       <div class="proof">
         <pre class="cmd small"><code>protocol/schema/v1/</code></pre>
         <p>The conformance client is a client in Python's standard library that CI runs against a real daemon. <a href="https://github.com/it-minds/troupe/tree/main/apps/troupe_gateway/test/conformance">The conformance client</a></p>
@@ -153,9 +154,27 @@
   <p class="label">// IT signs off the tools</p>
   <div class="it">
     <div class="it-claim">
-      <h2 id="it-h">Every session on a profile's pods obeys the rules on that profile.</h2>
-      <p class="body-lede">An administrator puts <code>deny</code>, <code>ask</code> and <code>allow</code> rules for each tool on a worker profile. Within one scope the most specific rule decides; across scopes the strictest holds, so nothing in a repository's <code>.troupe/config.yaml</code> loosens them. A refused call names the rule and the profile.</p>
+      <h2 id="it-h">An agent's tool list decides who does the work. The profile decides what can reach the session.</h2>
+      <p class="body-lede">Take a <code>support</code> profile that allows the CRM's MCP server, and two agents on it. <code>account-desk</code> lists <code>mcp.crm.getClient</code> among its tools; <code>writer</code> does not, and the harness refuses <code>writer</code>'s own call. Both agents still share the session, though. <code>writer</code> can delegate to <code>account-desk</code> and get the client's record back, and a repository can bring an agent of its own that lists the tool. So an agent's permissions route work inside a session, and in most harnesses they are the only line there is.</p>
     </div>
+    <div class="layers">
+      <article>
+        <p class="micro">On the agent &middot; <code>agents/writer.md</code></p>
+        <pre class="cmd small"><code>tools:
+  - read_file
+  - edit_file
+  - delegate</code></pre>
+        <p>Which agent may call what, inside one session. Another agent in the same session can still make the call.</p>
+      </article>
+      <article>
+        <p class="micro">On the profile &middot; <code>WorkerProfile build</code></p>
+        <pre class="cmd small"><code>spec:
+  permissions:
+    deny: ["mcp(crm)"]</code></pre>
+        <p>What any session on the profile's pods may do. No agent, repository or prompt loosens it: across scopes the strictest rule holds.</p>
+      </article>
+    </div>
+    <p class="it-then">Troupe adds the profile. A team keeps <code>support</code>, with the CRM, beside <code>build</code>, which denies it, and privileged and restricted work run side by side, in different sessions on different profiles. Every session on <code>build</code> has its CRM calls refused, whichever agent asks. Within one scope the most specific rule decides, and a refused call names the rule and the profile.</p>
     <figure class="shot">
       <img class="shot-dark" src="img/profile-tool-rules-dark.png" width="850" height="508" loading="lazy" alt="A profile's tool rules: web_fetch, shell curl, shell rm -rf, read_file secrets/** and mcp github.delete_* refused; shell git push, edit_file **/*.lock and mcp jira asked; shell mix test, git status and git diff allowed; every rule from the profile.">
       <img class="shot-light" src="img/profile-tool-rules-light.png" width="850" height="508" loading="lazy" alt="">
@@ -171,6 +190,26 @@
       <p class="more"><a href="docs/evaluate/what-it-can-touch/">What the agent can touch</a> <a href="docs/admin/profiles-and-policy/#4-troupepolicy">Egress, with and without Cilium</a></p>
     </div>
   </div>
+</section>
+
+<section class="act wrap" id="built" aria-labelledby="built-h">
+  <p class="label">// Built on Elixir</p>
+  <h2 id="built-h">Built on Elixir, on the Erlang VM, which was made to run telephone switches that were not allowed to go down.</h2>
+  <div class="three">
+    <article>
+      <h3>Every agent is a state machine</h3>
+      <p>An agent is an OTP <code>gen_statem</code> moving between <code>idle</code>, <code>thinking</code>, <code>acting</code>, <code>compacting</code> and <code>done</code>. The model call and each tool call run in processes of their own, the tool calls side by side, so the agent never blocks, and a message that arrives mid-turn waits for the turn's end instead of cutting into it.</p>
+    </article>
+    <article>
+      <h3>Event-sourced</h3>
+      <p>A session's snapshots and checkpoints are only a cache: throw one away and replaying the log gives the same state. Every event carries a schema version, so a new release reads a log an old one wrote without rewriting a byte of it.</p>
+    </article>
+    <article>
+      <h3>Failure is supervised</h3>
+      <p>An agent that crashes is restarted by its supervisor and rebuilt from its own log, and its tasks, its OS processes and its subagents go down with it rather than run on unwatched. A tool that fails becomes an error the model reads and corrects for.</p>
+    </article>
+  </div>
+  <p class="more"><a href="docs/developer/architecture/#1-the-harness">The architecture: the harness</a></p>
 </section>
 
 <section class="act wrap" id="how" aria-labelledby="how-h">
@@ -313,6 +352,7 @@
 
   <figure class="diagram">
     <h3>The plane and the pods</h3>
+    <p>The plane is the server a team runs on its own Kubernetes cluster. People sign in there, administrators keep the profiles there, and it is what sends each session to a pod. A laptop needs none of it, since the daemon on it is the whole harness.</p>
     <p>The plane handles routing and permissions and never reads a session. One exception: while its owner offers a laptop session for steering, what it says passes through the plane unsealed, and the plane keeps none of it.</p>
     <div class="scroll"><svg class="dg" viewBox="0 0 1120 580" role="img" aria-label="You ask the plane for a session; the operator spawns pods per profile; then the session runs between you and the pod directly, and the plane never reads it. On your laptop, troupe-daemon runs the same harness; a laptop session offered for steering passes through the plane unsealed, and the plane keeps none of it.">
       <rect class="s-frame" x="330.5" y="24.5" width="780" height="360"/>
@@ -486,7 +526,7 @@
   <p class="curtain"><span aria-hidden="true">&#9680;</span> the ghost light stays on</p>
   <nav class="doors" aria-label="Where next">
     <a class="door primary" href="docs/evaluate/should-we/">Evaluate it</a>
-    <a class="door" href="docs/">Reference</a>
+    <a class="door" href="docs/">Docs</a>
   </nav>
 </section>
 
