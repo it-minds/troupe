@@ -7,7 +7,8 @@
 import { useState } from "react";
 import type { JSX } from "react";
 import { errorText } from "@troupe/client";
-import type { TodoItem } from "@troupe/client";
+import type { SubagentRow, TodoItem } from "@troupe/client";
+import { Table } from "./bits";
 
 export type TodoEdit = (action: "add" | "cancel" | "complete", params: { id?: string; content?: string }) => Promise<void>;
 
@@ -15,9 +16,12 @@ const OPEN = new Set(["pending", "in_progress"]);
 
 export function Tasks({
   todo,
+  subagents = [],
   onEdit,
 }: {
   todo: TodoItem[];
+  /** The subagents the session started, one row each (`subagentRows`). */
+  subagents?: SubagentRow[];
   /** Absent where the person may only read the session. */
   onEdit?: TodoEdit | undefined;
 }): JSX.Element {
@@ -80,6 +84,32 @@ export function Tasks({
             onChange={(e) => setAdding(e.target.value)}
           />
         </form>
+      )}
+      {subagents.length > 0 && (
+        <div className="subagents">
+          <h4>Subagents</h4>
+          <Table head={["Subagent", "Doing", "State", "Calls"]}>
+            {subagents.map((a) => (
+              <tr key={a.path}>
+                <td className="mono">{a.name}</td>
+                <td>
+                  {a.doing === "" ? (
+                    "Not known: it started before this view opened."
+                  ) : (
+                    <span className="subagent-doing" title={a.doing}>
+                      {a.doing}
+                    </span>
+                  )}
+                </td>
+                <td>{a.state}</td>
+                <td title={a.partial ? "The checkpoint this view opened from carries no count for each subagent, so only the calls since are counted." : undefined}>
+                  {a.partial ? `${a.calls} since you opened` : a.calls}
+                </td>
+              </tr>
+            ))}
+          </Table>
+          <p className="note">Their tool calls are in the Tools tally.</p>
+        </div>
       )}
       {error && (
         <p className="note error" role="alert">

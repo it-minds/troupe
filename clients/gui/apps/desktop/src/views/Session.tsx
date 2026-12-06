@@ -59,6 +59,7 @@ import {
   updateLine,
   versionOf,
   LIFESPAN_CHOICES,
+  subagentRows,
   lifespanChoice,
   lifespanItem,
   lifespanMark,
@@ -2812,6 +2813,7 @@ function Backstage(p: BackstageProps): JSX.Element {
   const model = useSessionModel(view.view);
 
   const agents = Object.entries(view.state.agentState).filter(([path]) => path !== "");
+  const subagents = useMemo(() => subagentRows(view.state), [view.state]);
   // A team session's memory is its pod's, and `memory.get` is this computer's daemon's; a
   // local session's settings are this computer's, which its settings screens show.
   const team = row?.kind === "team";
@@ -2981,8 +2983,8 @@ function Backstage(p: BackstageProps): JSX.Element {
             </section>
           ) : shown === "tasks" ? (
             <section>
-              <h3>Running order</h3>
-              <Tasks todo={view.state.todo} onEdit={p.onEditTodo} />
+              <h3>Tasks</h3>
+              <Tasks todo={view.state.todo} subagents={subagents} onEdit={p.onEditTodo} />
             </section>
           ) : (
             <section>

@@ -298,6 +298,8 @@ export { CHECKPOINTS, CHECKPOINT_SHAPE, CHECKPOINT_SHAPES, EARLIER_PAGE, Transcr
 export { callFailed, callWords, countCall, countedWords, countsOf, mcpServerOf, noCalls, ruleNames, skillRows, toolGroups } from "./toolCounts.js";
 export type { ToolCount, ToolCounts, ToolGroup, ToolRow, ToolRule } from "./toolCounts.js";
 export type { Subscribed } from "./opening.js";
+export { subagentRows } from "./subagents.js";
+export type { SubagentRow, SubagentState } from "./subagents.js";
 export {
   FleetStore,
   PlaneSource,
