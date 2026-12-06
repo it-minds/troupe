@@ -2918,6 +2918,19 @@ details.advanced > summary {
   width: 100%;
 }
 
+/* The Tasks pane's subagents (troupe #1473): a table under the list, each one's brief
+   cut to a line in its cell, its whole in the title. */
+.subagents {
+  margin-top: var(--space-4);
+}
+.subagent-doing {
+  display: block;
+  max-width: 28ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* The company: who is working, and what each one is at, as a mono label at the edge. */
 .cast {
   list-style: none;
