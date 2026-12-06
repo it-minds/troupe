@@ -8,6 +8,90 @@ import type { ReleaseNotes } from "./releaseNotes.js";
 
 export const RELEASES: readonly ReleaseNotes[] = [
   {
+    "version": "0.59.0-beta",
+    "date": "2026-12-06",
+    "title": "Notifications start off, chat channels wait, and a dormant session wakes again",
+    "summary": "A fix release. Notifications on a computer start off, and choosing On is what asks the browser. Chat channels are withheld behind a plane setting until the person-facing part is redesigned. A dormant session whose workspace holds the symlinks npm writes opens again, a WorkerProfile applied to the cluster directly has its rules honoured, and three smaller things are put right.",
+    "entries": [
+      {
+        "tag": "improved",
+        "headline": "The homepage says what Troupe is in its first line",
+        "detail": "An open-source harness for running AI agents remotely, under profiles that decide which tools and MCP servers they may use, checked on every call. The hero names the profile whose rule refused the call, an act shows an agent's tool list against its profile's rules, another what is built on Elixir, and the page carries sharing tags.",
+        "refs": [
+          1457
+        ]
+      },
+      {
+        "tag": "changed",
+        "headline": "Notifications on a computer start off",
+        "detail": "Choosing **On** is what asks the browser or the system for permission, and the line under the switch says where that stands. A computer that already had them on keeps them.",
+        "refs": [
+          1454
+        ]
+      },
+      {
+        "tag": "changed",
+        "headline": "Chat channels are off until an administrator turns them on",
+        "detail": "The new setting `chat_channels` is off: nothing is posted to a Teams, Slack, Rocket.Chat or relay channel, the apps show no chat section, and the console's channel page says so. The connections an administrator made stay for when it is on. The person-facing part is being redesigned (#1456).",
+        "refs": [
+          1455
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A dormant session whose workspace holds a relative symlink with `..` opens again",
+        "detail": "npm writes such links under `node_modules/.bin`, and the restore refused the whole archive. A symlink that points outside the workspace is left out and the session says so once.",
+        "refs": [
+          1453
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A WorkerProfile applied to the cluster directly has its permission rules honoured",
+        "detail": "The plane reads the profile's spec from the resource at every wake, so `kubectl apply` and `scripts/remote-up` give sessions the rules the resource names, and a change made with `kubectl` holds from the next wake. While the plane cannot read the resource the wake is refused (`profile_rules_unavailable`) rather than started without the rules.",
+        "refs": [
+          1438
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A form filled by a button on the desktop app is kept",
+        "detail": "When the daemon becomes ready a moment later, the screen offers a refresh instead of resetting under you.",
+        "refs": [
+          1422
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "Emptying a free-text plane setting resets it",
+        "detail": "The deployment's value comes back instead of an error.",
+        "refs": [
+          1446
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "The TUI's `scripts/dev` runs a subcommand from source",
+        "detail": "`scripts/dev schedule list` works as `troupe schedule list` does.",
+        "refs": [
+          1428
+        ]
+      },
+      {
+        "tag": "admin",
+        "headline": "A plane that posts to chat channels today must turn `chat_channels` on after upgrading",
+        "detail": "Otherwise its channels go quiet. Everything made stays.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "No migration, no CRD change, no new grant",
+        "detail": "",
+        "refs": []
+      }
+    ]
+  },
+  {
     "version": "0.58.0-beta",
     "date": "2026-12-05",
     "title": "The plane can ask a model of its own, and one site for everything written",
