@@ -291,18 +291,28 @@ defmodule Troupe.Worker.Session.Restore do
   with an older one from this pod's cache, under a history that had moved past it — and
   the next archive sealed that over the real one. So it fails the activation, named by
   `unreachable/2` when it was the network's, and the plane tries again.
+
+  `left_out` names the symlinks the archive held that were not put back: one that points
+  outside the workspace, or could not be made there (`Workspace.restore/2`).
   """
   @spec workspace(Context.t(), Path.t()) :: {:ok, map()} | {:error, term()}
   def workspace(%Context{} = context, root) do
     case fetch_archive(context) do
       :none ->
         File.mkdir_p!(root)
-        {:ok, %{restored: false, seq: nil}}
+        {:ok, %{restored: false, seq: nil, left_out: []}}
 
       {:ok, source, seq, sealed} ->
         with {:ok, archive} <- Cipher.open(context.data_key, context.session_id, sealed),
-             :ok <- Workspace.restore(archive, root) do
-          {:ok, %{restored: true, seq: seq, source: source, bytes: byte_size(sealed)}}
+             {:ok, left_out} <- Workspace.restore(archive, root) do
+          {:ok,
+           %{
+             restored: true,
+             seq: seq,
+             source: source,
+             bytes: byte_size(sealed),
+             left_out: left_out
+           }}
         end
 
       {:error, reason} ->

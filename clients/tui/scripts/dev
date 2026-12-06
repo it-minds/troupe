@@ -3,10 +3,29 @@
 #   scripts/dev                      # TUI in the current directory
 #   scripts/dev run build "task" --headless --auto-approve
 #   scripts/dev config
+#   scripts/dev schedule list        # a subcommand takes its arguments as they are
 # Uses the real providers/config unless TROUPE_PROVIDER=fake is set.
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORKSPACE="${TROUPE_WORKSPACE:-$PWD}"
 export TROUPE_CLI=1
 cd "$ROOT"
-exec mise exec -- mix run -- --workspace "$WORKSPACE" "$@"
+
+# The words Troupe.CLI.parse/1 reads before its option parser: each has a command line of
+# its own, and a --workspace the caller did not write is an unknown option there.
+case "${1:-}" in
+  daemon | update | artifacts | profiles | schedule)
+    exec mise exec -- mix run -- "$@"
+    ;;
+esac
+
+# Every other form takes --workspace; the caller's own, if given, is the one that counts.
+for arg in "$@"; do
+  case "$arg" in
+    --workspace | --workspace=*)
+      exec mise exec -- mix run -- "$@"
+      ;;
+  esac
+done
+
+exec mise exec -- mix run -- "$@" --workspace "$WORKSPACE"

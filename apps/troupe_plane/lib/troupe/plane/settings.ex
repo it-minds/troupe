@@ -1085,22 +1085,36 @@ defmodule Troupe.Plane.Settings do
   does not parse as the declared type — the parse is the validation, and it happens here
   rather than at read time so a bad value is refused by the person who typed it rather than
   discovered by whatever reads it next.
+
+  An empty value that the setting's parser accepts is `reset/2`: nothing is stored, because
+  an empty override and no override would mean the same thing and only one of them lets the
+  deployment's value show through. Where the parser refuses an empty value, it is refused.
   """
   @spec put(String.t(), String.t(), String.t()) ::
           {:ok, map()} | {:error, :unknown_setting | :not_editable | {:invalid, String.t()}}
   def put(key, value, actor) do
     with {:ok, setting} <- editable(key),
          {:ok, parsed} <- parse(setting, value) do
-      %Stored{}
-      |> Stored.changeset(%{key: key, value: text(value), updated_by: actor})
-      |> Repo.insert!(
-        on_conflict: {:replace, [:value, :updated_by, :updated_at]},
-        conflict_target: :key
-      )
-
-      invalidate()
-      {:ok, %{key: key, value: parsed, effect: effect_description(setting.effect)}}
+      if resets?(value), do: reset(key, actor), else: store(setting, parsed, value, actor)
     end
+  end
+
+  @doc "Whether `put/3` with this value is a `reset/2`: the empty string, and nothing else."
+  @spec resets?(term()) :: boolean()
+  def resets?(value), do: value == ""
+
+  defp store(setting, parsed, value, actor) do
+    key = setting.key
+
+    %Stored{}
+    |> Stored.changeset(%{key: key, value: text(value), updated_by: actor})
+    |> Repo.insert!(
+      on_conflict: {:replace, [:value, :updated_by, :updated_at]},
+      conflict_target: :key
+    )
+
+    invalidate()
+    {:ok, %{key: key, value: parsed, effect: effect_description(setting.effect)}}
   end
 
   @doc "Drop a stored value, so the setting goes back to what the plane was deployed with."
