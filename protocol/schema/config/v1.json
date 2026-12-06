@@ -1076,8 +1076,8 @@
           ]
         },
         "notifications": {
-          "description": "The desktop app says when a session nobody is reading finishes a turn or waits for you.",
-          "default": true,
+          "description": "The desktop app says when a session nobody is reading finishes a turn or waits for you. Off until a person turns it on, which is when the browser or the system is asked.",
+          "default": false,
           "type": [
             "boolean",
             "null"

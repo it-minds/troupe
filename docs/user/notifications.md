@@ -20,7 +20,8 @@ Each is on until you turn it off on **Notifications** in the desktop app or the 
 you choose there for your platform is kept with your account, so it is the same in every app
 you sign in to; what you choose for the sessions on this computer is kept on it. This
 computer's own switch, at the top of the page, says whether it shows notifications at all.
-The terminal's `/notifications` shows the same choices, read-only, and says where to change
+It starts **Off**, and nothing asks for permission by itself: choosing **On** is what asks
+the browser or the system, and the line under the switch says where it stands. The terminal's `/notifications` shows the same choices, read-only, and says where to change
 them.
 
 ## Who sends them

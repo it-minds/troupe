@@ -40,7 +40,7 @@ import { InstallCard } from "./Install";
 
 const PERMISSION_WORDS: Record<Permission, string | null> = {
   granted: null,
-  default: "Troupe has not been allowed to show notifications yet. Choosing On asks.",
+  default: "Troupe has not been allowed to show notifications yet. Choose Off and then On to be asked again, or allow it in the browser's settings.",
   denied: "Notifications are turned off for Troupe in this computer's or this browser's settings, and Troupe will not ask again. Turn them on there to have them here.",
   unsupported: "This browser cannot show notifications. The marker in the list and the line when you come back still say what happened.",
 };

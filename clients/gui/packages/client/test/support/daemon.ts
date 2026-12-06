@@ -42,6 +42,7 @@ import { PROVIDER_TYPES, SETUP_KINDS } from "./provider-types.js";
 import { FakeScratch } from "./scratch.js";
 import type { ProfileView } from "../../src/profile.js";
 import { PRIVATE_OFFER_SENTENCE } from "../../src/fleet.js";
+import { NOTIFICATIONS_DEFAULT } from "../../src/notifications.js";
 import { fakeBlocked, type FakeBlocked } from "./blocked.js";
 
 /** A document's entries as the plane answers them: each with the version, who saved it, when, and how many sessions used it. */
@@ -192,7 +193,7 @@ interface AskedCommand {
 }
 
 /** The `ui` keys the fake keeps (troupe #57), with their defaults: the daemon acts on none of them. */
-const UI_DEFAULTS: Record<string, unknown> = { "ui.theme": "afterglow", "ui.mode": "system", "ui.notifications": true };
+const UI_DEFAULTS: Record<string, unknown> = { "ui.theme": "afterglow", "ui.mode": "system", "ui.notifications": NOTIFICATIONS_DEFAULT };
 
 /** The first run in progress, as the fake daemon holds it. The key is here and in no answer. */
 interface FakeSetupFlow {
