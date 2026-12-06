@@ -10,7 +10,7 @@ defmodule Troupe.Plane.SettingsTest do
 
   use Troupe.Plane.DataCase, async: false
 
-  alias Troupe.Plane.{Admin, Identity, Provision, Settings}
+  alias Troupe.Plane.{Admin, Audit, Identity, Provision, Settings}
   alias Troupe.Plane.Identity.Team
 
   setup do
@@ -31,6 +31,40 @@ defmodule Troupe.Plane.SettingsTest do
     {:ok, _} = Identity.add_team_admin(engineering, lead.subject, root.subject)
 
     %{root: Admin.actor_for(root), lead: Admin.actor_for(lead)}
+  end
+
+  describe "an empty value" do
+    test "resets a free-text setting to the deployment's value instead of raising" do
+      assert {:ok, _} = Settings.put("assistant_model", "some-model", "root")
+      assert Settings.get("assistant_model") == "some-model"
+
+      assert {:ok, applied} = Settings.put("assistant_model", "", "root")
+      assert {:ok, ^applied} = Settings.reset("assistant_model", "root")
+
+      assert Settings.stored_value("assistant_model") == nil
+      assert Settings.get("assistant_model") == Settings.deployed_value("assistant_model")
+    end
+
+    test "is recorded as a reset, not a put", context do
+      assert {:ok, _} = Admin.setting_put(context.root, "assistant_model", "some-model")
+      assert {:ok, applied} = Admin.setting_put(context.root, "assistant_model", "")
+
+      assert applied.value == Settings.deployed_value("assistant_model")
+      assert Settings.stored_value("assistant_model") == nil
+
+      assert ["setting.reset", "setting.put"] =
+               [kind: "setting"]
+               |> Audit.list()
+               |> Enum.filter(&(&1.subject_id == "assistant_model"))
+               |> Enum.map(& &1.action)
+    end
+
+    test "is still refused where the setting's own parser refuses it", context do
+      assert {:error, {:invalid, _why}} = Settings.put("default_budget_micros", "", "root")
+
+      assert {:error, %{data: %{setting: "default_budget_micros"}}} =
+               Admin.setting_put(context.root, "default_budget_micros", "")
+    end
   end
 
   describe "where a value comes from" do

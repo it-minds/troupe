@@ -98,6 +98,8 @@ const all = (on: boolean, but: Partial<Record<NotifyEvent, boolean>> = {}): Reco
 
 beforeEach(async () => {
   localStorage.clear();
+  // This computer's switch turned on, as a person does here: it starts off (troupe #1454).
+  localStorage.setItem("troupe.pref.notify", "on");
   resetNotifications();
   FakeNotification.permission = "granted";
   FakeNotification.sent = [];
@@ -133,6 +135,8 @@ describe("the Notifications page, signed in to a platform that sends its own new
       ["In your browser", [["gone", NOTIFY_EVENT_WORDS.turn_ended.label, "Gone: it is no longer there to tell"]]],
     ]);
     await sees("Only you see this list", section("sent")!);
+    // A platform that offers no chat channels has the page say nothing of them (troupe #1455).
+    expect(document.querySelector(".notifications")!.textContent).not.toMatch(/chat/i);
     expect(asked.map(([method]) => method).sort()).toEqual(["initialize", "me.notifications", "me.notifications.deliveries"]);
     // The choices are kept as before, with the two built-in channels.
     expect(rowsOf("from-plane")).toEqual([...NOTIFY_EVENTS]);
@@ -276,6 +280,58 @@ describe("the Notifications page, with no platform", () => {
     expect(here()).toEqual([false, false, false]);
     expect(told("from-here", "waiting")).toBe(true);
     expect(told("from-here", "turn_ended")).toBe(false);
+  });
+
+  it("says under the switch where it stands, in each of the four states, and nothing while it is off (troupe #1454)", async () => {
+    const said = async (permission: NotificationPermission | "unsupported"): Promise<string | null> => {
+      unmount?.();
+      resetNotifications();
+      if (permission === "unsupported") delete (globalThis as { Notification?: unknown }).Notification;
+      else {
+        (globalThis as { Notification?: unknown }).Notification = FakeNotification;
+        FakeNotification.permission = permission;
+      }
+      await askPermission();
+      show(null, false);
+      const here = await waitFor(() => section("here"), "the switch");
+      await sleep(20);
+      return here.querySelector("p.note")?.textContent ?? null;
+    };
+    expect(await said("granted")).toBeNull();
+    expect(await said("default")).toBe("Troupe has not been allowed to show notifications yet. Choose Off and then On to be asked again, or allow it in the browser's settings.");
+    expect(await said("denied")).toContain("Troupe will not ask again");
+    expect(await said("unsupported")).toContain("This browser cannot show notifications");
+
+    localStorage.setItem("troupe.pref.notify", "off");
+    expect(await said("denied")).toBeNull();
+  });
+
+  it("starts off where nothing was chosen, and asks only when On is chosen (troupe #1454)", async () => {
+    localStorage.removeItem("troupe.pref.notify");
+    resetNotifications();
+    let asked = 0;
+    FakeNotification.permission = "default";
+    const request = FakeNotification.requestPermission;
+    FakeNotification.requestPermission = async () => {
+      asked += 1;
+      FakeNotification.permission = "granted";
+      return "granted";
+    };
+    try {
+      show(null, false);
+      const here = await waitFor(() => section("here"), "the switch");
+      await sleep(20);
+      expect(asked).toBe(0);
+      expect(here.querySelector("p.note")).toBeNull();
+      [...here.querySelectorAll("button")].find((b) => b.textContent?.startsWith("On"))!.click();
+      await waitFor(() => asked === 1, "the question, put by choosing On");
+      await waitFor(() => localStorage.getItem("troupe.pref.notify") === "on", "the switch on");
+      await sleep(20);
+      expect(asked).toBe(1);
+      expect(here.querySelector("p.note")).toBeNull();
+    } finally {
+      FakeNotification.requestPermission = request;
+    }
   });
 
   it("shows only the switch in a browser with no sessions of its own", async () => {

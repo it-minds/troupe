@@ -22,6 +22,7 @@ import { useState } from "react";
 import type { JSX } from "react";
 import type { NotificationChannel, NotificationChannelChange, NotificationChannelPut, NotificationChannelTest, NotificationChannels as ChannelsAnswer, NotificationPreset } from "@troupe/client";
 import { describeError, useConsole, useLoad } from "../console";
+import { href } from "../route";
 import { AuditNote, Empty, Field, Fields, Loaded, Locked, Preview, SecretOnce, Status, changed, linesOf, useChange, when } from "./bits";
 
 /** What each preset is, in the list and the form. */
@@ -74,6 +75,10 @@ export function NotificationChannels(): JSX.Element {
     () => Promise.all([admin.notificationChannels(), admin.notificationPresets(), role === "platform_admin" ? admin.teams().then((ts) => ts.map((t) => t.name)) : Promise.resolve(teams)]),
     [admin, role, teams],
   );
+  // The setting `chat_channels`: while it is off the plane posts to none of these and offers
+  // them to nobody, and the page says so. A plane that cannot list its settings says nothing.
+  const [settingsLoad] = useLoad(() => admin.settings().catch(() => null), [admin]);
+  const chatOff = settingsLoad.state === "ready" && settingsLoad.data?.settings.find((s) => s.key === "chat_channels")?.value === false;
   return (
     <section className="card" aria-label="Notification channels">
       <header>
@@ -83,6 +88,12 @@ export function NotificationChannels(): JSX.Element {
         Where the plane posts people's notifications besides their app and browser: a chat channel in Teams, Slack or Rocket.Chat, or a relay. Each person chooses on their own
         Notifications page whether they are told on one; what is posted says what happened, never what a session said.
       </p>
+      {chatOff && (
+        <p className="note chat-off">
+          Nothing is posted to any channel here until Chat channels is on, on <a href={href({ page: "policy" })}>Policy and settings</a>, and people are offered none; a channel may be
+          set up ahead, and the part people choose from is being redesigned.
+        </p>
+      )}
       <Loaded load={load} what="the notification channels" retry={reload}>
         {([answer, presets, mine]) => <Channels answer={answer} presets={presets.presets} teams={mine} onApplied={reload} />}
       </Loaded>

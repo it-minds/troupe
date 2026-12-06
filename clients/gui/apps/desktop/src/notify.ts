@@ -26,9 +26,10 @@
 // call id, which a session that wakes asks again under, and the plane's by its own id.
 //
 // Where it goes is the shell's, when it has one (WebView2 refuses the page's own), and
-// the page's `Notification` in a browser. Asked once, on the first thing the person does
-// here rather than out of nowhere at start, and a refusal is kept: nothing asks again by
-// itself.
+// the page's `Notification` in a browser. This computer's switch starts off, and nothing
+// asks the OS or the browser by itself: turning the switch on is what asks, or turning an
+// event on under it, while the question has not been answered. A refusal is kept, and the
+// page says where to change it.
 //
 // What is said is the person's choice, an event at a time (troupe #1329, the Notifications
 // page). Of what the plane's sessions and triggers do, the plane keeps the choices, so they
@@ -54,6 +55,7 @@ import {
   describeUnseen,
   knowsOwnWebhooks,
   knowsWebhooks,
+  NOTIFICATIONS_DEFAULT,
   ownMostFrom,
   planeCapabilities,
   planeDeliveries,
@@ -145,8 +147,9 @@ function changed(): void {
   for (const l of listeners) l();
 }
 
+/** This computer's switch: off until the person turns it on, and kept on by one who did. */
 export function notificationsOn(): boolean {
-  return prefs.get("notify", "on") !== "off";
+  return prefs.get("notify", NOTIFICATIONS_DEFAULT ? "on" : "off") === "on";
 }
 
 /** Whether this window is the one in front. */
@@ -309,28 +312,22 @@ function turnFailed(detail: string | null | undefined): string {
 
 // -- asking ---------------------------------------------------------------------------
 
-/** Ask, and keep the answer. The first time by itself; after that only when the person turns it on. */
+/** Ask, and keep the answer: only ever because the person turned notifications, or one of them, on. */
 export async function askPermission(): Promise<Permission> {
   const b = backend();
   if (!b) return (permission = "unsupported");
-  prefs.set("notify.asked", "yes");
   permission = await b.request().catch((): Permission => "default");
   changed();
   return permission;
 }
 
+/** What the OS or the browser says now, read and nothing more: nothing asks by itself. */
 async function prepare(): Promise<void> {
+  // What an earlier version kept of having asked by itself, which nothing reads now.
+  prefs.delete("notify.asked");
   const b = backend();
   permission = b ? await b.permission().catch((): Permission => "default") : "unsupported";
   changed();
-  if (permission !== "default" || !notificationsOn() || prefs.get("notify.asked") === "yes") return;
-  const ask = (): void => {
-    globalThis.removeEventListener?.("pointerdown", ask);
-    globalThis.removeEventListener?.("keydown", ask);
-    void askPermission();
-  };
-  globalThis.addEventListener?.("pointerdown", ask);
-  globalThis.addEventListener?.("keydown", ask);
 }
 
 /**

@@ -1,14 +1,15 @@
 // Notifications (issue #119): a session that finishes a turn or raises an approval or a
 // question while this window is not in front, or while nobody here is reading it, says
-// so once — and not while the person is looking at it. Permission is asked once, on the
-// first thing the person does, a refusal is kept, and the preference turns it all off.
-// The page's `Notification` stands in for the OS's here, as it does in a browser.
+// so once — and not while the person is looking at it. A computer's notifications start
+// off (troupe #1454): nothing asks for permission by itself, choosing On is what asks, a
+// refusal is kept, and the preference turns it all off. The page's `Notification` stands
+// in for the OS's here, as it does in a browser.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket as NodeWebSocket } from "ws";
 import type { DurableEvent, FleetRow, PlaneEvent } from "@troupe/client";
 import { App } from "../src/App";
-import { ANSWER_MS, askPermission, noticeEvent, noticePlaneEvent, noticePlaneSends, noticeRows, noticeRunEnded, resetNotifications } from "../src/notify";
+import { ANSWER_MS, askPermission, noticeEvent, noticePlaneEvent, noticePlaneSends, noticeRows, noticeRunEnded, notificationsOn, resetNotifications } from "../src/notify";
 import { FakeDaemon } from "../../../packages/client/test/support/daemon.js";
 import { button, render, sessionOpener, sleep, startOnTheList, waitFor } from "./support";
 
@@ -44,6 +45,8 @@ const row = (workspace: string): HTMLButtonElement | undefined =>
 beforeEach(async () => {
   localStorage.clear();
   localStorage.setItem("troupe.pref.localOnly", "yes");
+  // Turned on, as a person does on the Notifications page; the test of the start clears it.
+  localStorage.setItem("troupe.pref.notify", "on");
   startOnTheList();
   resetNotifications();
   FakeNotification.permission = "granted";
@@ -213,37 +216,55 @@ describe("notifications", () => {
     expect(FakeNotification.sent).toHaveLength(1);
   });
 
-  it("asks once, on the first thing the person does, keeps a refusal, and stays quiet when turned off", async () => {
+  it("starts off and asks nothing by itself; choosing On asks once, a refusal is kept, and it stays quiet when turned off", async () => {
+    localStorage.removeItem("troupe.pref.notify");
     FakeNotification.permission = "default";
     FakeNotification.answer = "denied";
     const session = daemon.seed("/home/ada/release");
     unmount = render(<App />).unmount;
     await waitFor(() => row("/home/ada/release"), "the list");
-    expect(FakeNotification.asked).toBe(0);
+    expect(notificationsOn()).toBe(false);
 
-    window.dispatchEvent(new Event("pointerdown"));
-    await waitFor(() => FakeNotification.asked === 1, "the one question");
+    // What the person does here is not a question to the browser.
     window.dispatchEvent(new Event("pointerdown"));
     window.dispatchEvent(new Event("keydown"));
     await sleep(100);
-    expect(FakeNotification.asked).toBe(1);
-    expect(localStorage.getItem("troupe.pref.notify.asked")).toBe("yes");
+    expect(FakeNotification.asked).toBe(0);
 
-    // Refused: nothing is shown, and the settings say why.
-    row("/home/ada/release")!.click();
-    await waitFor(() => daemon.calls.some((c) => c.method === "session.loop.get"), "the session on screen");
+    // The switch says Off, and nothing under it.
+    button("Notifications", document.querySelector(".rail nav")!)!.click();
+    const here = await waitFor(() => document.querySelector<HTMLElement>(".notifications section.here"), "the switch");
+    // at once: drawn with the section waited for
+    expect(button("Off", here)!.getAttribute("aria-pressed")).toBe("true");
+    // at once: drawn with the section waited for
+    expect(button("On", here)!.getAttribute("aria-pressed")).toBe("false");
+    expect(here.querySelector("p.note")).toBeNull();
+
+    // On is what asks; the refusal is said, and choosing On again does not ask again.
+    button("On", here)!.click();
+    await waitFor(() => FakeNotification.asked === 1, "the one question");
+    await waitFor(() => here.textContent?.includes("Troupe will not ask again"), "the refusal, said under the switch");
+    expect(notificationsOn()).toBe(true);
+    button("Off", here)!.click();
+    button("On", here)!.click();
+    await sleep(100);
+    expect(FakeNotification.asked).toBe(1);
+    expect(localStorage.getItem("troupe.pref.notify.asked")).toBeNull();
+
+    // Refused: nothing is shown.
+    unmount!();
+    await open("/home/ada/release");
     focused = false;
     session.log.append("turn_ended", {});
     await sleep(300);
     expect(FakeNotification.sent).toEqual([]);
-    button("Notifications", document.querySelector(".rail nav")!)!.click();
-    await waitFor(() => document.body.textContent?.includes("Troupe will not ask again"), "the refusal, said on the settings screen");
 
-    // Allowed, but turned off here: still nothing.
+    // Allowed, but turned off here, which the daemon keeps too: still nothing.
     FakeNotification.permission = "granted";
-    unmount!();
+    close();
     resetNotifications();
     localStorage.setItem("troupe.pref.notify", "off");
+    daemon.ui["ui.notifications"] = false;
     await open("/home/ada/release");
     focused = false;
     session.log.append("turn_ended", {});

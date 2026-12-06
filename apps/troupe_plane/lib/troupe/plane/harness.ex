@@ -122,6 +122,10 @@ defmodule Troupe.Plane.Harness do
 
   @term_keys ~w(budget_micros max_turns wall_clock_seconds approvals allow)
 
+  # A person's part of chat channels, which the administrator's `chat_channels` withholds.
+  @chat_methods ~w(me.notifications.handle.set me.notifications.test me.notifications.channel.put
+                   me.notifications.channel.delete me.notifications.channel.test)
+
   @typedoc """
   Who is calling, and through which door.
 
@@ -464,7 +468,7 @@ defmodule Troupe.Plane.Harness do
 
   # `/rpc` keeps no connection, so the handshake is a call like any other, and every later
   # call stands on its own token. What it adds to `me` is the version policy for the kind
-  # of client this is (Decision 868): the policy as `client_update`, or `update_required`
+  # of client this is: the policy as `client_update`, or `update_required`
   # for a client below the minimum or on a blocked version, with what to run. A client the
   # plane cannot place — no name it knows, as a script's — is held to no policy.
   #
@@ -503,21 +507,24 @@ defmodule Troupe.Plane.Harness do
          # `me.notifications.deliveries`. `notification_webhooks`: `me.notifications`'s
          # `webhooks`, `me.notifications.handle.set` and `me.notifications.test`.
          # `notification_own_webhooks`: `me.notifications.channel.put`, `.delete` and
-         # `.test`, and `me.notifications`'s `own_most`. `push_devices`: `me.push`'s
-         # `devices`, `me.push.device.set`, and `me.push.unsubscribe` by `id`. `news`:
-         # `me.news` and `.dismiss`.
-         "capabilities" => %{
-           "lifespans" => true,
-           "sensitive" => true,
-           "own_triggers" => true,
-           "web_push" => true,
-           "notifications" => true,
-           "notification_events" => true,
-           "notification_webhooks" => true,
-           "notification_own_webhooks" => true,
-           "push_devices" => true,
-           "news" => true
-         }
+         # `.test`, and `me.notifications`'s `own_most`; neither of these two while the
+         # administrator has chat channels off. `push_devices`: `me.push`'s `devices`,
+         # `me.push.device.set`, and `me.push.unsubscribe` by `id`. `news`: `me.news` and
+         # `.dismiss`.
+         "capabilities" =>
+           Map.merge(
+             %{
+               "lifespans" => true,
+               "sensitive" => true,
+               "own_triggers" => true,
+               "web_push" => true,
+               "notifications" => true,
+               "notification_events" => true,
+               "push_devices" => true,
+               "news" => true
+             },
+             chat_capabilities()
+           )
        }}
     end
   end
@@ -868,20 +875,18 @@ defmodule Troupe.Plane.Harness do
   defp handle("me.notifications.deliveries", params, %{user: user}),
     do: Notifications.Deliveries.of(user, params)
 
-  defp handle("me.notifications.handle.set", params, %{user: user}),
-    do: Notifications.set_handle(user, params)
-
-  defp handle("me.notifications.test", params, %{user: user}),
-    do: Notifications.test(user, params)
-
-  defp handle("me.notifications.channel.put", params, %{user: user}),
-    do: Notifications.put_channel(user, params)
-
-  defp handle("me.notifications.channel.delete", params, %{user: user}),
-    do: Notifications.delete_channel(user, params)
-
-  defp handle("me.notifications.channel.test", params, %{user: user}),
-    do: Notifications.test_channel(user, params)
+  # A person's part of chat channels answers as a plane without them does while the
+  # administrator has them off: `method_not_found`, which a client reads as not offered.
+  defp handle(method, params, context) when method in @chat_methods do
+    if Notifications.chat_channels?(),
+      do: chat(method, params, context),
+      else:
+        {:error,
+         Error.new(:method_not_found, %{
+           method: method,
+           reason: "chat channels are switched off on this plane"
+         })}
+  end
 
   defp handle("me.news", _params, %{user: user}), do: {:ok, News.of(user)}
 
@@ -5143,6 +5148,28 @@ defmodule Troupe.Plane.Harness do
 
     %{"versions" => versions, "release" => %{"url" => ClientVersions.release_url()}}
   end
+
+  # `initialize`'s word on chat channels: offered while the administrator has them on.
+  defp chat_capabilities do
+    if Notifications.chat_channels?(),
+      do: %{"notification_webhooks" => true, "notification_own_webhooks" => true},
+      else: %{}
+  end
+
+  defp chat("me.notifications.handle.set", params, %{user: user}),
+    do: Notifications.set_handle(user, params)
+
+  defp chat("me.notifications.test", params, %{user: user}),
+    do: Notifications.test(user, params)
+
+  defp chat("me.notifications.channel.put", params, %{user: user}),
+    do: Notifications.put_channel(user, params)
+
+  defp chat("me.notifications.channel.delete", params, %{user: user}),
+    do: Notifications.delete_channel(user, params)
+
+  defp chat("me.notifications.channel.test", params, %{user: user}),
+    do: Notifications.test_channel(user, params)
 
   # What the two signed answers would say now, as one digest: it changes when either does.
   defp policy_revision do
