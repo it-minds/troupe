@@ -1,8 +1,9 @@
 // Inviting a person into a session by name (troupe #765).
 //
-// In a session's head, who it is shared with, at what, named for everybody in it; and for
-// its owner the invitation itself: a picker of the people the plane knows whom the
-// session's profile covers, observe or control, and each invitation taken back. A pod
+// In a session's head, for its owner, the invitation itself: a picker of the people the
+// plane knows whom the session's profile covers, observe or control. Whom it is shared
+// with, and each invitation changed or taken back, are the backstage's Shared with tab
+// (`SharedWith.tsx`), which reads them through `useInvites`. A pod
 // session is invited at the plane, where the invitation is the session's grant made
 // visible. A private session is invited through this computer's daemon, which puts the
 // session's key in the invitee's own slot at the key manager, since only this computer
@@ -14,21 +15,21 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
-import { emptyTranscript, errorText, fold, inviteRefusal, personName, removedSentence, roleWords, waitingSentence, webAppOf } from "@troupe/client";
+import { emptyTranscript, errorText, fold, inviteRefusal, personName, removedSentence, waitingSentence, webAppOf } from "@troupe/client";
 import type { AuthSession, DaemonClient, FleetRow, Invitee, InviteRole, Person, TranscriptState, TroupeEvent } from "@troupe/client";
 import { copyText } from "../clipboard";
 import { sessionLinkText } from "../links";
 import { inviteLine } from "./Remote";
 import { Dialog } from "./bits";
 
-/** How the head reaches a session's invitations: the plane for a pod session, the daemon for a private one. */
-interface Inviting {
+/** How a session's invitations are reached: the plane for a pod session, the daemon for a private one. */
+export interface Inviting {
   list(): Promise<Invitee[]>;
   invite(person: string, role: InviteRole): Promise<unknown>;
   uninvite(person: string): Promise<unknown>;
 }
 
-function inviting(row: FleetRow, auth: AuthSession | null, daemon: DaemonClient | null): Inviting | null {
+export function inviting(row: FleetRow, auth: AuthSession | null, daemon: DaemonClient | null): Inviting | null {
   if (row.kind === "private" && daemon) {
     return {
       list: () => daemon.sessionInvites(row.id).then((r) => r.invites),
@@ -46,32 +47,60 @@ function inviting(row: FleetRow, auth: AuthSession | null, daemon: DaemonClient 
   return null;
 }
 
-/** Who it is shared with, in a line: "Shared with Bea (follows), Cy (steers)". */
-export function sharedWords(invites: Invitee[]): string | null {
-  if (invites.length === 0) return null;
-  return `Shared with ${invites.map((i) => `${personName(i)} (${roleWords(i.role)})`).join(", ")}`;
+/** Whether this person invites into the session and takes invitations back: a private session's is this computer's own; a pod session's owner is who the plane says. */
+export function invitesOwner(row: FleetRow): boolean {
+  return row.kind === "private" || row.yourRole === "owner";
 }
 
 /**
- * A session's invitations, in its head. Everybody in it sees whom it is shared with; its
- * owner, or a team's admin on a pod session, invites and takes back.
+ * Whom a session is shared with by name (`session.invites`), read when it opens and again
+ * on `reload`; empty where the session has no invitations to reach, and from a plane from
+ * before #765, which lists nobody rather than failing.
+ */
+export function useInvites(row: FleetRow | undefined, auth: AuthSession | null, daemon: DaemonClient | null): { invites: Invitee[]; reach: Inviting | null; reload: () => void } {
+  const reach = row ? inviting(row, auth, daemon) : null;
+  const [invites, setInvites] = useState<Invitee[]>([]);
+  const [asked, setAsked] = useState(0);
+  const id = row?.id;
+  const kind = row?.kind;
+  useEffect(() => {
+    if (!reach) return setInvites([]);
+    let live = true;
+    reach
+      .list()
+      .then((list) => live && setInvites(list))
+      .catch(() => live && setInvites([]));
+    return () => {
+      live = false;
+    };
+    // The reach is made anew each draw; what it reaches is the session and the two connections.
+  }, [id, kind, Boolean(auth), Boolean(daemon), asked]);
+  const reload = useCallback(() => setAsked((n) => n + 1), []);
+  return { invites, reach, reload };
+}
+
+/**
+ * The head's share control: for the session's owner, Invite (by name, to follow or to
+ * steer) and the session's link to send with it. Whom it is shared with, and taking an
+ * invitation back, are the backstage's Shared with tab.
  */
 export function InviteControl({
   auth,
   daemon,
   row,
   onWaiting,
+  onChanged,
 }: {
   auth: AuthSession | null;
   daemon: DaemonClient | null;
   row: FleetRow;
   /** Where an invitation a sensitive session holds for a team administrator is said, under the head; in place without it. */
   onWaiting?: ((sentence: string) => void) | undefined;
+  /** Somebody was invited: whatever lists the invitations reads them again. */
+  onChanged?: (() => void) | undefined;
 }): JSX.Element | null {
   const reach = inviting(row, auth, daemon);
-  // A private session listed by this computer's daemon is this person's own; a pod
-  // session's owner is who the plane says.
-  const owner = row.kind === "private" || row.yourRole === "owner";
+  const owner = invitesOwner(row);
   const [invites, setInvites] = useState<Invitee[]>([]);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -111,9 +140,7 @@ export function InviteControl({
     };
   }, [auth, open, query, row.id, row.kind, invites]);
 
-  if (!reach) return null;
-  const words = sharedWords(invites);
-  if (!owner && !words) return null;
+  if (!reach || !owner) return null;
 
   const act = async (f: () => Promise<unknown>): Promise<void> => {
     setBusy(true);
@@ -129,6 +156,7 @@ export function InviteControl({
       setQuery("");
       setChosen("");
       load();
+      onChanged?.();
     } catch (e) {
       setError(inviteRefusal(e));
     } finally {
@@ -148,20 +176,11 @@ export function InviteControl({
   };
 
   return (
-    <div className="invites" role="group" aria-label="Shared with">
-      {words && <span className="shared">{words}</span>}
-      {owner && (
-        <button className="tab" onClick={() => setOpen((o) => !o)} aria-haspopup="dialog" aria-expanded={open} disabled={busy}>
-          Invite
-        </button>
-      )}
+    <div className="invites" role="group" aria-label="Invite">
+      <button className="tab" onClick={() => setOpen((o) => !o)} aria-haspopup="dialog" aria-expanded={open} disabled={busy}>
+        Invite
+      </button>
       {auth && <CopySessionLink auth={auth} row={row} />}
-      {owner &&
-        invites.map((i) => (
-          <button key={i.subject} className="tab" onClick={() => void act(() => reach.uninvite(i.subject))} disabled={busy} aria-label={`Remove ${personName(i)}`}>
-            Remove {personName(i)}
-          </button>
-        ))}
 
       {open && (
         <Dialog label="Invite somebody" onClose={close} className="invite-dialog">

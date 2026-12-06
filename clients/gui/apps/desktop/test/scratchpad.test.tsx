@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WebSocket as NodeWebSocket } from "ws";
 import { App } from "../src/App";
 import { FakeDaemon } from "../../../packages/client/test/support/daemon.js";
-import { button, render, seesButton, showBackstage, startOnTheList, waitFor } from "./support";
+import { button, headSwitch, render, startOnTheList, waitFor } from "./support";
 
 Element.prototype.scrollIntoView = function scrollIntoView() {};
 globalThis.WebSocket = NodeWebSocket as unknown as typeof WebSocket;
@@ -46,10 +46,10 @@ describe("the scratchpad", () => {
     );
     row.click();
     await waitFor(() => daemon.calls.some((c) => c.method === "session.loop.get"), "the screen attached");
-    // Nothing in the scratchpad, nothing to switch on in the backstage.
-    const switches = (await showBackstage()).querySelector<HTMLElement>(".switches")!;
-    await seesButton("Every turn's working open", switches);
-    expect(button("Scratchpad", switches)).toBeNull();
+    // Nothing in the scratchpad, nothing to switch on in the head.
+    await headSwitch("Every turn's working open");
+    const scratchSwitch = (): HTMLButtonElement | null => document.querySelector<HTMLButtonElement>('.session-head button.head-switch[aria-label="Scratchpad"]');
+    expect(scratchSwitch()).toBeNull();
 
     session.scratch.show(session.log, { name: "plan.md", title: "Migration plan", content: PLAN }, "c1");
     const card = await waitFor(() => cards()[0], "the card");
@@ -82,13 +82,13 @@ describe("the scratchpad", () => {
     tab.click();
     await waitFor(() => panel()?.querySelector(".doc pre.payload")?.textContent === "table,rows\nledger,12\n", "the csv as it was written");
 
-    // Closed, and opened again from the backstage's switch on the document written last.
-    const scratchSwitch = await seesButton("Scratchpad", switches);
-    expect(scratchSwitch.getAttribute("aria-pressed")).toBe("true");
+    // Closed, and opened again from the head's switch on the document written last.
+    const shown = await headSwitch("Scratchpad");
+    expect(shown.getAttribute("aria-pressed")).toBe("true");
     button("Close", panel()!)!.click();
     await waitFor(() => !panel(), "the panel closed");
-    await waitFor(() => scratchSwitch.getAttribute("aria-pressed") === "false" || null, "the switch off");
-    scratchSwitch.click();
+    await waitFor(() => shown.getAttribute("aria-pressed") === "false" || null, "the switch off");
+    shown.click();
     await waitFor(() => panel()?.querySelector('[role="tab"][aria-selected="true"]')?.textContent === "rows.csv", "the panel open again");
   });
 });

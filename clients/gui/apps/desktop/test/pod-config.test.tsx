@@ -44,8 +44,8 @@ afterEach(async () => {
 
 const backstage = (): HTMLElement => document.querySelector<HTMLElement>(".backstage")!;
 
-/** The pane's tab: Configuration, which was Settings. */
-const configurationTab = (): HTMLButtonElement | null => button("Configuration", backstage()) ?? button("Settings", backstage());
+/** The pane's tab, Configuration. */
+const configurationTab = (): HTMLButtonElement | null => button("Configuration", backstage());
 
 /** The pane's groups, each its heading and its rows as `key | value`. */
 function groups(): Array<[string, string[]]> {

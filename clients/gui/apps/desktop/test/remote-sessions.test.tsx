@@ -222,7 +222,8 @@ describe("this computer's own session", () => {
     expect(offered.params["consent"]).toBe("private");
     expect(offered.params["share"]).toEqual([]);
     expect(diary.remote?.shares).toEqual([{ subject: "bea@example.com", display_name: "bea@example.com", email: "bea@example.com", role: "control" }]);
-    expect(button("Share")).toBeNull();
+    // No share to make: the offer's Share, not the backstage's Shared with tab.
+    expect([...document.querySelectorAll("button")].filter((b) => b.textContent === "Share")).toEqual([]);
 
     button("Withdraw")!.click();
     await waitFor(() => button("Steer from elsewhere"), "sealed only again");
