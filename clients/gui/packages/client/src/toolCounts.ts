@@ -72,14 +72,29 @@ export function countsOf(facts: Record<string, unknown>): ToolCounts | undefined
   return { tools: byTool, skills: bySkill };
 }
 
-/** A row of the list: the name as shown under its heading, and its counts. */
+/**
+ * A tool rule in force in a session, as the Tools pane shows it beside the tool it names: a
+ * pod's from `profile.get`'s `tools.rules`, a local session's from `config.get`'s
+ * `permissions`. `from` is whose it is in words where it is not the source the pane names
+ * once above its table, else null; `ignored` why it does not apply, else null.
+ */
+export interface ToolRule {
+  tool: string;
+  pattern: string | null;
+  access: string;
+  from: string | null;
+  ignored: string | null;
+}
+
+/** A row of the list: the name as shown under its heading, its counts, and the rules that name it. */
 export interface ToolRow {
-  /** The name the call gave. */
+  /** The name the call gave, or for a rule's row with no call, the tool the rule names. */
   name: string;
   /** What the row says: an MCP tool's own name under its server's heading, else the name. */
   label: string;
   calls: number;
   failed: number;
+  rules: ToolRule[];
 }
 
 /** The tools no MCP server offers (`server` null), or one server's. */
@@ -98,17 +113,57 @@ export function mcpServerOf(name: string): string | null {
   return m ? m[1]! : null;
 }
 
+/** `*` any characters, everything else itself. */
+const glob = (pattern: string, text: string): boolean =>
+  new RegExp(`^${pattern.split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`).test(text);
+
+/**
+ * Whether a rule names the tool a call gave, as the rules are written: a built-in by its
+ * name whatever its pattern; an MCP tool (`mcp.<server>.<tool>`) by `mcp` alone, its
+ * server's name alone, or `server.tool` with `*` a wildcard. Which of several rules decides
+ * a call is the harness's to say; a row lists each rule that names its tool.
+ */
+export function ruleNames(rule: Pick<ToolRule, "tool" | "pattern">, name: string): boolean {
+  const server = mcpServerOf(name);
+  if (server === null) return rule.tool === name;
+  if (rule.tool !== "mcp") return false;
+  if (rule.pattern === null || rule.pattern === server) return true;
+  return glob(rule.pattern, name.slice("mcp.".length));
+}
+
+/** The row a rule stands on where no call named its tool: the tool alone, an MCP rule under its server. */
+function ruleRow(rule: ToolRule): { name: string; server: string | null; label: string } {
+  if (rule.tool !== "mcp" || rule.pattern === null) return { name: rule.tool, server: null, label: rule.tool };
+  const dot = rule.pattern.indexOf(".");
+  const server = dot < 0 ? rule.pattern : rule.pattern.slice(0, dot);
+  return { name: `mcp.${rule.pattern}`, server, label: dot < 0 ? "every tool" : rule.pattern.slice(dot + 1) };
+}
+
 /**
  * The tools as a list shows them: the ones no MCP server offers first, then each server's
- * under its name, the servers by their calls; in each, most calls first, then by name.
+ * under its name, the servers by their calls; in each, most calls first, then by name. Each
+ * row carries the rules that name its tool; a rule whose tool nobody called stands on a row
+ * of its own at no calls, so a refused tool shows beside the ones used.
  */
-export function toolGroups(counts: ToolCounts): ToolGroup[] {
+export function toolGroups(counts: ToolCounts, rules: readonly ToolRule[] = []): ToolGroup[] {
   const groups = new Map<string | null, ToolRow[]>();
+  const add = (server: string | null, row: ToolRow): void => void groups.set(server, [...(groups.get(server) ?? []), row]);
+  const placed = new Set<ToolRule>();
   for (const [name, c] of Object.entries(counts.tools)) {
     const server = mcpServerOf(name);
     const label = server === null ? name : name.slice(`mcp.${server}.`.length);
-    groups.set(server, [...(groups.get(server) ?? []), { name, label, calls: c.calls, failed: c.failed }]);
+    const named = rules.filter((r) => ruleNames(r, name));
+    named.forEach((r) => placed.add(r));
+    add(server, { name, label, calls: c.calls, failed: c.failed, rules: named });
   }
+  const unused = new Map<string, { server: string | null; label: string; rules: ToolRule[] }>();
+  for (const rule of rules) {
+    if (placed.has(rule)) continue;
+    const { name, server, label } = ruleRow(rule);
+    const was = unused.get(name);
+    unused.set(name, { server, label, rules: [...(was?.rules ?? []), rule] });
+  }
+  for (const [name, r] of unused) add(r.server, { name, label: r.label, calls: 0, failed: 0, rules: r.rules });
   const all = [...groups].map(([server, rows]) => ({ server, calls: rows.reduce((n, r) => n + r.calls, 0), rows: byCount(rows, (r) => r.name) }));
   const own = all.filter((g) => g.server === null);
   return [...own, ...byCount(all.filter((g) => g.server !== null), (g) => g.server ?? "")];

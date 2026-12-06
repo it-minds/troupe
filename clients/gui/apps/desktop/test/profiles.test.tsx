@@ -1,7 +1,7 @@
 // What a profile gives a session, before one is started: the rail's Profiles, one row per
 // profile the person may use, and a page per profile that leads with what it can do, drawn as
 // the design draws it, as the plane's `profile.get` answers; Start from the page; the way
-// there from the start screen and from a session's Settings; a profile the plane does not let
+// there from the start screen and from a session's Tools pane; a profile the plane does not let
 // the person use; and answers the example plane does not give: a whole-tool refusal, no primary agent,
 // a plane from before `skill_details`.
 
@@ -423,7 +423,7 @@ describe("profiles", () => {
     await sees("There is no profile called ops that you may use");
   });
 
-  it("are reached from the start screen's profile picker and a session's Settings", async () => {
+  it("are reached from the start screen's profile picker and a session's Tools pane", async () => {
     harness.plane.seed("alice@example.com", { id: "team-1", title: "Plan the release", profile: "ux" });
     unmount = render(<App />).unmount;
     (await seesButton("Start a session")).click();
@@ -443,7 +443,7 @@ describe("profiles", () => {
     );
     session.click();
     const backstage = (): HTMLElement => document.querySelector<HTMLElement>(".backstage")!;
-    (await showBackstage(), await waitFor(() => button("Settings", backstage()), "the Settings tab")).click();
+    (await showBackstage(), await waitFor(() => button("Tools", backstage()), "the Tools tab")).click();
     (await seesButton("What this profile can reach", backstage())).click();
     await waitFor(() => document.querySelector(".screen-head h1")?.textContent === "ux", "ux's page");
     await sees("Works from the design files and the component library");
