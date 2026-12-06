@@ -1,9 +1,11 @@
-// A team session says what is in force in it on its pod (troupe #655's follow-up): its
-// Settings pane asks the pod `config.get` naming the session, over the session's own
-// connection, and lists each key something set and each rule with where it came from — the
-// worker profile, the platform, the session's terms, the repository's file — and offers
-// nothing to change. A session on this computer has no such pane: its settings are the
-// computer's, which the settings screens show.
+// A team session says what is in force in it on its pod (troupe #655's follow-up, #1472):
+// its Configuration pane, for administrators and support, asks the pod `config.get` naming
+// the session over the session's own connection and lists each key something set in three
+// groups (the model and its provider, the organisation's policy, the runtime), says once
+// that everything comes from the profile and on a row only where it came from elsewhere —
+// the platform, the session's terms, the repository's file — says the key set or not set,
+// leaves the tool rules to the Tools pane, and offers nothing to change. A session on this
+// computer has no such pane: its settings are the computer's, which the settings screens show.
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WebSocket as NodeWebSocket } from "ws";
@@ -42,8 +44,19 @@ afterEach(async () => {
 
 const backstage = (): HTMLElement => document.querySelector<HTMLElement>(".backstage")!;
 
-describe("a team session's settings", () => {
-  it("are what is in force on its pod, each with where it came from, and nothing to change", async () => {
+/** The pane's tab, Configuration. */
+const configurationTab = (): HTMLButtonElement | null => button("Configuration", backstage());
+
+/** The pane's groups, each its heading and its rows as `key | value`. */
+function groups(): Array<[string, string[]]> {
+  return [...document.querySelectorAll(".config-group")].map((g) => [
+    g.querySelector("h4")?.textContent ?? "",
+    [...g.querySelectorAll("tbody tr")].map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent ?? "").join(" | ")),
+  ]);
+}
+
+describe("a team session's configuration", () => {
+  it("is what is in force on its pod in three groups, its source once and on a row only where it is not the profile, and nothing to change", async () => {
     const plane = harness.plane;
     plane.seed("alice@example.com", { id: "team-1", title: "Plan the release", profile: "dev" });
     await harness.signIn({ store: webTokenStore() });
@@ -56,20 +69,23 @@ describe("a team session's settings", () => {
       "the team session's row",
     );
     row.click();
-    (await showBackstage(), await waitFor(() => button("Settings", backstage()), "the Settings tab")).click();
+    (await showBackstage(), await waitFor(configurationTab, "the Configuration tab")).click();
 
-    await sees("In force in this session on the platform");
+    await sees("For administrators and support. Everything comes from the profile dev unless a row says otherwise.");
     const pane = (): HTMLElement => backstage();
-    // The pod names its layer in the reader's words, and the pane shows it as it came.
-    await sees("the profile dev (TROUPE_MODEL)");
+    await waitFor(() => groups().length === 3 || null, "the three groups");
+    // The owner may steer it, so the pod says what it runs on; a row from the profile says
+    // nothing of where, one from elsewhere says whose in the reader's words, as it came.
+    expect(groups()).toEqual([
+      ["Model and provider", ["base_url | http://llm.example.test/v1", "models.default | pod-model"]],
+      ["Organisation policy", ["managed_permission_rules_only | trueset by your organisation"]],
+      ["Runtime", ["max_turns | 7the session's terms", "compact_at | 0.6this project's .troupe/config.yaml"]],
+    ]);
+    expect(pane().textContent).not.toContain("TROUPE_MODEL");
     expect(pane().textContent).not.toMatch(/worker profile|\bpod\b/i);
-    await sees("the session's terms");
-    await sees("set by your organisation");
-    await sees("this project's .troupe/config.yaml");
-    await sees("shell(curl)");
-    await sees("the profile");
-    // The owner may steer it, so the pod says what it runs on.
-    await sees("http://llm.example.test/v1");
+    // The rules are the Tools pane's, which one line says.
+    expect(pane().textContent).not.toContain("shell(curl)");
+    await sees("The tool rules are on Tools, beside the tools they name.");
 
     // What nobody set is the default, and not listed.
     expect(pane().textContent).not.toContain("max_depth");
@@ -91,12 +107,43 @@ describe("a team session's settings, for someone who may only watch it", () => {
     };
     const view = { config: () => Promise.resolve(config) } as unknown as SessionView;
 
-    unmount = render(<PodConfig view={view} />).unmount;
+    unmount = render(<PodConfig view={view} profile="dev" />).unmount;
     await sees("set by the profile");
-    await sees("the profile dev (TROUPE_BASE_URL)");
     const cell = [...document.querySelectorAll("td span.muted")].find((s) => s.textContent === "set by the profile");
     expect(cell?.getAttribute("title")).toBe("Shown to the people who can steer this session");
     expect(document.body.textContent).not.toContain("llm.example.test");
+    // The profile's own row says nothing of where; the session's terms say whose.
+    expect(document.body.textContent).not.toContain("TROUPE_BASE_URL");
+    await sees("the session's terms");
+  });
+});
+
+describe("a team session's key", () => {
+  it("is said set or not set, never as its mask", async () => {
+    const key = (name: string, value: unknown, layer: ConfigKey["layer"]): ConfigKey => ({
+      key: name, value, layer, source: layer === "profile" ? "the profile dev (TROUPE_API_KEY)" : layer === "cli" ? "the platform" : null,
+      default: null, scopes: [], secret: name === "api_key", label: null, doc: null,
+    });
+    const config = (value: unknown, layer: ConfigKey["layer"]): SessionConfig => ({
+      session_id: "team-1", pod: true, workspace: null, trusted: false,
+      keys: [key("provider", "openai", "profile"), key("api_key", value, layer), key("fs_events", true, "cli")],
+      files: [], permissions: [{ action: "deny", rule: "shell(curl)", tool: "shell", pattern: "curl", scope: "profile", source: "dev", ignored: null }],
+      warnings: [], errors: [],
+    });
+    const viewOf = (c: SessionConfig) => ({ config: () => Promise.resolve(c) }) as unknown as SessionView;
+
+    const first = render(<PodConfig view={viewOf(config("****", "profile"))} profile="dev" />);
+    await waitFor(() => groups().length === 2 || null, "the groups");
+    expect(groups()).toEqual([
+      ["Model and provider", ["provider | openai", "api_key | set"]],
+      ["Runtime", ["fs_events | truethe platform"]],
+    ]);
+    expect(document.body.textContent).not.toContain("****");
+    expect(document.body.textContent).not.toContain("shell(curl)");
+    first.unmount();
+
+    unmount = render(<PodConfig view={viewOf(config(null, "default"))} profile="dev" />).unmount;
+    await waitFor(() => groups()[0]?.[1].includes("api_key | not set") || null, "the key not set");
   });
 });
 
@@ -113,7 +160,7 @@ describe("a session on this computer", () => {
     row.click();
     await showBackstage();
     await waitFor(() => button("Files", backstage()), "the session's panes");
-    expect(button("Settings", backstage())).toBeNull();
+    expect(configurationTab()).toBeNull();
   });
 });
 

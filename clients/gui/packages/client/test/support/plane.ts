@@ -3039,7 +3039,8 @@ export class FakePlane {
       terms: null,
       reviewed_by: row.reviewed_by,
       reviewed_at: row.reviewed_by ? new Date().toISOString() : null,
-      your_role: row.owner === subject ? "owner" : "collaborator",
+      // Somebody invited to follow it reads it; anybody else here may steer it.
+      your_role: row.owner === subject ? "owner" : this.invitations.get(row.id)?.get(subject)?.role === "observe" ? "viewer" : "collaborator",
       bundle_version: row.bundle_version,
       bundle_channel: "stable",
       bundle_current: this.bundleCurrent.get(row.profile) ?? 3,

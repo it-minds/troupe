@@ -19,7 +19,7 @@ const file = (scope: string, path: string, extra: Record<string, unknown> = {}) 
 });
 
 describe("instructionLayers", () => {
-  it("lists every layer in order: organisation, team, profile, your own, the repository's, the brief", () => {
+  it("lists every layer in order: the agent, organisation, team, profile, yours, the repository's, the project's, the skills read", () => {
     const context: InstructionsContext = {
       budget: 16000,
       used: 40,
@@ -35,28 +35,55 @@ describe("instructionLayers", () => {
       ],
     };
 
-    const rows = instructionLayers(context);
+    const rows = instructionLayers(context, { agent: "build", skills: [{ name: "release-notes", calls: 2 }, { name: "deploy", calls: 1 }] });
 
     assert.deepEqual(
-      rows.map((r) => [r.heading, r.what, r.version]),
+      rows.map((r) => [r.heading, r.what, r.version, r.read]),
       [
-        ["Organisation", "the organisation's memory", "version 3"],
-        ["Team", "the team design's memory", "version 5"],
-        ["Profile", "the profile dev's memory", "version 1"],
-        ["Your own", "/home/me/.config/troupe/AGENTS.md", "01234567"],
-        ["Repository", "/home/me/project/AGENTS.md", "01234567"],
-        ["Repository", "/home/me/project/CLAUDE.md", ""],
-        ["Project brief", "/home/me/project/.troupe/memory.md", ""],
+        ["Agent", "build", "", "at session start"],
+        ["Organisation", "the organisation's memory", "version 3", "next turn"],
+        ["Team", "the team design's memory", "version 5", "next turn"],
+        ["Profile", "the profile dev's memory", "version 1", "next turn"],
+        ["Yours", "AGENTS.md", "01234567", "next turn"],
+        ["Repository", "AGENTS.md", "01234567", "next turn"],
+        ["Repository", "CLAUDE.md", "", "next turn"],
+        ["Project", ".troupe/memory.md", "", "next turn"],
+        ["Skills read", "release-notes, read 2 times; deploy, read once", "", "when an agent asks for it"],
       ],
     );
 
-    assert.equal(rows[0]?.source, "https://plane.example.test, fetched 2026-10-23T09:00:00Z");
-    assert.equal(rows[3]?.source, "your config directory, on this machine");
+    // A file is written short of its directory, its whole path kept for its title.
+    assert.deepEqual(
+      rows.map((r) => r.path),
+      [null, null, null, null, "/home/me/.config/troupe/AGENTS.md", "/home/me/project/AGENTS.md", "/home/me/project/CLAUDE.md", "/home/me/project/.troupe/memory.md", null],
+    );
+    assert.equal(rows[0]?.note, "its definition");
+    assert.equal(rows[1]?.source, "https://plane.example.test, fetched 2026-10-23T09:00:00Z");
+    assert.equal(rows[4]?.source, "your config directory, on this machine");
     assert.deepEqual(
       rows.map((r) => r.inForce),
-      [true, true, true, true, true, false, false],
+      [true, true, true, true, true, true, false, false, true],
     );
-    assert.equal(rows[5]?.note, "not read: run troupe onboard");
+    assert.equal(rows[6]?.note, "not read: run troupe onboard");
+    assert.equal(rows[7]?.note, "absent");
+  });
+
+  it("says the project's file whole or trimmed, the agent unnamed, and no skill read yet", () => {
+    const rows = instructionLayers({
+      budget: 16000,
+      used: 10,
+      files: [file("brief", "C:\\work\\project\\.troupe\\memory.md", { status: "trimmed", trimmed: 40 })],
+    });
+    assert.deepEqual(
+      rows.map((r) => [r.heading, r.what, r.note]),
+      [
+        ["Agent", "the session's agent", "its definition"],
+        ["Project", ".troupe\\memory.md", "trimmed: 40 characters cut"],
+        ["Skills read", "none yet", ""],
+      ],
+    );
+    const whole = instructionLayers({ budget: 16000, used: 10, files: [file("brief", "/p/.troupe/memory.md")] });
+    assert.equal(whole[1]?.note, "whole");
   });
 
   it("names a pod's memory as the session's, as the pod says it", () => {
@@ -67,9 +94,9 @@ describe("instructionLayers", () => {
       files: [file("profile", "memory:profile/fixing", { version: 2, label: "the profile fixing's memory" })],
     });
 
-    assert.equal(rows[0]?.source, "the plane, when the session started");
-    assert.equal(rows[0]?.heading, "Profile");
-    assert.equal(rows[0]?.what, "the profile fixing's memory");
+    assert.equal(rows[1]?.source, "the plane, when the session started");
+    assert.equal(rows[1]?.heading, "Profile");
+    assert.equal(rows[1]?.what, "the profile fixing's memory");
   });
 
   // #55's user level: the person's own memory from the plane, after the organisation's,
@@ -87,13 +114,13 @@ describe("instructionLayers", () => {
     });
 
     assert.deepEqual(
-      rows.map((r) => [r.layer, r.heading, r.what, r.version]),
+      rows.slice(1, -1).map((r) => [r.layer, r.heading, r.what, r.version]),
       [
         ["organisation", "Organisation", "the organisation's memory", "version 3"],
-        ["person", "Your memory", "your own memory", "version 2"],
-        ["yours", "Your own", "/home/me/.config/troupe/AGENTS.md", "01234567"],
+        ["person", "Yours", "your own memory", "version 2"],
+        ["yours", "Yours", "AGENTS.md", "01234567"],
       ],
     );
-    assert.equal(rows[1]?.source, "https://plane.example.test, fetched 2026-10-25T09:00:00Z");
+    assert.equal(rows[2]?.source, "https://plane.example.test, fetched 2026-10-25T09:00:00Z");
   });
 });
