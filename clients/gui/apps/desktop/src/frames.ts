@@ -38,6 +38,31 @@ export function isDetail(v: unknown): v is Detail {
   return typeof v === "string" && (DETAILS as readonly string[]).includes(v);
 }
 
+/** Where this browser keeps the level `/detail` or the head's fold chose for one session. */
+function detailKey(sessionId: string): string {
+  return `troupe.detail.${sessionId}`;
+}
+
+/** The level chosen for a session, kept across restarts; undefined where none was chosen or nothing is kept. */
+export function chosenDetail(sessionId: string): Detail | undefined {
+  try {
+    const kept = globalThis.localStorage?.getItem(detailKey(sessionId));
+    return isDetail(kept) ? kept : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Keep the level chosen for a session; null forgets it, as erasing the session does. */
+export function keepDetail(sessionId: string, level: Detail | null): void {
+  try {
+    if (level === null) globalThis.localStorage?.removeItem(detailKey(sessionId));
+    else globalThis.localStorage?.setItem(detailKey(sessionId), level);
+  } catch {
+    // A browser that keeps nothing keeps the choice for this view only.
+  }
+}
+
 /** A frame's body past this many lines shows its first `FRAME_KEEP` and a line saying the rest. */
 export const FRAME_CAP = 24;
 export const FRAME_KEEP = 20;

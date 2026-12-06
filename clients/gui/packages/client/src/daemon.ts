@@ -1532,6 +1532,7 @@ export function rowFromDaemon(row: DaemonSessionRow, source = "daemon"): FleetRo
     pendingQuestions: row.pending_questions ?? 0,
     // The daemon reports whole currency units where the plane reports micros.
     costMicros: typeof row.cost === "number" ? Math.round(row.cost * 1_000_000) : null,
+    createdAt: row.created_at ?? null,
     lastActiveAt: row.last_active_at ?? null,
     pinned: Boolean(row.pinned),
     archived: row.archived === true,

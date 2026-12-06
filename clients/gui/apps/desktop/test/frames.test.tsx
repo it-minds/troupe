@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WebSocket as NodeWebSocket } from "ws";
 import { LINES, pickLine } from "@troupe/client";
 import { FakeDaemon } from "../../../packages/client/test/support/daemon.js";
-import { externalResources, sessionOpener, showBackstage, startOnTheList, type, waitFor } from "./support";
+import { externalResources, headSwitch, sessionOpener, startOnTheList, type, waitFor } from "./support";
 
 /** A session the fake daemon keeps. */
 type Session = ReturnType<FakeDaemon["seed"]>;
@@ -112,14 +112,12 @@ function palette(command: string): Promise<void> {
   })();
 }
 
-/** The backstage's switch for every turn's working, under the session card's line. */
-const foldItem = (): HTMLButtonElement =>
-  [...document.querySelectorAll<HTMLButtonElement>(".backstage .switches button")].find((b) => b.textContent === "Every turn's working open")!;
+/** The head's switch for every turn's working, beside the ⋯. */
+const foldItem = (): HTMLButtonElement => document.querySelector<HTMLButtonElement>(`.session-head button.head-switch[aria-label="Every turn's working open"]`)!;
 
-/** Open the backstage and use the fold, the way a person does. */
+/** Use the fold, the way a person does: the head's switch. */
 async function useFold(): Promise<void> {
-  await showBackstage();
-  foldItem().click();
+  (await headSwitch("Every turn's working open")).click();
 }
 
 describe("a turn, quiet by default", () => {
@@ -306,7 +304,7 @@ describe("the levels", () => {
 
   // One control folds and unfolds the whole transcript (troupe #1117): it is /detail's
   // choice for this session, quiet or everything, so the two never disagree.
-  it("folds and unfolds every turn's working from the backstage's switch, the live turn too, and agrees with /detail", async () => {
+  it("folds and unfolds every turn's working from the head's switch, the live turn too, and agrees with /detail", async () => {
     const session = daemon.seed(WORKSPACE);
     await open(session.workspace);
     turn(session);
@@ -320,7 +318,7 @@ describe("the levels", () => {
     const thoughts = (): HTMLDetailsElement[] => [...stream().querySelectorAll<HTMLDetailsElement>(".reasoning-frame")];
 
     // Quiet by default: the switch is off, and nothing is open.
-    await showBackstage();
+    await headSwitch("Every turn's working open");
     expect(foldItem().getAttribute("aria-pressed")).toBe("false");
     expect(foldItem().title).toBe("Now quiet: each turn's thinking and tool steps are in its strip");
     expect(thoughts()).toHaveLength(0);

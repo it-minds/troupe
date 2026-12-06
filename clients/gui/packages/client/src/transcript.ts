@@ -426,6 +426,12 @@ export interface TranscriptState {
    * (`compacted.gateway`); undefined if none said.
    */
   costMicros: number | undefined;
+  /**
+   * The model calls nobody priced, which `costMicros` leaves out: summed from the `turn`
+   * on each event that ends a root turn (`turn_ended`, `cancelled`, `agent_done`), which
+   * counts its subagents' too. Undefined until a turn said one; a checkpoint says none.
+   */
+  unpriced?: number | undefined;
   /** The session's tokens: every `llm_response.usage`, and a compaction's summariser's. */
   usage: TokenUsage | undefined;
   /**
@@ -1106,6 +1112,19 @@ function spent(base: { seq: number; agent: string[] }, d: DurableEvent): Entry[]
   return [{ kind: "turn", ...base, turn, text: turnLine(turn) }];
 }
 
+/** The events that end a turn and carry what it cost as `turn`. */
+const TURN_ENDS: ReadonlySet<string> = new Set(["turn_ended", "cancelled", "agent_done"]);
+
+/**
+ * The unpriced calls after an event: a root turn's end adds its `turn.unpriced`. A
+ * subagent's end is left out, since its parent's turn already counts what it spent.
+ */
+function unpricedAfter(state: TranscriptState, d: DurableEvent): { unpriced?: number } {
+  if (!TURN_ENDS.has(d.type) || !isRoot(d.agent)) return {};
+  const n = count((d.data["turn"] as { unpriced?: unknown } | undefined)?.unpriced);
+  return n > 0 ? { unpriced: (state.unpriced ?? 0) + n } : {};
+}
+
 /** A comment on an artifact this session published, as one line: who, on which, and what. */
 function commentedText(d: DurableEvent): string {
   const artifact = (d.data["artifact"] ?? {}) as Record<string, unknown>;
@@ -1624,6 +1643,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
     ...(laptop && laptop.state === "away" ? { laptop } : {}),
     lastSeq: Math.max(state.lastSeq, d.seq),
     ...(d.seq === 1 ? { startedAt: writtenAt(d) } : {}),
+    ...unpricedAfter(state, d),
   };
   const base = { seq: d.seq, agent: d.agent };
 

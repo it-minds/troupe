@@ -69,10 +69,9 @@ describe("what a turn cost", () => {
     expect(before?.matches("details.summary-frame")).toBe(true);
     expect(before?.previousElementSibling?.textContent).toBe("conversation compacted: summarised by cheap");
 
-    // The two answers and the summary, not the answers alone.
-    await sessionCard();
-    const facts = [...document.querySelectorAll(".backstage dt")].find((dt) => dt.textContent === "Cost so far");
-    const cost = facts?.nextElementSibling?.querySelector(".when");
+    // The two answers and the summary, not the answers alone: the card's header says it.
+    const card = await sessionCard();
+    const cost = card.querySelector(".card-cost .when");
     expect(cost?.getAttribute("title")).toBe("30000 micros");
     expect(cost?.textContent).toBe("$0.03");
   });
