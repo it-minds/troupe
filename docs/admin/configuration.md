@@ -223,7 +223,8 @@ empty, so there the plane's certificate is yours to provide. With `replicas: 1` 
 of what a platform admin may change without a rollout, stored in `platform_settings`: each
 key's group, type, deployed source, fallback and when it takes effect. A stored value that
 parses wins over the deployed value (the variable in Part A), which wins over the shipped
-fallback; `reset` deletes the row. Reads are cached for five seconds per node. Secrets read
+fallback; `reset` deletes the row, and so does putting an empty value for a free-text
+setting (the audit log records it as a reset). Reads are cached for five seconds per node. Secrets read
 back as set or unset, never as values.
 
 The groups: **administration** (`platform_admin_group`, `groups_claim`, the platform

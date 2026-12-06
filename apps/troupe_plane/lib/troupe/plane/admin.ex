@@ -2667,7 +2667,7 @@ defmodule Troupe.Plane.Admin do
       case Settings.put(key, value, actor.subject) do
         {:ok, applied} ->
           changes = Audit.diff(%{key => before}, %{key => applied.value})
-          {:ok, _} = Audit.record(actor.subject, "setting.put", key, changes)
+          {:ok, _} = Audit.record(actor.subject, setting_put_kind(value), key, changes)
           {:ok, Map.put(applied, :changes, changes)}
 
         {:error, reason} ->
@@ -2693,6 +2693,10 @@ defmodule Troupe.Plane.Admin do
       end
     end
   end
+
+  # An empty value is a reset (`Settings.put/3`), and the audit log says what happened.
+  defp setting_put_kind(value),
+    do: if(Settings.resets?(value), do: "setting.reset", else: "setting.put")
 
   defp setting_error(key, :unknown_setting),
     do: Error.new(:not_found, %{setting: key})
