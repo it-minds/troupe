@@ -788,23 +788,32 @@ defmodule Troupe.Plane.BundlesTest do
       assert Fleet.get_profile("dev").spec["permissions"] == nil
     end
 
-    test "a profile with no row whose resource cannot be read starts its session, and says so",
+    # The rules are a control: a wake that cannot know them does not happen, and nothing is
+    # pushed to the pod.
+    test "a profile with no row whose resource cannot be read refuses the wake and says why",
          context do
       {:ok, v1} = Bundles.publish("stable", %{"agents" => ["build"]}, announce: false)
       pod = fake_pod(context.port, "dev-token", "troupe-w-dev-0")
       user = granted_user()
       :ok = Fleet.delete_profile("dev")
       session = dormant_session(user, "dev", v1.version)
+      id = session.id
       FakeWorkerProfiles.start(%{"dev" => :exit})
+      open = %{"session_id" => id, "mode" => "activate"}
 
       log =
         ExUnit.CaptureLog.capture_log(fn ->
-          params = pushed(pod, session, user)
-          assert params["bundle_version"] == v1.version
-          refute Map.has_key?(params, "permission_rules")
+          assert {:error, error} = Harness.call("session.open", open, context(user))
+          assert error.message == "unavailable"
+          assert error.data.failed_reason == "profile_rules_unavailable"
+          assert error.data.profile == "dev"
+          assert error.data.reason =~ "could not read the WorkerProfile dev"
         end)
 
-      assert log =~ "could not read its WorkerProfile, so session #{session.id} starts without"
+      assert log =~ "[error]"
+      assert log =~ "could not read its WorkerProfile, so session #{id} does not start"
+      refute_received {:pushed, ^pod, "session.activate", %{"session_id" => ^id}}
+      refute Sessions.get(id).state == "active"
     end
 
     test "activating on a version that is still live is not an upgrade", context do

@@ -2407,8 +2407,9 @@ defmodule Troupe.Plane.Harness do
   # A session no pod holds takes the raise at its next wake, which is the row's to say.
   defp raise_now(%Session{state: "active", worker_id: worker_id} = session, team, target, user)
        when is_binary(worker_id) do
-    with {:ok, worker} <- worker_of(session) do
-      case Router.push(worker, "session.restart", restart_params(session, team), @archive_ms) do
+    with {:ok, worker} <- worker_of(session),
+         {:ok, params} <- restart_params(session, team) do
+      case Router.push(worker, "session.restart", params, @archive_ms) do
         {:ok, %{"restarted" => true}} ->
           {:ok, pinned} = Sessions.pin_bundle(session.id, target.version, target.channel)
           {:ok, session_json(pinned, user)}
@@ -2437,15 +2438,20 @@ defmodule Troupe.Plane.Harness do
   # What an activation carries that a raise reads again, the pin the raise moves it to among
   # them; the epoch, the placement and the budget slice stay as they are.
   defp restart_params(session, team) do
-    %{
-      "session_id" => session.id,
-      "epoch" => session.epoch,
-      "profile" => session.profile,
-      "agent" => run_as(session, team),
-      "entitlements" => entitlement_set(session, team)
-    }
-    |> Map.merge(bundle_params(session))
-    |> Map.merge(memory_params(session, team))
+    with {:ok, bundle} <- bundle_params(session) do
+      params =
+        %{
+          "session_id" => session.id,
+          "epoch" => session.epoch,
+          "profile" => session.profile,
+          "agent" => run_as(session, team),
+          "entitlements" => entitlement_set(session, team)
+        }
+        |> Map.merge(bundle)
+        |> Map.merge(memory_params(session, team))
+
+      {:ok, params}
+    end
   end
 
   # One audit row each way; an archive that put a pod's session to sleep names the pod.
@@ -3640,6 +3646,20 @@ defmodule Troupe.Plane.Harness do
   # Sending only the version made every create fail the moment a channel had a bundle to
   # pin at all — which is to say, as soon as the feature was used.
   defp start_on_pod(worker, session, team, agent, prompt, opts \\ []) do
+    case bundle_params(session) do
+      {:ok, bundle} ->
+        push_start(worker, session, team, agent, prompt, bundle, opts)
+
+      # The rules it would start under could not be read, so no pod is asked: what is left
+      # of it is what a pod's refusal leaves.
+      {:error, refused} ->
+        Placement.release(session.profile, session.id)
+        unplaced(session, team, Keyword.get(opts, :on_failure, :delete))
+        {:error, refused}
+    end
+  end
+
+  defp push_start(worker, session, team, agent, prompt, bundle, opts) do
     params =
       %{
         "session_id" => session.id,
@@ -3652,7 +3672,7 @@ defmodule Troupe.Plane.Harness do
         "usage_seq" => session.usage_seq,
         "entitlements" => entitlement_set(session, team)
       }
-      |> Map.merge(bundle_params(session))
+      |> Map.merge(bundle)
       |> Map.merge(memory_params(session, team))
       |> Map.merge(session_terms(session))
       |> Map.merge(idle_params(team))
@@ -4028,6 +4048,18 @@ defmodule Troupe.Plane.Harness do
   defp first_start_params(%Session{}), do: %{}
 
   defp restore_on_pod(worker, session, opts \\ []) do
+    case bundle_params(session) do
+      {:ok, bundle} ->
+        push_restore(worker, session, bundle, opts)
+
+      # As for a start: no pod is asked, and the session is left as a pod's refusal leaves it.
+      {:error, refused} ->
+        not_restored(worker, session, Keyword.get(opts, :on_failure, :strand))
+        {:error, refused}
+    end
+  end
+
+  defp push_restore(worker, session, bundle, opts) do
     params =
       %{
         "session_id" => session.id,
@@ -4048,7 +4080,7 @@ defmodule Troupe.Plane.Harness do
         # pinned version. The pod records the re-resolved set on its `config_upgraded`.
         "entitlements" => entitlement_set(session, team_of(session))
       }
-      |> Map.merge(bundle_params(session))
+      |> Map.merge(bundle)
       |> Map.merge(memory_params(session, team_of(session)))
       |> Map.merge(session_terms(session))
       |> Map.merge(idle_params(team_of(session)))
@@ -4838,7 +4870,7 @@ defmodule Troupe.Plane.Harness do
   # that fails leaves the old pin, and the raise still owed.
   defp bundle_params(session) do
     case Fleet.get_profile(session.profile) do
-      %{} = profile -> session |> pin_params(profile) |> profile_params(profile)
+      %{} = profile -> {:ok, session |> pin_params(profile) |> profile_params(profile)}
       nil -> unrecorded_params(session)
     end
   end
@@ -4868,26 +4900,34 @@ defmodule Troupe.Plane.Harness do
   # A profile the plane has no row for was applied to the cluster directly, and its pods
   # run what its resource says: so do its sessions, the resource read at every activation
   # as a row is. The pin stays the session's version alone, as it always was for one: the
-  # channel and its raises are a row's. A cluster that will not answer is said, and the
-  # session starts without the profile's rules rather than not at all.
+  # channel and its raises are a row's. A cluster that will not answer refuses the start:
+  # the rules are a control an administrator wrote, and a session started without them
+  # would be one that runs as if they had not.
   defp unrecorded_params(session) do
     pin = %{"bundle_version" => session.bundle_version}
 
     case Provision.unrecorded(session.profile) do
       {:ok, %{} = profile} ->
-        profile_params(pin, profile)
+        {:ok, profile_params(pin, profile)}
 
       {:ok, nil} ->
-        pin
+        {:ok, pin}
 
       {:error, reason} ->
-        Logger.warning(
+        Logger.error(
           "troupe plane: the plane has no row for #{session.profile} and could not read its " <>
-            "WorkerProfile, so session #{session.id} starts without the profile's rules: " <>
-            inspect(reason)
+            "WorkerProfile, so session #{session.id} does not start: #{inspect(reason)}"
         )
 
-        pin
+        {:error,
+         Error.new(:unavailable, %{
+           reason:
+             "the plane could not read the WorkerProfile #{session.profile} from the cluster, " <>
+               "so it cannot know the rules its sessions obey and starts none on it until it can",
+           failed_reason: "profile_rules_unavailable",
+           profile: session.profile,
+           detail: inspect(reason)
+         })}
     end
   end
 

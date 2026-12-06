@@ -8,7 +8,7 @@ paths:
   - apps/troupe_plane/lib/troupe/plane/harness.ex
   - apps/troupe_plane/lib/troupe/plane/provision.ex
   - apps/troupe_plane/lib/troupe/plane/fleet/extends.ex
-gist: "No row for a session's profile: the activation reads the WorkerProfile live (Provision.unrecorded/1) and sends its permission_rules, sensitive_rules, agent rule, personal_tools, refuse_stale_writes and repository_overrides_bundle as a row's; the pin stays the session's version; a row always wins; no row is written, so the plane never scales or rewrites it; a cluster that will not answer is logged and the session starts without the rules"
+gist: "No row for a session's profile: the activation reads the WorkerProfile live (Provision.unrecorded/1) and sends its permission_rules, sensitive_rules, agent rule, personal_tools, refuse_stale_writes and repository_overrides_bundle as a row's; the pin stays the session's version; a row always wins; no row is written, so the plane never scales or rewrites it; a read that fails refuses the wake (unavailable, failed_reason profile_rules_unavailable), logged at error level"
 ---
 
 A `WorkerProfile` applied with `kubectl` (as `scripts/remote-up` makes its profile) runs pods
@@ -27,11 +27,17 @@ row, so a `permissions.deny` on such a resource did nothing, against what
 - **extends.** A resource that names a parent is walked through the parent's row
   (`Extends.rules/1` takes the profile it is given for its own row), so 913's per-profile
   scopes hold for it too.
-- **A cluster that will not answer** is logged, naming the profile and the session, and the
-  session starts without the profile's rules rather than not at all. No cluster, or no
-  resource of the name, is no rules, as before.
+- **A read that fails refuses the wake.** Where the cluster does not answer, times out or
+  refuses the read (not a resource that is not there), no pod is asked: the activation
+  fails `unavailable` with `failed_reason: profile_rules_unavailable` and a sentence naming
+  the profile, and the session is left as a pod's refusal leaves it, on all three paths
+  (start, restore, raise). Logged at error level, naming the profile and the session, once
+  per attempt. No cluster, or no resource of the name, is no rules, as before.
 
-Not chosen: writing a row from the resource. In direct mode a row makes the plane the
+Not chosen: starting the session without the rules when the read fails. A rule is a control
+an administrator wrote, and a session started without it runs as if it had not been
+written: the silent failure this fixes, moved to an error path nobody watches. Writing a
+row from the resource. In direct mode a row makes the plane the
 profile's writer: the scaler would set its replicas from demand and rewrite the whole
 resource from a size class (remote-up's two sessions a pod is `heavy`, whose requests a
 kind node does not hold), which nobody who applied it asked for. Refusing the resource in the
