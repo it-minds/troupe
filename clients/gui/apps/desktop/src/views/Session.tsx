@@ -918,6 +918,7 @@ export function Session({
             repositories={repositories}
             onEditTodo={!readOnly && view.view ? (action, params) => view.view!.editTodo(action, params) : undefined}
             readOnly={readOnly}
+            own={own}
             self={self}
             selfName={named(auth?.me?.display_name, auth?.me?.subject)}
             pane={pane}
@@ -2562,6 +2563,8 @@ interface BackstageProps {
   onEditTodo?: TodoEdit | undefined;
   /** The person may only read the session: its files open read-only in the editor. */
   readOnly: boolean;
+  /** Where the session's published artifacts are listed from: the plane, or this computer's daemon. */
+  own: OwnPlane | null;
   self: string | undefined;
   /** The signed-in person's name, where the plane knows one; undefined signed out. */
   selfName?: string | undefined;
@@ -2822,7 +2825,7 @@ function Backstage(p: BackstageProps): JSX.Element {
           ) : (
             <section>
               <h3>Files</h3>
-              <Files view={view.view} readOnly={p.readOnly} />
+              <Files view={view.view} readOnly={p.readOnly} artifacts={p.own} />
             </section>
           )}
 
