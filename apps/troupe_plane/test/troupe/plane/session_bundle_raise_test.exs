@@ -48,13 +48,14 @@ defmodule Troupe.Plane.SessionBundleRaiseTest do
       assert audit.actor == ada.subject
       assert audit.detail == %{"from" => v1.version, "to" => v2.version}
 
-      # A wake the pod refuses: the pin stays and the raise is still owed.
+      # A wake the pod refuses, which waits for its next try: the pin stays and the raise is
+      # still owed.
       _refusing =
         FakePod.enrol(Listener.port(), "dev-token", "troupe-w-dev-0",
           refuse: %{"session.activate" => %{"code" => -32_603, "message" => "internal_error"}}
         )
 
-      assert {:error, _} = wake(session, ada)
+      assert {:ok, %{"step" => "not_woken"}} = wake(session, ada)
       assert_receive {:pushed, "session.activate", refused}, 5_000
       assert refused["bundle_version"] == v2.version
       assert refused["bundle_upgraded_from"] == v1.version
@@ -94,7 +95,7 @@ defmodule Troupe.Plane.SessionBundleRaiseTest do
           refuse: %{"session.activate" => %{"code" => -32_603, "message" => "internal_error"}}
         )
 
-      assert {:error, _} = wake(session, ada)
+      assert {:ok, %{"step" => "not_woken"}} = wake(session, ada)
       assert_receive {:pushed, "session.activate", pushed}, 5_000
       assert pushed["bundle_upgrade_reason"] == "retired"
       assert pushed["bundle_version"] == v2.version

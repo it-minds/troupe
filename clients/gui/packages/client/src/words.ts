@@ -115,6 +115,21 @@ export function ago(then: number | string | Date, now: number = Date.now()): str
   return new Date(at).toISOString().slice(0, 10);
 }
 
+/**
+ * How long until `then` from `now`, as `ago` says the past: `in 12 s`, `in 3 min`, `in 2 h`,
+ * `in 2 days`, and `now` for a time that has come. A time that does not read as one is `—`.
+ */
+export function inWords(then: number | string | Date, now: number = Date.now()): string {
+  const at = typeof then === "number" ? then : new Date(then).getTime();
+  if (!Number.isFinite(at)) return "—";
+  const s = Math.ceil((at - now) / 1000);
+  if (s <= 0) return "now";
+  if (s < 60) return `in ${s} s`;
+  if (s < 3600) return `in ${Math.ceil(s / 60)} min`;
+  if (s < 86_400) return `in ${Math.round(s / 3600)} h`;
+  return `in ${Math.round(s / 86_400)} days`;
+}
+
 function tenths(n: number): string {
   return n % 10 === 0 ? String(n / 10) : `${Math.floor(n / 10)}.${n % 10}`;
 }

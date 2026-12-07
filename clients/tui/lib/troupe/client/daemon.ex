@@ -1093,6 +1093,10 @@ defmodule Troupe.Client.Daemon do
   @impl true
   def parked_agent(_sid, _name), do: {:error, Troupe.Client.Parked.local()}
 
+  # The daemon wakes its own sessions; no plane tries one again.
+  @impl true
+  def retry_wake(_sid), do: {:error, Troupe.Client.NotWoken.local()}
+
   @impl true
   def keep(sid, kept?) do
     params = %{session_id: sid, command_id: Troupe.Remote.RPC.command_id()}

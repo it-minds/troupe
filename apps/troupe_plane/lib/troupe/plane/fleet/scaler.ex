@@ -258,15 +258,15 @@ defmodule Troupe.Plane.Fleet.Scaler do
   # Oldest first, one at a time, stopping at the first refusal. Placement is the only
   # thing that knows whether there is room, so this asks rather than deciding — and a
   # refusal means the room is gone, which makes carrying on down the list pointless. A
-  # session parked because its team may no longer use the profile took no room, so the
-  # next one is asked.
+  # session parked because its team may no longer use the profile took no room, and one its
+  # pod could not wake gave its room back, so the next one is asked.
   defp admit(%Profile{} = profile) do
     profile.name
     |> Sessions.pending_for()
     |> Enum.reduce_while([], fn session, admitted ->
       case Harness.admit(session) do
         {:ok, _endpoint} -> {:cont, [session.id | admitted]}
-        {:error, gone} when gone in [:no_grant, :no_team, :erased] -> {:cont, admitted}
+        {:error, gone} when gone in [:no_grant, :no_team, :erased, :not_woken] -> {:cont, admitted}
         {:error, _no_room} -> {:halt, admitted}
       end
     end)

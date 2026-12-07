@@ -141,6 +141,7 @@ shell forbids this too.
 | `/rename <name>` | Rename this session: the name the session list shows. Its owner's to do. The name is the session's, for everyone who sees it, and at most 200 bytes. For example `/rename Fix the parser`. |  |
 | `/keep [off]`, `/pin` | Keep this session at the top of the session list. Its owner's to do. Kept, it is listed first, for everyone who sees it; how long it lasts is /lifespan's. /keep off lets it go from the top. For example `/keep`. |  |
 | `/agent [name]` | Move a session whose agent is gone to one its profile offers. For a session on the platform that its profile stopped offering the agent of, so it is read-only. Alone it says which agent is gone and lists the ones to move it to; with one of them it moves the session there, its owner's to do, and wakes it as that agent. For example `/agent build`. | a plane |
+| `/retry` | Try waking a session its pods could not wake now. For a session on the platform whose pods could not wake it, which the status line says with what failed, how many times and when the platform tries next. It tries now, and the wait between tries starts over. A session parked read-only for it is not tried again. For example `/retry`. | a plane |
 
 ### Navigate
 

@@ -8,6 +8,8 @@ defmodule Troupe.Remote.Capability do
   a caller asks directly.
   """
 
+  alias Troupe.Client.NotWoken
+
   # `relayed?` is a laptop's session reached through the plane, which answers an approval
   # once; the worker adds it from the laptop's `initialize`.
   @type t :: %{
@@ -24,19 +26,42 @@ defmodule Troupe.Remote.Capability do
   @doc """
   The capability of a session in `state`, with `scopes`, on a connection that is `up?`.
   `error` is the connection's last one: `{:lost, why}` once it has stopped trying.
+  `not_woken` is what the plane said its pods could not wake it with (`activation_error`),
+  which a session waiting for its next try, or parked read-only for it, says instead.
   """
-  @spec of(atom(), [String.t()], boolean(), term()) :: t()
-  def of(state, scopes, up?, error \\ nil) do
+  @spec of(atom(), [String.t()], boolean(), term(), map() | nil) :: t()
+  def of(state, scopes, up?, error \\ nil, not_woken \\ nil) do
     {can?, reason} =
       cond do
-        state == :read_only -> {false, "this session is read-only"}
-        state == :erasure_pending -> {false, "this session is waiting to be erased"}
-        state == :erased -> {false, "this session has been erased"}
-        state == :pending -> {false, "waiting for a free place; it wakes by itself when one frees"}
-        match?({:lost, _why}, error) -> {false, "lost the session: #{elem(error, 1)}"}
-        not up? -> {false, "reconnecting to the worker"}
-        "control" not in scopes -> {false, "your token only has the observe scope"}
-        true -> {true, nil}
+        state == :read_only and is_map(not_woken) ->
+          {false, NotWoken.line(not_woken, true)}
+
+        state == :read_only ->
+          {false, "this session is read-only"}
+
+        state == :erasure_pending ->
+          {false, "this session is waiting to be erased"}
+
+        state == :erased ->
+          {false, "this session has been erased"}
+
+        state == :pending and is_map(not_woken) ->
+          {false, NotWoken.line(not_woken, false) <> " /retry tries it now."}
+
+        state == :pending ->
+          {false, "waiting for a free place; it wakes by itself when one frees"}
+
+        match?({:lost, _why}, error) ->
+          {false, "lost the session: #{elem(error, 1)}"}
+
+        not up? ->
+          {false, "reconnecting to the worker"}
+
+        "control" not in scopes ->
+          {false, "your token only has the observe scope"}
+
+        true ->
+          {true, nil}
       end
 
     %{

@@ -46,11 +46,14 @@ defmodule Troupe.Worker.KmsUnreachableTest do
         assert error.data == %{
                  reason: "kms_unreachable",
                  address: @address,
-                 detail: ":econnrefused"
+                 detail: ":econnrefused",
+                 # An outage, which another try may get past: the plane backs off.
+                 class: "other",
+                 message: "the pod could not reach the key manager at #{@address}"
                }
       end)
 
-    assert log =~ "could not activate #{context.session_id}"
+    assert log =~ "could not activate #{context.session_id} (other)"
     assert log =~ "kms_unreachable"
     assert log =~ @address
 

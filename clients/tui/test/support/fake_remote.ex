@@ -382,7 +382,10 @@ defmodule Troupe.FakeRemote do
       # A read-only session parked because its pod would not run it as its agent: the agent it
       # ran as (`agent`) and why it is parked (`failed_reason`, `"agent_not_here"`).
       agent: Keyword.get(fields, :agent),
-      failed_reason: Keyword.get(fields, :failed_reason)
+      failed_reason: Keyword.get(fields, :failed_reason),
+      # Why its pods could not wake it (root #1459), as the plane keeps it on the row:
+      # `%{"class", "message", "attempts", "last_at", "next_at"}`, nil for one that woke.
+      activation_error: Keyword.get(fields, :activation_error)
     }
   end
 
@@ -1036,6 +1039,23 @@ defmodule Troupe.FakeRemote do
   # The plane's move of a session parked because its pod would not run it as its agent: the
   # owner's alone, `conflict` for one not parked so, `invalid_params` naming the agents the
   # profile offers for one it does not; asleep again, as the agent, once moved.
+  # Try again on a session its pods could not wake (root #1459): asleep with nothing kept, so
+  # the wake after it opens it; one parked read-only is refused.
+  defp dispatch(state, :plane, "session.retry", %{"session_id" => id}, _pid) do
+    case Map.fetch(state.sessions, id) do
+      {:ok, %{state: "read_only"}} ->
+        {{:error, -32_006, "conflict",
+          %{"reason" => "this session is read-only, and nothing wakes it"}}, state}
+
+      {:ok, session} ->
+        session = %{session | state: "dormant", activation_error: nil}
+        {{:ok, pod_row(session, state.principal["sub"])}, put_in(state.sessions[id], session)}
+
+      :error ->
+        {{:error, -32_005, "no such session"}, state}
+    end
+  end
+
   defp dispatch(state, :plane, "session.agent.set", %{"session_id" => id} = params, _pid) do
     me = state.principal["sub"]
 
@@ -1341,7 +1361,9 @@ defmodule Troupe.FakeRemote do
       # `place/2`; one already waiting is answered the same.
       {:ok, %{state: asleep, profile: name}} when waking? and asleep in ["dormant", "pending"] ->
         if asleep == "pending" or no_place?(state, name),
-          do: {{:ok, waiting_for(id, name)}, put_in(state.sessions[id][:state], "pending")},
+          do:
+            {{:ok, waiting_for(id, name, state.sessions[id][:activation_error])},
+             put_in(state.sessions[id][:state], "pending")},
           else: opened(state, id, params)
 
       {:ok, _session} ->
@@ -1356,8 +1378,8 @@ defmodule Troupe.FakeRemote do
     id = params["session_id"]
 
     case state.sessions[id] do
-      %{state: "pending", profile: profile} ->
-        {{:ok, waiting_for(id, profile)}, state}
+      %{state: "pending", profile: profile} = session ->
+        {{:ok, waiting_for(id, profile, session[:activation_error])}, state}
 
       %{worker: worker} ->
         {{:ok, %{"session_id" => id, "endpoint" => endpoint(state, worker), "token" => token(id)}},
@@ -2555,7 +2577,9 @@ defmodule Troupe.FakeRemote do
     {free, profile["max_sessions"], running}
   end
 
-  defp waiting_for(id, profile),
+  defp waiting_for(id, profile, activation_error \\ nil)
+
+  defp waiting_for(id, profile, nil),
     do: %{
       "session_id" => id,
       "epoch" => 1,
@@ -2565,6 +2589,16 @@ defmodule Troupe.FakeRemote do
       "reason" => "waiting for a free place on #{profile}",
       "retry_after_ms" => 50
     }
+
+  # Its pods could not wake it (root #1459): waiting for its next try, said with what failed.
+  defp waiting_for(id, profile, %{} = error),
+    do:
+      Map.merge(waiting_for(id, profile, nil), %{
+        "step" => "not_woken",
+        "reason" => "could not wake it: #{error["message"]}",
+        "activation_error" => error,
+        "retry_after_ms" => 60_000
+      })
 
   defp no_place?(state, name) do
     profile = Enum.find(state.profiles, &(&1["name"] == name))
@@ -2589,7 +2623,8 @@ defmodule Troupe.FakeRemote do
         "title" => session.title,
         "role" => if(session.owner == state.principal["sub"], do: "owner", else: "collaborator"),
         "visibility" => Map.get(session, :visibility, "private"),
-        "repositories" => repository_rows(Map.get(session, :repositories, []))
+        "repositories" => repository_rows(Map.get(session, :repositories, [])),
+        "activation_error" => Map.get(session, :activation_error)
       }}, state}
   end
 

@@ -128,6 +128,15 @@ worker from before the upgrade sends no memory or CPU until it is replaced. Roll
 the old plane ignores both tables and records nothing; the rows stay until the next upgrade
 sweeps them.
 
+**A migration that adds a column.** `session_activation_error` (#1459) adds
+`sessions.activation_error`: what failed when a pod could not wake the session (`class`,
+`message`, `attempts`, `last_at`, `next_at`), empty until it does; nothing that was there
+changes. The plane then tries such a session again after a wait that doubles up to ten
+minutes, and parks one whose restore was refused or would not decrypt after three tries.
+A new method, `session.retry`, is what a client's Try again calls; a client from before it
+never calls it. Rolled back, the old plane ignores the column and tries a failing session
+on every pass again.
+
 ## 4. What to watch
 
 1. **The rollout.** `kubectl -n troupe-system rollout status deployment/troupe-plane` and

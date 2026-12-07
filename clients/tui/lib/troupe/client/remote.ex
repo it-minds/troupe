@@ -14,7 +14,7 @@ defmodule Troupe.Client.Remote do
 
   @behaviour Troupe.Client
 
-  alias Troupe.Client.{Events, OwnTriggers, Parked, Repositories, Sensitive}
+  alias Troupe.Client.{Events, NotWoken, OwnTriggers, Parked, Repositories, Sensitive}
   alias Troupe.Config
   alias Troupe.Protocol.ClientUpdate
   alias Troupe.Remote.{Capability, Credentials, Discovery, Journal, Plane, RPC, Tokens, Worker}
@@ -79,7 +79,7 @@ defmodule Troupe.Client.Remote do
     status = Worker.status(sid)
 
     status.state
-    |> Capability.of(status.scopes, status.up?, status.error)
+    |> Capability.of(status.scopes, status.up?, status.error, Map.get(status, :not_woken))
     |> Map.put(:relayed?, Map.get(status, :relayed?, false))
     |> Map.put(:only_me?, Map.get(status, :only_me?, false))
     |> Map.put(:sensitive?, Map.get(status, :sensitive?, false))
@@ -795,6 +795,36 @@ defmodule Troupe.Client.Remote do
     end
   end
 
+  # Try again: the plane tries now a session its pods could not wake and starts the wait
+  # between tries over; once the plane has it up, the worker connects to it as a wake does.
+  @impl true
+  def retry_wake(sid) do
+    case attachment(sid) do
+      %{plane_url: plane} when is_binary(plane) ->
+        case call(plane, "session.retry", %{session_id: sid}) do
+          {:ok, _row} -> woken_after_retry(sid)
+          {:error, %{code: _code} = refused} -> {:error, NotWoken.refusal(refused)}
+          {:error, reason} -> {:error, message(reason)}
+        end
+
+      _ ->
+        {:error, message(:not_attached)}
+    end
+  end
+
+  defp woken_after_retry(sid) do
+    case Worker.wake(sid) do
+      :ok ->
+        {:ok, NotWoken.retried(:ok)}
+
+      {:waiting, line} ->
+        {:ok, NotWoken.retried({:waiting, line})}
+
+      {:error, reason} ->
+        {:error, "tried again, not woken: " <> archive_refusal(plane_refusal(reason))}
+    end
+  end
+
   defp plane_row(plane, sid) do
     case call(plane, "session.get", %{session_id: sid}) do
       {:ok, %{} = row} -> {:ok, row}
@@ -1242,7 +1272,7 @@ defmodule Troupe.Client.Remote do
         attach(origin, sid, %{
           endpoint: result["endpoint"],
           token: result["token"],
-          state: Worker.session_state(result["state"]) || :active,
+          state: Worker.session_state(result["state"]) || waiting(result),
           profile: result["profile"],
           team: result["team"],
           only_me: only_me,
@@ -1253,13 +1283,19 @@ defmodule Troupe.Client.Remote do
           owner?: result["role"] == "owner",
           # What it works on, as the plane said, which the log's `session_repository_changed`
           # then changes.
-          repositories: repository_names(result["repositories"])
+          repositories: repository_names(result["repositories"]),
+          # Why its pods could not wake it, where the plane says, which the status line says.
+          not_woken: NotWoken.of(result)
         })
 
       {:error, reason} ->
         {:error, message(reason)}
     end
   end
+
+  # A session its pods could not wake waits for its next try, which the status line says;
+  # any other the plane answers with no state this client reads is taken as running.
+  defp waiting(result), do: if(NotWoken.of(result), do: :pending, else: :active)
 
   defp open_offered(plane, sid) do
     case relay(plane, sid) do
@@ -1479,7 +1515,8 @@ defmodule Troupe.Client.Remote do
          title: info[:title],
          visibility: info[:visibility],
          owner?: info[:owner?] == true,
-         repositories: info[:repositories]
+         repositories: info[:repositories],
+         not_woken: info[:not_woken]
        ]}
 
     case DynamicSupervisor.start_child(Troupe.Remote.Sessions, spec) do

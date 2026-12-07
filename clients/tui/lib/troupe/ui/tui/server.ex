@@ -1368,7 +1368,7 @@ defmodule Troupe.UI.TUI.Server do
   # equal, so a command added to the table without a clause here fails a test rather
   # than being dispatched as an agent.
   @builtins ~w(new cancel dismiss merge discard compact goal loop steer invite uninvite share lifespan sensitive proposal triggers trigger schedules bundle repo sessions archive
-               unarchive rename keep agent back hq observer files
+               unarchive rename keep agent back hq observer files retry
                scratch upload save publish artifacts profiles profile notifications copy memory context watch settings
                models mcp
                skills help
@@ -1718,6 +1718,10 @@ defmodule Troupe.UI.TUI.Server do
   # and the ones to move it to, with a name it moves it there and wakes it as that agent.
   defp builtin("agent", args, state, _target),
     do: notice_of(Client.parked_agent(state.session_id, String.trim(args)))
+
+  # A session its pods could not wake, which the status area says: tried now at the plane.
+  defp builtin("retry", _args, state, _target),
+    do: notice_of(Client.retry_wake(state.session_id))
 
   defp builtin("new", args, _state, _target), do: {:new, args}
   defp builtin("back", _args, _state, _target), do: :back

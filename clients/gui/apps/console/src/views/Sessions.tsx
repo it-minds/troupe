@@ -17,7 +17,7 @@
 
 import { useState } from "react";
 import type { JSX } from "react";
-import { AGENT_NOT_HERE, askedAnswer, askedLine, bytes, movedSentence, lifespanMark, lifespanOf, nameOrSubject, repositoriesOf, repositoryName, sensitiveMark, sensitiveOf } from "@troupe/client";
+import { AGENT_NOT_HERE, activationErrorOf, askedAnswer, askedLine, bytes, movedSentence, notWokenWords, lifespanMark, lifespanOf, nameOrSubject, repositoriesOf, repositoryName, sensitiveMark, sensitiveOf } from "@troupe/client";
 import type { AdminSessionRow, AgentMoved, SessionErasePreview, SessionErased, SessionGitHub, SessionRepository } from "@troupe/client";
 import { describeError, recorded, useConsole, useLoad } from "../console";
 import { href } from "../route";
@@ -277,6 +277,8 @@ export function Sessions({ query: initial = "" }: { query?: string } = {}): JSX.
 function SessionRow({ session: s, busy, onErase, onMove }: { session: AdminSessionRow; busy: boolean; onErase: () => void; onMove: () => void }): JSX.Element {
   const st = sessionState(s.state);
   const parked = s.state === "read_only" && s.failed_reason === AGENT_NOT_HERE;
+  // Its pods could not wake it (troupe #1459): the line its page says, on hover.
+  const unwoken = activationErrorOf(s);
   return (
     <tr>
       <td className="mono">{s.id}</td>
@@ -293,6 +295,12 @@ function SessionRow({ session: s, busy, onErase, onMove }: { session: AdminSessi
           </span>
         )}
         {s.failed_reason && <span className="muted" title={failedTitle(s.failed_reason, s.agent ?? null)}> · {failedWord(s.failed_reason)}</span>}
+        {unwoken && (
+          <span className="muted" title={notWokenWords({ error: unwoken, parked: s.state === "read_only" })}>
+            {" "}
+            · could not wake ({unwoken.class.replace(/_/g, " ")})
+          </span>
+        )}
       </td>
       {/* A plane from before it does not say; a row with none runs its profile's default. */}
       <td className="mono">{s.agent === undefined ? <span className="muted">—</span> : (s.agent ?? <span className="muted">its default</span>)}</td>

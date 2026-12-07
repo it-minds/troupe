@@ -560,6 +560,17 @@ defmodule Troupe.Commands do
             "wakes it as that agent.",
         example: "/agent build"
       ),
+      entry("retry", "session", "Try waking a session its pods could not wake now",
+        usage: "/retry",
+        availability: "tui",
+        availabilities: %{"tui" => "plane"},
+        detail:
+          "For a session on the platform whose pods could not wake it, which the status " <>
+            "line says with what failed, how many times and when the platform tries next. " <>
+            "It tries now, and the wait between tries starts over. A session parked " <>
+            "read-only for it is not tried again.",
+        example: "/retry"
+      ),
       entry("sessions", "navigate", "Your sessions, newest first",
         aliases: ["resume"],
         usage: "/sessions [archived | n | id]",
