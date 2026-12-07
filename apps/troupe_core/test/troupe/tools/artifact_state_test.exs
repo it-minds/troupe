@@ -3,7 +3,7 @@ defmodule Troupe.Tools.ArtifactStateTest do
   `artifact_state` (#1489): reads an artifact's shared state with no `document`, saves it
   over `version` with one, answers the plane's row to the model as outside text, and says a
   stale version with the state as it is now. Offered only where the host installed a way to
-  reach the plane.
+  reach the plane and the session reaches one now: not on a laptop signed in to none.
 
   `async: false`: it installs where the state is asked (`Troupe.Artifacts`), which is the
   application's environment.
@@ -17,7 +17,7 @@ defmodule Troupe.Tools.ArtifactStateTest do
     tools = Application.get_env(:troupe_core, :extra_tools)
 
     on_exit(fn ->
-      Application.delete_env(:troupe_core, :artifact_state)
+      Troupe.Artifacts.uninstall()
 
       if tools,
         do: Application.put_env(:troupe_core, :extra_tools, tools),
@@ -70,14 +70,31 @@ defmodule Troupe.Tools.ArtifactStateTest do
       end)
   end
 
-  test "is offered only where the host installed a way to reach the state" do
-    Application.delete_env(:troupe_core, :artifact_state)
+  test "is offered only where the host installed a way to reach the state and the session reaches a plane" do
+    Troupe.Artifacts.uninstall()
     refute ArtifactState.available?("s-1")
 
     install!(nil, 0)
-    assert ArtifactState.available?("s-1")
     assert ArtifactState in Application.get_env(:troupe_core, :extra_tools)
     assert ArtifactState.outside_text?()
+
+    # A laptop's daemon signed in to no plane: nothing to read, so the tool is not offered.
+    :ok =
+      Troupe.Artifacts.install(fn _params, _ctx -> {:error, :unused} end,
+        ready: fn _id -> false end
+      )
+
+    refute ArtifactState.available?("s-1")
+
+    # Signed in, or a pod, which says nothing of being ready.
+    :ok =
+      Troupe.Artifacts.install(fn _params, _ctx -> {:error, :unused} end,
+        ready: fn _id -> true end
+      )
+
+    assert ArtifactState.available?("s-1")
+    :ok = Troupe.Artifacts.install(fn _params, _ctx -> {:error, :unused} end)
+    assert ArtifactState.available?("s-1")
   end
 
   test "reads with no document, answering the row as JSON" do

@@ -56,8 +56,12 @@ defmodule Troupe.Tools.ArtifactState do
   @impl Troupe.Tool
   def default_permission, do: :auto
 
+  # Offered only where the session reaches a plane now (a pod, a laptop signed in and not
+  # under Local only): elsewhere there is no state to read, and the tool would only cost
+  # the prompt its definition.
   @impl Troupe.Tool
-  def available?(_session_id), do: Artifacts.state_reachable?()
+  def available?(session_id),
+    do: Artifacts.state_reachable?() and Artifacts.ready(session_id) == :open
 
   @impl Troupe.Tool
   def outside_text?, do: true
