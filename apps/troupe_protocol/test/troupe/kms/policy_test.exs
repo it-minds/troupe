@@ -144,6 +144,55 @@ defmodule Troupe.KMS.PolicyTest do
     refute line =~ "troupe-plane-github"
   end
 
+  describe "the setup Job's token" do
+    test "is on the page as Policy.setup_token/1 renders it, with the Secret it goes in" do
+      page = Task.render()
+
+      assert page =~ String.trim_trailing(Policy.setup_token())
+      assert page =~ "kubectl -n troupe-system create secret generic troupe-openbao-setup --from-file=token=setup-token"
+      assert page =~ "### Without the Job"
+    end
+
+    test "may write Troupe's policies and roles and nothing that deletes, reads a secret or widens itself" do
+      lines = Policy.setup_token()
+
+      assert lines =~ "bao policy write setup-troupe - <<'POLICY'\n"
+      assert lines =~ ~s(path "sys/policies/acl/troupe-*")
+      assert lines =~ ~s(path "auth/kubernetes/role/troupe-*")
+      assert lines =~ ~s(path "transit/keys/troupe-session-tokens")
+      assert lines =~ "bao token create -policy=setup-troupe -ttl=24h -field=token > setup-token"
+
+      refute lines =~ "delete"
+      refute lines =~ ~s(path "secret/)
+      refute lines =~ "transit/sign"
+      refute lines =~ "troupe-w-"
+      refute String.starts_with?(Policy.setup_policy_name(), "troupe-")
+    end
+
+    test "names the deployment's mounts and auth paths" do
+      lines = Policy.setup_token(kv_mount: "kv", transit_mount: "keys", auth_path: "k8s", people_auth_path: "people")
+
+      assert lines =~ ~s(path "sys/mounts/kv")
+      assert lines =~ ~s(path "keys/keys/troupe-plane-signing")
+      assert lines =~ ~s(path "auth/k8s/role/troupe-*")
+      assert lines =~ ~s(path "sys/auth/people")
+      assert lines =~ ~s(path "auth/people/config")
+    end
+  end
+
+  test "the roles setup writes are the ones the docs' lines make" do
+    line = Policy.plane_role_line(namespace: "troupe")
+    role = Policy.plane_role(namespace: "troupe")
+
+    assert line =~ "bound_service_account_names=#{hd(role["bound_service_account_names"])} "
+    assert line =~ "bound_service_account_namespaces=troupe "
+    assert line =~ "audience=#{role["audience"]} "
+    assert role["token_ttl"] == 3600 and line =~ "ttl=1h"
+
+    assert Policy.worker_role("dev", namespace_prefix: "tw-")["bound_service_account_namespaces"] == ["tw-dev"]
+    assert Policy.worker_role("dev")["bound_service_account_names"] == ["troupe-worker"]
+  end
+
   # The texts other suites install into a real OpenBao, as they were written by hand
   # before they were rendered from rules: a byte changed would be a policy changed.
   test "the plane's erasure policy is the text it always was" do

@@ -128,7 +128,7 @@ import { OfferLine, OfferPanel } from "./Offer";
 import { SessionServers } from "./SessionServers";
 import { onboardingNote, StartLine, StartPanel } from "./Onboard";
 import { RemoteLine, RemoteOfferControl } from "./Remote";
-import { InviteControl, useInvites } from "./Invites";
+import { InviteControl, copySessionLink, invitesOwner, useInvites } from "./Invites";
 import type { Inviting } from "./Invites";
 import { SharedWith } from "./SharedWith";
 import { archiveItem, Confirm, Cost, Dialog, initials, Loading, personColour, Pill, Sync, When, Where } from "./bits";
@@ -721,7 +721,7 @@ export function Session({
         renaming={rename && renaming ? { onRename: async (title) => void (await rename(title)), onDone: () => setRenaming(false) } : null}
         lasts={lifespan === "persistent" ? "persistent" : null}
         sensitive={sensitiveTag}
-        invites={row ? <InviteControl auth={auth} daemon={daemon} row={row} onWaiting={setShareWaiting} onChanged={invited.reload} /> : null}
+        invites={row && !narrow ? <InviteControl auth={auth} daemon={daemon} row={row} onWaiting={setShareWaiting} onChanged={invited.reload} /> : null}
         remoteLine={row?.kind === "remote" ? <RemoteLine row={row} /> : null}
         switches={
           <>
@@ -996,6 +996,7 @@ export function Session({
             }
             onOpenMemory={onGo ? () => onGo("memory") : undefined}
             onProfile={onProfile}
+            share={narrow && row && invitesOwner(row) && invited.reach ? { auth, daemon, row, onWaiting: setShareWaiting, onChanged: invited.reload } : null}
             sharing={
               row && invited.reach
                 ? {
@@ -1472,6 +1473,8 @@ interface MoreFacts {
   owner: ReactNode;
   created: ReactNode;
   lastActive: ReactNode;
+  /** Invite and Copy link, where the head has no room for them: the Name row's first actions. */
+  share: ControlAction[];
   /** The profile, or where a session on a computer runs. */
   profile: string | null;
   /** The model the session runs on, where known. */
@@ -1488,7 +1491,10 @@ function sessionRows(c: SessionControls, more: MoreFacts): ControlGroup[] {
       key: "name",
       term: "Name",
       value: c.title,
-      actions: c.onRename ? [{ key: "rename", word: "Rename", line: "The name the session list shows, for everyone who sees it", run: c.onRename }] : [],
+      actions: [
+        ...more.share,
+        ...(c.onRename ? [{ key: "rename", word: "Rename", line: "The name the session list shows, for everyone who sees it", run: c.onRename }] : []),
+      ],
     },
     { key: "owner", term: "Owner", value: more.owner, actions: [] },
   ];
@@ -2671,6 +2677,12 @@ interface BackstageProps {
   onOpenMemory?: (() => void) | undefined;
   /** The page of what the session's plane profile gives a session. */
   onProfile?: ((name: string) => void) | undefined;
+  /**
+   * The owner's Invite and Copy link on a phone, where the head has no room for them: the
+   * first two actions of the card's Name row. Null beside the conversation, where the head
+   * has them, and for somebody who does not own the session.
+   */
+  share: { auth: AuthSession | null; daemon: DaemonClient | null; row: FleetRow; onWaiting: (sentence: string) => void; onChanged: () => void } | null;
   /** Whom it is shared with and how to change it, for the Shared with tab; null where it has no invitations (a session on this computer alone). */
   sharing: {
     invites: Invitee[];
@@ -2831,7 +2843,25 @@ function Backstage(p: BackstageProps): JSX.Element {
     (pane === "memory" && !p.memory) || (pane === "settings" && !team) || (pane === "shared" && !(p.sharing && row)) ? "tasks" : pane;
 
   const owner = ownerWords(row, p.self, p.selfName);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [linkSaid, setLinkSaid] = useState<string | null>(null);
+  const share: ControlAction[] = p.share
+    ? [
+        { key: "invite", word: "Invite", line: "Somebody by name, to follow the session or to steer it", run: () => setInviteOpen(true) },
+        ...(p.share.auth
+          ? [
+              {
+                key: "copy-link",
+                word: linkSaid ?? "Copy link",
+                line: "The session's link in the app, to send with an invitation",
+                run: () => void copySessionLink(p.share!.auth!, p.share!.row).then(setLinkSaid),
+              },
+            ]
+          : []),
+      ]
+    : [];
   const groups = sessionRows(c, {
+    share,
     owner,
     created: <When iso={row?.createdAt ?? isoOf(view.state.startedAt)} />,
     lastActive: <When iso={row?.lastActiveAt ?? null} />,
@@ -2857,6 +2887,17 @@ function Backstage(p: BackstageProps): JSX.Element {
           Close
         </button>
       </div>
+
+      {p.share && (
+        <InviteControl
+          auth={p.share.auth}
+          daemon={p.share.daemon}
+          row={p.share.row}
+          onWaiting={p.share.onWaiting}
+          onChanged={p.share.onChanged}
+          dialog={{ open: inviteOpen, onClose: () => setInviteOpen(false) }}
+        />
+      )}
 
       <div className="decks">
         <section className="deck deck-session" aria-label="This session">

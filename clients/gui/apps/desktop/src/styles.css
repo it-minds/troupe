@@ -5275,10 +5275,19 @@ details.advanced > summary {
   .app.narrow main .run-actions > button.link {
     min-height: var(--touch-target);
   }
-  /* The session head on a phone keeps the way back, the title, the status, Invite, the
+  /* The session head on a phone keeps the way back, the title, the status, the
      scratchpad while it has a document, and ⋯; the fold gives way, and /detail in the
-     composer is how a phone reader opens every turn's working. */
+     composer is how a phone reader opens every turn's working. Invite and Copy link are
+     not drawn here (the session card in the backstage has them), so the title takes the
+     width the controls leave, to an ellipsis, and the controls keep their own. */
   .session-head .head-switch.fold {
+    display: none;
+  }
+  .session-head .title {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .session-head .spacer {
     display: none;
   }
   .screen-head,

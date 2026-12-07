@@ -297,7 +297,11 @@ profile it came from. A profile applied to the cluster directly (`kubectl apply`
 `scripts/remote-up`), which the plane has no record of, has its rules, and the rest of what
 a session takes from the spec, read from its `WorkerProfile` at every wake, so a change
 made with `kubectl` holds from a session's next wake; a wake while the plane cannot read the
-resource is refused (`profile_rules_unavailable`). The plane makes no record of such a
+resource is refused (`profile_rules_unavailable`). `profile.get` shows it the same way,
+with those rules, and says it is read from the cluster (`source: "resource"`) and that the
+channel, the room and the budget ceiling are not kept for it, as a row alone keeps them; while
+the plane cannot read the resource it answers `profile_rules_unavailable` and not "no such
+profile". The plane makes no record of such a
 profile and does not scale or rewrite it. `spec.sensitive` uses the same rules to say which
 calls make a session sensitive and what it is refused after: [sensitive sessions](sensitive-sessions.md).
 

@@ -4953,15 +4953,7 @@ defmodule Troupe.Plane.Harness do
             "WorkerProfile, so session #{session.id} does not start: #{inspect(reason)}"
         )
 
-        {:error,
-         Error.new(:unavailable, %{
-           reason:
-             "the plane could not read the WorkerProfile #{session.profile} from the cluster, " <>
-               "so it cannot know the rules its sessions obey and starts none on it until it can",
-           failed_reason: "profile_rules_unavailable",
-           profile: session.profile,
-           detail: inspect(reason)
-         })}
+        {:error, ProfileView.rules_unavailable(session.profile, reason)}
     end
   end
 
