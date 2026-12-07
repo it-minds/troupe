@@ -32,6 +32,11 @@ defmodule Troupe.Plane.KMSCheck do
   # said in a sentence, not in a page that does not load.
   @timeout_ms 3_000
 
+  # The chart's setup Job writes every grant, and a Helm hook Job is deleted once it has
+  # succeeded, so there is nothing for `kubectl create job --from` to copy: the upgrade is
+  # what runs it again. A comment line, so the lines below it still paste into a shell.
+  @rerun "# Or have the chart's setup Job write it: with bao.setup.tokenSecret set, `helm upgrade --reuse-values` runs it again.\n"
+
   @typedoc "One grant, checked: the grant's own fields and what this token was found to hold."
   @type verdict :: %{
           id: String.t(),
@@ -119,8 +124,12 @@ defmodule Troupe.Plane.KMSCheck do
 
   defp required_now(grant), do: grant
 
-  # The deployment's mounts and key names, as the modules that use them read them.
-  defp names do
+  @doc """
+  The deployment's mounts and key names, as the modules that use them read them: what
+  `Troupe.KMS.Policy.plane_grants/1` is given here and by the setup Job alike.
+  """
+  @spec names() :: keyword()
+  def names do
     transit = Application.get_env(:troupe_plane, :transit, [])
 
     [
@@ -182,7 +191,7 @@ defmodule Troupe.Plane.KMSCheck do
             if(grant.required, do: "", else: " (needed only for that)") <>
             ". It lacks #{lacks}.",
         missing: missing,
-        fix: Policy.grant_lines(grant, attach)
+        fix: @rerun <> Policy.grant_lines(grant, attach)
       })
     end
   end

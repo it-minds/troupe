@@ -292,6 +292,10 @@ defmodule Troupe.KMS.Policy do
     """
   end
 
+  @doc "The name `mcp_identity/2` is installed under, on every worker role that signs."
+  @spec mcp_identity_policy_name() :: String.t()
+  def mcp_identity_policy_name, do: "troupe-worker-mcp-identity"
+
   @doc "The name a profile's policy is installed under."
   @spec worker_policy_name(String.t()) :: String.t()
   def worker_policy_name(profile), do: "troupe-worker-#{profile}"
@@ -504,6 +508,93 @@ defmodule Troupe.KMS.Policy do
       "bound_service_account_namespaces=#{Keyword.get(opts, :namespace, "troupe-system")} " <>
       "audience=#{Keyword.get(opts, :audience, "troupe-kms")} " <>
       "token_policies=#{Enum.join(policies, ",")} ttl=1h"
+  end
+
+  @doc """
+  The fields of the plane's Kubernetes-auth role, as `plane_role_line/1` writes them, for a
+  caller that writes the role itself: the plane's ServiceAccount in its namespace, for the
+  audience its projected token carries, for an hour. The policies are the caller's.
+  """
+  @spec plane_role(keyword()) :: map()
+  def plane_role(opts \\ []) do
+    %{
+      "bound_service_account_names" => ["troupe-plane"],
+      "bound_service_account_namespaces" => [Keyword.get(opts, :namespace, "troupe-system")],
+      "audience" => Keyword.get(opts, :audience, "troupe-kms"),
+      "token_ttl" => 3600
+    }
+  end
+
+  @doc """
+  The fields of a profile's own Kubernetes-auth role (`worker_role_name/1`): the
+  `troupe-worker` ServiceAccount in that profile's namespace alone, so a pod cannot log in
+  as another profile. `:namespace_prefix` is the policy's, `troupe-w-` by default.
+  """
+  @spec worker_role(String.t(), keyword()) :: map()
+  def worker_role(profile, opts \\ []) do
+    %{
+      "bound_service_account_names" => ["troupe-worker"],
+      "bound_service_account_namespaces" => [
+        Keyword.get(opts, :namespace_prefix, "troupe-w-") <> profile
+      ],
+      "audience" => Keyword.get(opts, :audience, "troupe-kms"),
+      "token_ttl" => 3600
+    }
+  end
+
+  @doc "The name the setup token's own policy is written under: not `troupe-*`, so the token cannot rewrite it."
+  @spec setup_policy_name() :: String.t()
+  def setup_policy_name, do: "setup-troupe"
+
+  @doc """
+  The lines an OpenBao administrator runs once to give the chart's setup Job its token:
+  the policy that lets it do what `Troupe.KMS.Setup` does, and the token.
+
+  What it may do is what setup does and no more: read and enable the two engines, read
+  the auth mounts' accessors, enable the `jwt` auth method (`sudo`, which OpenBao asks of
+  every auth enable), create and read the plane's own transit keys, and write `troupe-*`
+  policies and roles. No `delete` anywhere, no key it could sign or read a secret with,
+  nothing under the KV mount. Its own policy is named outside `troupe-*`, so it cannot
+  widen itself. Options: the mounts and key names `plane_grants/1` takes, `:auth_path`,
+  `:people_auth_path`.
+  """
+  @spec setup_token(keyword()) :: String.t()
+  def setup_token(opts \\ []) do
+    kv = Keyword.get(opts, :kv_mount, "secret")
+    transit = Keyword.get(opts, :transit_mount, "transit")
+    auth = Keyword.get(opts, :auth_path, "kubernetes")
+    jwt = Keyword.get(opts, :people_auth_path, "jwt")
+
+    keys =
+      for key <- [
+            Keyword.get(opts, :session_key, "troupe-session-tokens"),
+            Keyword.get(opts, :signing_key, "troupe-plane-signing"),
+            Keyword.get(opts, :web_push_key, "troupe-plane-web-push")
+          ],
+          do: {"#{transit}/keys/#{key}", ["create", "read", "update"]}
+
+    rules =
+      [
+        {"sys/mounts/#{transit}", ["create", "read", "update"]},
+        {"sys/mounts/#{kv}", ["create", "read", "update"]},
+        {"sys/mounts/auth/#{auth}", ["read"]},
+        {"sys/mounts/auth/#{jwt}", ["read"]},
+        {"sys/auth/#{jwt}", ["create", "update", "sudo"]}
+      ] ++
+        keys ++
+        [
+          {"sys/policies/acl/troupe-*", ["create", "read", "update"]},
+          {"auth/#{auth}/role/troupe-*", ["create", "read", "update"]},
+          {"auth/#{jwt}/role/#{person_policy_name()}", ["create", "read", "update"]},
+          {"auth/#{jwt}/config", ["create", "read", "update"]}
+        ]
+
+    """
+    bao policy write #{setup_policy_name()} - <<'POLICY'
+    #{String.trim_trailing(render(rules))}
+    POLICY
+    bao token create -policy=#{setup_policy_name()} -ttl=24h -field=token > setup-token
+    """
   end
 
   # The text of one policy: a `path` block per rule, a blank line between them.

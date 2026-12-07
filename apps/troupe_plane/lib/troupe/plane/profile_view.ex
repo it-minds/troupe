@@ -32,7 +32,7 @@ defmodule Troupe.Plane.ProfileView do
   every activation, so the view and the pod cannot drift apart.
   """
 
-  alias Troupe.Plane.{Bundles, Fleet, Identity, Ledger}
+  alias Troupe.Plane.{Bundles, Fleet, Identity, Ledger, Provision}
   alias Troupe.Plane.Fleet.Extends
   alias Troupe.Plane.GitHub.Policy, as: GitHubPolicy
   alias Troupe.Plane.Identity.{Entitlement, Team, User}
@@ -161,15 +161,59 @@ defmodule Troupe.Plane.ProfileView do
   admin in no team that may use it gets the profile's own view, no grant narrowing it and
   no team; anybody else is `not_found`, as is a team named that is not one of theirs that
   may use it.
+
+  A profile the plane has no row for, applied to the cluster directly, is read from its
+  `WorkerProfile` as an activation reads it, and the answer says `source: "resource"`: the
+  rules, the model, the reach and the switches are its spec's, and what only a row keeps
+  (the channel and its bundle, the room, the ceiling on its budget) is left out and named
+  in `not_kept`. Where the cluster will not answer, the answer is the error a wake gives,
+  `profile_rules_unavailable`, since a view composed without the rules would say there
+  are none. A name neither has is `not_found`.
   """
   @spec get(User.t(), String.t(), keyword()) :: {:ok, map()} | {:error, Error.t()}
   def get(%User{} = user, name, opts \\ []) when is_binary(name) do
     teams = teams_using(user, name)
-    row = Fleet.get_profile(name)
+    asked? = teams != [] or Keyword.get(opts, :platform_admin?, false)
 
-    with {:ok, team, entitlements} <- grant(user, name, row, teams, opts) do
-      {:ok, compose(user, name, row, team, teams, entitlements)}
+    with {:ok, source, row} <- profile_row(name, asked?),
+         {:ok, team, entitlements} <- grant(user, name, row, teams, opts) do
+      {:ok, compose(user, name, source, row, team, teams, entitlements)}
     end
+  end
+
+  # The row, or, where there is none and the caller may ask for the profile at all, what
+  # its resource says: the cluster is not read for a name nobody may use.
+  defp profile_row(name, asked?) do
+    case Fleet.get_profile(name) do
+      %{} = row -> {:ok, "row", row}
+      nil when asked? -> from_resource(name)
+      nil -> {:ok, "row", nil}
+    end
+  end
+
+  defp from_resource(name) do
+    case Provision.unrecorded(name) do
+      {:ok, %{} = profile} -> {:ok, "resource", profile}
+      {:ok, nil} -> {:ok, "row", nil}
+      {:error, reason} -> {:error, rules_unavailable(name, reason)}
+    end
+  end
+
+  @doc """
+  The error for a profile the plane has no row for whose `WorkerProfile` it could not read:
+  the rules are a control an administrator wrote, so nothing is composed or started without
+  them. `reason` is what the read answered.
+  """
+  @spec rules_unavailable(String.t(), term()) :: Error.t()
+  def rules_unavailable(name, reason) do
+    Error.new(:unavailable, %{
+      reason:
+        "the plane could not read the WorkerProfile #{name} from the cluster, " <>
+          "so it cannot know the rules its sessions obey and starts none on it until it can",
+      failed_reason: "profile_rules_unavailable",
+      profile: name,
+      detail: inspect(reason)
+    })
   end
 
   defp grant(_user, name, row, [], opts) do
@@ -199,7 +243,7 @@ defmodule Troupe.Plane.ProfileView do
       {:error,
        Error.new(:not_found, %{profile: name, reason: "you start no sessions on #{name}"})}
 
-  defp compose(user, name, row, team, teams, entitlements) do
+  defp compose(user, name, source, row, team, teams, entitlements) do
     offered = offering(name, entitlements)
     whole = offering(name, [])
     parsed = bundle_of(row)
@@ -211,6 +255,8 @@ defmodule Troupe.Plane.ProfileView do
 
     %{
       "name" => name,
+      "source" => source,
+      "not_kept" => not_kept(source),
       "channel" => offered.channel,
       "bundle_version" => offered.bundle_version,
       "bundle_hash" => offered.bundle_hash,
@@ -226,7 +272,7 @@ defmodule Troupe.Plane.ProfileView do
       "tools" => %{"rules" => rules, "mcp" => servers(parsed, offered)},
       "harness_tools" => harness_tools(rules),
       "reach" => reach(name, row),
-      "limits" => limits(user, name, row, team, cap),
+      "limits" => limits(user, name, source, row, team, cap),
       "github" => github(name, row, team),
       "personal_tools" => personal_tools(row),
       "memory_proposals" => memory_proposals(row),
@@ -235,6 +281,12 @@ defmodule Troupe.Plane.ProfileView do
       "terms" => nil
     }
   end
+
+  # What only a row keeps, which a profile read from its resource has none of: the channel
+  # and the bundle it follows, the room its pods give and the ceiling on its sessions and
+  # budget. Named so a client says it is not kept and not that it is nothing.
+  defp not_kept("resource"), do: ["channel", "room", "budget"]
+  defp not_kept(_row), do: []
 
   defp team_name(%Team{name: name}), do: name
   defp team_name(nil), do: nil
@@ -502,13 +554,14 @@ defmodule Troupe.Plane.ProfileView do
   # reads no organisation layer and a profile sets none of it. And the team's: how long a
   # session rests before it sleeps, as the ladder resolves it and so as a pod is given it,
   # the platform's own with no team; and the period its budget runs over, the team's only.
-  defp limits(user, name, row, team, cap) do
-    room = Fleet.room(name, row)
+  defp limits(user, name, source, row, team, cap) do
+    kept = if source == "row", do: row
+    room = if source == "row", do: Fleet.room(name, row), else: %{capacity: nil, active_sessions: nil}
     resolved = Ladder.resolve(team)
 
     %{
-      "sessions_per_pod" => row && row.sessions_per_pod,
-      "max_sessions" => row && row.max_sessions,
+      "sessions_per_pod" => kept && kept.sessions_per_pod,
+      "max_sessions" => kept && kept.max_sessions,
       "capacity" => room.capacity,
       "active_sessions" => room.active_sessions,
       "max_tokens" => cap,
@@ -521,7 +574,7 @@ defmodule Troupe.Plane.ProfileView do
       },
       "idle_seconds" => Ladder.idle_timeout_seconds(team),
       "budgets" => %{
-        "profile" => ceiling(row && row.budget_micros),
+        "profile" => ceiling(kept && kept.budget_micros),
         "team" => ceiling(team && Ledger.budget_micros(team.id)),
         "you" => ceiling(is_binary(user.subject) && Ledger.person_budget_micros(user.subject)),
         "team_period" => resolved && resolved.budget_period

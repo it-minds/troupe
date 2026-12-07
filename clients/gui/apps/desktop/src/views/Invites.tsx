@@ -83,6 +83,10 @@ export function useInvites(row: FleetRow | undefined, auth: AuthSession | null, 
  * The head's share control: for the session's owner, Invite (by name, to follow or to
  * steer) and the session's link to send with it. Whom it is shared with, and taking an
  * invitation back, are the backstage's Shared with tab.
+ *
+ * With `dialog` it draws no buttons and is the invitation's dialog alone, opened and shut
+ * by whoever holds `dialog.open`: on a phone the head has no room for the two buttons, and
+ * the backstage's card has them as actions.
  */
 export function InviteControl({
   auth,
@@ -90,6 +94,7 @@ export function InviteControl({
   row,
   onWaiting,
   onChanged,
+  dialog,
 }: {
   auth: AuthSession | null;
   daemon: DaemonClient | null;
@@ -98,11 +103,20 @@ export function InviteControl({
   onWaiting?: ((sentence: string) => void) | undefined;
   /** Somebody was invited: whatever lists the invitations reads them again. */
   onChanged?: (() => void) | undefined;
+  /** Held by the caller: whether the dialog is open, and how it shuts. */
+  dialog?: { open: boolean; onClose: () => void } | undefined;
 }): JSX.Element | null {
   const reach = inviting(row, auth, daemon);
   const owner = invitesOwner(row);
   const [invites, setInvites] = useState<Invitee[]>([]);
-  const [open, setOpen] = useState(false);
+  const [opened, setOpened] = useState(false);
+  const open = dialog ? dialog.open : opened;
+  const setOpen = (on: boolean | ((was: boolean) => boolean)): void => {
+    const next = typeof on === "function" ? on(open) : on;
+    if (dialog) {
+      if (!next) dialog.onClose();
+    } else setOpened(next);
+  };
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<Person[]>([]);
   const [chosen, setChosen] = useState<string>("");
@@ -176,11 +190,15 @@ export function InviteControl({
   };
 
   return (
-    <div className="invites" role="group" aria-label="Invite">
-      <button className="tab" onClick={() => setOpen((o) => !o)} aria-haspopup="dialog" aria-expanded={open} disabled={busy}>
-        Invite
-      </button>
-      {auth && <CopySessionLink auth={auth} row={row} />}
+    <div className={dialog ? "invites held" : "invites"} role={dialog ? undefined : "group"} aria-label={dialog ? undefined : "Invite"}>
+      {!dialog && (
+        <>
+          <button className="tab" onClick={() => setOpen((o) => !o)} aria-haspopup="dialog" aria-expanded={open} disabled={busy}>
+            Invite
+          </button>
+          {auth && <CopySessionLink auth={auth} row={row} />}
+        </>
+      )}
 
       {open && (
         <Dialog label="Invite somebody" onClose={close} className="invite-dialog">
@@ -263,18 +281,20 @@ export function InviteControl({
  * and the console's page for it where the plane names them (`sessionLinkText`). None carries a token; each
  * opens the session for somebody who signs in and was invited.
  */
+export async function copySessionLink(auth: AuthSession, row: FleetRow): Promise<string> {
+  try {
+    const discovery = await auth.discover().catch(() => null);
+    const console = typeof discovery?.plane?.["console"] === "string" ? (discovery.plane["console"] as string) : null;
+    await copyText(sessionLinkText(row.id, auth.planeUrl, { app: webAppOf(discovery), console, privateSession: row.kind === "private" }));
+    return "Link copied";
+  } catch (e) {
+    return `Not copied: ${errorText(e)}`;
+  }
+}
+
 function CopySessionLink({ auth, row }: { auth: AuthSession; row: FleetRow }): JSX.Element {
   const [said, setSaid] = useState<string | null>(null);
-  const copy = async (): Promise<void> => {
-    try {
-      const discovery = await auth.discover().catch(() => null);
-      const console = typeof discovery?.plane?.["console"] === "string" ? (discovery.plane["console"] as string) : null;
-      await copyText(sessionLinkText(row.id, auth.planeUrl, { app: webAppOf(discovery), console, privateSession: row.kind === "private" }));
-      setSaid("Link copied");
-    } catch (e) {
-      setSaid(`Not copied: ${errorText(e)}`);
-    }
-  };
+  const copy = async (): Promise<void> => setSaid(await copySessionLink(auth, row));
   return (
     <button className="tab" onClick={() => void copy()} title="The session's link in the app, to send with an invitation">
       {said ?? "Copy link"}

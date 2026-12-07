@@ -151,6 +151,105 @@ spec:
                   audience: troupe-kms
                   expirationSeconds: 3600
       {{- end }}
+{{- if .Values.bao.setup.tokenSecret }}
+---
+# The account the OpenBao setup runs as. A hook for the migration's account's reasons; it
+# needs no API access either, its credential is the operator's OpenBao token.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: troupe-plane-openbao-setup
+  namespace: {{ .Values.namespace }}
+  labels: {{- include "troupe.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-10"
+---
+# Writes in OpenBao what this release needs: the engines, the plane's own transit keys,
+# every policy it renders and the roles that carry them (`Troupe.KMS.Setup`), with a token
+# the operator made for it and put in `bao.setup.tokenSecret`; never the plane's own
+# credential, which must not be able to write a policy. After the migration, since it reads
+# the grants from the plane's tables, and before the plane starts, which needs the grants.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: troupe-plane-openbao-setup
+  namespace: {{ .Values.namespace }}
+  labels: {{- include "troupe.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-1"
+    # A failed setup is kept with its log, which says which step failed and why.
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 1
+  template:
+    metadata:
+      labels: {{- include "troupe.labels" . | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      serviceAccountName: troupe-plane-openbao-setup
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- range . }}
+        - name: {{ . | quote }}
+        {{- end }}
+      {{- end }}
+      # No service links, for the migration's reason: `TROUPE_PLANE_CONTROL_PORT`.
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: openbao-setup
+          image: "{{ .Values.plane.image.repository }}:{{ .Values.plane.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.plane.image.pullPolicy }}
+          command: ["/app/bin/troupe_plane", "eval", "Troupe.Plane.Release.openbao_setup()"]
+          env:
+            # The port table's size, for the migration's reason: unset, the Job is
+            # OOMKilled before it has loaded a module.
+            - name: ERL_FLAGS
+              value: "+Q {{ .Values.plane.maxPorts }}"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.plane.database.secretName }}
+                  key: {{ .Values.plane.database.secretKey }}
+            - name: TROUPE_PLANE_AUTOSTART
+              value: "false"
+            - name: RELEASE_DISTRIBUTION
+              value: "none"
+            - name: TROUPE_BAO_ADDR
+              value: {{ .Values.bao.address | quote }}
+            - name: TROUPE_BAO_AUTH_PATH
+              value: {{ .Values.bao.authPath | quote }}
+            - name: TROUPE_BAO_ROLE
+              value: {{ .Values.bao.planeRole | quote }}
+            - name: TROUPE_PLANE_NAMESPACE
+              value: {{ .Values.namespace | quote }}
+            - name: TROUPE_NAMESPACE_PREFIX
+              value: {{ .Values.policy.namespacePrefix | quote }}
+            # People's keys: the `jwt` auth method and the person role, which trusts
+            # assertions this plane signs, named by its own address.
+            - name: TROUPE_BAO_PEOPLE
+              value: {{ ternary "true" "false" .Values.bao.people.enabled | quote }}
+            - name: TROUPE_BASE_URL
+              value: {{ .Values.plane.baseUrl | default (printf "https://%s" .Values.plane.host) | quote }}
+            # Read for this one run and by nothing else: not `bao.tokenSecretName`, the
+            # development plane's static token.
+            - name: TROUPE_BAO_SETUP_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.bao.setup.tokenSecret }}
+                  key: {{ .Values.bao.setup.tokenSecretKey }}
+          resources: {{- toYaml .Values.plane.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities: {drop: ["ALL"]}
+{{- end }}
 ---
 apiVersion: apps/v1
 kind: Deployment
