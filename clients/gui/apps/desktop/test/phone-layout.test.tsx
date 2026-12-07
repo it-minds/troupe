@@ -9,10 +9,13 @@
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WebSocket as NodeWebSocket } from "ws";
+import { webTokenStore } from "@troupe/client";
 import { App } from "../src/App";
 import { NARROW_QUERY } from "../src/narrow";
 import { FakeDaemon } from "../../../packages/client/test/support/daemon.js";
-import { backstageButton, button, headSwitch, render, seesButton, startOnTheList, waitFor } from "./support";
+import { startHarness } from "../../../packages/client/test/support/harness.js";
+import type { Harness } from "../../../packages/client/test/support/harness.js";
+import { backstageButton, button, cardRow, headSwitch, render, seesButton, sessionCard, startOnTheList, waitFor } from "./support";
 
 Element.prototype.scrollIntoView = function scrollIntoView() {};
 globalThis.WebSocket = NodeWebSocket as unknown as typeof WebSocket;
@@ -176,5 +179,81 @@ describe("the desktop app at phone width", () => {
     await waitFor(() => document.querySelector(".backstage") === null, "the sheet shut");
     expect(localStorage.getItem("troupe.backstage.open")).toBe("1");
     expect(localStorage.getItem("troupe.backstage.width")).toBe("700");
+  });
+});
+
+// Issue #1474: at 375px the head's controls (the status, Invite, Copy link and ⋯) needed
+// more than the line had, the title shrank to nothing and the ⋯ ended partly off the screen.
+// jsdom lays nothing out, so this asserts what the markup and the stylesheet decide: the head
+// holds back, title, status and ⋯ and not the two share buttons, the title is the element the
+// stylesheet gives the width left and an ellipsis, and the two buttons are the first actions
+// under the card's Name row, where they work.
+describe("a team session's head on a phone", () => {
+  let harness: Harness;
+
+  beforeEach(async () => {
+    harness = await startHarness();
+    harness.plane.people = [{ subject: "bea@example.com", display_name: "Bea", email: "bea@example.com" }];
+    harness.plane.seed("alice@example.com", { id: "s-pod-1", title: "Greet the team", visibility: "team" });
+    await harness.signIn({ store: webTokenStore() });
+    localStorage.setItem("troupe.pref.planeUrl", harness.plane.baseUrl);
+    localStorage.setItem("troupe.pref.appearance.chosen.alice@example.com", "yes");
+    localStorage.removeItem("troupe.pref.localOnly");
+  });
+
+  afterEach(async () => {
+    unmount?.();
+    unmount = null;
+    await harness.stop();
+  });
+
+  async function opened(): Promise<void> {
+    unmount = render(<App />).unmount;
+    (await waitFor(() => [...document.querySelectorAll<HTMLButtonElement>("button.row")].find((b) => b.textContent?.includes("Greet the team")), "the pod session's row")).click();
+    await waitFor(() => document.querySelector(".session-head"), "the session");
+  }
+
+  const head = (): HTMLElement => document.querySelector<HTMLElement>(".session-head")!;
+
+  it("holds the way back, the title, the status and the backstage button, and not Invite or Copy link", async () => {
+    windowOf(true);
+    await opened();
+    await backstageButton();
+
+    const title = head().querySelector<HTMLElement>("h1.title")!;
+    expect(title.textContent).toBe("Greet the team");
+    expect(head().querySelector('button[aria-label="Back to all sessions"]')).not.toBeNull();
+    expect(head().querySelector(".controls .pill")).not.toBeNull();
+    expect(head().querySelector('button[aria-label="Backstage"]')).not.toBeNull();
+    expect(head().querySelector('[aria-label="Invite"], .invites')).toBeNull();
+    expect(button("Invite", head())).toBeNull();
+    expect(button("Copy link", head())).toBeNull();
+    // The title is the one the stylesheet lets shrink to an ellipsis and take what is left.
+    expect(title.className).toBe("title");
+  });
+
+  it("has Invite and Copy link as the first two actions under the card's Name row, and Invite opens its dialog", async () => {
+    windowOf(true);
+    await opened();
+    await sessionCard();
+    const name = await cardRow("Name");
+    const words = [...name.querySelectorAll(".acts .act .t")].map((t) => t.textContent);
+    expect(words).toEqual(["Invite", "Copy link", "Rename"]);
+
+    (await seesButton("Invite", name)).click();
+    const dialog = await waitFor(() => document.querySelector<HTMLElement>('[role="dialog"][aria-label="Invite somebody"]'), "the invitation's dialog");
+    expect(head().contains(dialog)).toBe(false);
+    dialog.querySelector("input")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await waitFor(() => document.querySelector('[role="dialog"][aria-label="Invite somebody"]') === null, "the dialog shut");
+  });
+
+  it("keeps Invite and Copy link in the head beside the conversation", async () => {
+    windowOf(false);
+    await opened();
+    const group = await waitFor(() => head().querySelector<HTMLElement>('[aria-label="Invite"]'), "the head's invitations");
+    await seesButton("Invite", group);
+    await seesButton("Copy link", group);
+    const card = await sessionCard();
+    expect([...card.querySelectorAll(".acts .act .t")].map((t) => t.textContent)).not.toContain("Invite");
   });
 });
