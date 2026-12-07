@@ -5,8 +5,10 @@
 
 The plane cannot write its own policies. That takes an OpenBao administrator, a root
 token or one allowed to write `sys/policies/acl` and the auth roles, which the plane
-never is. So an administrator runs the lines below once, and again for a grant an
-upgrade adds; nothing else here is done by hand.
+never is. So the chart runs a setup Job with a token an administrator makes for it
+once, on every install and upgrade, and a grant an upgrade adds is written by the
+upgrade; or the administrator runs the lines below by hand, once and again for each
+grant an upgrade adds.
 
 **The plane checks them.** When it starts, and on the console's Overview, the plane asks
 OpenBao what its own token may do at each path below, look-only
@@ -21,9 +23,95 @@ mount `kubernetes`, the role `troupe-plane` (the chart's `bao.authPath` and
 
 ## 1. Before the plane starts
 
-The engines, the session-token key, Kubernetes auth with a reviewer
-([integrations.md §2](integrations.md#2-openbao)), and the plane's role, carrying the
-policy of every grant the plane needs:
+Kubernetes auth with a reviewer ([integrations.md §2](integrations.md#2-openbao)) is
+the administrator's, by hand. Everything else the chart's setup Job writes, on install
+and on every upgrade, given a token whose policy lets it do that and nothing more:
+
+```sh
+bao auth enable kubernetes
+bao write auth/kubernetes/config kubernetes_host=https://kubernetes.default.svc:443   # and the reviewer's JWT and CA
+bao policy write setup-troupe - <<'POLICY'
+path "sys/mounts/transit" {
+  capabilities = ["create", "read", "update"]
+}
+
+path "sys/mounts/secret" {
+  capabilities = ["create", "read", "update"]
+}
+
+path "sys/mounts/auth/kubernetes" {
+  capabilities = ["read"]
+}
+
+path "sys/mounts/auth/jwt" {
+  capabilities = ["read"]
+}
+
+path "sys/auth/jwt" {
+  capabilities = ["create", "update", "sudo"]
+}
+
+path "transit/keys/troupe-session-tokens" {
+  capabilities = ["create", "read", "update"]
+}
+
+path "transit/keys/troupe-plane-signing" {
+  capabilities = ["create", "read", "update"]
+}
+
+path "transit/keys/troupe-plane-web-push" {
+  capabilities = ["create", "read", "update"]
+}
+
+path "sys/policies/acl/troupe-*" {
+  capabilities = ["create", "read", "update"]
+}
+
+path "auth/kubernetes/role/troupe-*" {
+  capabilities = ["create", "read", "update"]
+}
+
+path "auth/jwt/role/troupe-person" {
+  capabilities = ["create", "read", "update"]
+}
+
+path "auth/jwt/config" {
+  capabilities = ["create", "read", "update"]
+}
+POLICY
+bao token create -policy=setup-troupe -ttl=24h -field=token > setup-token
+kubectl -n troupe-system create secret generic troupe-openbao-setup --from-file=token=setup-token
+rm setup-token
+```
+
+Then install with `bao.setup.tokenSecret: troupe-openbao-setup`. The Job,
+`troupe-plane-openbao-setup`, runs after the migration and before the plane starts,
+and says one line per step, `wrote`, `unchanged` or `failed`:
+
+- the `transit` and KV v2 `secret` engines where they are not mounted;
+- the plane's own transit keys where they are missing, not exportable:
+  `troupe-session-tokens` (`ecdsa-p256`), `troupe-plane-signing` (`ed25519`),
+  `troupe-plane-web-push` (`ecdsa-p256`); a key already there is never touched;
+- every policy in section 2, each profile's `troupe-worker-<profile>` for the teams
+  granted it, and `troupe-worker-mcp-identity`, rewritten where the text differs, so a
+  policy edited by hand is put back;
+- the plane's role, and a role `troupe-worker-<profile>` per profile (used once
+  `bao.workerRolePerProfile` is on), each widened to the policies the release names and
+  keeping any other policy it carries;
+- with `bao.people.enabled`, the `jwt` auth method, the `troupe-person` policy and role,
+  and the session-token key's public halves the mount checks a person's assertion with
+  ([roles-and-permissions.md §8](roles-and-permissions.md#8-openbao-policies)).
+
+It never deletes, never reads a session key and never writes under `secret/`. A step
+that fails is said, the rest are done, and the Job fails, which fails the install or
+upgrade. The token lasts a day: make a new one before an upgrade, or the Job fails at
+its first step. The plane's own token never gets these rights: a plane that could
+write policies could grant itself anything.
+
+### Without the Job
+
+With no `bao.setup.tokenSecret` the Job is not rendered, and the administrator runs
+these once, then each policy in section 2:
 
 ```sh
 bao secrets enable -path=transit transit
@@ -34,8 +122,8 @@ bao write auth/kubernetes/config kubernetes_host=https://kubernetes.default.svc:
 bao write auth/kubernetes/role/troupe-plane bound_service_account_names=troupe-plane bound_service_account_namespaces=troupe-system audience=troupe-kms token_policies=troupe-plane-session-tokens,troupe-plane-signing,troupe-plane ttl=1h
 ```
 
-Then write each policy in section 2. A plane whose role is missing or refuses its
-ServiceAccount token says so at start, and on the Overview, with the role line above.
+A plane whose role is missing or refuses its ServiceAccount token says so at start,
+and on the Overview, with the role line above.
 
 ## 2. What the plane's role carries
 

@@ -223,8 +223,11 @@ a role every namespace may use is one any pod can ask for. `troupe-worker-mcp-id
 does not change: it is templated on the namespace Kubernetes auth vouched for, not on the
 role, so the same policy goes on every per-profile role that needs it.
 
-Nothing writes these roles and policies for you, and a profile's policy names its granted
-teams, so it is written again when they change. Make every profile's role before turning
+The chart's setup Job writes them, with `troupe-worker-mcp-identity` and (with
+`bao.people.enabled`) `troupe-person`, at every install and upgrade where
+`bao.setup.tokenSecret` is set ([openbao.md §1](openbao.md#1-before-the-plane-starts));
+otherwise nothing does. A profile's policy names its granted teams, so it is written again
+when they change: by the next upgrade, or by hand. Make every profile's role before turning
 the setting on: a pod given a role OpenBao doesn't have logs `no OpenBao token` with the
 role's name and can open no session. The setting changes every profile's pod template, so
 each profile reports `UpgradePending` until its pods are replaced. A pod keeps its OpenBao

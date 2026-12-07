@@ -230,6 +230,99 @@ defmodule Troupe.KMS.OpenBao do
 
   defp transit_mount(opts), do: config(opts)[:transit_mount] || "transit"
 
+  # -- what an OpenBao administrator writes -------------------------------------
+  #
+  # The calls `Troupe.KMS.Setup` makes with the token an operator gave it: read a thing,
+  # and write it. Each answers `{:error, :not_found}` for nothing there, so the caller can
+  # tell "make it" from "it is there". No delete among them: setup never takes anything away.
+
+  @doc "A secrets engine's mount, `sys/mounts/<path>`: its type and options."
+  @spec engine(String.t(), keyword()) :: {:ok, map()} | {:error, term()}
+  def engine(path, opts \\ []), do: admin_read("/v1/sys/mounts/#{path}", opts)
+
+  @doc ~S|Mount a secrets engine of `type` at `path`, with `options`: `%{"version" => "2"}` for KV v2.|
+  @spec enable_engine(String.t(), String.t(), map(), keyword()) :: :ok | {:error, term()}
+  def enable_engine(path, type, options \\ %{}, opts \\ []),
+    do: admin_write("/v1/sys/mounts/#{path}", %{"type" => type, "options" => options}, opts)
+
+  @doc """
+  An auth method's mount, read through `sys/mounts/auth/<path>`, which needs no `sudo`
+  where `sys/auth` does: its type and its accessor, which a templated policy names.
+  """
+  @spec auth_mount(String.t(), keyword()) :: {:ok, map()} | {:error, term()}
+  def auth_mount(path, opts \\ []), do: admin_read("/v1/sys/mounts/auth/#{path}", opts)
+
+  @doc "Enable an auth method of `type` at `path`."
+  @spec enable_auth(String.t(), String.t(), keyword()) :: :ok | {:error, term()}
+  def enable_auth(path, type, opts \\ []),
+    do: admin_write("/v1/sys/auth/#{path}", %{"type" => type}, opts)
+
+  @doc "An ACL policy's text."
+  @spec policy(String.t(), keyword()) :: {:ok, String.t()} | {:error, term()}
+  def policy(name, opts \\ []) do
+    with {:ok, data} <- admin_read("/v1/sys/policies/acl/#{name}", opts) do
+      {:ok, data["policy"] || ""}
+    end
+  end
+
+  @doc "Write an ACL policy, replacing what is there under the name."
+  @spec put_policy(String.t(), String.t(), keyword()) :: :ok | {:error, term()}
+  def put_policy(name, text, opts \\ []),
+    do: admin_write("/v1/sys/policies/acl/#{name}", %{"policy" => text}, opts)
+
+  @doc "A role of the auth method at `auth_path`, as OpenBao reads it back."
+  @spec auth_role(String.t(), String.t(), keyword()) :: {:ok, map()} | {:error, term()}
+  def auth_role(auth_path, name, opts \\ []), do: admin_read("/v1/auth/#{auth_path}/role/#{name}", opts)
+
+  @doc "Write a role of the auth method at `auth_path` with these fields."
+  @spec put_auth_role(String.t(), String.t(), map(), keyword()) :: :ok | {:error, term()}
+  def put_auth_role(auth_path, name, fields, opts \\ []),
+    do: admin_write("/v1/auth/#{auth_path}/role/#{name}", fields, opts)
+
+  @doc "The configuration of the auth method at `auth_path`."
+  @spec auth_config(String.t(), keyword()) :: {:ok, map()} | {:error, term()}
+  def auth_config(auth_path, opts \\ []), do: admin_read("/v1/auth/#{auth_path}/config", opts)
+
+  @doc "Write the configuration of the auth method at `auth_path`."
+  @spec put_auth_config(String.t(), map(), keyword()) :: :ok | {:error, term()}
+  def put_auth_config(auth_path, fields, opts \\ []),
+    do: admin_write("/v1/auth/#{auth_path}/config", fields, opts)
+
+  @doc "A transit key as transit describes it: its type, its versions' public halves, no secret."
+  @spec transit_key(String.t(), keyword()) :: {:ok, map()} | {:error, term()}
+  def transit_key(name, opts \\ []),
+    do: admin_read("/v1/#{transit_mount(opts)}/keys/#{encode(name)}", opts)
+
+  @doc "Create a transit key with these fields (`type`, `exportable`, ...)."
+  @spec create_transit_key(String.t(), map(), keyword()) :: :ok | {:error, term()}
+  def create_transit_key(name, fields, opts \\ []),
+    do: admin_write("/v1/#{transit_mount(opts)}/keys/#{encode(name)}", fields, opts)
+
+  defp admin_read(path, opts) do
+    case request(:get, path, nil, opts) do
+      {:ok, 200, %{"data" => data}} when is_map(data) -> {:ok, data}
+      {:ok, 200, body} when is_map(body) -> {:ok, body}
+      {:ok, 404, _body} -> {:error, :not_found}
+      # A mount that is not there is a 400 that says so, not a 404.
+      {:ok, 400, body} -> if no_mount?(body), do: {:error, :not_found}, else: refused(400, body)
+      {:ok, status, body} -> refused(status, body)
+      error -> error
+    end
+  end
+
+  defp admin_write(path, body, opts) do
+    case request(:post, path, body, opts) do
+      {:ok, status, _body} when status in 200..299 -> :ok
+      {:ok, status, body} -> refused(status, body)
+      error -> error
+    end
+  end
+
+  defp no_mount?(body), do: Enum.any?(errors(body), &(&1 =~ ~r/no .*mount/i))
+
+  defp refused(403, _body), do: {:error, :forbidden}
+  defp refused(status, body), do: {:error, {:unexpected_status, status, errors(body)}}
+
   # -- transport --------------------------------------------------------------
 
   # A token from a login that OpenBao answers `403` to may be one it has stopped honouring,
