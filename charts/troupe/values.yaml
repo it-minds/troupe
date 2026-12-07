@@ -496,6 +496,20 @@ bao:
   # in any real deployment: the plane authenticates as its ServiceAccount.
   tokenSecretName: ""
   tokenSecretKey: token
+  # The setup Job, `troupe-plane-openbao-setup`, run on install and every upgrade: it
+  # writes the engines, the plane's transit keys, every policy the release renders and the
+  # roles that carry them, so a grant an upgrade adds needs no hand step. Name a Secret
+  # holding a token made with the lines in docs/admin/openbao.md §1; empty renders no Job,
+  # and the policies are written by hand as before. Not the plane's own credential, and
+  # not `tokenSecretName`.
+  setup:
+    tokenSecret: ""
+    tokenSecretKey: token
+  # With the setup Job, also the `jwt` auth method, the `troupe-person` policy and role
+  # a person's daemon logs in with (private sessions, invitations, a person's own MCP
+  # credentials), trusting assertions from this plane's own address.
+  people:
+    enabled: false
 
 objectStore:
   endpoint: http://minio.troupe-system.svc:9000

@@ -101,6 +101,8 @@ session reads](client-config.md).
 | `TROUPE_BAO_ADDR` | `http://openbao.troupe-system.svc:8200` | OpenBao: transit signing, destroying an erased session's key, and the assertions a person's daemon logs in with | `bao.address` |
 | `TROUPE_BAO_TOKEN` | unset | a static token (development); set, no Kubernetes login is tried | `bao.tokenSecretName`/`tokenSecretKey` |
 | `TROUPE_BAO_AUTH_PATH`, `TROUPE_BAO_ROLE`, `TROUPE_BAO_JWT_PATH` | `kubernetes`, `troupe-plane`, `/var/run/secrets/troupe/bao-token` | Kubernetes auth with a projected token (audience `troupe-kms`) | `bao.authPath`, `bao.planeRole` |
+| `TROUPE_BAO_SETUP_TOKEN` | unset | the setup Job's alone (`troupe-plane-openbao-setup`, a hook on install and upgrade): the operator's token it writes the engines, the plane's keys, every policy and the roles with ([openbao.md §1](openbao.md#1-before-the-plane-starts)); unset, no Job | `bao.setup.tokenSecret`/`tokenSecretKey` |
+| `TROUPE_BAO_PEOPLE` | `false` | the setup Job also writes the `jwt` auth method, `troupe-person` and its role, trusting this plane's `TROUPE_BASE_URL` | `bao.people.enabled` |
 | `TROUPE_OBJECT_ENDPOINT`, `_BUCKET`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY`, `_REGION` | unset, `troupe-sessions`, unset, unset, `us-east-1` | the object store; the plane reads it for `mix troupe.index.rebuild`, presigns the URLs a person's daemon seals a private session through, and deletes an erased private session's objects | `objectStore.*` |
 | `TROUPE_SCHEDULERS`, `ERL_FLAGS` | set by chart | `+S` from `limits.cpu`, `+Q` from `plane.maxPorts`, the dist port when clustered | — |
 

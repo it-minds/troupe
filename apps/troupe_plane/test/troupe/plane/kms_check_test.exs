@@ -55,6 +55,9 @@ defmodule Troupe.Plane.KMSCheckTest do
 
     assert %{path: "transit/sign/troupe-plane-signing", capabilities: ["create", "update"]} in missing.missing
 
+    # The setup Job first, as a comment line so the rest still pastes into a shell.
+    assert "# Or have the chart's setup Job write it" <> _ = missing.fix
+    assert missing.fix =~ "`helm upgrade --reuse-values` runs it again.\nbao policy write"
     assert missing.fix =~ "bao policy write troupe-plane-signing - <<'POLICY'"
     assert missing.fix =~ ~s(path "transit/keys/troupe-plane-signing/rotate")
 
