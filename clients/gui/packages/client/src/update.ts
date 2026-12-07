@@ -20,6 +20,7 @@ import { ErrorCodes } from "./types.js";
 import type { AuthSession } from "./auth.js";
 import { refusalSentence, verifySigned } from "./planeSignature.js";
 import type { PlaneKey, SignedAnswer } from "./planeSignature.js";
+import { trimEnd } from "./text.js";
 
 /** The name the desktop app gives at `initialize`, which a plane reads as `desktop` (PROTOCOL.md §3). */
 export const DESKTOP_CLIENT = "troupe-gui";
@@ -155,7 +156,7 @@ async function clientVersions(auth: AuthSession, pinned: PlaneKey | null | undef
     answer = null;
   }
   if (!answer) return { versions: null, releaseUrl: null };
-  const plane = auth.planeUrl.replace(/\/+$/, "");
+  const plane = trimEnd(auth.planeUrl, "/");
 
   if (pinned) {
     const checked = await verifySigned<{ versions?: Record<string, VersionPolicy>; release?: { url?: string | null } }>(answer.signed, pinned, "client_versions");
@@ -223,7 +224,7 @@ async function heldRefusal(
 ): Promise<{ refusal: UpdateRequired } | { notTaken: string }> {
   const { signed, ...refusal } = data;
   if (!pinned) return { refusal };
-  const plane = auth.planeUrl.replace(/\/+$/, "");
+  const plane = trimEnd(auth.planeUrl, "/");
   const checked = await verifySigned<UpdateRequired>(signed, pinned, "update_required");
   if (!checked.ok) return { notTaken: `${refusalSentence(checked, plane, "the plane's refusal of this version", pinned.fingerprint)}.` };
   if (checked.body.component !== "desktop" || checked.body.version !== version) {

@@ -19,6 +19,7 @@ import { PlaneClient, PlaneHttpError } from "./plane.js";
 import type { BreakGlassAnswer, DeviceAuthorization, Discovery, IdpTokens, PlaneCredential } from "./plane.js";
 import { beginRedirect, completeRedirect, hasRedirectAnswer, scrubRedirect } from "./pkce.js";
 import type { BeginRedirectOptions } from "./pkce.js";
+import { trimEnd } from "./text.js";
 import { errorText } from "./words.js";
 
 /** Where the refresh token lives. The default keeps it in memory and nowhere else. */
@@ -286,7 +287,7 @@ export class AuthSession {
   private answered = false;
 
   constructor(opts: AuthSessionOptions) {
-    this.planeUrl = opts.planeUrl.replace(/\/+$/, "");
+    this.planeUrl = trimEnd(opts.planeUrl, "/");
     this.plane = new PlaneClient(this.planeUrl, opts.fetchImpl ?? globalThis.fetch);
     this.store = opts.store ?? memoryTokenStore();
     this.renewMargin = opts.renewMarginSeconds ?? 120;

@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Clone)]
 pub struct DaemonEndpoint {
@@ -108,8 +108,8 @@ pub(crate) fn identity(endpoint: &DaemonEndpoint) -> Result<serde_json::Value, S
     let answer = answer_to(&mut reader, 2).map_err(unreadable)?;
     let _ = stream.write_all(&frame(0x8, &[]));
     match answer {
-        Some(message) => match (message.get("result"), message.get("error")) {
-            (Some(result), _) => Ok(result.clone()),
+        Some(message) => match (message.result, message.error) {
+            (Some(result), _) => Ok(result),
             (None, Some(error)) => Err(format!("the daemon on this computer refused identity.get: {error}")),
             (None, None) => Err("the daemon on this computer answered identity.get with nothing".into()),
         },
@@ -117,17 +117,27 @@ pub(crate) fn identity(endpoint: &DaemonEndpoint) -> Result<serde_json::Value, S
     }
 }
 
+/// A JSON-RPC answer as far as this file reads one: which request it answers and what it
+/// says. Every other member is ignored, and a frame that is not an object with members of
+/// this shape is no answer. `read_frame` bounds a frame's size; this bounds its shape.
+#[derive(Deserialize)]
+struct Answer {
+    id: Option<serde_json::Value>,
+    result: Option<serde_json::Value>,
+    error: Option<serde_json::Value>,
+}
+
 /// The answer to the request numbered `id`, past what the daemon says before it; `None`
 /// where it closes first. A few frames at most.
-fn answer_to(reader: &mut impl Read, id: u64) -> std::io::Result<Option<serde_json::Value>> {
+fn answer_to(reader: &mut impl Read, id: u64) -> std::io::Result<Option<Answer>> {
     for _ in 0..16 {
         let (opcode, payload) = read_frame(reader)?;
         if opcode == 0x8 {
             return Ok(None);
         }
-        let Ok(message) = serde_json::from_slice::<serde_json::Value>(&payload) else { continue };
-        if message.get("id") == Some(&serde_json::json!(id)) {
-            return Ok(Some(message));
+        let Ok(answer) = serde_json::from_slice::<Answer>(&payload) else { continue };
+        if answer.id == Some(serde_json::json!(id)) {
+            return Ok(Some(answer));
         }
     }
     Ok(None)
@@ -182,7 +192,7 @@ fn open(endpoint: &DaemonEndpoint, wait: Duration) -> std::io::Result<Option<(Tc
 
     // What the daemon says before its answer is not the answer.
     let answered = answer_to(&mut reader, 1)?
-        .is_some_and(|message| message.get("result").and_then(|r| r.get("protocol_version")).is_some());
+        .is_some_and(|answer| answer.result.is_some_and(|r| r.get("protocol_version").is_some()));
 
     if answered {
         Ok(Some((stream, reader)))
@@ -646,5 +656,91 @@ mod tests {
         .unwrap();
 
         assert_eq!(found.map(|e| e.token), Some("the-token".to_string()));
+    }
+
+    /// A server's frame as `read_frame` takes it: final, unmasked, text.
+    fn text_frame(text: &str) -> Vec<u8> {
+        let bytes = text.as_bytes();
+        let mut out = vec![0x81, 126];
+        out.extend_from_slice(&(bytes.len() as u16).to_be_bytes());
+        out.extend_from_slice(bytes);
+        out
+    }
+
+    fn frames(texts: &[&str]) -> std::io::Cursor<Vec<u8>> {
+        std::io::Cursor::new(texts.iter().flat_map(|t| text_frame(t)).collect())
+    }
+
+    #[test]
+    fn the_answer_with_the_requests_id_is_returned() {
+        let mut reader = frames(&[r#"{"jsonrpc":"2.0","id":2,"result":{"linked":true},"extra":[1,2]}"#]);
+        let answer = answer_to(&mut reader, 2).unwrap().expect("an answer");
+        assert_eq!(answer.result, Some(serde_json::json!({ "linked": true })));
+        assert!(answer.error.is_none());
+    }
+
+    #[test]
+    fn a_frame_that_is_not_json_is_skipped_and_the_next_with_the_id_is_returned() {
+        let mut reader = frames(&["not json at all", r#"{"jsonrpc":"2.0","id":2,"error":{"code":-1}}"#]);
+        let answer = answer_to(&mut reader, 2).unwrap().expect("an answer");
+        assert_eq!(answer.error, Some(serde_json::json!({ "code": -1 })));
+    }
+
+    #[test]
+    fn a_notification_and_another_request_ids_answer_are_skipped() {
+        let mut reader = frames(&[
+            r#"{"jsonrpc":"2.0","method":"hello"}"#,
+            r#"{"jsonrpc":"2.0","id":"2","result":1}"#,
+            r#"{"jsonrpc":"2.0","id":1,"result":1}"#,
+            r#"{"jsonrpc":"2.0","id":2,"result":3}"#,
+        ]);
+        let answer = answer_to(&mut reader, 2).unwrap().expect("an answer");
+        assert_eq!(answer.result, Some(serde_json::json!(3)));
+    }
+
+    #[test]
+    fn an_array_a_string_or_a_deeply_nested_object_is_skipped_not_an_error() {
+        let deep = format!("{}{}", r#"{"id":2,"result":"#.to_string() + &"[".repeat(500), "]".repeat(500) + "}");
+        let mut reader = frames(&[r#"[{"id":2,"result":1}]"#, r#""id""#, "42", &deep, r#"{"id":2,"result":"ok"}"#]);
+        let answer = answer_to(&mut reader, 2).unwrap().expect("an answer");
+        assert_eq!(answer.result, Some(serde_json::json!("ok")));
+    }
+
+    #[test]
+    fn members_of_the_wrong_kind_make_a_frame_no_answer() {
+        // `error` and `result` are values of any kind, but the frame itself is an object.
+        let mut reader = frames(&[r#"{"id":2,"result":"a string","error":[1]}"#]);
+        let answer = answer_to(&mut reader, 2).unwrap().expect("an answer");
+        assert_eq!(answer.result, Some(serde_json::json!("a string")));
+        assert_eq!(answer.error, Some(serde_json::json!([1])));
+    }
+
+    #[test]
+    fn sixteen_frames_without_the_answer_are_none() {
+        let texts = vec!["[]"; 16];
+        let mut reader = frames(&texts);
+        assert!(answer_to(&mut reader, 2).unwrap().is_none());
+
+        // The seventeenth is not looked at, even when it is the answer.
+        let mut texts = vec!["[]"; 16];
+        texts.push(r#"{"id":2,"result":1}"#);
+        let mut reader = frames(&texts);
+        assert!(answer_to(&mut reader, 2).unwrap().is_none());
+    }
+
+    #[test]
+    fn a_close_frame_before_the_answer_is_none() {
+        let mut bytes = vec![0x88, 0x00];
+        bytes.extend(text_frame(r#"{"id":2,"result":1}"#));
+        let mut reader = std::io::Cursor::new(bytes);
+        assert!(answer_to(&mut reader, 2).unwrap().is_none());
+    }
+
+    #[test]
+    fn a_frame_over_a_mebibyte_is_refused() {
+        let mut bytes = vec![0x81, 127];
+        bytes.extend_from_slice(&((1u64 << 20) + 1).to_be_bytes());
+        let mut reader = std::io::Cursor::new(bytes);
+        assert!(answer_to(&mut reader, 2).is_err());
     }
 }

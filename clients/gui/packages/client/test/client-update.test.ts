@@ -94,7 +94,7 @@ describe("the plane's word on the desktop app's version", () => {
     assert.ok(word.state === "served");
     assert.equal(word.versions, null);
     assert.ok(word.signature?.state === "refused");
-    assert.match(word.signature.sentence, new RegExp(`is signed by the key ${rotated.fingerprint.replace(/[+/]/g, "\\$&")}, not by`));
+    assert.match(word.signature.sentence, new RegExp(`is signed by the key ${rotated.fingerprint.replace(/[.*+?^${}()|[\]\\\/]/g, "\\$&")}, not by`));
   });
 
   it("a plane that signs nothing is taken at its word, and that said; one with a key and none pinned here is unchecked", async () => {
