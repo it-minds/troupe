@@ -220,6 +220,11 @@ export interface Marks {
    * the screen opens it. Its owner's alone. Rejects with the refusal.
    */
   move: (row: FleetRow, agent: string) => Promise<void>;
+  /**
+   * Try again: a pod session its pods could not wake is tried now, at the plane (troupe
+   * #1459); the answer's state and failure go on the row at once. Rejects with the refusal.
+   */
+  retry: (row: FleetRow) => Promise<void>;
   /** How long it lasts, where it runs (`session.lifespan.set`, troupe #1209). Rejects with the refusal. */
   relive: (row: FleetRow, lifespan: Lifespan) => Promise<void>;
   /** Erase it now, where it runs (`session.erase`): a throwaway session's head offers it. Irreversible. */
@@ -342,6 +347,16 @@ export function useMarks(store: FleetStore, auth: AuthSession | null, daemon: Da
     },
     [store, auth],
   );
+  const retry = useCallback(
+    async (row: FleetRow) => {
+      if (row.kind !== "team" || !auth) throw new Error("Only a session on the platform is woken by the platform");
+      const answered = await auth.plane.retrySession(await auth.token(), row.id);
+      const raw = (row.raw && typeof row.raw === "object" ? row.raw : {}) as Record<string, unknown>;
+      store.patch(row.id, { state: answered.state, raw: { ...raw, state: answered.state, activation_error: answered.activation_error ?? null } });
+      await store.refreshAfterChange();
+    },
+    [store, auth],
+  );
   const repository = useCallback(
     async (row: FleetRow, change: { attach: RepositoryName } | { takeOff: string }) => {
       if (row.kind !== "team" || !auth) throw new Error("Only a session on the platform works on a GitHub repository");
@@ -385,8 +400,8 @@ export function useMarks(store: FleetStore, auth: AuthSession | null, daemon: Da
     [store, where],
   );
   return useMemo(
-    () => ({ rename, keep, share, sensitive, raise, move, repository, relive, erase }),
-    [rename, keep, share, sensitive, raise, move, repository, relive, erase],
+    () => ({ rename, keep, share, sensitive, raise, move, retry, repository, relive, erase }),
+    [rename, keep, share, sensitive, raise, move, retry, repository, relive, erase],
   );
 }
 

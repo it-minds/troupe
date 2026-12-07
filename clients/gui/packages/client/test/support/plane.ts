@@ -33,6 +33,8 @@ interface Row {
   failed_reason: string | null;
   /** The plane still holds the prompt it was created with (a session parked for its agent before it ran). */
   has_prompt: boolean;
+  /** Why its pods could not wake it (troupe #1459), set by `notWoken`; absent or null for one that woke. */
+  activation_error?: { class: string; message: string; attempts: number; last_at: string | null; next_at: string | null } | null;
   epoch: number;
   pinned: boolean;
   /** Hidden from the session list by its owner, for everyone; `sessions.list` lists it only when asked for archived ones. */
@@ -1654,6 +1656,27 @@ export class FakePlane {
     row.has_prompt = opts.unrun === true;
   }
 
+  /** Each session somebody asked to try again (`session.retry`, troupe #1459), in order. */
+  readonly retries: Array<{ session_id: string; by: string }> = [];
+
+  /**
+   * A session its pods could not wake (troupe #1459): waiting for its next try with what
+   * failed on its row, or, `parked`, read-only for it after three tries.
+   */
+  notWoken(id: string, error: { class: string; message: string; attempts: number; next_in_ms?: number }, opts: { parked?: boolean } = {}): void {
+    const row = this.rows.get(id);
+    if (!row) throw new Error(`no session ${id}`);
+    const now = Date.now();
+    row.state = opts.parked ? "read_only" : "pending";
+    row.activation_error = {
+      class: error.class,
+      message: error.message,
+      attempts: error.attempts,
+      last_at: new Date(now).toISOString(),
+      next_at: opts.parked ? null : new Date(now + (error.next_in_ms ?? 60_000)).toISOString(),
+    };
+  }
+
   fail(id: string, reason: "tool_failures" | "agent_failed"): void {
     const row = this.rows.get(id);
     if (!row) throw new Error(`no session ${id}`);
@@ -2838,6 +2861,18 @@ export class FakePlane {
         return { result: this.sessionJson(row, subject) };
       }
 
+      // Try again on a session its pods could not wake (troupe #1459): anybody who may open
+      // it; it wakes at once here, and a parked one is refused.
+      case "session.retry": {
+        const row = this.rows.get(String(params["session_id"] ?? ""));
+        if (!row) return { error: { code: -32005, message: "not_found" } };
+        if (row.state === "read_only") return { error: { code: -32006, message: "conflict", data: { reason: "this session is read-only, and nothing wakes it" } } };
+        this.retries.push({ session_id: row.id, by: subject });
+        row.activation_error = null;
+        if (row.state === "pending") row.state = "dormant";
+        return { result: this.sessionJson(row, subject) };
+      }
+
       // A session parked for its agent moved by its owner to one its profile offers (troupe
       // #1267): asleep again, and the next open wakes it as that agent.
       case "session.agent.set": {
@@ -3033,6 +3068,7 @@ export class FakePlane {
       done_reason: null,
       failed_reason: row.failed_reason,
       has_prompt: row.has_prompt,
+      activation_error: row.activation_error ?? null,
       pending_approvals: session?.pendingApprovalCount ?? 0,
       cost_micros: session?.costMicros ?? 0,
       origin: row.origin,

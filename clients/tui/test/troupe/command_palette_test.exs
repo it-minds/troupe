@@ -37,8 +37,8 @@ defmodule Troupe.CommandPaletteTest do
 
   test "/ on an empty line opens a sectioned palette with a description per command" do
     {sid, _, _} = start_session!(script: [])
-    # Tall enough for the Session section, which grows with each command a session takes,
-    # and still too short for every section at once.
+    # The list is at most 34 rows, which the Session section, growing with each command a
+    # session takes, now fills with Navigate's head below it; never every section at once.
     {pid, session} = start_tui(sid, height: 46)
     eventually(fn -> user_state(pid).commands != [] end)
 
@@ -46,7 +46,7 @@ defmodule Troupe.CommandPaletteTest do
     assert user_state(pid).focus == :palette
     text = screen_text(pid, session)
 
-    for section <- ["Session", "Navigate", "Workspace"] do
+    for section <- ["Session", "Navigate"] do
       assert text =~ "─ #{section} ", "no #{section} section on screen"
     end
 

@@ -33,6 +33,7 @@ defmodule Troupe.Remote.Worker do
   use GenServer
 
   alias Troupe.Client.Events
+  alias Troupe.Client.NotWoken
 
   alias Troupe.Remote.{
     Backoff,
@@ -388,6 +389,9 @@ defmodule Troupe.Remote.Worker do
       as: Keyword.get(opts, :as),
       endpoint: Keyword.fetch!(opts, :endpoint),
       session_state: Keyword.get(opts, :state, :active),
+      # What the plane said its pods could not wake the session with (`activation_error`),
+      # while it waits for its next try or since it was parked for it; nil once it woke.
+      not_woken: Keyword.get(opts, :not_woken),
       tokens: Keyword.get(opts, :tokens, Tokens),
       socket: nil,
       status: :down,
@@ -469,6 +473,7 @@ defmodule Troupe.Remote.Worker do
        scopes: state.scopes,
        endpoint: state.endpoint,
        error: state.error,
+       not_woken: state.not_woken,
        relayed?: relayed?(state),
        only_me?: only_me?(state),
        sensitive?: state.sensitive?,
@@ -1725,7 +1730,7 @@ defmodule Troupe.Remote.Worker do
       # was sent is not held, since the plane keeps no prompt for a wake; the caller is
       # told to send it again once the session is awake, which a note says.
       {:ok, %{"state" => "pending"} = result} ->
-        state = %{state | session_state: :pending, error: nil}
+        state = %{state | session_state: :pending, error: nil, not_woken: NotWoken.of(result)}
         publish_status(state)
         ms = max(result["retry_after_ms"] || 2_000, 250)
         Process.send_after(self(), :placed?, ms)
@@ -1743,14 +1748,30 @@ defmodule Troupe.Remote.Worker do
           | endpoint: result["endpoint"] || state.endpoint,
             session_state: session_state(result["state"]) || :active,
             misses: 0,
-            error: nil
+            error: nil,
+            not_woken: nil
         }
 
         publish_status(state)
         {:ok, state |> drop_socket(keep_waiting: true) |> connect()}
 
+      # Parked read-only because its pods could not wake it: said so from now on, with what
+      # failed, and nothing activates it again.
+      {:error, %{data: %{"activation_error" => %{}} = data} = refused} ->
+        state = %{state | session_state: :read_only, not_woken: NotWoken.of(data)}
+        publish_status(state)
+        {:error, refused, state}
+
       {:error, reason} ->
         {:error, reason, state}
+    end
+  end
+
+  # Its pods could not wake it: what failed and when the plane tries next.
+  defp waiting_line(%{"step" => "not_woken"} = answer) do
+    case NotWoken.of(answer) do
+      nil -> "the session could not be woken; the plane tries again by itself"
+      error -> error |> NotWoken.line(false) |> String.trim_trailing(".")
     end
   end
 
@@ -1803,7 +1824,13 @@ defmodule Troupe.Remote.Worker do
 
   defp publish_status(state) do
     capability =
-      Capability.of(state.session_state, state.scopes, state.status == :up, state.error)
+      Capability.of(
+        state.session_state,
+        state.scopes,
+        state.status == :up,
+        state.error,
+        state.not_woken
+      )
 
     notify(
       state,

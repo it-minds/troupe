@@ -74,6 +74,8 @@ import {
   sensitiveRefusal,
   parkedFor,
   parkedSentence,
+  notWokenFor,
+  notWokenWords,
 } from "@troupe/client";
 import type {
   Artifact,
@@ -86,6 +88,7 @@ import type {
   Invitee,
   Lifespan,
   LoopInfo,
+  NotWoken,
   OwnPlane,
   ScratchDocument,
   SessionRepository,
@@ -207,7 +210,11 @@ export function Session({
   // Parked because its pod would not run it as its agent (troupe #1267): read, never woken,
   // until its owner moves it to another agent; the row asleep then, it opens as any does.
   const parked = parkedFor(row);
-  const view = useSessionView(auth, sessionId, { daemon, kind, ...(parked ? { mode: "read" as const } : {}) });
+  // One its pods could not wake (troupe #1459): what failed, how often and when it is tried
+  // next, from its row, until a wake clears it there; parked read-only for it, said as the
+  // read-only line.
+  const unwoken = kind === "team" ? notWokenFor(row) : null;
+  const view = useSessionView(auth, sessionId, { daemon, kind, ...(parked || unwoken?.parked ? { mode: "read" as const } : {}) });
   // On a phone the backstage and the scratchpad are sheets over the whole screen, one at a
   // time: opening one shuts the other. Beside the conversation both may be open.
   const narrow = useNarrow();
@@ -274,6 +281,8 @@ export function Session({
   // The clock, while a prompt or a request has drawn nothing: the composer's hint says so.
   const waitNow = useNow(waitingOn(view.state, Date.now()) !== null);
   const waiting = waitingWords(view.state, waitNow);
+  const notWoken = unwoken && !unwoken.parked ? unwoken : null;
+  const wakeNow = useNow(notWoken !== null);
   // Whom a publication may be for, asked only once an agent asks to publish: through the
   // daemon's sign-in as the person's artifacts are listed, or what the plane said of them.
   const audiences = useAudiences(daemon, auth, open.some((e) => e.publication !== undefined));
@@ -769,6 +778,9 @@ export function Session({
         </div>
       )}
 
+      {/* Its pods could not wake it: one line under the head, with Try again. */}
+      {notWoken && <NotWokenLine notWoken={notWoken} now={wakeNow} onRetry={marks && row ? () => marks.retry(row) : undefined} />}
+
       {row?.archived && (
         <div className="banner dormant" role="status">
           <p>This session is archived: it is kept whole, and not in the session list.{mayArchive(row) ? " Unarchive it from the backstage to put it back." : ""}</p>
@@ -846,7 +858,8 @@ export function Session({
         detail={view.detail}
         dormant={dormant}
         readOnly={readOnly}
-        parked={parked ? parkedSentence(parked) : null}
+        parked={parked ? parkedSentence(parked) : unwoken?.parked ? notWokenWords(unwoken) : null}
+        notWoken={notWoken !== null}
         error={view.error}
         profile={kind === "team" ? (row?.profile ?? null) : null}
       />
@@ -917,6 +930,10 @@ export function Session({
               auth={auth}
               onMove={marks && row ? (agent) => marks.move(row, agent) : undefined}
             />
+          ) : unwoken?.parked ? (
+            <div className="instead">
+              <p>Nothing wakes it again. Everything it did is still here to read.</p>
+            </div>
           ) : readOnly ? (
             <ReadOnly />
           ) : stopped ? (
@@ -1728,12 +1745,51 @@ function Here({ members, self }: { members: TranscriptState["presence"]; self: s
   );
 }
 
+/**
+ * A session its pods could not wake (troupe #1459), under the head: what failed, how many
+ * times, when the plane tries next, and Try again, which tries now; a refusal of it is said
+ * beside it.
+ */
+function NotWokenLine({ notWoken, now, onRetry }: { notWoken: NotWoken; now: number; onRetry?: (() => Promise<void>) | undefined }): JSX.Element {
+  const [trying, setTrying] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  const retry = async (): Promise<void> => {
+    if (!onRetry) return;
+    setTrying(true);
+    setRefused(null);
+    try {
+      await onRetry();
+    } catch (e) {
+      setRefused(`It was not tried again: ${errorText(e)}`);
+    } finally {
+      setTrying(false);
+    }
+  };
+  return (
+    <div className="banner error" role="status">
+      <p>
+        {notWokenWords(notWoken, now)}
+        {onRetry && (
+          <>
+            {" · "}
+            <button type="button" className="link" disabled={trying} onClick={() => void retry()}>
+              {trying ? "Trying again" : "Try again"}
+            </button>
+          </>
+        )}
+      </p>
+      {refused && <span className="micro">{refused}</span>}
+    </div>
+  );
+}
+
 function Banners({
   status,
   detail,
   dormant,
   readOnly,
   parked,
+  notWoken,
   error,
   profile,
 }: {
@@ -1741,8 +1797,10 @@ function Banners({
   detail: string | null;
   dormant: boolean;
   readOnly: boolean;
-  /** Why a session parked for its agent is read-only, said in place of the plain read-only line. */
+  /** Why a parked session is read-only (for its agent, or for what its pods could not wake), said in place of the plain read-only line. */
   parked: string | null;
+  /** Its pods could not wake it, which the line under the head says in place of the wait for a place. */
+  notWoken: boolean;
   error: string | null;
   /** The plane profile a team session runs on, which a wait for a place names. */
   profile: string | null;
@@ -1750,7 +1808,7 @@ function Banners({
   return (
     <>
       {/* Woken on a full profile, it waits for a place as a new session does. */}
-      {status === "waiting" && (
+      {status === "waiting" && !notWoken && (
         <div className="banner queued" role="status">
           <p>{profile ? `Waiting for a free place in ${profile}.` : "Waiting for a free place."} It wakes by itself when one frees.</p>
           {detail && <span className="micro">{detail}</span>}

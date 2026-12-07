@@ -103,6 +103,20 @@ plane.seed("alice@example.com", { title: "Quarterly cost report", profile: "dev"
 // A session parked because dev no longer offers the agent it ran as (#1267): it says which agent
 // is gone and offers dev's agents to move it to, after which it opens asleep.
 plane.park(plane.seed("alice@example.com", { title: "Review the ledger PR", profile: "dev" }).id, "pr-reviewer");
+// Two sessions their pods could not wake (#1459): one the plane tries again in three minutes,
+// whose page says what failed and offers Try again, and one parked read-only for a restore
+// that was refused, whose page says so with nothing to press.
+plane.notWoken(plane.seed("alice@example.com", { title: "Move the ledger to Postgres", profile: "dev" }).id, {
+  class: "object_missing",
+  message: "its workspace archive is missing from storage",
+  attempts: 3,
+  next_in_ms: 180_000,
+});
+plane.notWoken(
+  plane.seed("alice@example.com", { title: "Tidy the release notes", profile: "dev" }).id,
+  { class: "restore_refused", message: "its workspace archive could not be unpacked: unsafe path", attempts: 3 },
+  { parked: true },
+);
 // A session a records lookup made sensitive (#1239), where a publish was then refused: its row
 // and head are marked, its transcript says when and draws the refusal; giving it to the team
 // is refused or waits as SENSITIVE_SHARING says. Make it sensitive is on any other's ⋯.

@@ -6267,6 +6267,10 @@ defmodule Troupe.Plane.Admin do
       # not run it as that agent says `agent_not_here`.
       agent: session.agent,
       failed_reason: session.failed_reason,
+      # Why its pods could not wake it, while they cannot, and on one parked for it: the
+      # class and sentence the pod said, the tries in a row, the last and when the next is
+      # due. Nil for one that woke.
+      activation_error: session.activation_error,
       # Whether the plane holds the prompt it waited with (never the prompt): a session parked
       # for its agent before it ran does, and starts with it once moved.
       has_prompt: is_binary(session.pending_prompt),

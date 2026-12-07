@@ -184,6 +184,7 @@ defmodule Troupe.Client do
   @callback rename(session_id(), String.t()) :: {:ok, String.t()} | {:error, String.t()}
   @callback keep(session_id(), boolean()) :: {:ok, String.t()} | {:error, String.t()}
   @callback parked_agent(session_id(), String.t()) :: {:ok, String.t()} | {:error, String.t()}
+  @callback retry_wake(session_id()) :: {:ok, String.t()} | {:error, String.t()}
   @callback fs_list(session_id(), String.t()) :: {:ok, [map()]} | {:error, term()}
   @callback fs_read(session_id(), String.t()) :: {:ok, String.t()} | {:error, term()}
   @callback scratch_read(session_id(), String.t() | nil, String.t()) ::
@@ -776,6 +777,14 @@ defmodule Troupe.Client do
   """
   @spec parked_agent(session_id(), String.t()) :: {:ok, String.t()} | {:error, String.t()}
   def parked_agent(sid, name), do: impl(sid).parked_agent(sid, name)
+
+  @doc """
+  `/retry`: a pod session its pods could not wake (`Troupe.Client.NotWoken`) is tried now
+  (`session.retry`), the wait between tries starting over, and woken here once it is up.
+  Answers the sentence to show, or the one saying why not.
+  """
+  @spec retry_wake(session_id()) :: {:ok, String.t()} | {:error, String.t()}
+  def retry_wake(sid), do: impl(sid).retry_wake(sid)
 
   @doc "Whether a session row is one parked because its agent is gone."
   defdelegate parked?(row), to: Troupe.Client.Parked

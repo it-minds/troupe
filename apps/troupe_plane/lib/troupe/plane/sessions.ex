@@ -244,13 +244,97 @@ defmodule Troupe.Plane.Sessions do
   """
   @spec pending_for(String.t(), non_neg_integer()) :: [Session.t()]
   def pending_for(profile, limit \\ 50) do
+    now = DateTime.utc_now()
+
     Repo.all(
       from(s in Session,
         where: s.profile == ^profile and s.state == "pending" and is_nil(s.worker_id),
+        # Nor one its pods could not wake, before its next try is due.
+        where:
+          is_nil(fragment("?->>'next_at'", s.activation_error)) or
+            fragment("(?->>'next_at')::timestamptz <= ?", s.activation_error, ^now),
         order_by: [asc_nulls_first: s.last_active_at, asc: s.inserted_at],
         limit: ^limit
       )
     )
+  end
+
+  # The wait after a session's first failed wake: the scaler's pass, which is how often a
+  # waiting session was tried before there was a wait. Each failure after doubles it, up to
+  # ten minutes.
+  @first_wake_wait_ms 15_000
+  @longest_wake_wait_ms 600_000
+
+  @doc """
+  A pod could not wake the session and said why: the row keeps the class and the sentence,
+  counts the try, and says when the next may be made (`activation_error`).
+
+  The wait is the scaler's pass after the first failure, and twice the last one after
+  each failure since, up to ten minutes; a person's Try again (`retry/1`) starts it over.
+  """
+  @spec activation_failed(String.t(), String.t(), String.t(), DateTime.t()) ::
+          {:ok, Session.t()} | {:error, :not_found | :erased}
+  def activation_failed(session_id, class, message, now \\ DateTime.utc_now()) do
+    previous = (get(session_id) || %Session{}).activation_error || %{}
+    wait = next_wake_wait(previous)
+
+    unless_erased(session_id,
+      activation_error: %{
+        "class" => class,
+        "message" => message,
+        "attempts" => (previous["attempts"] || 0) + 1,
+        "last_at" => DateTime.to_iso8601(now),
+        "next_at" => now |> DateTime.add(wait, :millisecond) |> DateTime.to_iso8601()
+      }
+    )
+  end
+
+  defp next_wake_wait(%{"last_at" => last, "next_at" => next})
+       when is_binary(last) and is_binary(next) do
+    with {:ok, last, _} <- DateTime.from_iso8601(last),
+         {:ok, next, _} <- DateTime.from_iso8601(next) do
+      min(max(DateTime.diff(next, last, :millisecond), @first_wake_wait_ms) * 2, @longest_wake_wait_ms)
+    else
+      _unreadable -> @first_wake_wait_ms
+    end
+  end
+
+  defp next_wake_wait(_first_or_retried), do: @first_wake_wait_ms
+
+  @doc """
+  The session woke: no failure kept on its row any more.
+  """
+  @spec woke(String.t()) :: :ok
+  def woke(session_id) do
+    Repo.update_all(
+      from(s in Session, where: s.id == ^session_id and not is_nil(s.activation_error)),
+      set: [activation_error: nil, updated_at: DateTime.utc_now()]
+    )
+
+    :ok
+  end
+
+  @doc """
+  A person's Try again on a session its pods could not wake: the next try is due now and the
+  wait after it starts over at the first, the failure and its count kept until one wakes
+  it. `{:error, :parked}` for one parked read-only, which nothing wakes; a session with no
+  failure kept is answered as it is.
+  """
+  @spec retry(String.t()) :: {:ok, Session.t()} | {:error, :parked | :not_found | :erased}
+  def retry(session_id) do
+    case get(session_id) do
+      nil ->
+        {:error, :not_found}
+
+      %Session{state: "read_only"} ->
+        {:error, :parked}
+
+      %Session{activation_error: %{} = error} ->
+        unless_erased(session_id, activation_error: Map.put(error, "next_at", nil))
+
+      %Session{} = session ->
+        {:ok, session}
+    end
   end
 
   @doc """

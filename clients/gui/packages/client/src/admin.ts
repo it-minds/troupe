@@ -20,6 +20,7 @@ import type { MemoryProposal } from "./instructions.js";
 import type { NewsFields, NewsListing, NewsRow } from "./news.js";
 import type { SessionRepository } from "./plane.js";
 import type { UnpricedCalls } from "./profile.js";
+import type { ActivationError } from "./wake.js";
 
 /**
  * A session as `admin.sessions.list` describes it: who owns it, where it runs, what state
@@ -39,6 +40,8 @@ export interface AdminSessionRow {
   failed_reason?: string | null;
   /** The plane holds the prompt the session waited with, which a move sends (troupe #1295). Absent from an older plane. */
   has_prompt?: boolean;
+  /** Why its pods could not wake it, while they cannot, and on one parked for it (troupe #1459); null for one that woke. Absent from an older plane. */
+  activation_error?: ActivationError | null;
   visibility: string | null;
   epoch?: number | null;
   last_seq?: number | null;
