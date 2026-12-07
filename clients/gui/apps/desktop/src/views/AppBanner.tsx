@@ -14,7 +14,7 @@
 
 import { useEffect, useState } from "react";
 import type { JSX } from "react";
-import { BANNER_WORDS, PLATFORM_NAME, PUBLIC_DOCS_URL, bannerDismissed, dismissBanner, docsOf, downloadsOf, followAppLink, inDesktopApp, installOffer, pageWatch, platformOf, webAppOf } from "@troupe/client";
+import { BANNER_WORDS, PLATFORM_NAME, bannerDismissed, dismissBanner, downloadsOf, followAppLink, inDesktopApp, installOffer, pageWatch, platformOf, webAppOf } from "@troupe/client";
 import type { AppDownloads, AuthSession } from "@troupe/client";
 
 /** What the plane signed in to offers a web page: the release it recommends, and where its web app is. */
@@ -22,24 +22,22 @@ export interface PlaneOffers {
   downloads: AppDownloads;
   /** `plane.app`, for the web line under a copied link; null where the plane names none. */
   app: string | null;
-  /** `plane.docs`: where the documentation is, the public site where nothing says, null where the plane says it has none. */
-  docs: string | null;
 }
 
 /**
  * Read from the plane's discovery document, which the sign-in holds already. Without a
- * sign-in, the public release page, no web app, and the public documentation.
+ * sign-in, the public release page and no web app.
  */
 export function usePlaneOffers(auth: AuthSession | null): PlaneOffers {
-  const [offers, setOffers] = useState<PlaneOffers>(() => ({ downloads: downloadsOf(null), app: null, docs: PUBLIC_DOCS_URL }));
+  const [offers, setOffers] = useState<PlaneOffers>(() => ({ downloads: downloadsOf(null), app: null }));
   useEffect(() => {
     let live = true;
     if (!auth) {
-      setOffers({ downloads: downloadsOf(null), app: null, docs: PUBLIC_DOCS_URL });
+      setOffers({ downloads: downloadsOf(null), app: null });
       return;
     }
     auth.discover().then(
-      (d) => live && setOffers({ downloads: downloadsOf(d), app: webAppOf(d), docs: docsOf(d) }),
+      (d) => live && setOffers({ downloads: downloadsOf(d), app: webAppOf(d) }),
       () => undefined, // a plane that does not answer offers the release page, as before
     );
     return () => {

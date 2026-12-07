@@ -8,12 +8,11 @@ paths:
   - apps/troupe_plane/lib/troupe/plane/web/router.ex
   - config/runtime.exs
   - charts/troupe/values.yaml
-  - clients/gui/apps/desktop/src/views/Launcher.tsx
   - clients/gui/apps/desktop/src/views/Onboarding/Finish.tsx
   - clients/gui/apps/desktop/src/views/docs.ts
 symbols:
   - docsOf
-gist: "TROUPE_DOCS_URL / plane.docsUrl (default the public site's /docs/, empty = no door) is published as plane.docs in /.well-known/troupe; the plane links its version's release notes at <docs>/releases/<version>/ (1182 moves them and the sign-in steps onto / and makes /docs a redirect); the doors row's Documentation goes to it; the desktop launcher and first-run finish read plane.docs, falling back to the public site; docs are not pinned per version before 1.0"
+gist: "TROUPE_DOCS_URL / plane.docsUrl (default the public site's /docs/, empty = no door) is published as plane.docs in /.well-known/troupe; the plane links its version's release notes at <docs>/releases/<version>/ (1182 moves them and the sign-in steps onto / and makes /docs a redirect); the doors row's Documentation goes to it; the desktop first-run finish reads plane.docs, falling back to the public site (the launcher's tile of 0.58.0 is gone: the front screen is for doing); docs are not pinned per version before 1.0"
 ---
 
 Everything written about Troupe is now one site: a homepage at the site's root and the
@@ -31,10 +30,12 @@ comes from and what the plane's page is for.
 - **It is published, additively.** `/.well-known/troupe` gains `plane.docs`, an absolute
   address or null, beside `plane.app`, `plane.console` and `plane.downloads`. Protocol 1
   stays additive-only: a plane from before it omits the field, and no client requires it.
-- **Clients ask the plane they are signed in to.** The desktop app's launcher and its
-  first-run finish read `plane.docs` from the discovery document the sign-in already holds
-  and fall back to the public site with no plane, an older plane, or one that does not
-  answer. That fallback is the laptop-only case, which is most first runs. The VS Code
+- **Clients ask the plane they are signed in to.** The desktop app's first-run finish reads
+  `plane.docs` from the discovery document the sign-in already holds and falls back to the
+  public site with no plane, an older plane, or one that does not answer. That fallback is
+  the laptop-only case, which is most first runs. The launcher carried a fourth tile to the
+  documentation for one release and lost it: its tiles are the things there are to do, and
+  the plane's front page and the first run are where the documentation is offered. The VS Code
   extension has no sign-in of its own; its two links name the public site's new paths.
 - **The plane's `/docs` keeps what only the plane knows** (replaced by 1182: these now sit
   on `/` and `/docs` redirects to the documentation). The sign-in steps, written
