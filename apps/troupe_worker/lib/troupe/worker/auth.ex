@@ -72,14 +72,14 @@ defmodule Troupe.Worker.Auth do
   # organisation's news.
   @plane_methods ~w(session.archive session.unarchive session.pin session.unpin session.erase session.fork
                     session.title.set session.lifespan.set session.sensitive.set session.share_requests
-                    session.share_request.decide trigger.own.list trigger.own.put
+                    session.share_request.decide session.retry trigger.own.list trigger.own.put
                     trigger.own.disable trigger.own.enable trigger.own.delete
                     me.push me.push.subscribe me.push.unsubscribe me.push.device.set
                     me.notifications me.notifications.set me.notifications.deliveries
                     me.notifications.handle.set me.notifications.test
                     me.notifications.channel.put me.notifications.channel.delete
                     me.notifications.channel.test
-                    me.news me.news.dismiss view.open editor.open)
+                    me.news me.news.dismiss view.open editor.open artifact.state.get artifact.state.put)
 
   @enforce_keys [:worker_id]
   defstruct [:worker_id, :issuer, jwks: %{"keys" => []}, acl: %{}, revoked: MapSet.new()]

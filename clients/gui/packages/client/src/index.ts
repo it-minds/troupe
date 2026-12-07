@@ -131,7 +131,9 @@ export {
 export { ONCE_ONLY_SENTENCE, callConsequence, callEvidence, callHeadline, callScopedLabel, counted, decisionWords, toolGlyph, toolOutcome, toolTarget } from "./calls.js";
 export type { CallEvidence, CallWhere } from "./calls.js";
 export { foldScratch, scratchDocumentOf, scratchVersion } from "./scratch.js";
-export { ago, bytes, countWords, durationWords, errorText, moneyWords, sessionStateWords } from "./words.js";
+export { ago, bytes, countWords, durationWords, errorText, inWords, moneyWords, sessionStateWords } from "./words.js";
+export { activationErrorOf, notWokenFor, notWokenWords } from "./wake.js";
+export type { ActivationError, NotWoken } from "./wake.js";
 export { TAKE_BACK_LINE, giveLine, sessionWhose, teamWords, visibilityRefusal, whoseSentence } from "./visibility.js";
 export {
   LIFESPANS,
@@ -343,6 +345,8 @@ export type { ArtifactAccess, ArtifactAccessChange, ArtifactAccessPerson, Artifa
 export { besideRows, renderEntries, replacedBy, topicKey, writtenBy } from "./entries.js";
 export type { EntryDraft, EntryLevel, InEffect, MemoryEntry, MemoryInEffect } from "./entries.js";
 export type { ArtifactComment, ArtifactPersonShare, ArtifactShareRole, ArtifactThread } from "./artifacts.js";
+export { savedState, stateMismatch, stateOf } from "./artifacts.js";
+export type { ArtifactState, ArtifactStateSaved } from "./artifacts.js";
 export type { ArtifactThumbnail } from "./artifacts.js";
 export type { ArtifactBlocked, ArtifactBlockedKind, ArtifactRetention } from "./artifacts.js";
 export { goesDate, goesLine, goesSentence, versionGoes, versionsSentence } from "./retention.js";
@@ -656,5 +660,5 @@ export {
   PUBLIC_DOCS_URL,
 } from "./deeplink.js";
 export type { AppDownloads, AppLink, BannerPlatform, InstallOffer, LinkElsewhere, OpenWatch, RefusedLink } from "./deeplink.js";
-export { EDITOR_CONFLICT, EDITOR_FILES, EDITOR_METHODS, MCP_APPS_VERSION, VIEW_CALL_DECLINED, ViewBridge, keyMatches, toolViewOf, viewCallWords, viewIdOfLink } from "./views.js";
-export type { EditorFile, EditorKey, EditorSaved, ToolView, ViewBridgeOptions, ViewCallAsk, ViewCallResult, ViewContext, ViewFiles, ViewOpened } from "./views.js";
+export { EDITOR_CONFLICT, EDITOR_FILES, EDITOR_METHODS, MCP_APPS_VERSION, STATE_METHODS, STATE_MISMATCH, VIEW_CALL_DECLINED, ViewBridge, keyMatches, toolViewOf, viewCallWords, viewIdOfLink } from "./views.js";
+export type { EditorFile, EditorKey, EditorSaved, ToolView, ViewBridgeOptions, ViewCallAsk, ViewCallResult, ViewContext, ViewFiles, ViewOpened, ViewState } from "./views.js";

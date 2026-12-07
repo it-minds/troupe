@@ -52,6 +52,7 @@ defmodule Troupe.Plane.Harness do
     Views
   }
 
+  alias Troupe.Plane.Artifacts.States, as: ArtifactStates
   alias Troupe.Plane.Control.Router
   alias Troupe.Plane.Fleet.{Extends, History, Scaler}
   alias Troupe.Plane.Identity.User
@@ -192,6 +193,8 @@ defmodule Troupe.Plane.Harness do
     "session.get" => :observe,
     "session.open" => :observe,
     "token.mint" => :observe,
+    # A session its pods could not wake tried again now, by anybody who may open it.
+    "session.retry" => :control,
     "session.create" => :control,
     "session.register" => :control,
     "session.presign" => :control,
@@ -300,6 +303,9 @@ defmodule Troupe.Plane.Harness do
     # and its author's edit.
     "artifact.comment.delete" => :control,
     "artifact.comment.edit" => :control,
+    # Its shared state document: read and saved by whoever may open it.
+    "artifact.state.get" => :observe,
+    "artifact.state.put" => :control,
     # As `session.redeem`: its caller is not yet anybody on this artifact, and what the link
     # gives them was decided when it was made.
     "artifact.redeem" => :observe,
@@ -358,6 +364,11 @@ defmodule Troupe.Plane.Harness do
         )
 
         {:error, reason}
+
+      # Its pod could not wake it: it waits for its next try, or is parked, and the room it
+      # was given is back, so the next session in line is asked.
+      {:error, {:not_woken, _row}} ->
+        {:error, :not_woken}
 
       {:error, reason} ->
         {:error, reason}
@@ -799,6 +810,15 @@ defmodule Troupe.Plane.Harness do
 
   defp handle("artifact.comment.edit", %{"id" => id} = params, %{user: user} = context),
     do: Artifacts.edit_comment(id, user, params["comment"], params["body"], platform_admin?: admin?(context))
+
+  defp handle("artifact.state.get", %{"artifact" => id}, %{user: user} = context) when is_binary(id),
+    do: Artifacts.state(id, user, platform_admin?: admin?(context))
+
+  defp handle("artifact.state.put", %{"artifact" => id} = params, %{user: user} = context) when is_binary(id),
+    do: Artifacts.put_state(id, user, params["document"], params["version"], platform_admin?: admin?(context))
+
+  defp handle(method, _params, _context) when method in ~w(artifact.state.get artifact.state.put),
+    do: {:error, Error.new(:invalid_params, %{field: "artifact", reason: "#{method} takes an artifact's id as artifact"})}
 
   defp handle("artifact.redeem", %{"token" => token}, %{user: user}) when is_binary(token),
     do: Artifacts.redeem_link(token, user)
@@ -1672,6 +1692,19 @@ defmodule Troupe.Plane.Harness do
         "activate" -> activate(session, user, role)
         _ -> read(session, user, role)
       end
+    end
+  end
+
+  # Try again: a session its pods could not wake is tried now, and the wait after starts
+  # over, by anybody who may open it (`Sessions.retry/1`). One waiting is admitted at once,
+  # as the scaler's pass would admit it; one asleep wakes at its next open. Answered with
+  # the row as it is after, its `activation_error` gone if it woke.
+  defp handle("session.retry", params, %{user: user}) do
+    with {:ok, session} <- visible(params["session_id"], user),
+         {:ok, _role} <- role_of(user, session),
+         {:ok, again} <- retried(session) do
+      if again.state == "pending" and is_nil(again.worker_id), do: admit(again)
+      {:ok, session_json(Sessions.get(session.id), user)}
     end
   end
 
@@ -3336,6 +3369,23 @@ defmodule Troupe.Plane.Harness do
     end
   end
 
+  defp retried(session) do
+    case Sessions.retry(session.id) do
+      {:ok, again} ->
+        {:ok, again}
+
+      {:error, :parked} ->
+        {:error,
+         Error.new(:conflict, %{
+           reason: "this session is read-only, and nothing wakes it",
+           session_id: session.id
+         })}
+
+      {:error, _erased_or_gone} ->
+        {:error, gone(session.id)}
+    end
+  end
+
   # Whether a share still opens a session: not one that is gone, or erased or on its way.
   defp session_there(%Share{session_id: session_id}) do
     case Sessions.get(session_id) do
@@ -3475,6 +3525,16 @@ defmodule Troupe.Plane.Harness do
   # pod for it, then `pod_starting` while that pod makes the session, which on a cold pod
   # with a bundle of MCP servers is a quarter of a minute. The second is asked after
   # sooner, since it ends when the pod answers rather than when the scaler next looks.
+  #
+  # A third, `not_woken`, is a session its pods could not wake, waiting for its next try:
+  # the reason is what failed, `activation_error` beside it, and the client asks again
+  # around when the try is due.
+  defp waiting_for(%Session{worker_id: nil, activation_error: %{"message" => message} = error} = session) do
+    session
+    |> waiting_for("not_woken", "could not wake it: #{message}", until_next_try(error))
+    |> Map.put("activation_error", error)
+  end
+
   defp waiting_for(%Session{worker_id: nil} = session) do
     waiting_for(
       session,
@@ -3501,6 +3561,16 @@ defmodule Troupe.Plane.Harness do
       "retry_after_ms" => retry_after_ms
     }
   end
+
+  # Never sooner than a wait for a place is asked after, nor later than a minute.
+  defp until_next_try(%{"next_at" => next_at}) when is_binary(next_at) do
+    case DateTime.from_iso8601(next_at) do
+      {:ok, at, _} -> at |> DateTime.diff(DateTime.utc_now(), :millisecond) |> max(@wait_hint_ms) |> min(60_000)
+      _unreadable -> @wait_hint_ms
+    end
+  end
+
+  defp until_next_try(_due_now), do: @wait_hint_ms
 
   defp reserve_budget(team, session) do
     slice = slice_of(session)
@@ -3686,6 +3756,7 @@ defmodule Troupe.Plane.Harness do
       |> Map.merge(idle_params(team))
       |> Map.merge(fork_params(session))
       |> Map.merge(repository_params(session))
+      |> Map.merge(artifact_state_params(session))
       |> then(fn params -> if prompt, do: Map.put(params, "prompt", prompt), else: params end)
 
     case Router.push(worker, "session.activate", params) do
@@ -3834,6 +3905,11 @@ defmodule Troupe.Plane.Harness do
      })}
   end
 
+  # Parked after its pods could not wake it, for a cause another try cannot change: said
+  # with what failed, as it was said when it was parked.
+  defp activate(%{state: "read_only", activation_error: %{"message" => _}} = session, _user, _role),
+    do: {:error, parked_unwoken(session)}
+
   defp activate(%{state: "read_only"} = session, _user, _role) do
     {:error,
      Error.new(:forbidden, %{
@@ -3906,6 +3982,9 @@ defmodule Troupe.Plane.Harness do
              {:ok, _} <- restore_on_pod(worker, placed),
              {:ok, restored} <- on_its_pod(placed, worker) do
           {:ok, endpoint_for(restored, worker, user, role, mode: "activate")}
+        else
+          {:error, {:not_woken, row}} -> not_woken_answer(row)
+          {:error, _refused} = refused -> refused
         end
 
       {:error, reason} when reason in [:at_capacity, :no_healthy_worker] ->
@@ -4093,12 +4172,14 @@ defmodule Troupe.Plane.Harness do
       |> Map.merge(session_terms(session))
       |> Map.merge(idle_params(team_of(session)))
       |> Map.merge(repository_params(session))
+      |> Map.merge(artifact_state_params(session))
       |> Map.merge(first_start_params(session))
 
     case Router.push(worker, "session.activate", params) do
       {:ok, result} ->
         activated(worker, session, params)
         :ok = Sessions.prompt_sent(session.id)
+        :ok = Sessions.woke(session.id)
         {:ok, result}
 
       # The pod could not put the tree back and says why: the directory the session was
@@ -4121,6 +4202,12 @@ defmodule Troupe.Plane.Harness do
         park_refused(session)
         {:error, agent_refusal(session, data["agent"])}
 
+      # The pod answered that it could not wake it, and why: kept on the row, which waits
+      # for its next try (`not_woken/2`).
+      {:error, %Error{} = refused} ->
+        Placement.release(session.profile, session.id)
+        {:error, {:not_woken, not_woken(session, refused)}}
+
       # Dormant again, holding neither the slot nor the slice it was just given: the pod
       # that refused it will not report a dormancy that would give them back.
       {:error, reason} ->
@@ -4132,6 +4219,62 @@ defmodule Troupe.Plane.Harness do
            detail: inspect(reason)
          })}
     end
+  end
+
+  # A class of failure that another try cannot change: an archive the restore refuses, an
+  # object that will not decrypt under the session's key.
+  @unchanging ["restore_refused", "decrypt_failed"]
+  @tries_before_parking 3
+
+  # A session a pod could not wake. Its row keeps the failure, counts it and says when the
+  # next try is due, doubling the wait each time (`Sessions.activation_failed/4`); it waits,
+  # holding its slice, and the scaler's pass tries it again once that time has come, whoever
+  # is looking. One whose failure cannot change is parked read-only after three tries, as
+  # one whose workspace is gone is parked at once, the failure kept on its row. Answers the
+  # row as it is now.
+  defp not_woken(session, %Error{data: data} = refused) do
+    data = if is_map(data), do: data, else: %{}
+    class = if is_binary(data["class"]), do: data["class"], else: "other"
+    message = data["message"] || data["reason"] || refused.message
+
+    case Sessions.activation_failed(session.id, class, to_string(message)) do
+      {:ok, failed} -> after_failure(failed, class)
+      {:error, _erased_or_gone} -> Sessions.get(session.id)
+    end
+  end
+
+  defp after_failure(%Session{activation_error: %{"attempts" => tries}} = failed, class)
+       when class in @unchanging and tries >= @tries_before_parking do
+    Drain.park(failed)
+    Logger.warning("troupe plane: #{failed.id} could not be woken (#{class}) #{tries} times; read-only")
+    Sessions.get(failed.id)
+  end
+
+  defp after_failure(%Session{activation_error: error} = failed, class) do
+    Logger.warning(
+      "troupe plane: #{failed.id} could not be woken (#{class}, try #{error["attempts"]}); next at #{error["next_at"]}"
+    )
+
+    case Sessions.wait(failed.id, nil) do
+      {:ok, waiting} -> waiting
+      {:error, _erased_or_gone} -> Sessions.get(failed.id)
+    end
+  end
+
+  # What the person who woke it is told: that it waits for its next try, or that it is
+  # read-only now, in the words a session whose workspace is gone is parked with.
+  defp not_woken_answer(%Session{state: "read_only"} = session), do: {:error, parked_unwoken(session)}
+  defp not_woken_answer(%Session{state: "pending"} = session), do: {:ok, waiting_for(session)}
+  defp not_woken_answer(%Session{} = session), do: {:error, gone(session.id)}
+  defp not_woken_answer(nil), do: {:error, Error.new(:not_found, %{reason: "that session is gone"})}
+
+  defp parked_unwoken(session) do
+    Error.new(:forbidden, %{
+      reason:
+        "this session could not be woken: #{session.activation_error["message"]}; it is read-only now",
+      session_id: session.id,
+      activation_error: session.activation_error
+    })
   end
 
   defp not_restored(worker, session, :strand), do: Drain.strand(worker, session.id)
@@ -4183,6 +4326,9 @@ defmodule Troupe.Plane.Harness do
       "visibility" => session.visibility,
       # What it works on, so a client that opens it can say so before reading its row.
       "repositories" => Enum.map(Session.repositories(session), &repository_json/1),
+      # Why its pods could not wake it, where they cannot, for a client that reads it while
+      # it waits for its next try or since it was parked for it; null otherwise.
+      "activation_error" => session.activation_error,
       "token" => token,
       "expires_at" => expires_at
     }
@@ -4646,6 +4792,17 @@ defmodule Troupe.Plane.Harness do
     end
   end
 
+  # The shared state of each artifact the session published, as the plane holds it now, for
+  # the pod to lay into its workspace at this wake: what a page's readers saved is the
+  # agent's to read on its next run, a trigger's included, without a call. Nothing where
+  # none of its artifacts has one.
+  defp artifact_state_params(%Session{} = session) do
+    case ArtifactStates.of_session(session.id) do
+      [] -> %{}
+      states -> %{"artifact_states" => states}
+    end
+  end
+
   # What a sibling and a fork start on: the parent's one repository as `repository`, which
   # a profile with no `spec.github` still clones, or its several as `repositories`, which a
   # create holds to the new profile's `spec.github` and cap.
@@ -4927,15 +5084,7 @@ defmodule Troupe.Plane.Harness do
             "WorkerProfile, so session #{session.id} does not start: #{inspect(reason)}"
         )
 
-        {:error,
-         Error.new(:unavailable, %{
-           reason:
-             "the plane could not read the WorkerProfile #{session.profile} from the cluster, " <>
-               "so it cannot know the rules its sessions obey and starts none on it until it can",
-           failed_reason: "profile_rules_unavailable",
-           profile: session.profile,
-           detail: inspect(reason)
-         })}
+        {:error, ProfileView.rules_unavailable(session.profile, reason)}
     end
   end
 
@@ -5355,6 +5504,9 @@ defmodule Troupe.Plane.Harness do
       "status" => session.status,
       "done_reason" => session.done_reason,
       "failed_reason" => session.failed_reason,
+      # Why its pods could not wake it, while they cannot (`class`, `message`, `attempts`,
+      # `last_at`, `next_at`), or null; kept on a session parked for it.
+      "activation_error" => session.activation_error,
       # Whether the plane holds the prompt it was created with, for a first start that has
       # not happened: a session parked for its agent before it ran still does. Never the
       # prompt itself.

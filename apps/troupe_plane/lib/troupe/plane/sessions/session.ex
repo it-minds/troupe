@@ -126,6 +126,10 @@ defmodule Troupe.Plane.Sessions.Session do
     # reason, `tool_failures` or `agent_failed`. The root is at rest after either, and
     # `status` alone reads it as a turn that did its work (Decision 750).
     field(:failed_reason, :string)
+    # Why its pods could not wake it, while they cannot: the last failure's `class` and
+    # `message` as the pod said them, `attempts` in a row, `last_at`, and `next_at`, before
+    # which nothing tries again. Null once it woke.
+    field(:activation_error, :map)
     field(:pending_approvals, :integer, default: 0)
     field(:pending_questions, :integer, default: 0)
     field(:cost_micros, :integer, default: 0)

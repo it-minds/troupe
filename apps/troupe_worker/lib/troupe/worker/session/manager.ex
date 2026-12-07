@@ -50,7 +50,7 @@ defmodule Troupe.Worker.Session.Manager do
   use GenServer, restart: :temporary
 
   alias Troupe.ObjectStore
-  alias Troupe.Protocol.{Event, Words}
+  alias Troupe.Protocol.{Event, Text, Words}
   alias Troupe.Session.{Log, Sensitive}
   alias Troupe.Session.Summary
   alias Troupe.Sessions.{Cipher, Storage}
@@ -58,7 +58,7 @@ defmodule Troupe.Worker.Session.Manager do
   alias Troupe.Worker.Cache
   alias Troupe.Worker.Connections
   alias Troupe.Worker.{GitCredentials, GitHub}
-  alias Troupe.Worker.Session.{Clone, Repositories, Restore, Workspace}
+  alias Troupe.Worker.Session.{ArtifactStates, Clone, Repositories, Restore, Workspace}
   alias Troupe.Worker.Sessions
   alias Troupe.Worker.Usage
 
@@ -195,6 +195,65 @@ defmodule Troupe.Worker.Session.Manager do
 
   def unrestorable_report(_session_id, _reason), do: nil
 
+  # A file the pod could not write: its volume is full, read-only, or not its own.
+  @unwritable [:eacces, :eperm, :erofs, :enospc, :edquot]
+
+  @doc """
+  What kind of failure an activation met, and a sentence that says it to a person.
+
+  The plane keeps a session it could not wake waiting with this on its row, waits longer
+  between each try, and parks one after a few tries where the class says another try
+  cannot go differently: `restore_refused` (the workspace archive would not unpack) and
+  `decrypt_failed` (a sealed object would not open under the session's key). The others
+  may: `object_missing` (an object the session needs is not in storage, which an outage of
+  storage can also look like), `workspace_unwritable` (the pod could not write the
+  workspace), and `other`, which is every failure not named here, an unreachable store or
+  key manager among them.
+  """
+  @spec failure(term()) :: {String.t(), String.t()}
+  def failure({:unreadable_segment, _key, reason}) when reason in [:invalid, :unknown_format],
+    do: {"decrypt_failed", "a part of its history would not decrypt"}
+
+  def failure({:unreadable_segment, _key, :not_found}),
+    do: {"object_missing", "a part of its history is missing from storage"}
+
+  def failure(reason) when reason in [:invalid, :unknown_format],
+    do: {"decrypt_failed", "its workspace archive would not decrypt"}
+
+  def failure(:not_found), do: {"object_missing", "its workspace archive is missing from storage"}
+
+  def failure({:not_a_directory, path}),
+    do: {"workspace_unwritable", "the directory it was recorded in, #{path}, is gone"}
+
+  def failure(%File.Error{reason: reason, path: path}) when reason in @unwritable,
+    do: {"workspace_unwritable", "the pod could not write #{path}: #{:file.format_error(reason)}"}
+
+  # What `:erl_tar` answers for an entry it could not unpack: a path it could not write, or
+  # an entry it refuses.
+  def failure({name, reason}) when is_list(name) and reason in @unwritable,
+    do: {"workspace_unwritable", "the pod could not write #{name}: #{:file.format_error(reason)}"}
+
+  def failure({name, _reason} = refused) when is_list(name),
+    do:
+      {"restore_refused",
+       "its workspace archive could not be unpacked: #{:erl_tar.format_error(refused)}"}
+
+  def failure({:object_store_unreachable, endpoint, _reason}),
+    do: {"other", "the pod could not reach object storage at #{endpoint}"}
+
+  def failure({:kms_unreachable, address, _reason}),
+    do: {"other", "the pod could not reach the key manager at #{address}"}
+
+  # A manager that crashed on the way: the exception it raised, where it raised one.
+  def failure({:activation_failed, {{%{__exception__: true} = exception, _stack}, _call}}),
+    do: failure(exception)
+
+  def failure(%{__exception__: true} = exception),
+    do: {"other", Text.cut(Exception.message(exception), 400)}
+
+  def failure(reason),
+    do: {"other", Text.cut("the pod could not start it: #{inspect(reason)}", 400)}
+
   # -- server -----------------------------------------------------------------
 
   @impl GenServer
@@ -228,7 +287,12 @@ defmodule Troupe.Worker.Session.Manager do
         {:reply, {:ok, summary(state)}, state}
 
       {:error, reason} ->
-        Logger.error("troupe worker: could not activate #{state.session_id}: #{inspect(reason)}")
+        {class, _sentence} = failure(reason)
+
+        Logger.error(
+          "troupe worker: could not activate #{state.session_id} (#{class}): #{inspect(reason)}"
+        )
+
         if report = unrestorable_report(state.session_id, reason), do: state.report.(report)
         {:stop, :normal, {:error, reason}, %{state | status: :failed, error: reason}}
     end
@@ -417,6 +481,9 @@ defmodule Troupe.Worker.Session.Manager do
       # The repositories beside the one at the root, cloned where their directories are
       # missing and taken away where the list no longer has them, and the root told.
       :ok = Repositories.settle(context.session_id, root, Repositories.of_opts(opts))
+
+      # What the session's artifacts' pages saved, as the plane holds it now.
+      :ok = ArtifactStates.lay_down(root, Keyword.get(opts, :artifact_states))
 
       # Watched, because the tree can stop under this process as well as by its hand.
       ref = Process.monitor(session.pid)

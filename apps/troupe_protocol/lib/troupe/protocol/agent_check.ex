@@ -46,13 +46,13 @@ defmodule Troupe.Protocol.AgentCheck do
 
   # Tools the harness offers outside its own list, each where its host says so: the skill
   # tool, when the session's bundle or files have skills the profile names, and a loop's
-  # verdict; `publish_artifact`, where artifacts are reachable (a pod, and a laptop signed
-  # in to a plane); `propose_rerun`, on a pod, in a session a person started; and a worker's
-  # GitHub tools, which a pod offers to a session created with a repository. An agent made
-  # for that work names them wherever it is written, so none of them is an unknown tool
-  # here. Core's test holds this list to every tool a host can install.
-  @scoped_tools ~w(skill goal_complete publish_artifact propose_rerun git_push pr_open
-                   pr_comment pr_checks)
+  # verdict; `publish_artifact` and `artifact_state`, where artifacts are reachable (a pod,
+  # and a laptop signed in to a plane); `propose_rerun`, on a pod, in a session a person
+  # started; and a worker's GitHub tools, which a pod offers to a session created with a
+  # repository. An agent made for that work names them wherever it is written, so none of
+  # them is an unknown tool here. Core's test holds this list to every tool a host can install.
+  @scoped_tools ~w(skill goal_complete publish_artifact artifact_state propose_rerun git_push
+                   pr_open pr_comment pr_checks)
 
   @type finding :: %{field: String.t(), message: String.t()}
   @type result :: %{ok: boolean(), errors: [finding()], warnings: [finding()]}

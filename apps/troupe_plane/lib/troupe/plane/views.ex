@@ -221,6 +221,29 @@ defmodule Troupe.Plane.Views do
 
   def file(_address, _path), do: :error
 
+  @doc """
+  The artifact and the person an address from `open/3` names, for its page's `/_state` on
+  the artifacts host: an artifact's view only, while the address is in its two hours and the
+  person may still see the session. Whether they may open the artifact is the state's own
+  check. `:error` for anything else.
+  """
+  @spec artifact_viewer(term()) :: {:ok, String.t(), User.t()} | :error
+  def artifact_viewer(address) when is_binary(address) do
+    with true <- Artifacts.enabled?(),
+         {:ok, %{"s" => subject, "w" => id}} <-
+           Plug.Crypto.verify(Artifacts.secret(), @salt, address, max_age: @seconds),
+         %User{} = user <- Identity.get_user(subject),
+         true <- user.active != false,
+         {:ok, %View{kind: "artifact", artifact_id: artifact}, _session} when is_binary(artifact) <-
+           visible(id, user) do
+      {:ok, artifact, user}
+    else
+      _no -> :error
+    end
+  end
+
+  def artifact_viewer(_address), do: :error
+
   defp file_of(%View{kind: "artifact"} = view, path, user) do
     case Artifacts.fetch(view.artifact_id, view.artifact_version, path, user) do
       {:ok, found} -> {:ok, Map.put(found, :raw, false)}
@@ -262,6 +285,7 @@ defmodule Troupe.Plane.Views do
     |> put_some("tool", view.tool)
     |> put_some("call_id", view.call_id)
     |> put_some("title", view.title)
+    |> put_some("artifact", view.artifact_id)
   end
 
   @doc "The console's page for a view, which signs a person in and frames it; `nil` where the plane has no console."

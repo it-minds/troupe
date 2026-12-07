@@ -105,6 +105,24 @@ describe("the Files list", () => {
     await waitFor(() => row("a.md"), "the list");
     expect(document.querySelector(".files .published")).toBeNull();
   });
+
+  it("shows the state a page kept under its artifact, with its size, version and who saved it, and opens it as JSON", async () => {
+    const { view, session } = await open([{ path: "a.md", name: "a.md", kind: "file", size: 3 }]);
+    daemon.artifacts = [artifact("art-page", "Weekly numbers", session.id, 1), artifact("art-notes", "Release notes", session.id, 2)];
+    daemon.artifactStates.set("art-page", { artifact: "art-page", document: { done: ["milk"] }, version: 4, updated_by: { subject: "bo", display_name: "Bo" }, updated_at: twoHoursAgo });
+    unmount = render(<Files view={view} artifacts={client} />).unmount;
+    const line = await waitFor(() => document.querySelector<HTMLElement>(".files .published .artifact-state"), "the state line");
+    expect(document.querySelectorAll(".files .published .artifact-state").length).toBe(1);
+    expect(line.closest("li")?.textContent).toContain("Weekly numbers");
+    expect(line.textContent).toContain("version 4");
+    expect(line.textContent).toContain("saved by Bo");
+    expect(line.textContent).toContain("30 bytes");
+
+    button("state.json")!.click();
+    const dialog = await waitFor(() => viewer(), "the viewer");
+    await waitFor(() => (dialog.textContent?.includes("milk") ? dialog : null), "the document");
+    expect(dialog.textContent).toContain(".troupe/artifacts/art-page/state.json");
+  });
 });
 
 describe("the file viewer", () => {

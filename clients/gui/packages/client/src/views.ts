@@ -9,6 +9,15 @@
 // the view the call's input and result once it says it is ready, and relays a `tools/call`
 // to the session only after the person said yes to that call. Every call is asked; no
 // answer stands for the next one.
+//
+// Any artifact page the client frames speaks it too (troupe #1489), with or without
+// `mcp-app.json`: `ui/initialize` carries the artifact's shared state in
+// `hostContext.troupe.state`, `troupe/state.put` saves it compare-and-set, and every frame of
+// that artifact open in this client is sent `troupe/state.changed` after a save, its own
+// included, and after a read on the window's focus finds a newer one. `tools/call` stays a
+// view's: a page with no `mcp-app.json` is answered -32601.
+
+import type { ArtifactState, ArtifactStateSaved } from "./artifacts.js";
 
 /** The MCP Apps version this host speaks. */
 export const MCP_APPS_VERSION = "2026-01-26";
@@ -37,6 +46,8 @@ export interface ViewOpened {
   link: string;
   blocked: unknown[];
   expires_in: number;
+  /** An artifact's view: the artifact, whose shared state it reads and saves. */
+  artifact?: string | null;
 }
 
 /** A call a view asked for, as the person is asked about it and the session runs it. */
@@ -129,8 +140,34 @@ export interface ViewFiles {
   key?: (key: EditorKey) => void;
 }
 
+// -- an artifact's shared state (troupe #1489) ----------------------------------------
+
+/** Troupe's own state methods: a request the frame sends, a notification the host sends. */
+export const STATE_METHODS = {
+  /** frame → host: `{document, version}` → the new row, or the error `STATE_MISMATCH` with `{reason: "version_mismatch", ...row}`. */
+  put: "troupe/state.put",
+  /** host → frame: `{document, version, updated_by}` after a save of the artifact's state. */
+  changed: "troupe/state.changed",
+} as const;
+
+/** The JSON-RPC code a save over a stale version is refused with: `artifact.state.put`'s own `conflict`. */
+export const STATE_MISMATCH = -32006;
+
+/** The shared state of the artifact a frame shows, read and saved as the person. */
+export interface ViewState {
+  artifact: string;
+  get: () => Promise<ArtifactState>;
+  put: (document: unknown, version: number) => Promise<ArtifactStateSaved>;
+}
+
+// Every bridge with a state, open in this client: a save through one is told to each of its artifact's.
+const stateful = new Set<ViewBridge>();
+
 export interface ViewBridgeOptions {
-  view: Pick<ViewOpened, "id" | "server" | "tool">;
+  /** The view, for a server's page or an artifact with `mcp-app.json`; none for a plain artifact's page, which calls no tool. */
+  view?: Pick<ViewOpened, "id" | "server" | "tool">;
+  /** The artifact's shared state, for a frame that shows an artifact's page. */
+  state?: ViewState;
   /** The file methods, for the editor alone; a server's view or an artifact never has them. */
   files?: ViewFiles;
   context: ViewContext;
@@ -172,8 +209,12 @@ export class ViewBridge {
   private closed = false;
   private asking: Promise<unknown> = Promise.resolve();
   private opening: string[] = [];
+  // The newest state version this frame was given or told of.
+  private told = 0;
 
-  constructor(private readonly opts: ViewBridgeOptions) {}
+  constructor(private readonly opts: ViewBridgeOptions) {
+    if (opts.state) stateful.add(this);
+  }
 
   /** Whether the view said `ui/notifications/initialized`. */
   get initialized(): boolean {
@@ -220,6 +261,33 @@ export class ViewBridge {
   close(): void {
     if (this.ready && !this.closed) this.opts.post({ jsonrpc: "2.0", id: "teardown", method: "ui/resource-teardown", params: {} });
     this.closed = true;
+    stateful.delete(this);
+  }
+
+  /**
+   * Read the artifact's state again, as the host does when its window comes back into focus:
+   * a version newer than the frame was told of is told to every frame of the artifact.
+   */
+  async refreshState(): Promise<void> {
+    const state = this.opts.state;
+    if (!state || this.closed) return;
+    try {
+      stateChanged(state.artifact, await state.get());
+    } catch {
+      // Unreached now; the next focus reads again.
+    }
+  }
+
+  /** The state moved to `row`: said to this frame unless it was told of that version already. */
+  tellState(row: ArtifactState): void {
+    if (row.version <= this.told) return;
+    this.told = row.version;
+    this.notify(STATE_METHODS.changed, { document: row.document, version: row.version, updated_by: row.updated_by });
+  }
+
+  /** The artifact this frame's state belongs to, if it has one. */
+  get stateArtifact(): string | null {
+    return this.opts.state?.artifact ?? null;
   }
 
   private notified(method: string, params: Record<string, unknown>): void {
@@ -259,21 +327,55 @@ export class ViewBridge {
     }
   }
 
+  private async stateRequest(id: string | number, params: Record<string, unknown>, state: ViewState): Promise<void> {
+    const version = params["version"];
+    if (!("document" in params) || params["document"] === null) return this.fail(id, BAD_PARAMS, `${STATE_METHODS.put} carries the document to keep.`);
+    if (typeof version !== "number" || !Number.isInteger(version) || version < 0) {
+      return this.fail(id, BAD_PARAMS, `${STATE_METHODS.put} names the version the document was made over, 0 where there was none.`);
+    }
+    try {
+      const r = await state.put(params["document"], version);
+      if ("mismatch" in r) {
+        return this.failWith(id, STATE_MISMATCH, "version_mismatch", { reason: "version_mismatch", ...r.mismatch });
+      }
+      this.answer(id, r.saved);
+      stateChanged(state.artifact, r.saved);
+    } catch (e) {
+      this.fail(id, FAILED, e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  // The state as the page is first given it: `null` where it could not be read, which leaves it out.
+  private async firstState(): Promise<ArtifactState | null> {
+    if (!this.opts.state) return null;
+    try {
+      const row = await this.opts.state.get();
+      if (row.version > this.told) this.told = row.version;
+      return row;
+    } catch {
+      return null;
+    }
+  }
+
   private async request(id: string | number, method: string, params: Record<string, unknown>): Promise<void> {
     switch (method) {
-      case "ui/initialize":
+      case "ui/initialize": {
+        // Only a frame with a state waits for it: any other is answered at once, as before.
+        const state = this.opts.state ? await this.firstState() : null;
         return this.answer(id, {
           protocolVersion: MCP_APPS_VERSION,
           hostInfo: { name: "troupe", version: this.opts.hostVersion ?? "0" },
           hostCapabilities: {
-            serverTools: {},
+            ...(this.opts.view ? { serverTools: {} } : {}),
+            ...(this.opts.state ? { [STATE_METHODS.put]: {} } : {}),
             ...(this.opts.openLink ? { openLinks: {} } : {}),
             ...(this.opts.files
               ? { [EDITOR_FILES]: { readOnly: this.opts.files.readOnly, keys: this.opts.files.keys, ...(this.opts.files.palette ? { palette: this.opts.files.palette } : {}) } }
               : {}),
           },
-          hostContext: this.hostContext(),
+          hostContext: { ...this.hostContext(), ...(state ? { troupe: { state: { document: state.document, version: state.version } } } : {}) },
         });
+      }
       case "ping":
         return this.answer(id, {});
       case "ui/request-display-mode":
@@ -286,7 +388,11 @@ export class ViewBridge {
         return this.answer(id, {});
       }
       case "tools/call":
+        if (!this.opts.view) return this.fail(id, NOT_OFFERED, "This page calls no tools: only a view, or an artifact with mcp-app.json, does.");
         return this.toolCall(id, params);
+      case STATE_METHODS.put:
+        if (this.opts.state) return this.stateRequest(id, params, this.opts.state);
+        return this.fail(id, NOT_OFFERED, `This host does not offer ${method}.`);
       case EDITOR_METHODS.read:
       case EDITOR_METHODS.upload:
         if (this.opts.files) return this.fileRequest(id, method, params, this.opts.files);
@@ -298,13 +404,15 @@ export class ViewBridge {
 
   // One call at a time: a second waits for the person's answer to the first.
   private toolCall(id: string | number, params: Record<string, unknown>): Promise<void> {
+    const view = this.opts.view;
+    if (!view) return Promise.resolve(this.fail(id, NOT_OFFERED, "This page calls no tools."));
     const name = typeof params["name"] === "string" ? params["name"] : "";
     const args = params["arguments"];
     if (name === "") return Promise.resolve(this.fail(id, BAD_PARAMS, "tools/call names a tool."));
     if (args !== undefined && (typeof args !== "object" || args === null || Array.isArray(args))) {
       return Promise.resolve(this.fail(id, BAD_PARAMS, "A tool's arguments are an object."));
     }
-    const call: ViewCallAsk = { view: this.opts.view.id, server: this.opts.view.server, tool: name, arguments: (args ?? {}) as Record<string, unknown> };
+    const call: ViewCallAsk = { view: view.id, server: view.server, tool: name, arguments: (args ?? {}) as Record<string, unknown> };
     const turn = this.asking.then(async () => {
       if (this.closed) return;
       const yes = await this.opts.ask(call).catch(() => false);
@@ -329,7 +437,7 @@ export class ViewBridge {
       availableDisplayModes: ["inline"],
       containerDimensions: { maxWidth: stage.maxWidth, maxHeight: stage.maxHeight },
       platform: "web",
-      ...(this.opts.view.tool ? { toolInfo: { tool: { name: this.opts.view.tool } } } : {}),
+      ...(this.opts.view?.tool ? { toolInfo: { tool: { name: this.opts.view.tool } } } : {}),
     };
   }
 
@@ -358,6 +466,11 @@ export class ViewBridge {
   private failWith(id: string | number, code: number, message: string, data: unknown): void {
     if (!this.closed) this.opts.post({ jsonrpc: "2.0", id, error: { code, message, data } });
   }
+}
+
+/** `artifact`'s state moved to `row`: every frame of it open in this client is told. */
+function stateChanged(artifact: string, row: ArtifactState): void {
+  for (const b of stateful) if (b.stateArtifact === artifact) b.tellState(row);
 }
 
 function keyOf(params: Record<string, unknown>): EditorKey | null {

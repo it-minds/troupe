@@ -122,21 +122,53 @@ defmodule Troupe.Artifacts do
   def install_files(fun) when is_function(fun, 1),
     do: Application.put_env(:troupe_core, :artifact_files, fun)
 
-  @doc "Take the host away again, and the tool with it: for a test that installed one."
+  @doc """
+  An artifact's shared state document (#1489), for `artifact_state`: `ask` is `{artifact}` to
+  read it, `{artifact, document, version}` to save it over `version`. Through the host, as
+  `publish/2` is: a laptop's daemon asks the plane's `artifact.state.get` or `.put` with its
+  person's sign-in, a pod `session.artifact.state` over its control link for the session's
+  owner. The answer is the plane's row, `{artifact, document, version, updated_by,
+  updated_at}`; a stale `version` is `{:error, {:version_mismatch, row}}` with the row as it
+  is now. `{:error, :signed_out}` where this host installed no way to ask.
+  """
+  @spec state(map(), Troupe.Tool.Ctx.t()) :: {:ok, map()} | {:error, term()}
+  def state(ask, ctx) when is_map(ask) do
+    case Application.get_env(:troupe_core, :artifact_state) do
+      fun when is_function(fun, 2) -> fun.(ask, ctx)
+      _none -> {:error, :signed_out}
+    end
+  end
+
+  @doc "Whether this host installed a way to read an artifact's shared state."
+  @spec state_reachable?() :: boolean()
+  def state_reachable?, do: is_function(Application.get_env(:troupe_core, :artifact_state), 2)
+
+  @doc "Install `fun` as where `state/2` asks, and give the host's sessions `artifact_state`."
+  @spec install_state((map(), Troupe.Tool.Ctx.t() -> {:ok, map()} | {:error, term()})) :: :ok
+  def install_state(fun) when is_function(fun, 2) do
+    Application.put_env(:troupe_core, :artifact_state, fun)
+    tools = Application.get_env(:troupe_core, :extra_tools, [])
+
+    unless Troupe.Tools.ArtifactState in tools,
+      do: Application.put_env(:troupe_core, :extra_tools, tools ++ [Troupe.Tools.ArtifactState])
+
+    :ok
+  end
+
+  @doc "Take the host away again, and the tools with it: for a test that installed one."
   @spec uninstall() :: :ok
   def uninstall do
     Application.delete_env(:troupe_core, :artifacts)
     Application.delete_env(:troupe_core, :artifacts_ready)
     Application.delete_env(:troupe_core, :artifact_files)
     Application.delete_env(:troupe_core, :artifact_about)
+    Application.delete_env(:troupe_core, :artifact_state)
 
     Application.put_env(
       :troupe_core,
       :extra_tools,
-      List.delete(
-        Application.get_env(:troupe_core, :extra_tools, []),
-        Troupe.Tools.PublishArtifact
-      )
+      Application.get_env(:troupe_core, :extra_tools, []) --
+        [Troupe.Tools.PublishArtifact, Troupe.Tools.ArtifactState]
     )
   end
 end

@@ -94,6 +94,9 @@ defmodule Troupe.Worker.Plane.Commands do
             # workspace, which an activation clones where they are not there. Names, never
             # a credential: that the pod asks for.
             repositories: Repositories.of_activation(params),
+            # The shared state of each artifact the session published, as the plane holds
+            # it, which the wake lays into the workspace for the agent to read.
+            artifact_states: params["artifact_states"],
             # How long the session rests with nothing to do before it sleeps: the team's
             # idle timeout, as clients are told it. None, and the pod keeps its own.
             dormant_after_ms: idle_ms(params["idle_timeout_seconds"]),
@@ -1052,13 +1055,23 @@ defmodule Troupe.Worker.Plane.Commands do
   # `Troupe.Config.Error` from a profile's config — is its message, which says what to
   # fix, where its inspected struct said nothing a person reads. Anything else is the
   # opaque failure it always was.
+  #
+  # Every one also carries `class` and `message` (`Manager.failure/1`): what kind of
+  # failure it was and a sentence for the session's person, which the plane keeps on the
+  # session's row and backs off by.
   @doc false
   @spec activation_error(term()) :: Error.t()
-  def activation_error({:not_a_directory, path}) do
+  def activation_error(reason) do
+    {class, message} = Manager.failure(reason)
+    %Error{} = refused = refusal(reason)
+    %{refused | data: Map.merge(refused.data || %{}, %{class: class, message: message})}
+  end
+
+  defp refusal({:not_a_directory, path}) do
     Error.new(:not_found, %{reason: "workspace_gone", detail: to_string(path)})
   end
 
-  def activation_error({:not_on_profile, name}) do
+  defp refusal({:not_on_profile, name}) do
     Error.new(:invalid_params, %{
       reason: "agent_not_here",
       agent: name,
@@ -1066,7 +1079,7 @@ defmodule Troupe.Worker.Plane.Commands do
     })
   end
 
-  def activation_error({:unknown_agent, name}) do
+  defp refusal({:unknown_agent, name}) do
     Error.new(:invalid_params, %{
       reason: "agent_not_here",
       agent: name,
@@ -1074,10 +1087,10 @@ defmodule Troupe.Worker.Plane.Commands do
     })
   end
 
-  def activation_error(%{__exception__: true} = error),
+  defp refusal(%{__exception__: true} = error),
     do: Error.new(:internal_error, %{reason: Exception.message(error)})
 
-  def activation_error(reason),
+  defp refusal(reason),
     do: unreachable_error(reason) || Error.new(:internal_error, %{reason: inspect(reason)})
 
   # An object store the pod cannot reach is named, with its endpoint, because the

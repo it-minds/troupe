@@ -21,7 +21,37 @@ defmodule Troupe.Worker.Artifacts do
     :ok = Troupe.Artifacts.install_files(&__MODULE__.files/1)
     :ok = Troupe.Artifacts.install_about(&__MODULE__.about/2)
     :ok = Troupe.Views.install(&__MODULE__.publish_view/2)
+    :ok = Troupe.Artifacts.install_state(&__MODULE__.state/2)
     Troupe.Artifacts.install(&__MODULE__.publish/2)
+  end
+
+  @doc """
+  An artifact's shared state for `artifact_state` in the session `ctx` names
+  (`Troupe.Artifacts.state/2`): `session.artifact.state` over the control link, read with
+  no document and saved with one. The plane answers as the session's owner; a stale version
+  is `{:version_mismatch, row}`.
+  """
+  @spec state(map(), Troupe.Tool.Ctx.t()) :: {:ok, map()} | {:error, term()}
+  def state(ask, ctx) do
+    case request("session.artifact.state", Map.put(ask, "session_id", ctx.session_id)) do
+      {:ok, row} ->
+        {:ok, row}
+
+      {:error, %Troupe.Protocol.Error{data: %{"reason" => "version_mismatch"} = row}} ->
+        {:error, {:version_mismatch, Map.delete(row, "reason")}}
+
+      {:error, %{"data" => %{"reason" => "version_mismatch"} = row}} ->
+        {:error, {:version_mismatch, Map.delete(row, "reason")}}
+
+      {:error, %Troupe.Protocol.Error{data: data, message: message}} ->
+        {:error, reason(data, message)}
+
+      {:error, %{"data" => %{"reason" => reason}}} when is_binary(reason) ->
+        {:error, reason}
+
+      {:error, _reason} ->
+        {:error, "the plane could not be reached from this pod"}
+    end
   end
 
   @doc """

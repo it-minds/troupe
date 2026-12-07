@@ -88,6 +88,8 @@ and the others link to it.
   data, and what a yes makes.
 - [Artifacts](artifacts.md): pages, documents and files published for other people, and
   where a file you ask for goes.
+- [Pages that do more](artifact-pages.md): a web app as an artifact, a page that works with
+  the session, and the state a page keeps.
 - [MCP servers and skills](mcp.md): the tools a session is given, and signing in to one.
 - [Models and providers](models.md): which models Troupe can address, what a call costs
   and how hard a model thinks.

@@ -11,6 +11,7 @@ import type { ProfileView } from "./profile.js";
 import type { ProposalResult } from "./proposals.js";
 import type { RemoteListRow } from "./remote.js";
 import type { ShareRequest, ShareWaiting } from "./sensitive.js";
+import type { ActivationError } from "./wake.js";
 import type { OwnTrigger, OwnTriggerPut, OwnTriggers } from "./ownTriggers.js";
 import type { PushAbout, PushDevice, PushSubscriptionWire } from "./push.js";
 import type { JsonRpcError, JsonRpcResponse } from "./types.js";
@@ -173,6 +174,11 @@ export interface SessionRow {
   failed_reason?: string | null;
   /** The plane holds the prompt the session waited with, which a move sends (troupe #1295). Absent from an older plane. */
   has_prompt?: boolean;
+  /**
+   * Why its pods could not wake it, while they cannot, and on one parked read-only for it
+   * (troupe #1459); null for one that woke, absent from an older plane.
+   */
+  activation_error?: ActivationError | null;
   pending_approvals: number | null;
   /** Absent from a plane older than the column. */
   pending_questions?: number | null;
@@ -723,6 +729,15 @@ export class PlaneClient {
    */
   setSessionAgent(planeToken: string, sessionId: string, agent: string): Promise<SessionRow> {
     return this.rpc<SessionRow>(planeToken, "session.agent.set", { session_id: sessionId, agent });
+  }
+
+  /**
+   * Try again: a session its pods could not wake is tried now, and the wait after starts over
+   * (troupe #1459). Anybody who may open it; the answer is its row after the try, without its
+   * `activation_error` where it woke. A session parked read-only is refused `conflict`.
+   */
+  retrySession(planeToken: string, sessionId: string): Promise<SessionRow> {
+    return this.rpc<SessionRow>(planeToken, "session.retry", { session_id: sessionId });
   }
 
   /** The person's teams, each with what it lets its sessions do: its GitHub `repositories` among them. */

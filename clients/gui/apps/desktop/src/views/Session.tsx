@@ -74,6 +74,8 @@ import {
   sensitiveRefusal,
   parkedFor,
   parkedSentence,
+  notWokenFor,
+  notWokenWords,
 } from "@troupe/client";
 import type {
   Artifact,
@@ -86,6 +88,7 @@ import type {
   Invitee,
   Lifespan,
   LoopInfo,
+  NotWoken,
   OwnPlane,
   ScratchDocument,
   SessionRepository,
@@ -128,7 +131,7 @@ import { OfferLine, OfferPanel } from "./Offer";
 import { SessionServers } from "./SessionServers";
 import { onboardingNote, StartLine, StartPanel } from "./Onboard";
 import { RemoteLine, RemoteOfferControl } from "./Remote";
-import { InviteControl, useInvites } from "./Invites";
+import { InviteControl, copySessionLink, invitesOwner, useInvites } from "./Invites";
 import type { Inviting } from "./Invites";
 import { SharedWith } from "./SharedWith";
 import { archiveItem, Confirm, Cost, Dialog, initials, Loading, personColour, Pill, Sync, When, Where } from "./bits";
@@ -207,7 +210,11 @@ export function Session({
   // Parked because its pod would not run it as its agent (troupe #1267): read, never woken,
   // until its owner moves it to another agent; the row asleep then, it opens as any does.
   const parked = parkedFor(row);
-  const view = useSessionView(auth, sessionId, { daemon, kind, ...(parked ? { mode: "read" as const } : {}) });
+  // One its pods could not wake (troupe #1459): what failed, how often and when it is tried
+  // next, from its row, until a wake clears it there; parked read-only for it, said as the
+  // read-only line.
+  const unwoken = kind === "team" ? notWokenFor(row) : null;
+  const view = useSessionView(auth, sessionId, { daemon, kind, ...(parked || unwoken?.parked ? { mode: "read" as const } : {}) });
   // On a phone the backstage and the scratchpad are sheets over the whole screen, one at a
   // time: opening one shuts the other. Beside the conversation both may be open.
   const narrow = useNarrow();
@@ -274,6 +281,8 @@ export function Session({
   // The clock, while a prompt or a request has drawn nothing: the composer's hint says so.
   const waitNow = useNow(waitingOn(view.state, Date.now()) !== null);
   const waiting = waitingWords(view.state, waitNow);
+  const notWoken = unwoken && !unwoken.parked ? unwoken : null;
+  const wakeNow = useNow(notWoken !== null);
   // Whom a publication may be for, asked only once an agent asks to publish: through the
   // daemon's sign-in as the person's artifacts are listed, or what the plane said of them.
   const audiences = useAudiences(daemon, auth, open.some((e) => e.publication !== undefined));
@@ -591,6 +600,11 @@ export function Session({
   // Where the person's artifacts are listed from for the composer's "Add from artifacts":
   // the plane they are signed in to, for a session there; this computer's daemon otherwise.
   const own = useMemo<OwnPlane | null>(() => (!here && auth ? new PlaneOwn((method, params) => auth.rpc(method, params), auth.planeUrl) : daemon), [here, auth, daemon]);
+  // A page's shared state is read and saved through the same plane, as this person.
+  const stateHost = useMemo<ViewHost | null>(
+    () => (viewHost && own ? { ...viewHost, state: { get: (id) => own.artifactState(id), put: (id, doc, version) => own.putArtifactState(id, doc, version) } } : viewHost),
+    [viewHost, own],
+  );
   // A reply's Retry sends the person's words again, as a new turn.
   const send = view.send;
   const retry = useCallback((text: string) => send(text), [send]);
@@ -716,7 +730,7 @@ export function Session({
         renaming={rename && renaming ? { onRename: async (title) => void (await rename(title)), onDone: () => setRenaming(false) } : null}
         lasts={lifespan === "persistent" ? "persistent" : null}
         sensitive={sensitiveTag}
-        invites={row ? <InviteControl auth={auth} daemon={daemon} row={row} onWaiting={setShareWaiting} onChanged={invited.reload} /> : null}
+        invites={row && !narrow ? <InviteControl auth={auth} daemon={daemon} row={row} onWaiting={setShareWaiting} onChanged={invited.reload} /> : null}
         remoteLine={row?.kind === "remote" ? <RemoteLine row={row} /> : null}
         switches={
           <>
@@ -768,6 +782,9 @@ export function Session({
           <LoopStatus loop={loop} canStop={!readOnly} onStop={view.stopLoop} />
         </div>
       )}
+
+      {/* Its pods could not wake it: one line under the head, with Try again. */}
+      {notWoken && <NotWokenLine notWoken={notWoken} now={wakeNow} onRetry={marks && row ? () => marks.retry(row) : undefined} />}
 
       {row?.archived && (
         <div className="banner dormant" role="status">
@@ -846,7 +863,8 @@ export function Session({
         detail={view.detail}
         dormant={dormant}
         readOnly={readOnly}
-        parked={parked ? parkedSentence(parked) : null}
+        parked={parked ? parkedSentence(parked) : unwoken?.parked ? notWokenWords(unwoken) : null}
+        notWoken={notWoken !== null}
         error={view.error}
         profile={kind === "team" ? (row?.profile ?? null) : null}
       />
@@ -860,7 +878,7 @@ export function Session({
 
       <div className="stagearea">
         <div className="conversation" ref={column}>
-          <ViewHostContext.Provider value={viewHost}>
+          <ViewHostContext.Provider value={stateHost}>
             <Stream
               key={sessionId}
               seed={sessionId}
@@ -917,6 +935,10 @@ export function Session({
               auth={auth}
               onMove={marks && row ? (agent) => marks.move(row, agent) : undefined}
             />
+          ) : unwoken?.parked ? (
+            <div className="instead">
+              <p>Nothing wakes it again. Everything it did is still here to read.</p>
+            </div>
           ) : readOnly ? (
             <ReadOnly />
           ) : stopped ? (
@@ -991,6 +1013,7 @@ export function Session({
             }
             onOpenMemory={onGo ? () => onGo("memory") : undefined}
             onProfile={onProfile}
+            share={narrow && row && invitesOwner(row) && invited.reach ? { auth, daemon, row, onWaiting: setShareWaiting, onChanged: invited.reload } : null}
             sharing={
               row && invited.reach
                 ? {
@@ -1467,6 +1490,8 @@ interface MoreFacts {
   owner: ReactNode;
   created: ReactNode;
   lastActive: ReactNode;
+  /** Invite and Copy link, where the head has no room for them: the Name row's first actions. */
+  share: ControlAction[];
   /** The profile, or where a session on a computer runs. */
   profile: string | null;
   /** The model the session runs on, where known. */
@@ -1483,7 +1508,10 @@ function sessionRows(c: SessionControls, more: MoreFacts): ControlGroup[] {
       key: "name",
       term: "Name",
       value: c.title,
-      actions: c.onRename ? [{ key: "rename", word: "Rename", line: "The name the session list shows, for everyone who sees it", run: c.onRename }] : [],
+      actions: [
+        ...more.share,
+        ...(c.onRename ? [{ key: "rename", word: "Rename", line: "The name the session list shows, for everyone who sees it", run: c.onRename }] : []),
+      ],
     },
     { key: "owner", term: "Owner", value: more.owner, actions: [] },
   ];
@@ -1728,12 +1756,51 @@ function Here({ members, self }: { members: TranscriptState["presence"]; self: s
   );
 }
 
+/**
+ * A session its pods could not wake (troupe #1459), under the head: what failed, how many
+ * times, when the plane tries next, and Try again, which tries now; a refusal of it is said
+ * beside it.
+ */
+function NotWokenLine({ notWoken, now, onRetry }: { notWoken: NotWoken; now: number; onRetry?: (() => Promise<void>) | undefined }): JSX.Element {
+  const [trying, setTrying] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  const retry = async (): Promise<void> => {
+    if (!onRetry) return;
+    setTrying(true);
+    setRefused(null);
+    try {
+      await onRetry();
+    } catch (e) {
+      setRefused(`It was not tried again: ${errorText(e)}`);
+    } finally {
+      setTrying(false);
+    }
+  };
+  return (
+    <div className="banner error" role="status">
+      <p>
+        {notWokenWords(notWoken, now)}
+        {onRetry && (
+          <>
+            {" · "}
+            <button type="button" className="link" disabled={trying} onClick={() => void retry()}>
+              {trying ? "Trying again" : "Try again"}
+            </button>
+          </>
+        )}
+      </p>
+      {refused && <span className="micro">{refused}</span>}
+    </div>
+  );
+}
+
 function Banners({
   status,
   detail,
   dormant,
   readOnly,
   parked,
+  notWoken,
   error,
   profile,
 }: {
@@ -1741,8 +1808,10 @@ function Banners({
   detail: string | null;
   dormant: boolean;
   readOnly: boolean;
-  /** Why a session parked for its agent is read-only, said in place of the plain read-only line. */
+  /** Why a parked session is read-only (for its agent, or for what its pods could not wake), said in place of the plain read-only line. */
   parked: string | null;
+  /** Its pods could not wake it, which the line under the head says in place of the wait for a place. */
+  notWoken: boolean;
   error: string | null;
   /** The plane profile a team session runs on, which a wait for a place names. */
   profile: string | null;
@@ -1750,7 +1819,7 @@ function Banners({
   return (
     <>
       {/* Woken on a full profile, it waits for a place as a new session does. */}
-      {status === "waiting" && (
+      {status === "waiting" && !notWoken && (
         <div className="banner queued" role="status">
           <p>{profile ? `Waiting for a free place in ${profile}.` : "Waiting for a free place."} It wakes by itself when one frees.</p>
           {detail && <span className="micro">{detail}</span>}
@@ -2666,6 +2735,12 @@ interface BackstageProps {
   onOpenMemory?: (() => void) | undefined;
   /** The page of what the session's plane profile gives a session. */
   onProfile?: ((name: string) => void) | undefined;
+  /**
+   * The owner's Invite and Copy link on a phone, where the head has no room for them: the
+   * first two actions of the card's Name row. Null beside the conversation, where the head
+   * has them, and for somebody who does not own the session.
+   */
+  share: { auth: AuthSession | null; daemon: DaemonClient | null; row: FleetRow; onWaiting: (sentence: string) => void; onChanged: () => void } | null;
   /** Whom it is shared with and how to change it, for the Shared with tab; null where it has no invitations (a session on this computer alone). */
   sharing: {
     invites: Invitee[];
@@ -2826,7 +2901,25 @@ function Backstage(p: BackstageProps): JSX.Element {
     (pane === "memory" && !p.memory) || (pane === "settings" && !team) || (pane === "shared" && !(p.sharing && row)) ? "tasks" : pane;
 
   const owner = ownerWords(row, p.self, p.selfName);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [linkSaid, setLinkSaid] = useState<string | null>(null);
+  const share: ControlAction[] = p.share
+    ? [
+        { key: "invite", word: "Invite", line: "Somebody by name, to follow the session or to steer it", run: () => setInviteOpen(true) },
+        ...(p.share.auth
+          ? [
+              {
+                key: "copy-link",
+                word: linkSaid ?? "Copy link",
+                line: "The session's link in the app, to send with an invitation",
+                run: () => void copySessionLink(p.share!.auth!, p.share!.row).then(setLinkSaid),
+              },
+            ]
+          : []),
+      ]
+    : [];
   const groups = sessionRows(c, {
+    share,
     owner,
     created: <When iso={row?.createdAt ?? isoOf(view.state.startedAt)} />,
     lastActive: <When iso={row?.lastActiveAt ?? null} />,
@@ -2852,6 +2945,17 @@ function Backstage(p: BackstageProps): JSX.Element {
           Close
         </button>
       </div>
+
+      {p.share && (
+        <InviteControl
+          auth={p.share.auth}
+          daemon={p.share.daemon}
+          row={p.share.row}
+          onWaiting={p.share.onWaiting}
+          onChanged={p.share.onChanged}
+          dialog={{ open: inviteOpen, onClose: () => setInviteOpen(false) }}
+        />
+      )}
 
       <div className="decks">
         <section className="deck deck-session" aria-label="This session">

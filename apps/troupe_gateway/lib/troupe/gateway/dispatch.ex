@@ -276,6 +276,9 @@ defmodule Troupe.Gateway.Dispatch do
     "artifact.comment" => :control,
     "artifact.comment.delete" => :control,
     "artifact.comment.edit" => :control,
+    # Its shared state: read as the artifact is, saved by whoever may open it.
+    "artifact.state.get" => :observe,
+    "artifact.state.put" => :control,
     # Finding a person to share one with, which names nobody it does not find.
     "people.search" => :observe,
     "artifact.rollback" => :control,
@@ -374,7 +377,7 @@ defmodule Troupe.Gateway.Dispatch do
   # and after a create, whose session there was no id for before.
   @work ~w(input.send commands.run session.goal.set session.loop.start session.compact)
   @invites ~w(session.invite session.uninvite session.invites session.read_sealed)
-  @forwarded_artifacts ~w(artifact.get artifact.open artifact.read artifact.share artifact.unshare artifact.access.get artifact.access.set profile.teams artifact.comments artifact.comment artifact.comment.delete artifact.comment.edit people.search artifact.rollback artifact.pin artifact.put artifact.transfer view.open editor.open)
+  @forwarded_artifacts ~w(artifact.get artifact.open artifact.read artifact.share artifact.unshare artifact.access.get artifact.access.set profile.teams artifact.comments artifact.comment artifact.comment.delete artifact.comment.edit artifact.state.get artifact.state.put people.search artifact.rollback artifact.pin artifact.put artifact.transfer view.open editor.open)
 
   defp local_only("remote.offer", params, context) do
     cond do

@@ -36,7 +36,7 @@ defmodule Troupe.Worker.ObjectStoreUnreachableTest do
                  activate(%{context | store: unreachable})
       end)
 
-    assert log =~ "could not activate #{context.session_id}"
+    assert log =~ "could not activate #{context.session_id} (other)"
     assert log =~ "object_store_unreachable"
     assert log =~ @endpoint
 
@@ -48,7 +48,9 @@ defmodule Troupe.Worker.ObjectStoreUnreachableTest do
              data: %{
                reason: "object_store_unreachable",
                endpoint: @endpoint,
-               detail: ":econnrefused"
+               detail: ":econnrefused",
+               class: "other",
+               message: "the pod could not reach object storage at " <> @endpoint
              }
            } = Commands.activation_error(reason)
 

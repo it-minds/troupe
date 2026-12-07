@@ -68,6 +68,15 @@ kept for its log:
 kubectl -n troupe-system logs job/troupe-plane-migrate
 ```
 
+With `bao.setup.tokenSecret` set, a second hook Job, `troupe-plane-openbao-setup`, runs
+after the migration: it writes every OpenBao policy and role the new release needs, so a
+grant a release adds is applied by the upgrade, with a line per step (`wrote`, `unchanged`,
+`failed`). Its token lasts a day ([openbao.md §1](openbao.md#1-before-the-plane-starts)):
+make a fresh one into the Secret before you upgrade. A failed step fails the upgrade, the
+old plane goes on serving, and the Job is kept for its log
+(`kubectl -n troupe-system logs job/troupe-plane-openbao-setup`). Without it, the Overview
+says what a release adds and prints the lines to run (§5).
+
 **A migration that rewrites rows.** `artifact_teams` (#1238) makes an artifact's readers a
 set: each artifact that was for one team is that team in the set, and each that was for
 the people of one worker profile is every team granted that profile at the time of the
@@ -119,6 +128,15 @@ worker from before the upgrade sends no memory or CPU until it is replaced. Roll
 the old plane ignores both tables and records nothing; the rows stay until the next upgrade
 sweeps them.
 
+**A migration that adds a column.** `session_activation_error` (#1459) adds
+`sessions.activation_error`: what failed when a pod could not wake the session (`class`,
+`message`, `attempts`, `last_at`, `next_at`), empty until it does; nothing that was there
+changes. The plane then tries such a session again after a wait that doubles up to ten
+minutes, and parks one whose restore was refused or would not decrypt after three tries.
+A new method, `session.retry`, is what a client's Try again calls; a client from before it
+never calls it. Rolled back, the old plane ignores the column and tries a failing session
+on every pass again.
+
 ## 4. What to watch
 
 1. **The rollout.** `kubectl -n troupe-system rollout status deployment/troupe-plane` and
@@ -156,7 +174,8 @@ missing where an administrator looks:
   Overview, and answered by `admin.overview` as `openbao` ([openbao.md](openbao.md)).
   Nothing in it is something the upgrade did; each is a grant the release needs that the
   installation does not yet give, and its lines are the step, run by whoever holds an
-  OpenBao administrator's token.
+  OpenBao administrator's token, or by the setup Job at the next `helm upgrade` where
+  `bao.setup.tokenSecret` is set.
 - **Pod Security levels** are the chart's and the operator's to set (`podSecurity` in the
   values): the chart labels `troupe-system` where it makes the namespace, and the operator
   labels each worker namespace at every pass, one made before the upgrade included, so an

@@ -5,7 +5,9 @@
 // Above the list, what the session published: its artifacts on the plane, from
 // `artifact.list` narrowed to the session, asked again as the session publishes one. The
 // list says each entry's size and when it last changed. A file chosen in it opens to read
-// in a dialog that takes the stage (`FileViewer`), read-only.
+// in a dialog that takes the stage (`FileViewer`), read-only. Under an artifact whose page
+// kept a shared state (troupe #1489), that document: its size, version and who saved it last,
+// opening in the same viewer as JSON.
 //
 // Edit at the viewer's head opens it in the code editor (troupe #1351), a page of its own
 // framed beside the list: served by the plane's artifacts host in a browser, and from the
@@ -24,7 +26,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
 import { ViewBridge, bytes, errorText, uploadConflict } from "@troupe/client";
-import type { Artifact, EditorFile, EditorKey, EditorSaved, FsConflict, FsEntry, OwnPlane, SessionView } from "@troupe/client";
+import type { Artifact, ArtifactState, EditorFile, EditorKey, EditorSaved, FsConflict, FsEntry, FsFile, OwnPlane, SessionView } from "@troupe/client";
 import { copyText } from "../clipboard";
 import { show } from "./Artifacts";
 import { Loading, When } from "./bits";
@@ -79,6 +81,8 @@ export function Files({
   const [entries, setEntries] = useState<FsEntry[]>([]);
   const [viewing, setViewing] = useState<FsEntry | null>(null);
   const [published, setPublished] = useState<Artifact[]>([]);
+  const [states, setStates] = useState<Record<string, ArtifactState>>({});
+  const [stateViewing, setStateViewing] = useState<ArtifactState | null>(null);
   const [publishedAsked, setPublishedAsked] = useState(0);
   const [notOpened, setNotOpened] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -150,7 +154,18 @@ export function Files({
     let live = true;
     const session = view.sessionId;
     artifacts.artifacts({ session_id: session }).then(
-      (l) => live && setPublished(l.artifacts.filter((a) => a.origin?.session_id === session)),
+      (l) => {
+        const mine = l.artifacts.filter((a) => a.origin?.session_id === session);
+        if (!live) return;
+        setPublished(mine);
+        // Each one's shared state, where its page kept one; one that cannot be read is left out.
+        void Promise.all(mine.map((a) => artifacts.artifactState(a.id).catch(() => null))).then((rows) => {
+          if (!live) return;
+          const kept: Record<string, ArtifactState> = {};
+          for (const r of rows) if (r && r.version > 0) kept[r.artifact] = r;
+          setStates(kept);
+        });
+      },
       () => live && setPublished([]),
     );
     return () => {
@@ -300,6 +315,7 @@ export function Files({
                 </a>
                 <span className="fact">version {a.version}</span>
                 <When iso={a.published_at} />
+                {states[a.id] && <StateLine state={states[a.id]!} open={() => setStateViewing(states[a.id]!)} />}
               </li>
             ))}
           </ul>
@@ -388,7 +404,39 @@ export function Files({
           onClose={() => setViewing(null)}
         />
       )}
+      {stateViewing && view && <FileViewer view={stateView(view, stateViewing)} entry={stateEntry(stateViewing)} onClose={() => setStateViewing(null)} />}
     </div>
+  );
+}
+
+/** An artifact's state as the viewer is given it: pretty JSON, under the name the agent finds it by. */
+function stateText(state: ArtifactState): string {
+  return JSON.stringify(state.document, null, 2);
+}
+
+function stateEntry(state: ArtifactState): FsEntry {
+  const path = `.troupe/artifacts/${state.artifact}/state.json`;
+  return { path, name: "state.json", kind: "file", size: new TextEncoder().encode(stateText(state)).length, modified: state.updated_at };
+}
+
+// The viewer reads through its session; for the state it is handed the document instead.
+function stateView(view: SessionView, state: ArtifactState): SessionView {
+  const entry = stateEntry(state);
+  const read = (): Promise<FsFile> => Promise.resolve({ path: entry.path, content: stateText(state), size: entry.size, hash: "" });
+  return Object.assign(Object.create(view) as SessionView, { fsRead: read });
+}
+
+function StateLine({ state, open }: { state: ArtifactState; open: () => void }): JSX.Element {
+  const who = state.updated_by ? state.updated_by.display_name || state.updated_by.subject : null;
+  return (
+    <span className="artifact-state">
+      <button type="button" className="link" onClick={open}>
+        state.json
+      </button>
+      <span className="fact">{bytes(stateEntry(state).size)}</span>
+      <span className="fact">version {state.version}</span>
+      {who && <span className="fact">saved by {who}</span>}
+    </span>
   );
 }
 

@@ -153,6 +153,20 @@ move it to, and `/agent build` moves it to `build` and wakes it; the desktop app
 button for each agent in the composer's place. Anybody else who tries is told that only its
 owner moves it.
 
+## A session that cannot wake
+
+When the platform cannot wake a session on its pod, say because its saved files are missing
+from storage or would not unpack, the session's page says so under its head: *Could not
+wake: its workspace archive is missing from storage. Tried 3 times, next in 4 min.* The
+platform tries again by itself, waiting twice as long after each failure, up to ten minutes
+between tries. **Try again** tries now and starts the wait over; in the terminal the status
+line says the same and `/retry` tries now.
+
+A cause that trying cannot change, files that would not unpack or would not decrypt, parks
+the session after three tries: it is read-only, its history stays readable, and the page
+says what failed. Nothing wakes it again; an administrator sees why in
+`admin.sessions.list`.
+
 ## Private session
 
 A session on your machine sealed under your own key, listed by the

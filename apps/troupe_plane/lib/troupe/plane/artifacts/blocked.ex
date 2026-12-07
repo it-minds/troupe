@@ -314,6 +314,8 @@ defmodule Troupe.Plane.Artifacts.Blocked do
        when is_binary(address) and kind in ~w(stylesheet script image font media frame) do
     case String.trim(address) do
       "//" <> _ -> []
+      # The one script the host serves at its root for every page: the shared state's bridge.
+      "/_bridge.js" when kind == "script" -> []
       "/" <> _ = path -> [{at, @root_relative, path}]
       _other -> []
     end

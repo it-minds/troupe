@@ -627,7 +627,7 @@ defmodule Troupe.Plane.HarnessTest do
       refute_receive {:pushed, "session.activate", _}, 200
     end
 
-    test "a pod that will not take a waking session back leaves it dormant, holding nothing",
+    test "a pod that will not take a waking session back leaves it waiting for its next try, its slot given back",
          context do
       team = team_with_grant("engineering", "dev", name: "engineering", budget_micros: 10_000_000)
       user = person("ada@example.test", ["engineering"])
@@ -640,7 +640,9 @@ defmodule Troupe.Plane.HarnessTest do
 
       session = session!("s-refused", user, team, state: "dormant")
 
-      assert {:error, %{message: "unavailable"}} =
+      # Told it waits, with what failed, rather than left asleep for the next open to try
+      # the same way (#1459).
+      assert {:ok, %{"state" => "pending", "step" => "not_woken", "activation_error" => %{"attempts" => 1}}} =
                Harness.call(
                  "session.open",
                  %{"session_id" => session.id, "mode" => "activate"},
@@ -648,11 +650,11 @@ defmodule Troupe.Plane.HarnessTest do
                )
 
       assert_receive {:pushed, "session.activate", _}, 5_000
-      assert Sessions.get(session.id).state == "dormant"
+      assert %{state: "pending", worker_id: nil} = Sessions.get(session.id)
 
-      # Waking it took a slot and a slice before the pod said no, and a dormant session
-      # holds neither.
-      assert TeamBudget.inspect_state(team).reserved_micros == 0
+      # Waking it took a slot and a slice before the pod said no: the slot goes back, and the
+      # slice stays with a session that waits, as a waiting session holds it.
+      assert TeamBudget.inspect_state(team).reserved_micros > 0
       assert Map.get(placement("dev").capacities, pod, 0) == 0
     end
 

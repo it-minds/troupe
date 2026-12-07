@@ -224,6 +224,11 @@ export function MemberView({ name }: { name: string }): JSX.Element {
         {(view) => (
           <div className="member-view">
             <p className="note">What a session on {name} is given, as the plane answers a member's app: read here, changed in the profile and its bundle.</p>
+            {view.source === "resource" && (
+              <p className="note">
+                {name} is read from the cluster: it was applied there directly and the plane keeps no row for it. Its rules, model and reach are its resource's; its channel, its room and its budget ceiling are not kept.
+              </p>
+            )}
             <div className="scroll">
               <table>
                 <caption>Agents</caption>
