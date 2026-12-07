@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -201,6 +201,21 @@ describe("the notes check", () => {
       assert.match(run.stderr, /docs\/releases\/0\.54\.0-beta\.md is not there/);
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("the inline Markdown of every release so far", () => {
+  // Every title, summary, headline and detail of docs/releases/*.md as it stood at 0.60.0-beta,
+  // with the pieces the reader made of it then: the reader that walks the text by hand
+  // makes the same pieces of each.
+  const fixture = resolve(dirname(fileURLToPath(import.meta.url)), "fixtures/release-inline-parts.json");
+  const releases = JSON.parse(readFileSync(fixture, "utf8")) as Record<string, Record<string, unknown>>;
+
+  it("is read into the same pieces", () => {
+    assert.ok(Object.keys(releases).length >= 10);
+    for (const [file, texts] of Object.entries(releases)) {
+      for (const [text, parts] of Object.entries(texts)) assert.deepEqual(inlineParts(text), parts, `${file}: ${text}`);
     }
   });
 });

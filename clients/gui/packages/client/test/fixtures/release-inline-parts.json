@@ -1,0 +1,3002 @@
+{
+  "0.52.0-beta.md": {
+    "The backstage, triggers of your own, signed webhooks": [
+      {
+        "kind": "text",
+        "text": "The backstage, triggers of your own, signed webhooks"
+      }
+    ],
+    "A session's backstage opens in one press, a member puts a prompt of their own on a schedule, and a webhook trigger checks its sender's signature.": [
+      {
+        "kind": "text",
+        "text": "A session's backstage opens in one press, a member puts a prompt of their own on a schedule, and a webhook trigger checks its sender's signature."
+      }
+    ],
+    "A member puts a prompt of their own on a schedule": [
+      {
+        "kind": "text",
+        "text": "A member puts a prompt of their own on a schedule"
+      }
+    ],
+    "**New** and **Edit** on *Your triggers* in the desktop app and the console, `/trigger new` and `/trigger edit` in the terminal. A trigger of your own runs under your own sponsored principal, its runs wait for review, and you keep five per team.": [
+      {
+        "kind": "strong",
+        "text": "New"
+      },
+      {
+        "kind": "text",
+        "text": " and "
+      },
+      {
+        "kind": "strong",
+        "text": "Edit"
+      },
+      {
+        "kind": "text",
+        "text": " on "
+      },
+      {
+        "kind": "em",
+        "text": "Your triggers"
+      },
+      {
+        "kind": "text",
+        "text": " in the desktop app and the console, "
+      },
+      {
+        "kind": "code",
+        "text": "/trigger new"
+      },
+      {
+        "kind": "text",
+        "text": " and "
+      },
+      {
+        "kind": "code",
+        "text": "/trigger edit"
+      },
+      {
+        "kind": "text",
+        "text": " in the terminal. A trigger of your own runs under your own sponsored principal, its runs wait for review, and you keep five per team."
+      }
+    ],
+    "A webhook trigger accepts its sender's signature": [
+      {
+        "kind": "text",
+        "text": "A webhook trigger accepts its sender's signature"
+      }
+    ],
+    "`hmac_sha256_hex`, `standard_webhooks` and `slack_v0`, beside or instead of the bearer key, so Linear, Slack and Standard Webhooks senders post to the trigger's URL without a relay. The console's webhook form offers the schemes.": [
+      {
+        "kind": "code",
+        "text": "hmac_sha256_hex"
+      },
+      {
+        "kind": "text",
+        "text": ", "
+      },
+      {
+        "kind": "code",
+        "text": "standard_webhooks"
+      },
+      {
+        "kind": "text",
+        "text": " and "
+      },
+      {
+        "kind": "code",
+        "text": "slack_v0"
+      },
+      {
+        "kind": "text",
+        "text": ", beside or instead of the bearer key, so Linear, Slack and Standard Webhooks senders post to the trigger's URL without a relay. The console's webhook form offers the schemes."
+      }
+    ],
+    "The terminal's `/agent` moves a parked session": [
+      {
+        "kind": "text",
+        "text": "The terminal's "
+      },
+      {
+        "kind": "code",
+        "text": "/agent"
+      },
+      {
+        "kind": "text",
+        "text": " moves a parked session"
+      }
+    ],
+    "On a session parked because its agent is gone, `/agent` names the agents it may move to, and `/agent NAME` moves it and wakes it.": [
+      {
+        "kind": "text",
+        "text": "On a session parked because its agent is gone, "
+      },
+      {
+        "kind": "code",
+        "text": "/agent"
+      },
+      {
+        "kind": "text",
+        "text": " names the agents it may move to, and "
+      },
+      {
+        "kind": "code",
+        "text": "/agent NAME"
+      },
+      {
+        "kind": "text",
+        "text": " moves it and wakes it."
+      }
+    ],
+    "The session's backstage is one press away and grows to half the window": [
+      {
+        "kind": "text",
+        "text": "The session's backstage is one press away and grows to half the window"
+      }
+    ],
+    "The head's `⋯` opens the backstage itself, with what the menu held as a card at its top: each fact and the action that changes it on one row. Drag its edge out to half the stage and the card and the panes stand side by side. On a phone it stays a sheet.": [
+      {
+        "kind": "text",
+        "text": "The head's "
+      },
+      {
+        "kind": "code",
+        "text": "⋯"
+      },
+      {
+        "kind": "text",
+        "text": " opens the backstage itself, with what the menu held as a card at its top: each fact and the action that changes it on one row. Drag its edge out to half the stage and the card and the panes stand side by side. On a phone it stays a sheet."
+      }
+    ],
+    "A session is `active` only once its pod has it": [
+      {
+        "kind": "text",
+        "text": "A session is "
+      },
+      {
+        "kind": "code",
+        "text": "active"
+      },
+      {
+        "kind": "text",
+        "text": " only once its pod has it"
+      }
+    ],
+    "While the pod starts the session the row stays `pending` and the apps say \"the pod is starting the session\", where a cold pod used to answer `not_found`.": [
+      {
+        "kind": "text",
+        "text": "While the pod starts the session the row stays "
+      },
+      {
+        "kind": "code",
+        "text": "pending"
+      },
+      {
+        "kind": "text",
+        "text": " and the apps say \"the pod is starting the session\", where a cold pod used to answer "
+      },
+      {
+        "kind": "code",
+        "text": "not_found"
+      },
+      {
+        "kind": "text",
+        "text": "."
+      }
+    ],
+    "The session list is not drawn again when this computer's daemon links": [
+      {
+        "kind": "text",
+        "text": "The session list is not drawn again when this computer's daemon links"
+      }
+    ],
+    "A row's open menu survives the link.": [
+      {
+        "kind": "text",
+        "text": "A row's open menu survives the link."
+      }
+    ],
+    "A session parked for its agent before it ever ran keeps its prompt": [
+      {
+        "kind": "text",
+        "text": "A session parked for its agent before it ever ran keeps its prompt"
+      }
+    ],
+    "Its first start after a move sends it, and the parked banner says the prompt is still there.": [
+      {
+        "kind": "text",
+        "text": "Its first start after a move sends it, and the parked banner says the prompt is still there."
+      }
+    ],
+    "One migration, `trigger_signatures`": [
+      {
+        "kind": "text",
+        "text": "One migration, "
+      },
+      {
+        "kind": "code",
+        "text": "trigger_signatures"
+      }
+    ],
+    "Additive: five columns on triggers, and `helm rollback` keeps working. No CRD change.": [
+      {
+        "kind": "text",
+        "text": "Additive: five columns on triggers, and "
+      },
+      {
+        "kind": "code",
+        "text": "helm rollback"
+      },
+      {
+        "kind": "text",
+        "text": " keeps working. No CRD change."
+      }
+    ],
+    "A new OpenBao grant, `troupe-plane-trigger-signatures`": [
+      {
+        "kind": "text",
+        "text": "A new OpenBao grant, "
+      },
+      {
+        "kind": "code",
+        "text": "troupe-plane-trigger-signatures"
+      }
+    ],
+    "For the plane's transit HMAC keys; `docs/admin/openbao.md` has it, and the chart's kind overlay and plane-light's entrypoint write it. A plane-light install from before keeps its old plane token and lacks the grant until the token file is recreated.": [
+      {
+        "kind": "text",
+        "text": "For the plane's transit HMAC keys; "
+      },
+      {
+        "kind": "code",
+        "text": "docs/admin/openbao.md"
+      },
+      {
+        "kind": "text",
+        "text": " has it, and the chart's kind overlay and plane-light's entrypoint write it. A plane-light install from before keeps its old plane token and lacks the grant until the token file is recreated."
+      }
+    ],
+    "Upgrade the clients with the plane": [
+      {
+        "kind": "text",
+        "text": "Upgrade the clients with the plane"
+      }
+    ],
+    "A client of the release before treats a `pod_starting` wait as a plain wait and shows no form for a trigger of your own.": [
+      {
+        "kind": "text",
+        "text": "A client of the release before treats a "
+      },
+      {
+        "kind": "code",
+        "text": "pod_starting"
+      },
+      {
+        "kind": "text",
+        "text": " wait as a plain wait and shows no form for a trigger of your own."
+      }
+    ]
+  },
+  "0.53.0-beta.md": {
+    "News from your organisation, and what is new in each release": [
+      {
+        "kind": "text",
+        "text": "News from your organisation, and what is new in each release"
+      }
+    ],
+    "An administrator tells everybody something in the app, each release says what it carries where you can read it, and you choose what Troupe tells you of.": [
+      {
+        "kind": "text",
+        "text": "An administrator tells everybody something in the app, each release says what it carries where you can read it, and you choose what Troupe tells you of."
+      }
+    ],
+    "News from your organisation": [
+      {
+        "kind": "text",
+        "text": "News from your organisation"
+      }
+    ],
+    "A platform admin writes a message in the console, under **News**, with a time it shows from and a time it is retired at. It appears as a card in the desktop app, or over it where it is marked important, and you put it away when you have read it: it stays away on your other machines.": [
+      {
+        "kind": "text",
+        "text": "A platform admin writes a message in the console, under "
+      },
+      {
+        "kind": "strong",
+        "text": "News"
+      },
+      {
+        "kind": "text",
+        "text": ", with a time it shows from and a time it is retired at. It appears as a card in the desktop app, or over it where it is marked important, and you put it away when you have read it: it stays away on your other machines."
+      }
+    ],
+    "What's new, in the app": [
+      {
+        "kind": "text",
+        "text": "What's new, in the app"
+      }
+    ],
+    "After an update the desktop app and the console say so once, and open the release's notes: every entry under a tag, the tags as chips to filter by, the releases before it one press away. The version in the launcher's footer and in the console's opens them again. The notes are a file per release in the repository, `docs/releases/<version>.md`, and the release page's text.": [
+      {
+        "kind": "text",
+        "text": "After an update the desktop app and the console say so once, and open the release's notes: every entry under a tag, the tags as chips to filter by, the releases before it one press away. The version in the launcher's footer and in the console's opens them again. The notes are a file per release in the repository, "
+      },
+      {
+        "kind": "code",
+        "text": "docs/releases/<version>.md"
+      },
+      {
+        "kind": "text",
+        "text": ", and the release page's text."
+      }
+    ],
+    "You choose what you are told of, an event at a time": [
+      {
+        "kind": "text",
+        "text": "You choose what you are told of, an event at a time"
+      }
+    ],
+    "A Notifications page in the desktop app: waiting for you, a turn finished or failed, a loop stopped, a trigger's run ended, a run failed. The choice is kept with your account, so it is the same on each of your machines.": [
+      {
+        "kind": "text",
+        "text": "A Notifications page in the desktop app: waiting for you, a turn finished or failed, a loop stopped, a trigger's run ended, a run failed. The choice is kept with your account, so it is the same on each of your machines."
+      }
+    ],
+    "A tool that returns outside text has its result said so to the model": [
+      {
+        "kind": "text",
+        "text": "A tool that returns outside text has its result said so to the model"
+      }
+    ],
+    "A web page, a ticket or a search result reaches the model behind one fixed line saying it is data and not an instruction. `web_fetch` is always marked; an MCP server's tools are marked with `returns: outside_text` in a bundle, `config.yaml` or `mcp.json`.": [
+      {
+        "kind": "text",
+        "text": "A web page, a ticket or a search result reaches the model behind one fixed line saying it is data and not an instruction. "
+      },
+      {
+        "kind": "code",
+        "text": "web_fetch"
+      },
+      {
+        "kind": "text",
+        "text": " is always marked; an MCP server's tools are marked with "
+      },
+      {
+        "kind": "code",
+        "text": "returns: outside_text"
+      },
+      {
+        "kind": "text",
+        "text": " in a bundle, "
+      },
+      {
+        "kind": "code",
+        "text": "config.yaml"
+      },
+      {
+        "kind": "text",
+        "text": " or "
+      },
+      {
+        "kind": "code",
+        "text": "mcp.json"
+      },
+      {
+        "kind": "text",
+        "text": "."
+      }
+    ],
+    "Two migrations, `notification_preferences` and `news`": [
+      {
+        "kind": "text",
+        "text": "Two migrations, "
+      },
+      {
+        "kind": "code",
+        "text": "notification_preferences"
+      },
+      {
+        "kind": "text",
+        "text": " and "
+      },
+      {
+        "kind": "code",
+        "text": "news"
+      }
+    ],
+    "Both additive: three new tables and their indexes, and `helm rollback` leaves them unused. No CRD change, no new grant.": [
+      {
+        "kind": "text",
+        "text": "Both additive: three new tables and their indexes, and "
+      },
+      {
+        "kind": "code",
+        "text": "helm rollback"
+      },
+      {
+        "kind": "text",
+        "text": " leaves them unused. No CRD change, no new grant."
+      }
+    ],
+    "Upgrade the clients with the plane, in either order": [
+      {
+        "kind": "text",
+        "text": "Upgrade the clients with the plane, in either order"
+      }
+    ],
+    "A client of the release before is unchanged, and this release's clients ask an older plane for neither news nor notification choices.": [
+      {
+        "kind": "text",
+        "text": "A client of the release before is unchanged, and this release's clients ask an older plane for neither news nor notification choices."
+      }
+    ],
+    "Every agent's system prompt gains a fixed `# Outside text` section": [
+      {
+        "kind": "text",
+        "text": "Every agent's system prompt gains a fixed "
+      },
+      {
+        "kind": "code",
+        "text": "# Outside text"
+      },
+      {
+        "kind": "text",
+        "text": " section"
+      }
+    ],
+    "About 470 bytes on every session's first request.": [
+      {
+        "kind": "text",
+        "text": "About 470 bytes on every session's first request."
+      }
+    ]
+  },
+  "0.54.0-beta.md": {
+    "Your platform tells you itself, a rerun on request, and web apps as artifacts": [
+      {
+        "kind": "text",
+        "text": "Your platform tells you itself, a rerun on request, and web apps as artifacts"
+      }
+    ],
+    "The platform sends every notification itself and records whether it reached you, the agent raises a rerun card when you ask, a React app can be an artifact, and the question of a plugin system is decided.": [
+      {
+        "kind": "text",
+        "text": "The platform sends every notification itself and records whether it reached you, the agent raises a rerun card when you ask, a React app can be an artifact, and the question of a plugin system is decided."
+      }
+    ],
+    "Your platform tells you itself": [
+      {
+        "kind": "text",
+        "text": "Your platform tells you itself"
+      }
+    ],
+    "When a session of yours on the platform waits for you, finishes a turn or stops a loop, the platform says so, in every app you have open and, where Web Push is on, in your browser with the app closed. An app that happens to be reading the session no longer says it a second time.": [
+      {
+        "kind": "text",
+        "text": "When a session of yours on the platform waits for you, finishes a turn or stops a loop, the platform says so, in every app you have open and, where Web Push is on, in your browser with the app closed. An app that happens to be reading the session no longer says it a second time."
+      }
+    ],
+    "Notifications lists what your platform sent you": [
+      {
+        "kind": "text",
+        "text": "Notifications lists what your platform sent you"
+      }
+    ],
+    "and whether it reached you: told, not told and why, or gone where a browser stopped taking push. Nobody else reads the list, an administrator included.": [
+      {
+        "kind": "text",
+        "text": "and whether it reached you: told, not told and why, or gone where a browser stopped taking push. Nobody else reads the list, an administrator included."
+      }
+    ],
+    "Ask the agent to put a report on a schedule": [
+      {
+        "kind": "text",
+        "text": "Ask the agent to put a report on a schedule"
+      }
+    ],
+    "In a session on the platform, \"run this every Monday\" raises the rerun card for you to turn on, edit or decline; the agent schedules nothing itself. Where nothing could be turned on, it tells you why.": [
+      {
+        "kind": "text",
+        "text": "In a session on the platform, \"run this every Monday\" raises the rerun card for you to turn on, edit or decline; the agent schedules nothing itself. Where nothing could be turned on, it tells you why."
+      }
+    ],
+    "A web app as an artifact": [
+      {
+        "kind": "text",
+        "text": "A web app as an artifact"
+      }
+    ],
+    "An agent can build a React app (components, styles, fonts) in its session and publish it as an artifact: Troupe ships the skill `web-app-artifact`, a pinned template with `react`, `react-dom` and `esbuild` and the build settings the artifacts host lets through. Nothing is built in your browser and the page fetches no package when it opens.": [
+      {
+        "kind": "text",
+        "text": "An agent can build a React app (components, styles, fonts) in its session and publish it as an artifact: Troupe ships the skill "
+      },
+      {
+        "kind": "code",
+        "text": "web-app-artifact"
+      },
+      {
+        "kind": "text",
+        "text": ", a pinned template with "
+      },
+      {
+        "kind": "code",
+        "text": "react"
+      },
+      {
+        "kind": "text",
+        "text": ", "
+      },
+      {
+        "kind": "code",
+        "text": "react-dom"
+      },
+      {
+        "kind": "text",
+        "text": " and "
+      },
+      {
+        "kind": "code",
+        "text": "esbuild"
+      },
+      {
+        "kind": "text",
+        "text": " and the build settings the artifacts host lets through. Nothing is built in your browser and the page fetches no package when it opens."
+      }
+    ],
+    "The console says whether a session was offered a rerun": [
+      {
+        "kind": "text",
+        "text": "The console says whether a session was offered a rerun"
+      }
+    ],
+    "When, and what was answered, on its Sessions page and in `admin.sessions.list`.": [
+      {
+        "kind": "text",
+        "text": "When, and what was answered, on its Sessions page and in "
+      },
+      {
+        "kind": "code",
+        "text": "admin.sessions.list"
+      },
+      {
+        "kind": "text",
+        "text": "."
+      }
+    ],
+    "No public plugin boundary before 1.0": [
+      {
+        "kind": "text",
+        "text": "No public plugin boundary before 1.0"
+      }
+    ],
+    "Every extension seam is an internal behaviour with a named failure policy; chat tools are reached through one webhook channel (coming in #1346), never through code written for a tool. What reopens it and what a future boundary must keep are written down in the decision log.": [
+      {
+        "kind": "text",
+        "text": "Every extension seam is an internal behaviour with a named failure policy; chat tools are reached through one webhook channel (coming in #1346), never through code written for a tool. What reopens it and what a future boundary must keep are written down in the decision log."
+      }
+    ],
+    "A session asked once about a rerun is asked again where its answer left it open": [
+      {
+        "kind": "text",
+        "text": "A session asked once about a rerun is asked again where its answer left it open"
+      }
+    ],
+    "After \"Not now\", when the report is published next; after a yes that only handed over a file to commit, once the platform holds its own triggers. Where a publish leads to no card, a line in the chat says why.": [
+      {
+        "kind": "text",
+        "text": "After \"Not now\", when the report is published next; after a yes that only handed over a file to commit, once the platform holds its own triggers. Where a publish leads to no card, a line in the chat says why."
+      }
+    ],
+    "One migration, `notification_deliveries`": [
+      {
+        "kind": "text",
+        "text": "One migration, "
+      },
+      {
+        "kind": "code",
+        "text": "notification_deliveries"
+      }
+    ],
+    "Additive, a new table; `helm rollback` leaves it unused. No CRD change, no new grant.": [
+      {
+        "kind": "text",
+        "text": "Additive, a new table; "
+      },
+      {
+        "kind": "code",
+        "text": "helm rollback"
+      },
+      {
+        "kind": "text",
+        "text": " leaves it unused. No CRD change, no new grant."
+      }
+    ],
+    "Upgrade the pods with the plane": [
+      {
+        "kind": "text",
+        "text": "Upgrade the pods with the plane"
+      }
+    ],
+    "A pod from the release before sends the plane no session events, while this release's clients leave a platform session's news to the plane: until the worker pods are on this release, nobody is told that such a session waits.": [
+      {
+        "kind": "text",
+        "text": "A pod from the release before sends the plane no session events, while this release's clients leave a platform session's news to the plane: until the worker pods are on this release, nobody is told that such a session waits."
+      }
+    ],
+    "The `web-app-artifact` skill on a pod": [
+      {
+        "kind": "text",
+        "text": "The "
+      },
+      {
+        "kind": "code",
+        "text": "web-app-artifact"
+      },
+      {
+        "kind": "text",
+        "text": " skill on a pod"
+      }
+    ],
+    "is offered once the profile runs an image of its own with `node` and `npm` and has `registry.npmjs.org` (or your mirror) in its egress; until then sessions there are not offered it and their prompt says nothing of it.": [
+      {
+        "kind": "text",
+        "text": "is offered once the profile runs an image of its own with "
+      },
+      {
+        "kind": "code",
+        "text": "node"
+      },
+      {
+        "kind": "text",
+        "text": " and "
+      },
+      {
+        "kind": "code",
+        "text": "npm"
+      },
+      {
+        "kind": "text",
+        "text": " and has "
+      },
+      {
+        "kind": "code",
+        "text": "registry.npmjs.org"
+      },
+      {
+        "kind": "text",
+        "text": " (or your mirror) in its egress; until then sessions there are not offered it and their prompt says nothing of it."
+      }
+    ],
+    "The schema gains": [
+      {
+        "kind": "text",
+        "text": "The schema gains"
+      }
+    ],
+    "`me.notifications.deliveries`, `instance` on `me.notifications.set`, the watch's `notifications.event`, the control channel's `session.lifecycle` and `session.proposal.record`, the tool `propose_rerun`, and `proposals` on `admin.sessions.list` rows.": [
+      {
+        "kind": "code",
+        "text": "me.notifications.deliveries"
+      },
+      {
+        "kind": "text",
+        "text": ", "
+      },
+      {
+        "kind": "code",
+        "text": "instance"
+      },
+      {
+        "kind": "text",
+        "text": " on "
+      },
+      {
+        "kind": "code",
+        "text": "me.notifications.set"
+      },
+      {
+        "kind": "text",
+        "text": ", the watch's "
+      },
+      {
+        "kind": "code",
+        "text": "notifications.event"
+      },
+      {
+        "kind": "text",
+        "text": ", the control channel's "
+      },
+      {
+        "kind": "code",
+        "text": "session.lifecycle"
+      },
+      {
+        "kind": "text",
+        "text": " and "
+      },
+      {
+        "kind": "code",
+        "text": "session.proposal.record"
+      },
+      {
+        "kind": "text",
+        "text": ", the tool "
+      },
+      {
+        "kind": "code",
+        "text": "propose_rerun"
+      },
+      {
+        "kind": "text",
+        "text": ", and "
+      },
+      {
+        "kind": "code",
+        "text": "proposals"
+      },
+      {
+        "kind": "text",
+        "text": " on "
+      },
+      {
+        "kind": "code",
+        "text": "admin.sessions.list"
+      },
+      {
+        "kind": "text",
+        "text": " rows."
+      }
+    ]
+  },
+  "0.55.0-beta.md": {
+    "Chat tools reached through one webhook channel, and a webhook of your own": [
+      {
+        "kind": "text",
+        "text": "Chat tools reached through one webhook channel, and a webhook of your own"
+      }
+    ],
+    "An administrator points the platform at Microsoft Teams, Slack, Rocket.Chat or a relay with a URL and a preset, nothing per tool installed; a person adds a webhook of their own and chooses a channel per event; an administrator calls one of a profile's MCP tools as the profile and sees each step; a session's backstage counts the tools and skills it used; and four defects from the release before are fixed.": [
+      {
+        "kind": "text",
+        "text": "An administrator points the platform at Microsoft Teams, Slack, Rocket.Chat or a relay with a URL and a preset, nothing per tool installed; a person adds a webhook of their own and chooses a channel per event; an administrator calls one of a profile's MCP tools as the profile and sees each step; a session's backstage counts the tools and skills it used; and four defects from the release before are fixed."
+      }
+    ],
+    "A webhook notification channel": [
+      {
+        "kind": "text",
+        "text": "A webhook notification channel"
+      }
+    ],
+    "An administrator makes one under Configure → Integrations (or with `admin.notification.channel.put`) from a URL and a preset: Microsoft Teams (Workflows, an Adaptive Card), Slack, Rocket.Chat, or the plain `troupe` form for a relay. A preset is a JSON template with placeholders for the event's lifecycle fields and nothing else; a copy can be edited into a template of the channel's own, checked at save. Every post is signed with Standard Webhooks headers under a key minted for the channel and shown once. Swapping the chat tool is a change of URL and preset.": [
+      {
+        "kind": "text",
+        "text": "An administrator makes one under Configure → Integrations (or with "
+      },
+      {
+        "kind": "code",
+        "text": "admin.notification.channel.put"
+      },
+      {
+        "kind": "text",
+        "text": ") from a URL and a preset: Microsoft Teams (Workflows, an Adaptive Card), Slack, Rocket.Chat, or the plain "
+      },
+      {
+        "kind": "code",
+        "text": "troupe"
+      },
+      {
+        "kind": "text",
+        "text": " form for a relay. A preset is a JSON template with placeholders for the event's lifecycle fields and nothing else; a copy can be edited into a template of the channel's own, checked at save. Every post is signed with Standard Webhooks headers under a key minted for the channel and shown once. Swapping the chat tool is a change of URL and preset."
+      }
+    ],
+    "A chat channel is chosen event by event": [
+      {
+        "kind": "text",
+        "text": "A chat channel is chosen event by event"
+      }
+    ],
+    "On Notifications a person turns a channel the administrator made on for the events they want, enters the handle it names them by, and sends themselves a test; a channel whose URL answers 404 or 410 on every attempt is shown gone until it is given a new one.": [
+      {
+        "kind": "text",
+        "text": "On Notifications a person turns a channel the administrator made on for the events they want, enters the handle it names them by, and sends themselves a test; a channel whose URL answers 404 or 410 on every attempt is shown gone until it is given a new one."
+      }
+    ],
+    "A gitops plane reads notification channels": [
+      {
+        "kind": "text",
+        "text": "A gitops plane reads notification channels"
+      }
+    ],
+    "from `NotificationChannel` resources in its repository; the URL and the signing key are set on the plane, never written in the repository.": [
+      {
+        "kind": "text",
+        "text": "from "
+      },
+      {
+        "kind": "code",
+        "text": "NotificationChannel"
+      },
+      {
+        "kind": "text",
+        "text": " resources in its repository; the URL and the signing key are set on the plane, never written in the repository."
+      }
+    ],
+    "A webhook of your own": [
+      {
+        "kind": "text",
+        "text": "A webhook of your own"
+      }
+    ],
+    "On Notifications you add up to three webhooks of your own, such as a Slack, Teams or Rocket.Chat incoming webhook to a direct message with yourself, pick a preset, and choose per event what is posted there. Its signing key is shown once, and nobody else, an administrator included, sees it or its address.": [
+      {
+        "kind": "text",
+        "text": "On Notifications you add up to three webhooks of your own, such as a Slack, Teams or Rocket.Chat incoming webhook to a direct message with yourself, pick a preset, and choose per event what is posted there. Its signing key is shown once, and nobody else, an administrator included, sees it or its address."
+      }
+    ],
+    "The terminal's `/notifications`": [
+      {
+        "kind": "text",
+        "text": "The terminal's "
+      },
+      {
+        "kind": "code",
+        "text": "/notifications"
+      }
+    ],
+    "shows your choices per channel, read-only, and says where to change them.": [
+      {
+        "kind": "text",
+        "text": "shows your choices per channel, read-only, and says where to change them."
+      }
+    ],
+    "Call a profile's MCP tool as the profile": [
+      {
+        "kind": "text",
+        "text": "Call a profile's MCP tool as the profile"
+      }
+    ],
+    "On a profile's page in the console, under *Call a tool*, a platform administrator picks one of the profile's servers and tools, fills the arguments from the tool's input schema, and a pod of the profile makes the call the way a session would. Each step is listed with its time and outcome: the credential (the token's claims, never the token), the connection, `tools/list` and `tools/call`; the first failure stops the list and names the step. The answer is shown and kept nowhere. The same as `admin.mcp.call`.": [
+      {
+        "kind": "text",
+        "text": "On a profile's page in the console, under "
+      },
+      {
+        "kind": "em",
+        "text": "Call a tool"
+      },
+      {
+        "kind": "text",
+        "text": ", a platform administrator picks one of the profile's servers and tools, fills the arguments from the tool's input schema, and a pod of the profile makes the call the way a session would. Each step is listed with its time and outcome: the credential (the token's claims, never the token), the connection, "
+      },
+      {
+        "kind": "code",
+        "text": "tools/list"
+      },
+      {
+        "kind": "text",
+        "text": " and "
+      },
+      {
+        "kind": "code",
+        "text": "tools/call"
+      },
+      {
+        "kind": "text",
+        "text": "; the first failure stops the list and names the step. The answer is shown and kept nowhere. The same as "
+      },
+      {
+        "kind": "code",
+        "text": "admin.mcp.call"
+      },
+      {
+        "kind": "text",
+        "text": "."
+      }
+    ],
+    "A test call of a tool its server does not mark read-only": [
+      {
+        "kind": "text",
+        "text": "A test call of a tool its server does not mark read-only"
+      }
+    ],
+    "waits for the tool's name to be typed. Every test call is audited as `mcp.call` with the profile, server, tool and outcome, never its arguments or answer.": [
+      {
+        "kind": "text",
+        "text": "waits for the tool's name to be typed. Every test call is audited as "
+      },
+      {
+        "kind": "code",
+        "text": "mcp.call"
+      },
+      {
+        "kind": "text",
+        "text": " with the profile, server, tool and outcome, never its arguments or answer."
+      }
+    ],
+    "A Tools pane in a session's backstage": [
+      {
+        "kind": "text",
+        "text": "A Tools pane in a session's backstage"
+      }
+    ],
+    "In the desktop app, beside Tasks and Files, it lists each tool the session's agents called and each skill they read, with how many times and how many failed, most calls first, an MCP server's tools under its name. The counts are the whole session's and its sub-agents', the same whether you followed from the first turn, opened it late or from its summary.": [
+      {
+        "kind": "text",
+        "text": "In the desktop app, beside Tasks and Files, it lists each tool the session's agents called and each skill they read, with how many times and how many failed, most calls first, an MCP server's tools under its name. The counts are the whole session's and its sub-agents', the same whether you followed from the first turn, opened it late or from its summary."
+      }
+    ],
+    "What your platform sent you": [
+      {
+        "kind": "text",
+        "text": "What your platform sent you"
+      }
+    ],
+    "lists deliveries by the channel each went to.": [
+      {
+        "kind": "text",
+        "text": "lists deliveries by the channel each went to."
+      }
+    ],
+    "In *Call a tool* on a profile's page,": [
+      {
+        "kind": "text",
+        "text": "In "
+      },
+      {
+        "kind": "em",
+        "text": "Call a tool"
+      },
+      {
+        "kind": "text",
+        "text": " on a profile's page,"
+      }
+    ],
+    "each tool is listed by its name, with what the server says of it on hover, so the list lines up and nothing moves as one is chosen.": [
+      {
+        "kind": "text",
+        "text": "each tool is listed by its name, with what the server says of it on hover, so the list lines up and nothing moves as one is chosen."
+      }
+    ],
+    "Web Push browsers live on Notifications,": [
+      {
+        "kind": "text",
+        "text": "Web Push browsers live on Notifications,"
+      }
+    ],
+    "under *With the app closed*: each can be named and removed, and a removed browser is told nothing more. Your triggers no longer has the switch.": [
+      {
+        "kind": "text",
+        "text": "under "
+      },
+      {
+        "kind": "em",
+        "text": "With the app closed"
+      },
+      {
+        "kind": "text",
+        "text": ": each can be named and removed, and a removed browser is told nothing more. Your triggers no longer has the switch."
+      }
+    ],
+    "A page that references its own files from the site's root is named at publish": [
+      {
+        "kind": "text",
+        "text": "A page that references its own files from the site's root is named at publish"
+      }
+    ],
+    "A bundler's default build writes `/assets/app.js`; an artifact is served under its own address, so the file was not found and the page opened blank after a clean publish. The publish now names each such path and the address to write (`./assets/app.js`), and the artifact's page lists it.": [
+      {
+        "kind": "text",
+        "text": "A bundler's default build writes "
+      },
+      {
+        "kind": "code",
+        "text": "/assets/app.js"
+      },
+      {
+        "kind": "text",
+        "text": "; an artifact is served under its own address, so the file was not found and the page opened blank after a clean publish. The publish now names each such path and the address to write ("
+      },
+      {
+        "kind": "code",
+        "text": "./assets/app.js"
+      },
+      {
+        "kind": "text",
+        "text": "), and the artifact's page lists it."
+      }
+    ],
+    "A bundle agent may name `publish_artifact` or `propose_rerun`": [
+      {
+        "kind": "text",
+        "text": "A bundle agent may name "
+      },
+      {
+        "kind": "code",
+        "text": "publish_artifact"
+      },
+      {
+        "kind": "text",
+        "text": " or "
+      },
+      {
+        "kind": "code",
+        "text": "propose_rerun"
+      }
+    ],
+    "The bundle check knows the tools a host offers only where it can, so an agent listing either is no longer flagged as naming an unknown tool.": [
+      {
+        "kind": "text",
+        "text": "The bundle check knows the tools a host offers only where it can, so an agent listing either is no longer flagged as naming an unknown tool."
+      }
+    ],
+    "An MCP tool's result is cut at `tool_output_limit`": [
+      {
+        "kind": "text",
+        "text": "An MCP tool's result is cut at "
+      },
+      {
+        "kind": "code",
+        "text": "tool_output_limit"
+      }
+    ],
+    "like every other tool's, the rest behind `read_output`, instead of reaching the model whole; a tool a client offers to a pod's session the same.": [
+      {
+        "kind": "text",
+        "text": "like every other tool's, the rest behind "
+      },
+      {
+        "kind": "code",
+        "text": "read_output"
+      },
+      {
+        "kind": "text",
+        "text": ", instead of reaching the model whole; a tool a client offers to a pod's session the same."
+      }
+    ],
+    "Your own MCP server marked `returns: outside_text` is wrapped on a pod too": [
+      {
+        "kind": "text",
+        "text": "Your own MCP server marked "
+      },
+      {
+        "kind": "code",
+        "text": "returns: outside_text"
+      },
+      {
+        "kind": "text",
+        "text": " is wrapped on a pod too"
+      }
+    ],
+    "Its results are put behind the same line on a team's pod as on your own computer, and the desktop app's Tools and skills and the TUI's `/mcp add --outside-text` set the marking.": [
+      {
+        "kind": "text",
+        "text": "Its results are put behind the same line on a team's pod as on your own computer, and the desktop app's Tools and skills and the TUI's "
+      },
+      {
+        "kind": "code",
+        "text": "/mcp add --outside-text"
+      },
+      {
+        "kind": "text",
+        "text": " set the marking."
+      }
+    ],
+    "One migration, `notification_channels`": [
+      {
+        "kind": "text",
+        "text": "One migration, "
+      },
+      {
+        "kind": "code",
+        "text": "notification_channels"
+      }
+    ],
+    "(and `notification_handles`). Additive; `helm rollback` leaves them unused.": [
+      {
+        "kind": "text",
+        "text": "(and "
+      },
+      {
+        "kind": "code",
+        "text": "notification_handles"
+      },
+      {
+        "kind": "text",
+        "text": "). Additive; "
+      },
+      {
+        "kind": "code",
+        "text": "helm rollback"
+      },
+      {
+        "kind": "text",
+        "text": " leaves them unused."
+      }
+    ],
+    "A new CRD, `NotificationChannel`": [
+      {
+        "kind": "text",
+        "text": "A new CRD, "
+      },
+      {
+        "kind": "code",
+        "text": "NotificationChannel"
+      }
+    ],
+    "Apply the chart's CRDs as section 2 of the upgrading page says before the plane starts, or a gitops plane does not read the kind.": [
+      {
+        "kind": "text",
+        "text": "Apply the chart's CRDs as section 2 of the upgrading page says before the plane starts, or a gitops plane does not read the kind."
+      }
+    ],
+    "The OpenBao policy `troupe-plane-trigger-signatures` now also covers `troupe-channel-*`": [
+      {
+        "kind": "text",
+        "text": "The OpenBao policy "
+      },
+      {
+        "kind": "code",
+        "text": "troupe-plane-trigger-signatures"
+      },
+      {
+        "kind": "text",
+        "text": " now also covers "
+      },
+      {
+        "kind": "code",
+        "text": "troupe-channel-*"
+      }
+    ],
+    "Write it again from the OpenBao page before the first channel is made; the plane's role is unchanged, and the Overview says the grant is missing until then.": [
+      {
+        "kind": "text",
+        "text": "Write it again from the OpenBao page before the first channel is made; the plane's role is unchanged, and the Overview says the grant is missing until then."
+      }
+    ],
+    "One more migration, `own_notification_channels`,": [
+      {
+        "kind": "text",
+        "text": "One more migration, "
+      },
+      {
+        "kind": "code",
+        "text": "own_notification_channels"
+      },
+      {
+        "kind": "text",
+        "text": ","
+      }
+    ],
+    "additive (`user_id` on a channel, `name` on a push subscription). Before rolling back past this release, run `DELETE FROM notification_channels WHERE user_id IS NOT NULL`, or the older plane treats people's own webhooks as the organisation's and posts everybody's events to them.": [
+      {
+        "kind": "text",
+        "text": "additive ("
+      },
+      {
+        "kind": "code",
+        "text": "user_id"
+      },
+      {
+        "kind": "text",
+        "text": " on a channel, "
+      },
+      {
+        "kind": "code",
+        "text": "name"
+      },
+      {
+        "kind": "text",
+        "text": " on a push subscription). Before rolling back past this release, run "
+      },
+      {
+        "kind": "code",
+        "text": "DELETE FROM notification_channels WHERE user_id IS NOT NULL"
+      },
+      {
+        "kind": "text",
+        "text": ", or the older plane treats people's own webhooks as the organisation's and posts everybody's events to them."
+      }
+    ],
+    "Pods answer the test call only from this release": [
+      {
+        "kind": "text",
+        "text": "Pods answer the test call only from this release"
+      }
+    ],
+    "No migration and no CRD change for it; a pod of the release before is passed over, and a profile with none up is said so.": [
+      {
+        "kind": "text",
+        "text": "No migration and no CRD change for it; a pod of the release before is passed over, and a profile with none up is said so."
+      }
+    ],
+    "Checkpoints are written in shape `session/2`,": [
+      {
+        "kind": "text",
+        "text": "Checkpoints are written in shape "
+      },
+      {
+        "kind": "code",
+        "text": "session/2"
+      },
+      {
+        "kind": "text",
+        "text": ","
+      }
+    ],
+    "which carries the call counts, and the harness reads no `session/1`: a session's first wake after the upgrade reads its log from the start once, and clients open it from its first event until it next compacts. Update the desktop app with the plane: an older desktop app shows a `session/2` session's summary without its facts.": [
+      {
+        "kind": "text",
+        "text": "which carries the call counts, and the harness reads no "
+      },
+      {
+        "kind": "code",
+        "text": "session/1"
+      },
+      {
+        "kind": "text",
+        "text": ": a session's first wake after the upgrade reads its log from the start once, and clients open it from its first event until it next compacts. Update the desktop app with the plane: an older desktop app shows a "
+      },
+      {
+        "kind": "code",
+        "text": "session/2"
+      },
+      {
+        "kind": "text",
+        "text": " session's summary without its facts."
+      }
+    ]
+  },
+  "0.55.1-beta.md": {
+    "A system's MCP call names the person behind the turn": [
+      {
+        "kind": "text",
+        "text": "A system's MCP call names the person behind the turn"
+      }
+    ],
+    "One change: a profile that calls an MCP server as itself can tell that server who each call is for, in an assertion the plane signs, so the server shows the system only what that person may see.": [
+      {
+        "kind": "text",
+        "text": "One change: a profile that calls an MCP server as itself can tell that server who each call is for, in an assertion the plane signs, so the server shows the system only what that person may see."
+      }
+    ],
+    "On a server the profile calls as itself, turn on **Name the person behind the turn** (`actingFor: true` on the server's entry, `acting_for` in a bundle). Each call in a turn then carries `X-Acting-For-Assertion`, a short-lived JWT the plane signs, naming the person whose input started the turn (their subject, e-mail, username and groups), an own trigger's owner, or a team trigger's groups alone; a repository trigger's calls name nobody and carry no header. The server verifies it against the plane's JWKS at `/.well-known/jwks.json` under the plane's own address as the issuer. It narrows what a server shows and never widens it: a call that should carry the header and cannot get one is not made. The server's team reads how to verify it in the administrator's guide.": [
+      {
+        "kind": "text",
+        "text": "On a server the profile calls as itself, turn on "
+      },
+      {
+        "kind": "strong",
+        "text": "Name the person behind the turn"
+      },
+      {
+        "kind": "text",
+        "text": " ("
+      },
+      {
+        "kind": "code",
+        "text": "actingFor: true"
+      },
+      {
+        "kind": "text",
+        "text": " on the server's entry, "
+      },
+      {
+        "kind": "code",
+        "text": "acting_for"
+      },
+      {
+        "kind": "text",
+        "text": " in a bundle). Each call in a turn then carries "
+      },
+      {
+        "kind": "code",
+        "text": "X-Acting-For-Assertion"
+      },
+      {
+        "kind": "text",
+        "text": ", a short-lived JWT the plane signs, naming the person whose input started the turn (their subject, e-mail, username and groups), an own trigger's owner, or a team trigger's groups alone; a repository trigger's calls name nobody and carry no header. The server verifies it against the plane's JWKS at "
+      },
+      {
+        "kind": "code",
+        "text": "/.well-known/jwks.json"
+      },
+      {
+        "kind": "text",
+        "text": " under the plane's own address as the issuer. It narrows what a server shows and never widens it: a call that should carry the header and cannot get one is not made. The server's team reads how to verify it in the administrator's guide."
+      }
+    ],
+    "The `WorkerProfile` CRD gains `spec.mcpServers[].actingFor`": [
+      {
+        "kind": "text",
+        "text": "The "
+      },
+      {
+        "kind": "code",
+        "text": "WorkerProfile"
+      },
+      {
+        "kind": "text",
+        "text": " CRD gains "
+      },
+      {
+        "kind": "code",
+        "text": "spec.mcpServers[].actingFor"
+      }
+    ],
+    "Apply the chart's CRDs before the chart, as section 2 of the upgrading page says, or the API server prunes the field. No migration. A server's team configures the plane's address as the issuer and `<address>/.well-known/jwks.json` as the key set; after a key rotation the old version stays listed for at least ten minutes.": [
+      {
+        "kind": "text",
+        "text": "Apply the chart's CRDs before the chart, as section 2 of the upgrading page says, or the API server prunes the field. No migration. A server's team configures the plane's address as the issuer and "
+      },
+      {
+        "kind": "code",
+        "text": "<address>/.well-known/jwks.json"
+      },
+      {
+        "kind": "text",
+        "text": " as the key set; after a key rotation the old version stays listed for at least ten minutes."
+      }
+    ]
+  },
+  "0.56.0-beta.md": {
+    "Shared files you can trust": [
+      {
+        "kind": "text",
+        "text": "Shared files you can trust"
+      }
+    ],
+    "A save can no longer land over what somebody else wrote a second earlier: a write carries the hash of what it read, and a stale one is refused with the file as it is now. An MCP server's page for a tool's result opens in the session, and a view's tool calls are yours to approve every time. A code editor opens a session's files from the Files view and saves through that check. The plane keeps a record of how a profile's pods were used, so a profile and a node pool can be sized from what happened. Five notification defects are fixed.": [
+      {
+        "kind": "text",
+        "text": "A save can no longer land over what somebody else wrote a second earlier: a write carries the hash of what it read, and a stale one is refused with the file as it is now. An MCP server's page for a tool's result opens in the session, and a view's tool calls are yours to approve every time. A code editor opens a session's files from the Files view and saves through that check. The plane keeps a record of how a profile's pods were used, so a profile and a node pool can be sized from what happened. Five notification defects are fixed."
+      }
+    ],
+    "An upload carries the hash it read, and a stale one is refused with the file as it is now": [
+      {
+        "kind": "text",
+        "text": "An upload carries the hash it read, and a stale one is refused with the file as it is now"
+      }
+    ],
+    "`fs.upload` takes `expected_hash` and an `idempotency_key`; a write over a change made since answers `conflict` with the file's current content and hash, so the writer can merge and try again in one round trip, and a retried upload with the same key is written once. The desktop app and the terminal send the hash when they have one.": [
+      {
+        "kind": "code",
+        "text": "fs.upload"
+      },
+      {
+        "kind": "text",
+        "text": " takes "
+      },
+      {
+        "kind": "code",
+        "text": "expected_hash"
+      },
+      {
+        "kind": "text",
+        "text": " and an "
+      },
+      {
+        "kind": "code",
+        "text": "idempotency_key"
+      },
+      {
+        "kind": "text",
+        "text": "; a write over a change made since answers "
+      },
+      {
+        "kind": "code",
+        "text": "conflict"
+      },
+      {
+        "kind": "text",
+        "text": " with the file's current content and hash, so the writer can merge and try again in one round trip, and a retried upload with the same key is written once. The desktop app and the terminal send the hash when they have one."
+      }
+    ],
+    "The agent's `write_file` and `edit_file` refuse a file that changed since it read it": [
+      {
+        "kind": "text",
+        "text": "The agent's "
+      },
+      {
+        "kind": "code",
+        "text": "write_file"
+      },
+      {
+        "kind": "text",
+        "text": " and "
+      },
+      {
+        "kind": "code",
+        "text": "edit_file"
+      },
+      {
+        "kind": "text",
+        "text": " refuse a file that changed since it read it"
+      }
+    ],
+    "They show it the current content so it reads again. `refuse_stale_writes: false` in a person's configuration, or `spec.refuseStaleWrites: false` on a worker profile, turns this off.": [
+      {
+        "kind": "text",
+        "text": "They show it the current content so it reads again. "
+      },
+      {
+        "kind": "code",
+        "text": "refuse_stale_writes: false"
+      },
+      {
+        "kind": "text",
+        "text": " in a person's configuration, or "
+      },
+      {
+        "kind": "code",
+        "text": "spec.refuseStaleWrites: false"
+      },
+      {
+        "kind": "text",
+        "text": " on a worker profile, turns this off."
+      }
+    ],
+    "A server's page for a tool's result, in the session": [
+      {
+        "kind": "text",
+        "text": "A server's page for a tool's result, in the session"
+      }
+    ],
+    "When an MCP server draws a page for a tool (MCP Apps), the console and the app in a browser show it under the call with **Show its view**; the terminal shows the call's text and the view's link, and the desktop window opens the link in your browser. A view belongs to its session and goes with it.": [
+      {
+        "kind": "text",
+        "text": "When an MCP server draws a page for a tool (MCP Apps), the console and the app in a browser show it under the call with "
+      },
+      {
+        "kind": "strong",
+        "text": "Show its view"
+      },
+      {
+        "kind": "text",
+        "text": "; the terminal shows the call's text and the view's link, and the desktop window opens the link in your browser. A view belongs to its session and goes with it."
+      }
+    ],
+    "A view's tool calls are yours to approve, every time": [
+      {
+        "kind": "text",
+        "text": "A view's tool calls are yours to approve, every time"
+      }
+    ],
+    "When a view asks to run one of its server's tools, you see the tool and its arguments, and it runs only on **Run it**, as you and under the session's rules. **Don't run** runs nothing, and no answer stands for the next call.": [
+      {
+        "kind": "text",
+        "text": "When a view asks to run one of its server's tools, you see the tool and its arguments, and it runs only on "
+      },
+      {
+        "kind": "strong",
+        "text": "Run it"
+      },
+      {
+        "kind": "text",
+        "text": ", as you and under the session's rules. "
+      },
+      {
+        "kind": "strong",
+        "text": "Don't run"
+      },
+      {
+        "kind": "text",
+        "text": " runs nothing, and no answer stands for the next call."
+      }
+    ],
+    "An agent's page can work with the session": [
+      {
+        "kind": "text",
+        "text": "An agent's page can work with the session"
+      }
+    ],
+    "An artifact with an `mcp-app.json` naming one of the session's servers opens as a view of that session and calls that server's tools the same way.": [
+      {
+        "kind": "text",
+        "text": "An artifact with an "
+      },
+      {
+        "kind": "code",
+        "text": "mcp-app.json"
+      },
+      {
+        "kind": "text",
+        "text": " naming one of the session's servers opens as a view of that session and calls that server's tools the same way."
+      }
+    ],
+    "A session's files open in a code editor in the app": [
+      {
+        "kind": "text",
+        "text": "A session's files open in a code editor in the app"
+      }
+    ],
+    "From the Files view, a file opens highlighted in a tab, saved with Ctrl+S, with find and go-to-line, in a frame granted nothing but its scripts. A save over a change the agent made meanwhile is refused and the file as it is now is shown beside the editor, with **Keep mine**, **Take the file's** and **Copy mine**. A follower's, a large, a binary or a scratchpad file opens read-only and says why. The terminal is unchanged.": [
+      {
+        "kind": "text",
+        "text": "From the Files view, a file opens highlighted in a tab, saved with Ctrl+S, with find and go-to-line, in a frame granted nothing but its scripts. A save over a change the agent made meanwhile is refused and the file as it is now is shown beside the editor, with "
+      },
+      {
+        "kind": "strong",
+        "text": "Keep mine"
+      },
+      {
+        "kind": "text",
+        "text": ", "
+      },
+      {
+        "kind": "strong",
+        "text": "Take the file's"
+      },
+      {
+        "kind": "text",
+        "text": " and "
+      },
+      {
+        "kind": "strong",
+        "text": "Copy mine"
+      },
+      {
+        "kind": "text",
+        "text": ". A follower's, a large, a binary or a scratchpad file opens read-only and says why. The terminal is unchanged."
+      }
+    ],
+    "The plane keeps a record of how each profile's pods were used": [
+      {
+        "kind": "text",
+        "text": "The plane keeps a record of how each profile's pods were used"
+      }
+    ],
+    "A row a minute with pods, places, sessions active, waiting and with a turn running, the scaler's decisions, starts and waits for a place, and each pod's memory and CPU. The console draws it on the profile's page under **How it was used**, for the last day, seven days or thirty days; `admin.fleet.history` reads it; the setting `fleet_history_days` (30 by default) says how long it is kept. Nothing is backfilled: the record starts at the upgrade.": [
+      {
+        "kind": "text",
+        "text": "A row a minute with pods, places, sessions active, waiting and with a turn running, the scaler's decisions, starts and waits for a place, and each pod's memory and CPU. The console draws it on the profile's page under "
+      },
+      {
+        "kind": "strong",
+        "text": "How it was used"
+      },
+      {
+        "kind": "text",
+        "text": ", for the last day, seven days or thirty days; "
+      },
+      {
+        "kind": "code",
+        "text": "admin.fleet.history"
+      },
+      {
+        "kind": "text",
+        "text": " reads it; the setting "
+      },
+      {
+        "kind": "code",
+        "text": "fleet_history_days"
+      },
+      {
+        "kind": "text",
+        "text": " (30 by default) says how long it is kept. Nothing is backfilled: the record starts at the upgrade."
+      }
+    ],
+    "A session that waits, ends a turn or stops a loop now tells everyone who may read it": [
+      {
+        "kind": "text",
+        "text": "A session that waits, ends a turn or stops a loop now tells everyone who may read it"
+      }
+    ],
+    "Each hears by their own notification choices; before, only the owner was told.": [
+      {
+        "kind": "text",
+        "text": "Each hears by their own notification choices; before, only the owner was told."
+      }
+    ],
+    "A session title or team name with `&`, `<` or `>` no longer renders as a link or a mention": [
+      {
+        "kind": "text",
+        "text": "A session title or team name with "
+      },
+      {
+        "kind": "code",
+        "text": "&"
+      },
+      {
+        "kind": "text",
+        "text": ", "
+      },
+      {
+        "kind": "code",
+        "text": "<"
+      },
+      {
+        "kind": "text",
+        "text": " or "
+      },
+      {
+        "kind": "code",
+        "text": ">"
+      },
+      {
+        "kind": "text",
+        "text": " no longer renders as a link or a mention"
+      }
+    ],
+    "in a Slack or Rocket.Chat notification: each preset names how its chat tool reads markup, and values are escaped for it.": [
+      {
+        "kind": "text",
+        "text": "in a Slack or Rocket.Chat notification: each preset names how its chat tool reads markup, and values are escaped for it."
+      }
+    ],
+    "The Teams notification preset mentions the person who entered a handle": [
+      {
+        "kind": "text",
+        "text": "The Teams notification preset mentions the person who entered a handle"
+      }
+    ],
+    "Teams then notifies them; it names nobody when no handle is set.": [
+      {
+        "kind": "text",
+        "text": "Teams then notifies them; it names nobody when no handle is set."
+      }
+    ],
+    "Removing a team removes its webhook notification channels": [
+      {
+        "kind": "text",
+        "text": "Removing a team removes its webhook notification channels"
+      }
+    ],
+    "and their signing keys, and records each removal in the audit trail.": [
+      {
+        "kind": "text",
+        "text": "and their signing keys, and records each removal in the audit trail."
+      }
+    ],
+    "A notification left pending when the plane stopped is ended as not told": [
+      {
+        "kind": "text",
+        "text": "A notification left pending when the plane stopped is ended as not told"
+      }
+    ],
+    "It says why, instead of showing as pending for good.": [
+      {
+        "kind": "text",
+        "text": "It says why, instead of showing as pending for good."
+      }
+    ],
+    "The Tools and skills list marks a server whose results are outside text": [
+      {
+        "kind": "text",
+        "text": "The Tools and skills list marks a server whose results are outside text"
+      }
+    ],
+    "with a chip, so the mark can be seen without opening the server.": [
+      {
+        "kind": "text",
+        "text": "with a chip, so the mark can be seen without opening the server."
+      }
+    ],
+    "The desktop app's Tauri packages are held to the same minors as its crates": [
+      {
+        "kind": "text",
+        "text": "The desktop app's Tauri packages are held to the same minors as its crates"
+      }
+    ],
+    "A cheap check in CI names a pair that disagrees, so a dependency update can no longer break the native build unseen.": [
+      {
+        "kind": "text",
+        "text": "A cheap check in CI names a pair that disagrees, so a dependency update can no longer break the native build unseen."
+      }
+    ],
+    "A published page's stylesheet and script load where third-party cookies are blocked": [
+      {
+        "kind": "text",
+        "text": "A published page's stylesheet and script load where third-party cookies are blocked"
+      }
+    ],
+    "In Firefox, Safari, Brave and Chromium with cross-site cookies off, a multi-file artifact's files were refused, since the sandboxed page's requests carried no cookie. A page now opens at an address ending in `/v<n>/~<key>/`, a key signed for the viewer and that version for an hour, and its files load from under it with no cookie; a page left open longer is told to reload.": [
+      {
+        "kind": "text",
+        "text": "In Firefox, Safari, Brave and Chromium with cross-site cookies off, a multi-file artifact's files were refused, since the sandboxed page's requests carried no cookie. A page now opens at an address ending in "
+      },
+      {
+        "kind": "code",
+        "text": "/v<n>/~<key>/"
+      },
+      {
+        "kind": "text",
+        "text": ", a key signed for the viewer and that version for an hour, and its files load from under it with no cookie; a page left open longer is told to reload."
+      }
+    ],
+    "A file of an artifact asked for with no sign-in is refused with `401` and a sentence": [
+      {
+        "kind": "text",
+        "text": "A file of an artifact asked for with no sign-in is refused with "
+      },
+      {
+        "kind": "code",
+        "text": "401"
+      },
+      {
+        "kind": "text",
+        "text": " and a sentence"
+      }
+    ],
+    "It is no longer a redirect, so a browser's error names the cause rather than a MIME type mismatch.": [
+      {
+        "kind": "text",
+        "text": "It is no longer a redirect, so a browser's error names the cause rather than a MIME type mismatch."
+      }
+    ],
+    "The YAML library the plane, the harness and the terminal read profiles and bundles with is updated": [
+      {
+        "kind": "text",
+        "text": "The YAML library the plane, the harness and the terminal read profiles and bundles with is updated"
+      }
+    ],
+    "past an advisory on alias expansion (CVE-2026-140436).": [
+      {
+        "kind": "text",
+        "text": "past an advisory on alias expansion (CVE-2026-140436)."
+      }
+    ],
+    "The `WorkerProfile` CRD gains `spec.refuseStaleWrites`": [
+      {
+        "kind": "text",
+        "text": "The "
+      },
+      {
+        "kind": "code",
+        "text": "WorkerProfile"
+      },
+      {
+        "kind": "text",
+        "text": " CRD gains "
+      },
+      {
+        "kind": "code",
+        "text": "spec.refuseStaleWrites"
+      }
+    ],
+    "Apply the chart's CRDs before the chart, as section 2 of the upgrading page says, or the API server prunes the field.": [
+      {
+        "kind": "text",
+        "text": "Apply the chart's CRDs before the chart, as section 2 of the upgrading page says, or the API server prunes the field."
+      }
+    ],
+    "Two migrations, both additive:": [
+      {
+        "kind": "text",
+        "text": "Two migrations, both additive:"
+      }
+    ],
+    "`session_views` for a server's views (#1350) and `fleet_history`, two tables and two columns on `workers`, for the record of pods (#1343); memory and CPU appear once the workers run this release. Run them before the chart, as the upgrading page says.": [
+      {
+        "kind": "code",
+        "text": "session_views"
+      },
+      {
+        "kind": "text",
+        "text": " for a server's views (#1350) and "
+      },
+      {
+        "kind": "code",
+        "text": "fleet_history"
+      },
+      {
+        "kind": "text",
+        "text": ", two tables and two columns on "
+      },
+      {
+        "kind": "code",
+        "text": "workers"
+      },
+      {
+        "kind": "text",
+        "text": ", for the record of pods (#1343); memory and CPU appear once the workers run this release. Run them before the chart, as the upgrading page says."
+      }
+    ]
+  },
+  "0.57.0-beta.md": {
+    "Troupe in your pocket": [
+      {
+        "kind": "text",
+        "text": "Troupe in your pocket"
+      }
+    ],
+    "The app's browser build installs on a phone as an app, with its own icons, an install card, an offline page and a badge of what waits for you, and a push for a waiting session opens the ask. A session can run on a schedule on your own computer, under its own allow list, budget and turn cap, with a record of its runs. Opening a long dormant pod session restores from its latest checkpoint and fetches earlier history only when you page back to it. The desktop's connection rows open the connection's details. The GUI's test suites run shuffled at full parallelism on every change.": [
+      {
+        "kind": "text",
+        "text": "The app's browser build installs on a phone as an app, with its own icons, an install card, an offline page and a badge of what waits for you, and a push for a waiting session opens the ask. A session can run on a schedule on your own computer, under its own allow list, budget and turn cap, with a record of its runs. Opening a long dormant pod session restores from its latest checkpoint and fetches earlier history only when you page back to it. The desktop's connection rows open the connection's details. The GUI's test suites run shuffled at full parallelism on every change."
+      }
+    ],
+    "The browser build installs on a phone or a computer as an app": [
+      {
+        "kind": "text",
+        "text": "The browser build installs on a phone or a computer as an app"
+      }
+    ],
+    "It has its own icons, an **Install Troupe** card on Notifications (Safari's two steps on an iPhone), and it opens with no network to say that Troupe needs your platform.": [
+      {
+        "kind": "text",
+        "text": "It has its own icons, an "
+      },
+      {
+        "kind": "strong",
+        "text": "Install Troupe"
+      },
+      {
+        "kind": "text",
+        "text": " card on Notifications (Safari's two steps on an iPhone), and it opens with no network to say that Troupe needs your platform."
+      }
+    ],
+    "The installed app's icon shows how many sessions are waiting for you": [
+      {
+        "kind": "text",
+        "text": "The installed app's icon shows how many sessions are waiting for you"
+      }
+    ],
+    "Set by the open app and by a push for a waiting session, cleared at none and at sign-out.": [
+      {
+        "kind": "text",
+        "text": "Set by the open app and by a push for a waiting session, cleared at none and at sign-out."
+      }
+    ],
+    "A push for a waiting session opens its ask": [
+      {
+        "kind": "text",
+        "text": "A push for a waiting session opens its ask"
+      }
+    ],
+    "Tapping it opens that session with its question or approval in view.": [
+      {
+        "kind": "text",
+        "text": "Tapping it opens that session with its question or approval in view."
+      }
+    ],
+    "A session on a schedule on this computer": [
+      {
+        "kind": "text",
+        "text": "A session on a schedule on this computer"
+      }
+    ],
+    "`troupe schedule add`, `/schedules` in the terminal and **Schedules** under *On this computer* in the desktop app put a prompt on a cron schedule, with its own allow list of tools, a budget and a turn cap; every other approval is answered no. It runs while the daemon is up, calls no platform, and keeps a record of its last run and the reason for a skipped one.": [
+      {
+        "kind": "code",
+        "text": "troupe schedule add"
+      },
+      {
+        "kind": "text",
+        "text": ", "
+      },
+      {
+        "kind": "code",
+        "text": "/schedules"
+      },
+      {
+        "kind": "text",
+        "text": " in the terminal and "
+      },
+      {
+        "kind": "strong",
+        "text": "Schedules"
+      },
+      {
+        "kind": "text",
+        "text": " under "
+      },
+      {
+        "kind": "em",
+        "text": "On this computer"
+      },
+      {
+        "kind": "text",
+        "text": " in the desktop app put a prompt on a cron schedule, with its own allow list of tools, a budget and a turn cap; every other approval is answered no. It runs while the daemon is up, calls no platform, and keeps a record of its last run and the reason for a skipped one."
+      }
+    ],
+    "The connection rows in the desktop app open the connection's details": [
+      {
+        "kind": "text",
+        "text": "The connection rows in the desktop app open the connection's details"
+      }
+    ],
+    "The daemon's and the platform's versions, who you are signed in as, your teams, when the token ends, since when this window reached the daemon, and the last error in full, with that side's actions.": [
+      {
+        "kind": "text",
+        "text": "The daemon's and the platform's versions, who you are signed in as, your teams, when the token ends, since when this window reached the daemon, and the last error in full, with that side's actions."
+      }
+    ],
+    "Opening a long dormant pod session restores from its latest checkpoint": [
+      {
+        "kind": "text",
+        "text": "Opening a long dormant pod session restores from its latest checkpoint"
+      }
+    ],
+    "Earlier history is fetched only when you page back to it. A `subscribe` with `from_seq: 0` on such a log replays from the first event held and says so with `first_seq`.": [
+      {
+        "kind": "text",
+        "text": "Earlier history is fetched only when you page back to it. A "
+      },
+      {
+        "kind": "code",
+        "text": "subscribe"
+      },
+      {
+        "kind": "text",
+        "text": " with "
+      },
+      {
+        "kind": "code",
+        "text": "from_seq: 0"
+      },
+      {
+        "kind": "text",
+        "text": " on such a log replays from the first event held and says so with "
+      },
+      {
+        "kind": "code",
+        "text": "first_seq"
+      },
+      {
+        "kind": "text",
+        "text": "."
+      }
+    ],
+    "The GUI's test suites run shuffled at full parallelism": [
+      {
+        "kind": "text",
+        "text": "The GUI's test suites run shuffled at full parallelism"
+      }
+    ],
+    "`pnpm test:load` runs the console's, the desktop's and the editor's suites at once from one printed seed, the check runs one such pass on every change, and nine races in tests were fixed at their waits.": [
+      {
+        "kind": "code",
+        "text": "pnpm test:load"
+      },
+      {
+        "kind": "text",
+        "text": " runs the console's, the desktop's and the editor's suites at once from one printed seed, the check runs one such pass on every change, and nine races in tests were fixed at their waits."
+      }
+    ],
+    "Session rows made by a schedule say so": [
+      {
+        "kind": "text",
+        "text": "Session rows made by a schedule say so"
+      }
+    ],
+    "In the list, the terminal and the desktop app, as the platform's trigger runs do.": [
+      {
+        "kind": "text",
+        "text": "In the list, the terminal and the desktop app, as the platform's trigger runs do."
+      }
+    ],
+    "The installed app's title bar follows your theme": [
+      {
+        "kind": "text",
+        "text": "The installed app's title bar follows your theme"
+      }
+    ],
+    "It stayed dark whatever theme you chose.": [
+      {
+        "kind": "text",
+        "text": "It stayed dark whatever theme you chose."
+      }
+    ],
+    "A release's version bump no longer stales the committed editor build": [
+      {
+        "kind": "text",
+        "text": "A release's version bump no longer stales the committed editor build"
+      }
+    ],
+    "The editor's build carries no version, so `pnpm editor:check` needs no rebuild on a release branch.": [
+      {
+        "kind": "text",
+        "text": "The editor's build carries no version, so "
+      },
+      {
+        "kind": "code",
+        "text": "pnpm editor:check"
+      },
+      {
+        "kind": "text",
+        "text": " needs no rebuild on a release branch."
+      }
+    ],
+    "Nothing to run first": [
+      {
+        "kind": "text",
+        "text": "Nothing to run first"
+      }
+    ],
+    "No migration, no CRD change, no new grant. Web Push, which the installed app is told through, stays off until an administrator turns it on ([web-push.md](../admin/web-push.md)).": [
+      {
+        "kind": "text",
+        "text": "No migration, no CRD change, no new grant. Web Push, which the installed app is told through, stays off until an administrator turns it on ("
+      },
+      {
+        "kind": "text",
+        "text": "web-push.md"
+      },
+      {
+        "kind": "text",
+        "text": ")."
+      }
+    ]
+  },
+  "0.58.0-beta.md": {
+    "The plane can ask a model of its own, and one site for everything written": [
+      {
+        "kind": "text",
+        "text": "The plane can ask a model of its own, and one site for everything written"
+      }
+    ],
+    "The plane gets a model of its own to ask, off until an administrator turns it on and keyed by the deployment, with one first use: a written reading of the month's spend on the console's Overview. Everything written about Troupe is one site, a homepage at the root and the documentation under `/docs/`, and the plane's front page is a welcome in its design. Three advisories in the desktop app's dependencies are closed.": [
+      {
+        "kind": "text",
+        "text": "The plane gets a model of its own to ask, off until an administrator turns it on and keyed by the deployment, with one first use: a written reading of the month's spend on the console's Overview. Everything written about Troupe is one site, a homepage at the root and the documentation under "
+      },
+      {
+        "kind": "code",
+        "text": "/docs/"
+      },
+      {
+        "kind": "text",
+        "text": ", and the plane's front page is a welcome in its design. Three advisories in the desktop app's dependencies are closed."
+      }
+    ],
+    "The plane can ask a model of its own": [
+      {
+        "kind": "text",
+        "text": "The plane can ask a model of its own"
+      }
+    ],
+    "Off by default. An administrator turns it on under *What the plane may ask a model* on Policy, names the provider (any that speaks the OpenAI shape, a gateway included), the address and the model; the key comes from the deployment, never from a setting. Each thing the plane may ask is its own switch, and the plane hands a model only what the plane already holds, never a session's words. Every call is kept, with its cost, and the month's figures are on Overview ([assistant.md](../admin/assistant.md)).": [
+      {
+        "kind": "text",
+        "text": "Off by default. An administrator turns it on under "
+      },
+      {
+        "kind": "em",
+        "text": "What the plane may ask a model"
+      },
+      {
+        "kind": "text",
+        "text": " on Policy, names the provider (any that speaks the OpenAI shape, a gateway included), the address and the model; the key comes from the deployment, never from a setting. Each thing the plane may ask is its own switch, and the plane hands a model only what the plane already holds, never a session's words. Every call is kept, with its cost, and the month's figures are on Overview ("
+      },
+      {
+        "kind": "text",
+        "text": "assistant.md"
+      },
+      {
+        "kind": "text",
+        "text": ")."
+      }
+    ],
+    "A written reading of the month's spend": [
+      {
+        "kind": "text",
+        "text": "A written reading of the month's spend"
+      }
+    ],
+    "With the assistant and its first purpose on, Overview's *Ask the plane* card reads this month's figures by model, profile and team, what is unpriced and which ceiling binds first, and says so in a paragraph, with the model and the cost of the reading under it. Also `admin.assistant.usage`.": [
+      {
+        "kind": "text",
+        "text": "With the assistant and its first purpose on, Overview's "
+      },
+      {
+        "kind": "em",
+        "text": "Ask the plane"
+      },
+      {
+        "kind": "text",
+        "text": " card reads this month's figures by model, profile and team, what is unpriced and which ceiling binds first, and says so in a paragraph, with the model and the cost of the reading under it. Also "
+      },
+      {
+        "kind": "code",
+        "text": "admin.assistant.usage"
+      },
+      {
+        "kind": "text",
+        "text": "."
+      }
+    ],
+    "One site for everything written about Troupe": [
+      {
+        "kind": "text",
+        "text": "One site for everything written about Troupe"
+      }
+    ],
+    "A homepage at the root and the documentation under `/docs/`, built together; every old documentation address redirects. A tech-lead track under *Evaluate* is eight pages.": [
+      {
+        "kind": "text",
+        "text": "A homepage at the root and the documentation under "
+      },
+      {
+        "kind": "code",
+        "text": "/docs/"
+      },
+      {
+        "kind": "text",
+        "text": ", built together; every old documentation address redirects. A tech-lead track under "
+      },
+      {
+        "kind": "em",
+        "text": "Evaluate"
+      },
+      {
+        "kind": "text",
+        "text": " is eight pages."
+      }
+    ],
+    "The plane's front page is a welcome": [
+      {
+        "kind": "text",
+        "text": "The plane's front page is a welcome"
+      }
+    ],
+    "The plane's name, address and version with a link to its release's notes, three doors (the app, the documentation, the console), and the sign-in steps from a terminal written against the plane's own address. `/docs` on a plane goes to the documentation.": [
+      {
+        "kind": "text",
+        "text": "The plane's name, address and version with a link to its release's notes, three doors (the app, the documentation, the console), and the sign-in steps from a terminal written against the plane's own address. "
+      },
+      {
+        "kind": "code",
+        "text": "/docs"
+      },
+      {
+        "kind": "text",
+        "text": " on a plane goes to the documentation."
+      }
+    ],
+    "Dependency updates": [
+      {
+        "kind": "text",
+        "text": "Dependency updates"
+      }
+    ],
+    "jsdom 31, highlight.js 11.12, marked 18.4, and the Tauri group (api 2.13, plugin-http 2.10, plugin-dialog 2.9, tauri-build 2.8, plugin-window-state 2.5.1).": [
+      {
+        "kind": "text",
+        "text": "jsdom 31, highlight.js 11.12, marked 18.4, and the Tauri group (api 2.13, plugin-http 2.10, plugin-dialog 2.9, tauri-build 2.8, plugin-window-state 2.5.1)."
+      }
+    ],
+    "The plane's static files revalidate": [
+      {
+        "kind": "text",
+        "text": "The plane's static files revalidate"
+      }
+    ],
+    "instead of being cached for a year under names that carry no version. The fonts are self-hosted, so the plane's content security policy no longer names a fonts host.": [
+      {
+        "kind": "text",
+        "text": "instead of being cached for a year under names that carry no version. The fonts are self-hosted, so the plane's content security policy no longer names a fonts host."
+      }
+    ],
+    "ws 8.22.0 → 8.23.1": [
+      {
+        "kind": "text",
+        "text": "ws 8.22.0 → 8.23.1"
+      }
+    ],
+    "closes GHSA-37g9-w4hg-h9qr (desktop app).": [
+      {
+        "kind": "text",
+        "text": "closes GHSA-37g9-w4hg-h9qr (desktop app)."
+      }
+    ],
+    "dompurify 3.4.18 → 3.5.1": [
+      {
+        "kind": "text",
+        "text": "dompurify 3.4.18 → 3.5.1"
+      }
+    ],
+    "closes GHSA-hrxw-jjj6-2g2j (diagram rendering in the desktop app).": [
+      {
+        "kind": "text",
+        "text": "closes GHSA-hrxw-jjj6-2g2j (diagram rendering in the desktop app)."
+      }
+    ],
+    "cookie 0.18.2 → 0.18.3": [
+      {
+        "kind": "text",
+        "text": "cookie 0.18.2 → 0.18.3"
+      }
+    ],
+    "closes GHSA-8wcq-xq25-7fhm (desktop app).": [
+      {
+        "kind": "text",
+        "text": "closes GHSA-8wcq-xq25-7fhm (desktop app)."
+      }
+    ],
+    "The glib advisory stays open": [
+      {
+        "kind": "text",
+        "text": "The glib advisory stays open"
+      }
+    ],
+    "GHSA-wrw7-89jp-8q8g has no fixed version published.": [
+      {
+        "kind": "text",
+        "text": "GHSA-wrw7-89jp-8q8g has no fixed version published."
+      }
+    ],
+    "One migration, `assistant_calls`": [
+      {
+        "kind": "text",
+        "text": "One migration, "
+      },
+      {
+        "kind": "code",
+        "text": "assistant_calls"
+      }
+    ],
+    "Additive; `helm rollback` leaves it unused.": [
+      {
+        "kind": "text",
+        "text": "Additive; "
+      },
+      {
+        "kind": "code",
+        "text": "helm rollback"
+      },
+      {
+        "kind": "text",
+        "text": " leaves it unused."
+      }
+    ],
+    "One new optional chart value, `plane.assistant.secretName` / `secretKey`": [
+      {
+        "kind": "text",
+        "text": "One new optional chart value, "
+      },
+      {
+        "kind": "code",
+        "text": "plane.assistant.secretName"
+      },
+      {
+        "kind": "text",
+        "text": " / "
+      },
+      {
+        "kind": "code",
+        "text": "secretKey"
+      }
+    ],
+    "The Secret that carries the plane's model key as `TROUPE_ASSISTANT_KEY`. Leave it unset and the assistant stays off.": [
+      {
+        "kind": "text",
+        "text": "The Secret that carries the plane's model key as "
+      },
+      {
+        "kind": "code",
+        "text": "TROUPE_ASSISTANT_KEY"
+      },
+      {
+        "kind": "text",
+        "text": ". Leave it unset and the assistant stays off."
+      }
+    ],
+    "A plane that turns the assistant on must reach the model host it names": [
+      {
+        "kind": "text",
+        "text": "A plane that turns the assistant on must reach the model host it names"
+      }
+    ],
+    "Allow it in egress ([egress-allowlist.md](../egress-allowlist.md)); nothing else there changes.": [
+      {
+        "kind": "text",
+        "text": "Allow it in egress ("
+      },
+      {
+        "kind": "text",
+        "text": "egress-allowlist.md"
+      },
+      {
+        "kind": "text",
+        "text": "); nothing else there changes."
+      }
+    ],
+    "No CRD change, no new grant": [
+      {
+        "kind": "text",
+        "text": "No CRD change, no new grant"
+      }
+    ]
+  },
+  "0.59.0-beta.md": {
+    "The backstage restructured with a file viewer, and notifications start off": [
+      {
+        "kind": "text",
+        "text": "The backstage restructured with a file viewer, and notifications start off"
+      }
+    ],
+    "The desktop backstage is restructured: the session card in five groups, a Shared with tab that lists everyone who may open a session, Tools with its rules, Instructions as every layer, and a Files tab that says when a file changed, lists what the session published, and opens a file to read on the whole stage. Notifications on a computer start off, and choosing On is what asks the browser. Chat channels are withheld behind a plane setting until the person-facing part is redesigned. A dormant session whose workspace holds the symlinks npm writes opens again, a WorkerProfile applied to the cluster directly has its rules honoured, and three smaller things are put right.": [
+      {
+        "kind": "text",
+        "text": "The desktop backstage is restructured: the session card in five groups, a Shared with tab that lists everyone who may open a session, Tools with its rules, Instructions as every layer, and a Files tab that says when a file changed, lists what the session published, and opens a file to read on the whole stage. Notifications on a computer start off, and choosing On is what asks the browser. Chat channels are withheld behind a plane setting until the person-facing part is redesigned. A dormant session whose workspace holds the symlinks npm writes opens again, a WorkerProfile applied to the cluster directly has its rules honoured, and three smaller things are put right."
+      }
+    ],
+    "A file in the backstage's Files tab opens in a read-only viewer that takes the stage": [
+      {
+        "kind": "text",
+        "text": "A file in the backstage's Files tab opens in a read-only viewer that takes the stage"
+      }
+    ],
+    "Markdown is rendered as the chat renders a reply, code is highlighted with line numbers, CSV and other text shown as written, and a file that is not text is said so. Edit at its head opens the code editor as before; Escape closes it.": [
+      {
+        "kind": "text",
+        "text": "Markdown is rendered as the chat renders a reply, code is highlighted with line numbers, CSV and other text shown as written, and a file that is not text is said so. Edit at its head opens the code editor as before; Escape closes it."
+      }
+    ],
+    "A Shared with tab in the backstage lists everyone who can open a session": [
+      {
+        "kind": "text",
+        "text": "A Shared with tab in the backstage lists everyone who can open a session"
+      }
+    ],
+    "Its owner, its team where it opens for one, and each invited person with who invited them and when; the owner changes or removes an invitation there, and the head's Share control stays the way to add someone.": [
+      {
+        "kind": "text",
+        "text": "Its owner, its team where it opens for one, and each invited person with who invited them and when; the owner changes or removes an invitation there, and the head's Share control stays the way to add someone."
+      }
+    ],
+    "The backstage's Files tab says each file's size in units and when it last changed": [
+      {
+        "kind": "text",
+        "text": "The backstage's Files tab says each file's size in units and when it last changed"
+      }
+    ],
+    "It also lists what the session published, with a link to each artifact, its version and when.": [
+      {
+        "kind": "text",
+        "text": "It also lists what the session published, with a link to each artifact, its version and when."
+      }
+    ],
+    "The backstage's Tools tab shows each tool's rule beside its calls": [
+      {
+        "kind": "text",
+        "text": "The backstage's Tools tab shows each tool's rule beside its calls"
+      }
+    ],
+    "A tool a rule names is listed even when it was never called, the rules' source is said once, and the session's connected MCP servers are listed under it.": [
+      {
+        "kind": "text",
+        "text": "A tool a rule names is listed even when it was never called, the rules' source is said once, and the session's connected MCP servers are listed under it."
+      }
+    ],
+    "The backstage's Instructions tab lists every layer the session's prompt reads": [
+      {
+        "kind": "text",
+        "text": "The backstage's Instructions tab lists every layer the session's prompt reads"
+      }
+    ],
+    "They run from the agent's own definition to the skills read, and the tab says when each one picks up a change.": [
+      {
+        "kind": "text",
+        "text": "They run from the agent's own definition to the skills read, and the tab says when each one picks up a change."
+      }
+    ],
+    "The backstage's Configuration tab, once Settings, groups what is in force": [
+      {
+        "kind": "text",
+        "text": "The backstage's Configuration tab, once Settings, groups what is in force"
+      }
+    ],
+    "into model and provider, organisation policy and runtime, says whether a key is set rather than masking it, and names a source only where it is not the profile.": [
+      {
+        "kind": "text",
+        "text": "into model and provider, organisation policy and runtime, says whether a key is set rather than masking it, and names a source only where it is not the profile."
+      }
+    ],
+    "The backstage's Tasks tab lists the session's subagents": [
+      {
+        "kind": "text",
+        "text": "The backstage's Tasks tab lists the session's subagents"
+      }
+    ],
+    "under the tasks: what each was asked, whether it is running, done, failed or stopped, and how many calls it made.": [
+      {
+        "kind": "text",
+        "text": "under the tasks: what each was asked, whether it is running, done, failed or stopped, and how many calls it made."
+      }
+    ],
+    "The homepage says what Troupe is in its first line": [
+      {
+        "kind": "text",
+        "text": "The homepage says what Troupe is in its first line"
+      }
+    ],
+    "An open-source harness for running AI agents remotely, under profiles that decide which tools and MCP servers they may use, checked on every call. The hero names the profile whose rule refused the call, an act shows an agent's tool list against its profile's rules, another what is built on Elixir, and the page carries sharing tags.": [
+      {
+        "kind": "text",
+        "text": "An open-source harness for running AI agents remotely, under profiles that decide which tools and MCP servers they may use, checked on every call. The hero names the profile whose rule refused the call, an act shows an agent's tool list against its profile's rules, another what is built on Elixir, and the page carries sharing tags."
+      }
+    ],
+    "The backstage's session card is in five groups": [
+      {
+        "kind": "text",
+        "text": "The backstage's session card is in five groups"
+      }
+    ],
+    "Who and when, what it runs on (the agent, the profile, the model and its configuration), who opens it and how long it lasts, what cannot be undone, and its id for support. Created says when the session was made; it used to show the last wake. The cost says \"unpriced\" where the gateway priced none of the calls instead of a zero. An owner can erase the session from the card after typing its name.": [
+      {
+        "kind": "text",
+        "text": "Who and when, what it runs on (the agent, the profile, the model and its configuration), who opens it and how long it lasts, what cannot be undone, and its id for support. Created says when the session was made; it used to show the last wake. The cost says \"unpriced\" where the gateway priced none of the calls instead of a zero. An owner can erase the session from the card after typing its name."
+      }
+    ],
+    "The switch that opens every turn's working sits in the session's head": [
+      {
+        "kind": "text",
+        "text": "The switch that opens every turn's working sits in the session's head"
+      }
+    ],
+    "It stands beside the backstage button and the scratchpad, and the app remembers the choice for each session.": [
+      {
+        "kind": "text",
+        "text": "It stands beside the backstage button and the scratchpad, and the app remembers the choice for each session."
+      }
+    ],
+    "Notifications on a computer start off": [
+      {
+        "kind": "text",
+        "text": "Notifications on a computer start off"
+      }
+    ],
+    "Choosing **On** is what asks the browser or the system for permission, and the line under the switch says where that stands. A computer that already had them on keeps them.": [
+      {
+        "kind": "text",
+        "text": "Choosing "
+      },
+      {
+        "kind": "strong",
+        "text": "On"
+      },
+      {
+        "kind": "text",
+        "text": " is what asks the browser or the system for permission, and the line under the switch says where that stands. A computer that already had them on keeps them."
+      }
+    ],
+    "Chat channels are off until an administrator turns them on": [
+      {
+        "kind": "text",
+        "text": "Chat channels are off until an administrator turns them on"
+      }
+    ],
+    "The new setting `chat_channels` is off: nothing is posted to a Teams, Slack, Rocket.Chat or relay channel, the apps show no chat section, and the console's channel page says so. The connections an administrator made stay for when it is on. The person-facing part is being redesigned (#1456).": [
+      {
+        "kind": "text",
+        "text": "The new setting "
+      },
+      {
+        "kind": "code",
+        "text": "chat_channels"
+      },
+      {
+        "kind": "text",
+        "text": " is off: nothing is posted to a Teams, Slack, Rocket.Chat or relay channel, the apps show no chat section, and the console's channel page says so. The connections an administrator made stay for when it is on. The person-facing part is being redesigned (#1456)."
+      }
+    ],
+    "A dormant session whose workspace holds a relative symlink with `..` opens again": [
+      {
+        "kind": "text",
+        "text": "A dormant session whose workspace holds a relative symlink with "
+      },
+      {
+        "kind": "code",
+        "text": ".."
+      },
+      {
+        "kind": "text",
+        "text": " opens again"
+      }
+    ],
+    "npm writes such links under `node_modules/.bin`, and the restore refused the whole archive. A symlink that points outside the workspace is left out and the session says so once.": [
+      {
+        "kind": "text",
+        "text": "npm writes such links under "
+      },
+      {
+        "kind": "code",
+        "text": "node_modules/.bin"
+      },
+      {
+        "kind": "text",
+        "text": ", and the restore refused the whole archive. A symlink that points outside the workspace is left out and the session says so once."
+      }
+    ],
+    "A WorkerProfile applied to the cluster directly has its permission rules honoured": [
+      {
+        "kind": "text",
+        "text": "A WorkerProfile applied to the cluster directly has its permission rules honoured"
+      }
+    ],
+    "The plane reads the profile's spec from the resource at every wake, so `kubectl apply` and `scripts/remote-up` give sessions the rules the resource names, and a change made with `kubectl` holds from the next wake. While the plane cannot read the resource the wake is refused (`profile_rules_unavailable`) rather than started without the rules.": [
+      {
+        "kind": "text",
+        "text": "The plane reads the profile's spec from the resource at every wake, so "
+      },
+      {
+        "kind": "code",
+        "text": "kubectl apply"
+      },
+      {
+        "kind": "text",
+        "text": " and "
+      },
+      {
+        "kind": "code",
+        "text": "scripts/remote-up"
+      },
+      {
+        "kind": "text",
+        "text": " give sessions the rules the resource names, and a change made with "
+      },
+      {
+        "kind": "code",
+        "text": "kubectl"
+      },
+      {
+        "kind": "text",
+        "text": " holds from the next wake. While the plane cannot read the resource the wake is refused ("
+      },
+      {
+        "kind": "code",
+        "text": "profile_rules_unavailable"
+      },
+      {
+        "kind": "text",
+        "text": ") rather than started without the rules."
+      }
+    ],
+    "A form filled by a button on the desktop app is kept": [
+      {
+        "kind": "text",
+        "text": "A form filled by a button on the desktop app is kept"
+      }
+    ],
+    "When the daemon becomes ready a moment later, the screen offers a refresh instead of resetting under you.": [
+      {
+        "kind": "text",
+        "text": "When the daemon becomes ready a moment later, the screen offers a refresh instead of resetting under you."
+      }
+    ],
+    "Emptying a free-text plane setting resets it": [
+      {
+        "kind": "text",
+        "text": "Emptying a free-text plane setting resets it"
+      }
+    ],
+    "The deployment's value comes back instead of an error.": [
+      {
+        "kind": "text",
+        "text": "The deployment's value comes back instead of an error."
+      }
+    ],
+    "The TUI's `scripts/dev` runs a subcommand from source": [
+      {
+        "kind": "text",
+        "text": "The TUI's "
+      },
+      {
+        "kind": "code",
+        "text": "scripts/dev"
+      },
+      {
+        "kind": "text",
+        "text": " runs a subcommand from source"
+      }
+    ],
+    "`scripts/dev schedule list` works as `troupe schedule list` does.": [
+      {
+        "kind": "code",
+        "text": "scripts/dev schedule list"
+      },
+      {
+        "kind": "text",
+        "text": " works as "
+      },
+      {
+        "kind": "code",
+        "text": "troupe schedule list"
+      },
+      {
+        "kind": "text",
+        "text": " does."
+      }
+    ],
+    "A plane that posts to chat channels today must turn `chat_channels` on after upgrading": [
+      {
+        "kind": "text",
+        "text": "A plane that posts to chat channels today must turn "
+      },
+      {
+        "kind": "code",
+        "text": "chat_channels"
+      },
+      {
+        "kind": "text",
+        "text": " on after upgrading"
+      }
+    ],
+    "Otherwise its channels go quiet. Everything made stays.": [
+      {
+        "kind": "text",
+        "text": "Otherwise its channels go quiet. Everything made stays."
+      }
+    ],
+    "Two protocol additions, both backward compatible": [
+      {
+        "kind": "text",
+        "text": "Two protocol additions, both backward compatible"
+      }
+    ],
+    "`fs.list` entries carry `modified`, and `artifact.list` takes a `session_id` filter; an older daemon or plane answers as before and the app shows no time and no Published section.": [
+      {
+        "kind": "code",
+        "text": "fs.list"
+      },
+      {
+        "kind": "text",
+        "text": " entries carry "
+      },
+      {
+        "kind": "code",
+        "text": "modified"
+      },
+      {
+        "kind": "text",
+        "text": ", and "
+      },
+      {
+        "kind": "code",
+        "text": "artifact.list"
+      },
+      {
+        "kind": "text",
+        "text": " takes a "
+      },
+      {
+        "kind": "code",
+        "text": "session_id"
+      },
+      {
+        "kind": "text",
+        "text": " filter; an older daemon or plane answers as before and the app shows no time and no Published section."
+      }
+    ],
+    "No migration, no CRD change, no new grant": [
+      {
+        "kind": "text",
+        "text": "No migration, no CRD change, no new grant"
+      }
+    ]
+  },
+  "0.60.0-beta.md": {
+    "Artifact pages share state, the chart sets up OpenBao, and a stuck wake says so": [
+      {
+        "kind": "text",
+        "text": "Artifact pages share state, the chart sets up OpenBao, and a stuck wake says so"
+      }
+    ],
+    "An artifact's page can now keep one state document on the plane: a change a person makes on the page is seen by everyone who opens it, and the agent reads it on its next run, a scheduled one included. A built-in skill says how to give an MCP tool an interactive page. The chart runs an OpenBao setup Job that writes the policies and roles a release needs, so a new grant is no longer a hand step after every upgrade. A session whose pod cannot wake it says so on its page, with a Try again, and the plane waits longer between tries instead of every sixteen seconds for ever. The desktop launcher loses its Documentation tile, a phone's session head keeps its title, a profile applied to the cluster directly shows its rules, and a private session no longer refuses a person who was just invited again.": [
+      {
+        "kind": "text",
+        "text": "An artifact's page can now keep one state document on the plane: a change a person makes on the page is seen by everyone who opens it, and the agent reads it on its next run, a scheduled one included. A built-in skill says how to give an MCP tool an interactive page. The chart runs an OpenBao setup Job that writes the policies and roles a release needs, so a new grant is no longer a hand step after every upgrade. A session whose pod cannot wake it says so on its page, with a Try again, and the plane waits longer between tries instead of every sixteen seconds for ever. The desktop launcher loses its Documentation tile, a phone's session head keeps its title, a profile applied to the cluster directly shows its rules, and a private session no longer refuses a person who was just invited again."
+      }
+    ],
+    "An artifact's page keeps one shared state document": [
+      {
+        "kind": "text",
+        "text": "An artifact's page keeps one shared state document"
+      }
+    ],
+    "A page saves it through the bridge the clients host or, opened as a bare link, through one route on the artifacts host under the page's own signed address; `/_bridge.js` gives a page the three calls. Anyone who may open the artifact reads and saves it, saves are compare-and-set so two people cannot overwrite each other, every save is audited, and the document is kept across versions and deleted with the artifact. The agent finds each artifact's state in its workspace at every wake and reads or writes it with the `artifact_state` tool. A frame reads again when it comes back into focus; a push to another person's open frame is #1494.": [
+      {
+        "kind": "text",
+        "text": "A page saves it through the bridge the clients host or, opened as a bare link, through one route on the artifacts host under the page's own signed address; "
+      },
+      {
+        "kind": "code",
+        "text": "/_bridge.js"
+      },
+      {
+        "kind": "text",
+        "text": " gives a page the three calls. Anyone who may open the artifact reads and saves it, saves are compare-and-set so two people cannot overwrite each other, every save is audited, and the document is kept across versions and deleted with the artifact. The agent finds each artifact's state in its workspace at every wake and reads or writes it with the "
+      },
+      {
+        "kind": "code",
+        "text": "artifact_state"
+      },
+      {
+        "kind": "text",
+        "text": " tool. A frame reads again when it comes back into focus; a push to another person's open frame is #1494."
+      }
+    ],
+    "A built-in skill says how to give an MCP tool an interactive page": [
+      {
+        "kind": "text",
+        "text": "A built-in skill says how to give an MCP tool an interactive page"
+      }
+    ],
+    "`mcp-apps-view` covers the declaration, what the page receives and when, calling tools with the person's approval, the sandbox, and keeping state; `web-app-artifact` says how to keep state too.": [
+      {
+        "kind": "code",
+        "text": "mcp-apps-view"
+      },
+      {
+        "kind": "text",
+        "text": " covers the declaration, what the page receives and when, calling tools with the person's approval, the sandbox, and keeping state; "
+      },
+      {
+        "kind": "code",
+        "text": "web-app-artifact"
+      },
+      {
+        "kind": "text",
+        "text": " says how to keep state too."
+      }
+    ],
+    "The chart runs an OpenBao setup Job on install and upgrade": [
+      {
+        "kind": "text",
+        "text": "The chart runs an OpenBao setup Job on install and upgrade"
+      }
+    ],
+    "With `bao.setup.tokenSecret` naming a Secret that holds a token the operator made once, a hook Job writes the engines, the plane's transit keys, every policy the release renders and the roles that carry them, idempotently, one line per step; a role is widened and never narrowed, and nothing is deleted. With `bao.people.enabled` it sets up the `jwt` method and the person role. The by-hand steps stay documented for a plane without the Job.": [
+      {
+        "kind": "text",
+        "text": "With "
+      },
+      {
+        "kind": "code",
+        "text": "bao.setup.tokenSecret"
+      },
+      {
+        "kind": "text",
+        "text": " naming a Secret that holds a token the operator made once, a hook Job writes the engines, the plane's transit keys, every policy the release renders and the roles that carry them, idempotently, one line per step; a role is widened and never narrowed, and nothing is deleted. With "
+      },
+      {
+        "kind": "code",
+        "text": "bao.people.enabled"
+      },
+      {
+        "kind": "text",
+        "text": " it sets up the "
+      },
+      {
+        "kind": "code",
+        "text": "jwt"
+      },
+      {
+        "kind": "text",
+        "text": " method and the person role. The by-hand steps stay documented for a plane without the Job."
+      }
+    ],
+    "`profile.get` shows a profile applied to the cluster directly": [
+      {
+        "kind": "code",
+        "text": "profile.get"
+      },
+      {
+        "kind": "text",
+        "text": " shows a profile applied to the cluster directly"
+      }
+    ],
+    "It carries the rules the profile's sessions obey and says it is read from the cluster rather than a row; what only a row carries is named as not kept.": [
+      {
+        "kind": "text",
+        "text": "It carries the rules the profile's sessions obey and says it is read from the cluster rather than a row; what only a row carries is named as not kept."
+      }
+    ],
+    "The desktop launcher has no Documentation tile": [
+      {
+        "kind": "text",
+        "text": "The desktop launcher has no Documentation tile"
+      }
+    ],
+    "The documentation is offered on the plane's front page and at the end of the first run.": [
+      {
+        "kind": "text",
+        "text": "The documentation is offered on the plane's front page and at the end of the first run."
+      }
+    ],
+    "On a phone the session's head holds back, title, status and the backstage button": [
+      {
+        "kind": "text",
+        "text": "On a phone the session's head holds back, title, status and the backstage button"
+      }
+    ],
+    "Invite and Copy link moved into the session card's Name row in the backstage.": [
+      {
+        "kind": "text",
+        "text": "Invite and Copy link moved into the session card's Name row in the backstage."
+      }
+    ],
+    "A session whose pod cannot wake it says so on its page": [
+      {
+        "kind": "text",
+        "text": "A session whose pod cannot wake it says so on its page"
+      }
+    ],
+    "What failed, how many times, when it is tried next, and Try again (`/retry` in the terminal). The plane waits longer between tries, doubling to ten minutes, instead of every sixteen seconds for ever, and a cause that cannot change parks the session read-only after three tries.": [
+      {
+        "kind": "text",
+        "text": "What failed, how many times, when it is tried next, and Try again ("
+      },
+      {
+        "kind": "code",
+        "text": "/retry"
+      },
+      {
+        "kind": "text",
+        "text": " in the terminal). The plane waits longer between tries, doubling to ten minutes, instead of every sixteen seconds for ever, and a cause that cannot change parks the session read-only after three tries."
+      }
+    ],
+    "A private session's offer no longer refuses a person who was just invited again": [
+      {
+        "kind": "text",
+        "text": "A private session's offer no longer refuses a person who was just invited again"
+      }
+    ],
+    "The daemon's record of whom a session is shared with was overwritten by a late answer to an earlier change.": [
+      {
+        "kind": "text",
+        "text": "The daemon's record of whom a session is shared with was overwritten by a late answer to an earlier change."
+      }
+    ],
+    "Two migrations": [
+      {
+        "kind": "text",
+        "text": "Two migrations"
+      }
+    ],
+    "The artifact state table, and the session row's `activation_error`.": [
+      {
+        "kind": "text",
+        "text": "The artifact state table, and the session row's "
+      },
+      {
+        "kind": "code",
+        "text": "activation_error"
+      },
+      {
+        "kind": "text",
+        "text": "."
+      }
+    ],
+    "Protocol additions, all backward compatible": [
+      {
+        "kind": "text",
+        "text": "Protocol additions, all backward compatible"
+      }
+    ],
+    "`artifact.state.get` and `artifact.state.put`, `session.retry`, `view.open` answers `artifact` for an artifact's view, `profile.get` carries `source` and `not_kept`, and a session that cannot wake answers `session.open` with the step `not_woken`. An older client shows the page waiting as before.": [
+      {
+        "kind": "code",
+        "text": "artifact.state.get"
+      },
+      {
+        "kind": "text",
+        "text": " and "
+      },
+      {
+        "kind": "code",
+        "text": "artifact.state.put"
+      },
+      {
+        "kind": "text",
+        "text": ", "
+      },
+      {
+        "kind": "code",
+        "text": "session.retry"
+      },
+      {
+        "kind": "text",
+        "text": ", "
+      },
+      {
+        "kind": "code",
+        "text": "view.open"
+      },
+      {
+        "kind": "text",
+        "text": " answers "
+      },
+      {
+        "kind": "code",
+        "text": "artifact"
+      },
+      {
+        "kind": "text",
+        "text": " for an artifact's view, "
+      },
+      {
+        "kind": "code",
+        "text": "profile.get"
+      },
+      {
+        "kind": "text",
+        "text": " carries "
+      },
+      {
+        "kind": "code",
+        "text": "source"
+      },
+      {
+        "kind": "text",
+        "text": " and "
+      },
+      {
+        "kind": "code",
+        "text": "not_kept"
+      },
+      {
+        "kind": "text",
+        "text": ", and a session that cannot wake answers "
+      },
+      {
+        "kind": "code",
+        "text": "session.open"
+      },
+      {
+        "kind": "text",
+        "text": " with the step "
+      },
+      {
+        "kind": "code",
+        "text": "not_woken"
+      },
+      {
+        "kind": "text",
+        "text": ". An older client shows the page waiting as before."
+      }
+    ],
+    "The artifacts host's page policy names one more path": [
+      {
+        "kind": "text",
+        "text": "The artifacts host's page policy names one more path"
+      }
+    ],
+    "`/_state` on the same host, and the host serves `/_bridge.js`.": [
+      {
+        "kind": "code",
+        "text": "/_state"
+      },
+      {
+        "kind": "text",
+        "text": " on the same host, and the host serves "
+      },
+      {
+        "kind": "code",
+        "text": "/_bridge.js"
+      },
+      {
+        "kind": "text",
+        "text": "."
+      }
+    ],
+    "The OpenBao Job is optional": [
+      {
+        "kind": "text",
+        "text": "The OpenBao Job is optional"
+      }
+    ],
+    "Set `bao.setup.tokenSecret` to use it; unset, nothing changes. Make a fresh setup token before an upgrade: a failed hook fails the upgrade.": [
+      {
+        "kind": "text",
+        "text": "Set "
+      },
+      {
+        "kind": "code",
+        "text": "bao.setup.tokenSecret"
+      },
+      {
+        "kind": "text",
+        "text": " to use it; unset, nothing changes. Make a fresh setup token before an upgrade: a failed hook fails the upgrade."
+      }
+    ],
+    "No CRD change, no new grant for the plane's own role": [
+      {
+        "kind": "text",
+        "text": "No CRD change, no new grant for the plane's own role"
+      }
+    ]
+  }
+}

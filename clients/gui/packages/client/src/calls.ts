@@ -135,7 +135,8 @@ export function toolOutcome(entry: ToolEntry): string | null {
   const content = entry.content;
   if (content === undefined) return null;
   if (isBlobRef(content)) return bytes(content.size);
-  const lines = content.replace(/\s+$/, "").split("\n");
+  // The string's own trimEnd takes off what `\s` names, in one walk from the end.
+  const lines = content.trimEnd().split("\n");
   if (entry.ok === false) {
     const first = lines.map((l) => l.trim()).find((l) => l !== "") ?? "";
     return first.slice(0, 80) + (lines.length > 1 ? ` (${lines.length} lines)` : "");

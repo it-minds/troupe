@@ -23,6 +23,7 @@
 // not an entry, so a file that parses is one every reader of it can draw.
 
 import { versionOlder } from "./admin.js";
+import { lastLineStart } from "./text.js";
 
 /** The tags, in the order a file has its sections and a reader lists them. */
 export const RELEASE_TAGS = ["new", "improved", "changed", "fixed", "security", "admin"] as const;
@@ -215,24 +216,95 @@ export type InlinePart = { kind: "text" | "strong" | "em" | "code"; text: string
  */
 export function inlineParts(text: string): InlinePart[] {
   const parts: InlinePart[] = [];
-  const pattern = /`([^`]+)`|\*\*([^*]+)\*\*|\[([^\]]+)\]\(([^)\s]+)\)|\*([^*\s][^*]*)\*/g;
+  const next = {
+    tick: firstFrom(text, (c) => c === "`"),
+    star: firstFrom(text, (c) => c === "*"),
+    bracket: firstFrom(text, (c) => c === "]"),
+    hrefEnd: firstFrom(text, (c) => c === ")" || /\s/.test(c)),
+  };
   let last = 0;
-  for (const m of text.matchAll(pattern)) {
-    if (m.index > last) parts.push({ kind: "text", text: text.slice(last, m.index) });
-    if (m[1] !== undefined) parts.push({ kind: "code", text: m[1] });
-    else if (m[2] !== undefined) parts.push({ kind: "strong", text: m[2] });
-    else if (m[5] !== undefined) parts.push({ kind: "em", text: m[5] });
-    else if (/^https?:\/\//.test(m[4]!)) parts.push({ kind: "link", text: m[3]!, href: m[4]! });
-    else parts.push({ kind: "text", text: m[3]! });
-    last = m.index + m[0].length;
+  let at = 0;
+  while (at < text.length) {
+    const found = inlineAt(text, at, next);
+    if (!found) {
+      at++;
+      continue;
+    }
+    if (at > last) parts.push({ kind: "text", text: text.slice(last, at) });
+    parts.push(found.part);
+    last = at = found.end;
   }
   if (last < text.length) parts.push({ kind: "text", text: text.slice(last) });
   return parts;
 }
 
+type Finder = (from: number) => number;
+
+/**
+ * The first place at or after `from` where `is` holds, -1 for none. It keeps its last answer,
+ * which holds for any later `from` up to it: asked with `from` going forward, as the reader
+ * asks, it walks the text once however many times it is asked.
+ */
+function firstFrom(text: string, is: (c: string) => boolean): Finder {
+  let askedFrom = Infinity;
+  let found = -1;
+  return (from) => {
+    if (from < askedFrom || (found !== -1 && found < from)) {
+      askedFrom = from;
+      found = -1;
+      for (let i = from; i < text.length; i++) {
+        if (is(text[i]!)) {
+          found = i;
+          break;
+        }
+      }
+    }
+    return found;
+  };
+}
+
+/**
+ * The piece that starts at `at`, if one does, and where it ends: `` `code` ``, `**bold**`,
+ * `[words](href)`, `*emphasis*`, tried in that order. Each runs to the first closing mark,
+ * and a piece is never empty; emphasis does not open on a space.
+ */
+function inlineAt(
+  text: string,
+  at: number,
+  next: { tick: Finder; star: Finder; bracket: Finder; hrefEnd: Finder },
+): { part: InlinePart; end: number } | null {
+  const c = text[at];
+  if (c === "`") {
+    const close = next.tick(at + 1);
+    return close > at + 1 ? { part: { kind: "code", text: text.slice(at + 1, close) }, end: close + 1 } : null;
+  }
+  if (c === "[") {
+    const close = next.bracket(at + 1);
+    if (close <= at + 1 || text[close + 1] !== "(") return null;
+    const stop = next.hrefEnd(close + 2);
+    if (stop <= close + 2 || text[stop] !== ")") return null;
+    const words = text.slice(at + 1, close);
+    const href = text.slice(close + 2, stop);
+    return { part: /^https?:\/\//.test(href) ? { kind: "link", text: words, href } : { kind: "text", text: words }, end: stop + 1 };
+  }
+  if (c !== "*") return null;
+  if (text[at + 1] === "*") {
+    const close = next.star(at + 2);
+    return close > at + 2 && text[close + 1] === "*" ? { part: { kind: "strong", text: text.slice(at + 2, close) }, end: close + 2 } : null;
+  }
+  const first = text[at + 1];
+  if (first === undefined || /\s/.test(first)) return null;
+  const close = next.star(at + 2);
+  return close < 0 ? null : { part: { kind: "em", text: text.slice(at + 1, close) }, end: close + 1 };
+}
+
 /** A version without its pre-release part: what a build that numbers itself `0.53.0` and notes named `0.53.0-beta` share. */
 export function releaseCore(version: string): string {
-  return version.trim().replace(/^v/, "").replace(/[-+].*$/, "");
+  const core = version.trim().replace(/^v/, "");
+  // From the first - or + on its last line, found by hand: a pattern for it is slow on a long run of them.
+  const from = lastLineStart(core);
+  for (let i = from; i < core.length; i++) if (core[i] === "-" || core[i] === "+") return core.slice(0, i);
+  return core;
 }
 
 /** The notes of the release a build is, by its version; null where there are none. */
