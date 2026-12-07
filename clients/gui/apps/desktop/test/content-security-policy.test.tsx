@@ -18,7 +18,7 @@ const page = read("../index.html");
 
 /** The script elements of a page, attributes and body. */
 function scriptsOf(html: string): RegExpMatchArray[] {
-  return [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script[^>]*>/gi)];
+  return [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi)];
 }
 
 /** The policy `headers.conf` adds, as `{ "script-src": ["'self'"], … }`. */
@@ -132,8 +132,7 @@ describe("the app's Content-Security-Policy", () => {
     const found = scriptsOf("<SCRIPT>alert(1)</script >");
     expect(found).toHaveLength(1);
     expect(found[0]![2]!.trim()).not.toBe("");
-    expect(scriptsOf("<script>alert(1)</script	
- bar>")).toHaveLength(1);
+    expect(scriptsOf("<script>alert(1)</script\t\n bar>")).toHaveLength(1);
   });
 
   it("is a policy the page can run under: its one script is a file, and nothing in it is inline", () => {
