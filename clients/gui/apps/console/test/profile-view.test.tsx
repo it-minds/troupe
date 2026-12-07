@@ -163,6 +163,31 @@ describe("what a member sees of the limits", () => {
     }
   });
 
+  it("says a profile read from the cluster has no row, and a row's page says nothing of it", async () => {
+    const original = globalThis.fetch;
+    globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const answer = await original(input, init);
+      if (typeof init?.body !== "string" || !init.body.includes('"profile.get"')) return answer;
+      const body = (await answer.json()) as { result?: Record<string, unknown> };
+      if (body.result) {
+        body.result["source"] = "resource";
+        body.result["not_kept"] = ["channel", "room", "budget"];
+      }
+      return new Response(JSON.stringify(body), { status: answer.status, headers: { "content-type": "application/json" } });
+    };
+    try {
+      await open("#/profiles/dev");
+      await sees("is read from the cluster", member);
+      await sees("its channel, its room and its budget ceiling are not kept", member);
+    } finally {
+      globalThis.fetch = original;
+    }
+    close();
+    await open("#/profiles/ux");
+    await sees("What a member sees");
+    expect(says("is read from the cluster")).toBe(false);
+  });
+
   it("draws an older plane's answer, without them, as before", async () => {
     const original = globalThis.fetch;
     globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {

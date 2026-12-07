@@ -14,7 +14,18 @@ defmodule Troupe.Plane.ProfileViewTest do
 
   use Troupe.Plane.DataCase, async: false
 
-  alias Troupe.Plane.{Admin, Bundles, Fleet, Harness, Identity, Ledger, Sessions}
+  alias Troupe.Plane.{
+    Admin,
+    Bundles,
+    FakeCluster,
+    FakeWorkerProfiles,
+    Fleet,
+    Harness,
+    Identity,
+    Ledger,
+    Sessions
+  }
+
   alias Troupe.Plane.Fleet.Worker
   alias Troupe.Plane.Settings
   alias Troupe.Plane.Settings.Ladder
@@ -505,6 +516,93 @@ defmodule Troupe.Plane.ProfileViewTest do
     end
   end
 
+  # A profile applied to the cluster directly has no row; its resource is what its sessions
+  # obey, so it is what the view says, and says it is read from there.
+  describe "a profile with no row" do
+    setup do
+      %{root: person("root@example.test", ["platform-admins"])}
+    end
+
+    test "is composed from its resource, saying where it was read and what a row alone keeps",
+         ctx do
+      FakeCluster.start()
+
+      :ok =
+        FakeCluster.put(
+          resource("fixing", %{
+            "permissions" => %{"deny" => ["shell(curl)"]},
+            "personalTools" => "forbid",
+            "memoryProposals" => false,
+            "llm" => %{"endpoint" => "https://models.example.test/v1", "model" => "big"},
+            "egress" => %{"fqdns" => ["docs.example.test"]}
+          })
+        )
+
+      assert Fleet.get_profile("fixing") == nil
+      assert {:ok, view} = Harness.call("profile.get", %{"name" => "fixing"}, admin(ctx.root))
+
+      assert view["source"] == "resource"
+      assert view["not_kept"] == ["channel", "room", "budget"]
+      assert view["team"] == nil
+      assert view["channel"] == nil and view["bundle_version"] == nil
+
+      assert [%{"tool" => "shell", "pattern" => "curl", "access" => "deny"}] = view["tools"]["rules"]
+      assert view["personal_tools"] == "forbid"
+      assert view["memory_proposals"] == false
+      assert view["model"]["host"] == "models.example.test"
+      assert "docs.example.test" in view["reach"]
+
+      limits = view["limits"]
+      assert limits["capacity"] == nil and limits["active_sessions"] == nil
+      assert limits["sessions_per_pod"] == nil and limits["max_sessions"] == nil
+      assert limits["budgets"]["profile"] == nil
+
+      # Read, not recorded: the plane still has no row for it.
+      assert Fleet.get_profile("fixing") == nil
+    end
+
+    test "is not composed for a person who may not use it, nor read from the cluster for one",
+         ctx do
+      FakeWorkerProfiles.start(%{"fixing" => :exit})
+      bob = person("bob@example.test", [])
+
+      assert {:error, %{message: "not_found"}} =
+               Harness.call("profile.get", %{"name" => "fixing"}, as(bob))
+
+      assert {:error, %{message: "unavailable"}} =
+               Harness.call("profile.get", %{"name" => "fixing"}, admin(ctx.root))
+    end
+
+    test "says the rules cannot be known where its resource cannot be read", ctx do
+      FakeWorkerProfiles.start(%{"fixing" => :exit})
+
+      assert {:error, error} = Harness.call("profile.get", %{"name" => "fixing"}, admin(ctx.root))
+      assert error.message == "unavailable"
+      assert error.data.failed_reason == "profile_rules_unavailable"
+      assert error.data.profile == "fixing"
+      assert error.data.reason =~ "could not read the WorkerProfile fixing"
+    end
+
+    test "is not found where neither a row nor a resource has the name", ctx do
+      FakeCluster.start()
+
+      assert {:error, %{message: "not_found", data: %{profile: "nowhere"}}} =
+               Harness.call("profile.get", %{"name" => "nowhere"}, admin(ctx.root))
+    end
+
+    test "is a row's view, saying so, where the plane has a row, whatever the cluster holds",
+         ctx do
+      FakeCluster.start()
+      :ok = FakeCluster.put(resource("dev", %{"permissions" => %{"deny" => ["shell(curl)"]}}))
+
+      assert {:ok, view} = Harness.call("profile.get", %{"name" => "dev"}, admin(ctx.root))
+      assert view["source"] == "row"
+      assert view["not_kept"] == []
+      refute Enum.any?(view["tools"]["rules"], &(&1["pattern"] == "curl"))
+      assert is_integer(view["limits"]["capacity"])
+    end
+  end
+
   describe "anybody else" do
     test "a person who may not use the profile is told it is not found" do
       bob = person("bob@example.test", [])
@@ -539,6 +637,17 @@ defmodule Troupe.Plane.ProfileViewTest do
   # -- helpers ----------------------------------------------------------------
 
   defp as(user), do: %{user: user, platform_admin?: false}
+
+  defp admin(user), do: %{user: user, platform_admin?: true}
+
+  defp resource(name, spec) do
+    %{
+      "apiVersion" => "troupe.dev/v1alpha1",
+      "kind" => "WorkerProfile",
+      "metadata" => %{"name" => name, "namespace" => FakeCluster.namespace()},
+      "spec" => Map.put(spec, "image", %{"repository" => "ghcr.io/troupe/worker", "tag" => "1"})
+    }
+  end
 
   defp enrol(ordinal, opts) do
     Fleet.enrol(%{
