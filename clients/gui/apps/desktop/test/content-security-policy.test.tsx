@@ -16,6 +16,11 @@ const nginx = read("../../../docker/nginx.conf");
 const dockerfile = read("../../../Dockerfile");
 const page = read("../index.html");
 
+/** The script elements of a page, attributes and body. */
+function scriptsOf(html: string): RegExpMatchArray[] {
+  return [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)];
+}
+
 /** The policy `headers.conf` adds, as `{ "script-src": ["'self'"], … }`. */
 function policy(): Record<string, string[]> {
   const found = [...headers.matchAll(/^\s*add_header\s+Content-Security-Policy\s+"([^"]+)"\s+always;/gm)];
@@ -123,8 +128,14 @@ describe("the app's Content-Security-Policy", () => {
     expect(dockerfile).toMatch(/^COPY docker\/headers\.conf \/etc\/nginx\/troupe\/headers\.conf$/m);
   });
 
+  it("finds a script however its tags are written: upper case, an inline body, a spaced end tag", () => {
+    const found = scriptsOf("<SCRIPT>alert(1)</script >");
+    expect(found).toHaveLength(1);
+    expect(found[0]![2]!.trim()).not.toBe("");
+  });
+
   it("is a policy the page can run under: its one script is a file, and nothing in it is inline", () => {
-    const scripts = [...page.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+    const scripts = scriptsOf(page);
     expect(scripts).toHaveLength(1);
     for (const [, attributes, body] of scripts) {
       expect(body!.trim(), "an inline script").toBe("");
