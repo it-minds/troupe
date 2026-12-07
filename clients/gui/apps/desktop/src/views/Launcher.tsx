@@ -2,8 +2,7 @@
 //
 // The app opens on it, as the comp does, and the lockup in the rail opens it from
 // anywhere: the screen for the moment before you know which room you want — three tiles
-// for the three things there are to do, a fourth to the documentation (the plane's own, where
-// the app is signed in to one), what was open last, and what this machine is.
+// for the three things there are to do, what was open last, and what this machine is.
 // Nothing here is a second copy of any state — every number is read off the same rows the
 // list shows, and a recent row carries the list's marker for what happened while nobody
 // was reading it. A person who would rather start on the list says so at its foot, or
@@ -11,10 +10,9 @@
 
 import { useState } from "react";
 import type { JSX } from "react";
-import { PUBLIC_DOCS_URL, ago, awaitingYou, hostOf, onThisComputer } from "@troupe/client";
+import { ago, awaitingYou, hostOf, onThisComputer } from "@troupe/client";
 import type { AuthSession, FleetRow } from "@troupe/client";
 import { capabilities, prefs } from "../shell";
-import { openDocs } from "./docs";
 import { Mask } from "./brand";
 import { failedTitle, statusOf, Unread } from "./bits";
 import type { DaemonState } from "./Local";
@@ -50,7 +48,6 @@ export function Launcher({
   planeUrl,
   offline,
   localOnly,
-  docs = PUBLIC_DOCS_URL,
   onNew,
   onSessions,
   onApprovals,
@@ -64,8 +61,6 @@ export function Launcher({
   planeUrl: string;
   offline: boolean;
   localOnly: boolean;
-  /** Where the documentation is, from the plane signed in to (`plane.docs`); null where it says it has none, so no tile. */
-  docs?: string | null;
   onNew: () => void;
   onSessions: () => void;
   onApprovals: () => void;
@@ -148,13 +143,6 @@ export function Launcher({
               <span className="kicker">03</span>
               <span className="title">Nothing waiting</span>
               <span className="copy">Every decision the troupe needs from you lands here.</span>
-            </button>
-          )}
-          {docs && (
-            <button type="button" className="tile" onClick={() => openDocs(docs)}>
-              <span className="kicker">04</span>
-              <span className="title">Documentation</span>
-              <span className="copy">Guides, the reference and what is new, in your browser.</span>
             </button>
           )}
         </div>
