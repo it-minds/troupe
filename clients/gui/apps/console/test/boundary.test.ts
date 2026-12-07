@@ -15,6 +15,11 @@ const gui = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const consoleApp = join(gui, "apps", "console");
 const desktopApp = join(gui, "apps", "desktop");
 
+/** The script elements of a page that carry code in their body or have no `src`. */
+function inlineScripts(html: string): RegExpMatchArray[] {
+  return [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)].filter(([, attrs, body]) => !/\bsrc=/.test(attrs ?? "") || (body ?? "").trim() !== "");
+}
+
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
@@ -68,10 +73,14 @@ describe("the console is its own app", () => {
     expect(readFileSync(join(consoleApp, "index.html"), "utf8")).toContain('data-theme="afterglow"');
   });
 
+  it("finds an inline script however its tags are written", () => {
+    expect(inlineScripts('<SCRIPT>alert(1)</script >')).toHaveLength(1);
+    expect(inlineScripts('<script src="/a.js"></script >')).toEqual([]);
+  });
+
   it("has no inline script and no style attribute in its page, which the host's policy would refuse", () => {
     const html = readFileSync(join(consoleApp, "index.html"), "utf8");
-    const inline = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)].filter(([, attrs, body]) => !/\bsrc=/.test(attrs ?? "") || (body ?? "").trim() !== "");
-    expect(inline).toEqual([]);
+    expect(inlineScripts(html)).toEqual([]);
     expect(html).not.toMatch(/\sstyle=/);
     expect(html).not.toMatch(/\son[a-z]+=/);
   });
