@@ -419,7 +419,10 @@ mod tests {
     }
 
     fn read(name: &str) -> Vec<u8> {
-        std::fs::read(fixtures().join(name)).unwrap_or_else(|e| panic!("{name}: {:?}", e.kind()))
+        match std::fs::read(fixtures().join(name)) {
+            Ok(bytes) => bytes,
+            Err(_) => panic!("the fixture {name} could not be read"),
+        }
     }
 
     #[derive(Deserialize)]

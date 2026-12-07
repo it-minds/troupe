@@ -17,7 +17,7 @@ const desktopApp = join(gui, "apps", "desktop");
 
 /** The script elements of a page that carry code in their body or have no `src`. */
 function inlineScripts(html: string): RegExpMatchArray[] {
-  return [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)].filter(([, attrs, body]) => !/\bsrc=/.test(attrs ?? "") || (body ?? "").trim() !== "");
+  return [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script[^>]*>/gi)].filter(([, attrs, body]) => !/\bsrc=/.test(attrs ?? "") || (body ?? "").trim() !== "");
 }
 
 function sources(dir: string): string[] {
@@ -75,6 +75,8 @@ describe("the console is its own app", () => {
 
   it("finds an inline script however its tags are written", () => {
     expect(inlineScripts('<SCRIPT>alert(1)</script >')).toHaveLength(1);
+    expect(inlineScripts('<script>alert(1)</script	
+ bar>')).toHaveLength(1);
     expect(inlineScripts('<script src="/a.js"></script >')).toEqual([]);
   });
 
