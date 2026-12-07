@@ -108,7 +108,7 @@ describe("the fake plane keeps news as the plane does", () => {
   });
 
   it("shows a message written by a platform admin to everybody, until each puts it away", async () => {
-    const put = result<{ news: NewsRow; created: boolean }>(await admin.call("alice@example.com", "admin.news.put", { attrs: { title: "Maintenance on Friday", body: "From **18:00**.", tone: "important" } }));
+    const put = result<{ news: NewsRow; created: boolean }>(await admin.call("alice@example.com", "admin.news.put", { attrs: { title: "Maintenance on Friday", body: "From **dusk** on.", tone: "important" } }));
     assert.equal(put.created, true);
     assert.equal(put.news.state, "showing");
 
@@ -124,7 +124,7 @@ describe("the fake plane keeps news as the plane does", () => {
     const listed = result<NewsListing>(await admin.call("alice@example.com", "admin.news.list", {}));
     assert.equal(listed.news.find((n) => n.id === put.news.id)?.dismissed, 1);
     assert.equal(admin.audit.at(-1)?.action, "news.put");
-    assert.ok(!JSON.stringify(admin.audit.at(-1)).includes("18:00"));
+    assert.ok(!JSON.stringify(admin.audit.at(-1)).includes("dusk"));
   });
 
   it("keeps a scheduled message from everybody, saying when it begins, and retires one now", async () => {

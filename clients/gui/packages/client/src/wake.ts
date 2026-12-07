@@ -48,10 +48,17 @@ export function notWokenFor(row: Pick<FleetRow, "state" | "raw"> | undefined): N
   return error ? { error, parked: row.state === "read_only" } : null;
 }
 
+/** The text without its trailing full stops and whitespace, by hand: a pattern on a message from the plane could be made slow. */
+function withoutTrailingStops(text: string): string {
+  let end = text.length;
+  while (end > 0 && (text[end - 1] === "." || text[end - 1]!.trim() === "")) end--;
+  return text.slice(0, end);
+}
+
 /** The line under the session's head; Try again goes after it where the session is not parked. */
 export function notWokenWords(notWoken: NotWoken, now: number = Date.now()): string {
   const { error } = notWoken;
-  const what = error.message.replace(/[.\s]+$/, "");
+  const what = withoutTrailingStops(error.message);
   const tried = `Tried ${countWords(error.attempts, "time")}`;
   if (notWoken.parked) return `Could not wake: ${what}. ${tried}, and it is read-only now.`;
   return `Could not wake: ${what}. ${tried}, next ${error.next_at ? inWords(error.next_at, now) : "now"}.`;
