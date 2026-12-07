@@ -71,14 +71,16 @@ defmodule Troupe.BenchTest do
   end
 
   # A daemon's hosts give a session tools a test VM's harness has not (`remember`'s level,
-  # `publish_artifact`), and one budget is to fit wherever the bench runs: the umbrella, the
+  # `publish_artifact`, `artifact_state`), and one budget is to fit wherever the bench runs: the umbrella, the
   # terminal's suite, an installed troupe. So the bench measures with none of them, and puts
   # back what the VM had once it is done.
   test "the tool set measured is the same whatever hosts this VM installed", %{report: report} do
     bare = value(scenario(report, "tool_calls"), "tool_definition_bytes")
     publish = fn _params, _ctx -> {:ok, %{}} end
     append = fn _entry, _ctx -> {:ok, %{}} end
+    state = fn _ask, _ctx -> {:ok, %{}} end
     :ok = Troupe.Artifacts.install(publish)
+    :ok = Troupe.Artifacts.install_state(state)
     :ok = Troupe.UserMemory.install(append)
 
     try do
@@ -88,6 +90,8 @@ defmodule Troupe.BenchTest do
       assert Application.get_env(:troupe_core, :artifacts) == publish
       assert Application.get_env(:troupe_core, :user_memory) == append
       assert Troupe.Tools.PublishArtifact in Application.get_env(:troupe_core, :extra_tools)
+      assert Application.get_env(:troupe_core, :artifact_state) == state
+      assert Troupe.Tools.ArtifactState in Application.get_env(:troupe_core, :extra_tools)
     after
       Troupe.Artifacts.uninstall()
       Application.delete_env(:troupe_core, :user_memory)

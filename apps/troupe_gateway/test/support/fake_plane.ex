@@ -823,6 +823,30 @@ defmodule Troupe.Gateway.FakePlane do
   defp dispatch(_state, "artifact.share", %{"id" => id, "person" => subject, "role" => role}),
     do: {:ok, %{"id" => id, "person" => %{"subject" => subject, "display_name" => nil, "role" => role}}}
 
+  # An artifact's shared state: one row per artifact, saved over the version it was read at.
+  defp dispatch(state, "artifact.state.get", %{"artifact" => id}),
+    do: {:ok, Agent.get(state, &artifact_state(&1, id))}
+
+  defp dispatch(state, "artifact.state.put", %{"artifact" => id, "document" => document, "version" => version}) do
+    Agent.get_and_update(state, fn held ->
+      case artifact_state(held, id) do
+        %{"version" => ^version} ->
+          row = %{
+            "artifact" => id,
+            "document" => document,
+            "version" => version + 1,
+            "updated_by" => %{"subject" => "ada@example.test", "display_name" => "Ada"},
+            "updated_at" => "2026-12-07T10:00:00Z"
+          }
+
+          {{:ok, row}, Map.update(held, :artifact_states, %{id => row}, &Map.put(&1, id, row))}
+
+        row ->
+          {{:rpc_error, -32_006, "conflict", Map.put(row, "reason", "version_mismatch")}, held}
+      end
+    end)
+  end
+
   defp dispatch(_state, "artifact.comments", %{"id" => id}),
     do:
       {:ok,
@@ -1173,6 +1197,11 @@ defmodule Troupe.Gateway.FakePlane do
   end
 
   defp artifact_comments(_comments, _asked), do: %{}
+
+  defp artifact_state(held, id) do
+    get_in(held, [Access.key(:artifact_states, %{}), id]) ||
+      %{"artifact" => id, "document" => nil, "version" => 0, "updated_by" => nil, "updated_at" => nil}
+  end
 
   defp own_json(own),
     do:

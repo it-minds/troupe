@@ -97,10 +97,11 @@ description: Write release notes from the merged pull requests since the last ta
 `~/.agents/skills/` is read too, the directory other tools share for skills; Troupe never
 writes there.
 
-Troupe ships one skill of its own, `web-app-artifact`, offered to every agent where it can
-publish artifacts ([a web app as an artifact](../artifacts.md#a-web-app-as-an-artifact)).
-It is below every other layer: a skill of yours, the repository's or the bundle's of that
-name replaces it, except that on a pod the repository's does not, as with the built-in
+Troupe ships two skills of its own, offered to every agent where it can publish artifacts:
+`web-app-artifact` ([a web app as an artifact](../artifact-pages.md#a-web-app-as-an-artifact))
+and `mcp-apps-view` ([a page that works with the session](../artifact-pages.md#a-page-that-works-with-the-session)).
+They are below every other layer: a skill of yours, the repository's or the bundle's of the
+same name replaces one, except that on a pod the repository's does not, as with the built-in
 agents.
 
 ### A skill with a script

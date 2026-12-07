@@ -46,7 +46,44 @@ defmodule Troupe.Gateway.Artifacts do
   def install do
     :ok = Troupe.Artifacts.install_files(&__MODULE__.files/1)
     :ok = Troupe.Artifacts.install_about(&__MODULE__.about/2)
+    :ok = Troupe.Artifacts.install_state(&__MODULE__.state/2)
     Troupe.Artifacts.install(&__MODULE__.publish/2, ready: &__MODULE__.signed_in?/1)
+  end
+
+  @doc """
+  An artifact's shared state for `artifact_state` in a session here (`Troupe.Artifacts.state/2`):
+  the plane's `artifact.state.get`, or `artifact.state.put` where `ask` carries a document,
+  with this daemon's sign-in. A stale version is `{:version_mismatch, row}`; a session under
+  Local only asks the plane nothing.
+  """
+  @spec state(map(), Troupe.Tool.Ctx.t()) :: {:ok, map()} | {:error, term()}
+  def state(ask, ctx) do
+    method = if Map.has_key?(ask, "document"), do: "artifact.state.put", else: "artifact.state.get"
+
+    with false <- LocalOnly.session?(ctx.session_id),
+         url when is_binary(url) <- Plane.url(),
+         true <- Plane.linked?(),
+         {:ok, row} <- Plane.call(method, ask) do
+      {:ok, row}
+    else
+      true ->
+        {:error, "this session is under Local only, so nothing is asked of the plane for it"}
+
+      {:error, {:rpc, %{"data" => %{"reason" => "version_mismatch"} = row}}} ->
+        {:error, {:version_mismatch, Map.delete(row, "reason")}}
+
+      {:error, {:rpc, %{"data" => %{"reason" => reason}}}} when is_binary(reason) ->
+        {:error, reason}
+
+      {:error, :unlinked} ->
+        {:error, :signed_out}
+
+      {:error, reason} ->
+        {:error, reason}
+
+      _signed_out ->
+        {:error, :signed_out}
+    end
   end
 
   @doc """
@@ -209,6 +246,9 @@ defmodule Troupe.Gateway.Artifacts do
     # One taken back by whoever may, and its author's edit.
     "artifact.comment.delete" => ~w(id comment),
     "artifact.comment.edit" => ~w(id comment body),
+    # Its shared state document: read, and saved over the version it was read at.
+    "artifact.state.get" => ~w(artifact),
+    "artifact.state.put" => ~w(artifact document version),
     # The share picker's search for a person, as the plane lets the person find them.
     "people.search" => ~w(query limit artifact),
     "artifact.unshare" => ~w(id share person team),

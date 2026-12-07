@@ -58,7 +58,7 @@ defmodule Troupe.Worker.Session.Manager do
   alias Troupe.Worker.Cache
   alias Troupe.Worker.Connections
   alias Troupe.Worker.{GitCredentials, GitHub}
-  alias Troupe.Worker.Session.{Clone, Repositories, Restore, Workspace}
+  alias Troupe.Worker.Session.{ArtifactStates, Clone, Repositories, Restore, Workspace}
   alias Troupe.Worker.Sessions
   alias Troupe.Worker.Usage
 
@@ -417,6 +417,9 @@ defmodule Troupe.Worker.Session.Manager do
       # The repositories beside the one at the root, cloned where their directories are
       # missing and taken away where the list no longer has them, and the root told.
       :ok = Repositories.settle(context.session_id, root, Repositories.of_opts(opts))
+
+      # What the session's artifacts' pages saved, as the plane holds it now.
+      :ok = ArtifactStates.lay_down(root, Keyword.get(opts, :artifact_states))
 
       # Watched, because the tree can stop under this process as well as by its hand.
       ref = Process.monitor(session.pid)

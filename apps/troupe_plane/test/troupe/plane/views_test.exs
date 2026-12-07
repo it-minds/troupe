@@ -120,7 +120,7 @@ defmodule Troupe.Plane.ViewsTest do
       assert header(page, "content-type") =~ "text/html"
       policy = header(page, "content-security-policy")
       assert policy == CSP.policy("https://plane.example.test", ["https://api.example.test"])
-      assert policy =~ "connect-src 'self' https://api.example.test;"
+      assert policy =~ "connect-src 'self' https://artifacts.example.test/_state https://api.example.test;"
       assert policy =~ "script-src 'self';"
       refute policy =~ "allow-same-origin"
       assert header(page, "cache-control") == "no-store"

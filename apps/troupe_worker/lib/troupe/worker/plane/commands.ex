@@ -94,6 +94,9 @@ defmodule Troupe.Worker.Plane.Commands do
             # workspace, which an activation clones where they are not there. Names, never
             # a credential: that the pod asks for.
             repositories: Repositories.of_activation(params),
+            # The shared state of each artifact the session published, as the plane holds
+            # it, which the wake lays into the workspace for the agent to read.
+            artifact_states: params["artifact_states"],
             # How long the session rests with nothing to do before it sleeps: the team's
             # idle timeout, as clients are told it. None, and the pod keeps its own.
             dormant_after_ms: idle_ms(params["idle_timeout_seconds"]),

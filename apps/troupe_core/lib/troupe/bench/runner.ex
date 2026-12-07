@@ -17,8 +17,8 @@ defmodule Troupe.Bench.Runner do
   That is process-wide, so scenarios run one at a time.
 
   The tool set is pinned the same way: the hosts a daemon or a pod installs into this VM
-  (`Troupe.Artifacts`, which adds `publish_artifact`, and `Troupe.UserMemory`, which gives
-  `remember` its level) are set aside while a scenario runs and put back afterwards, so the
+  (`Troupe.Artifacts`, which adds `publish_artifact` and `artifact_state`, and
+  `Troupe.UserMemory`, which gives `remember` its level) are set aside while a scenario runs and put back afterwards, so the
   umbrella's `mix troupe.bench`, the terminal's suite and an installed `troupe bench`
   measure one tool set, and one budget fits them all.
   """
@@ -56,7 +56,7 @@ defmodule Troupe.Bench.Runner do
   end
 
   # What a host installs that changes the tools a session is offered, or how one reads.
-  @hosts [:artifacts, :artifacts_ready, :user_memory]
+  @hosts [:artifacts, :artifacts_ready, :artifact_state, :user_memory]
 
   # Run `fun` with none of the hosts that change a session's tools installed, putting back
   # what was there before, however it ends.
@@ -65,7 +65,11 @@ defmodule Troupe.Bench.Runner do
     previous = Map.new([:extra_tools | @hosts], &{&1, Application.fetch_env(:troupe_core, &1)})
     Enum.each(@hosts, &Application.delete_env(:troupe_core, &1))
     extra = Application.get_env(:troupe_core, :extra_tools, [])
-    Application.put_env(:troupe_core, :extra_tools, List.delete(extra, Troupe.Tools.PublishArtifact))
+    Application.put_env(
+      :troupe_core,
+      :extra_tools,
+      extra -- [Troupe.Tools.PublishArtifact, Troupe.Tools.ArtifactState]
+    )
 
     try do
       fun.()

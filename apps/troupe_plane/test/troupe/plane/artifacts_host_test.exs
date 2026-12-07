@@ -187,7 +187,7 @@ defmodule Troupe.Plane.ArtifactsHostTest do
         refute "allow-top-navigation" in directives["sandbox"]
         assert directives["default-src"] == ["'self'"]
         assert directives["script-src"] == ["'self'"]
-        assert directives["connect-src"] == ["'self'"]
+        assert directives["connect-src"] == ["'self'", "https://artifacts.example.test/_state"]
         refute policy =~ "plane.example.test/rpc"
         assert directives["frame-ancestors"] == ["https://plane.example.test"]
         assert directives["object-src"] == ["'none'"]

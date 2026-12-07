@@ -15,7 +15,16 @@ defmodule Troupe.Plane.Web.Artifacts do
       GET /ui/<address>/[<path>]      a session's view, framed by a client (`Troupe.Plane.Views`)
       GET /editor/[<file>]            the code editor a client frames over a session's files
       GET /_/document.css             the stylesheet a Markdown artifact's page uses
+      GET|PUT /_state?a=&v=&k=        a page's shared state, under its version's key (or `?ui=`, a view's address)
+      GET /_bridge.js                 the script a page reads and saves its shared state with
       GET /healthz                    liveness
+
+  **A page's shared state** (`Troupe.Plane.Artifacts.States`) is the one thing a page may
+  read and write here in CORS mode: `/_state`, named in `connect-src`, answered to any origin
+  (`*`, never with credentials) since the page's own key, in the query, is what admits it,
+  checked as its files' key is and again whether its viewer may open the artifact. The
+  script at `/_bridge.js` reads that key off the page's address, so a page loads it with one
+  `<script src="/_bridge.js">` and does not build the request itself.
 
   **What an artifact can touch: nothing.** Every answer carries `CSP.policy/0`: the page runs
   sandboxed, in an origin of no site at all, so it cannot read a cookie (this host's or
@@ -213,7 +222,165 @@ defmodule Troupe.Plane.Web.Artifacts do
     end
   end
 
+  # A page's shared state, read and saved by the page's own key. The page is of no site, so
+  # its requests here are another origin's: answered to any origin, never with credentials,
+  # the key in the query being what admits it; a save's preflight is answered first.
+  options "/_state" do
+    conn |> state_cors() |> put_resp_header("access-control-max-age", "600") |> send_resp(204, "")
+  end
+
+  get "/_state" do
+    conn = conn |> Plug.Conn.fetch_query_params() |> state_cors()
+
+    with {:ok, id, viewer} <- state_viewer(conn.query_params),
+         {:ok, row} <- Artifacts.state(id, viewer) do
+      state_json(conn, 200, row)
+    else
+      refused -> state_refused(conn, refused)
+    end
+  end
+
+  put "/_state" do
+    conn = conn |> Plug.Conn.fetch_query_params() |> state_cors()
+
+    with {:ok, id, viewer} <- state_viewer(conn.query_params),
+         {:ok, %{"version" => version} = sent} <- state_sent(conn),
+         {:ok, row} <- Artifacts.put_state(id, viewer, sent["document"], version) do
+      state_json(conn, 200, row)
+    else
+      refused -> state_refused(conn, refused)
+    end
+  end
+
+  # The one script a page loads from the host's root rather than its own files: it carries
+  # nothing of anybody's, so it is cached a while.
+  get "/_bridge.js" do
+    conn
+    |> put_resp_header("content-type", "text/javascript; charset=utf-8")
+    |> put_resp_header("cache-control", "public, max-age=300")
+    |> send_resp(200, bridge())
+  end
+
   match(_, do: not_found(conn))
+
+  # -- a page's shared state ------------------------------------------------------------
+
+  # Who the state request is from, and for which artifact: a version's key, `a` its artifact,
+  # `v` its version and `k` the key, as the page's own address carries them; or a view's
+  # address, `ui`. A key past its hour is said so, to reload; anything forged is a 404.
+  defp state_viewer(%{"a" => id, "v" => n, "k" => key})
+       when is_binary(id) and is_binary(n) and is_binary(key) do
+    with {number, ""} <- Integer.parse(n),
+         {:ok, viewer} <- Artifacts.files_viewer(key, id, number) do
+      {:ok, id, viewer}
+    else
+      :expired -> :expired
+      _no -> :not_found
+    end
+  end
+
+  defp state_viewer(%{"ui" => address}) do
+    case Views.artifact_viewer(address) do
+      {:ok, id, viewer} -> {:ok, id, viewer}
+      :error -> :not_found
+    end
+  end
+
+  defp state_viewer(_params), do: :not_found
+
+  defp state_sent(conn) do
+    case Plug.Conn.read_body(conn, length: Artifacts.States.max_bytes() + 64 * 1024) do
+      {:ok, body, _conn} ->
+        case Jason.decode(body) do
+          {:ok, %{"version" => _} = sent} -> {:ok, sent}
+          _other -> :bad_body
+        end
+
+      {:more, _partial, _conn} ->
+        :too_large
+
+      {:error, _reason} ->
+        :bad_body
+    end
+  end
+
+  defp state_cors(conn) do
+    conn
+    |> put_resp_header("access-control-allow-origin", "*")
+    |> put_resp_header("access-control-allow-methods", "GET, PUT")
+    |> put_resp_header("access-control-allow-headers", "content-type")
+  end
+
+  defp state_json(conn, status, body) do
+    conn
+    |> put_resp_content_type("application/json")
+    |> put_resp_header("cache-control", "no-store")
+    |> send_resp(status, Jason.encode!(body))
+  end
+
+  defp state_refused(conn, :expired),
+    do:
+      state_error(
+        conn,
+        401,
+        "expired",
+        "This page's key has expired: reload the page to read its state again."
+      )
+
+  defp state_refused(conn, :bad_body),
+    do: state_error(conn, 400, "invalid", "A save is JSON: {\"document\": ..., \"version\": n}.")
+
+  defp state_refused(conn, :too_large),
+    do:
+      state_error(
+        conn,
+        413,
+        "too_large",
+        "An artifact's state is at most #{div(Artifacts.States.max_bytes(), 1024)} KiB of JSON."
+      )
+
+  defp state_refused(
+         conn,
+         {:error,
+          %Troupe.Protocol.Error{
+            message: "conflict",
+            data: %{"reason" => "version_mismatch"} = now
+          }}
+       ),
+       do: state_json(conn, 409, Map.put(now, "error", "version_mismatch"))
+
+  defp state_refused(
+         conn,
+         {:error, %Troupe.Protocol.Error{message: "invalid_params", data: data}}
+       ),
+       do:
+         state_error(
+           conn,
+           400,
+           "invalid",
+           data[:reason] || "That is not a save this route takes."
+         )
+
+  defp state_refused(conn, {:error, %Troupe.Protocol.Error{message: "forbidden", data: data}}),
+    do: state_error(conn, 403, "forbidden", data[:reason] || "Saving is not yours to do here.")
+
+  defp state_refused(conn, _not_found),
+    do:
+      state_error(
+        conn,
+        404,
+        "not_found",
+        "There is no such artifact here, or it is not yours to see."
+      )
+
+  defp state_error(conn, status, error, sentence),
+    do: state_json(conn, status, %{"error" => error, "reason" => sentence})
+
+  @bridge_file Path.expand("../../../../priv/static/bridge.js", __DIR__)
+  @external_resource @bridge_file
+  @bridge File.read!(@bridge_file)
+
+  defp bridge, do: @bridge
 
   # A server's view's file is kept as text with its type; an artifact's is the artifact's.
   defp view(conn, %{raw: true, content_type: type, body: body}),

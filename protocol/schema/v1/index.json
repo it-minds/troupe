@@ -26,6 +26,8 @@
     "commands/artifact.read.json",
     "commands/artifact.rollback.json",
     "commands/artifact.share.json",
+    "commands/artifact.state.get.json",
+    "commands/artifact.state.put.json",
     "commands/artifact.transfer.json",
     "commands/artifact.unshare.json",
     "commands/blob.get.json",

@@ -412,6 +412,28 @@ defmodule Troupe.Gateway.ArtifactsTest do
     refute Map.has_key?(sent, "command_id")
   end
 
+  test "an artifact's state is read and saved through the plane with only its arguments, a stale save refused",
+       ctx do
+    get = %{"artifact" => "art-fakefakefakefake"}
+    put = %{"command_id" => Client.command_id(), "artifact" => "art-fakefakefakefake", "document" => %{"n" => 1}, "version" => 0}
+
+    assert {:error, %{message: "unavailable"}} = Client.call(ctx.client, "artifact.state.get", get)
+    assert {:ok, %{"linked" => true}} = link(ctx)
+
+    assert {:ok, %{"version" => 0, "document" => nil}} = Client.call(ctx.client, "artifact.state.get", get)
+    assert {:ok, %{"version" => 1, "document" => %{"n" => 1}}} = Client.call(ctx.client, "artifact.state.put", put)
+
+    assert {"artifact.state.put", sent} =
+             Enum.find(FakePlane.calls(ctx.plane.state), &match?({"artifact.state.put", _}, &1))
+
+    assert sent == %{"artifact" => "art-fakefakefakefake", "document" => %{"n" => 1}, "version" => 0}
+
+    stale = %{put | "command_id" => Client.command_id()}
+
+    assert {:error, %{code: -32_006, data: %{"reason" => "version_mismatch", "version" => 1}}} =
+             Client.call(ctx.client, "artifact.state.put", stale)
+  end
+
   test "a session's agent publishes through the daemon, naming the session and itself", ctx do
     assert {:ok, %{"linked" => true}} = link(ctx)
     File.write!(Path.join(ctx.workspace, "report.md"), "# Findings")

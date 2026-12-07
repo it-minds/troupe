@@ -4,8 +4,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { EDITOR_CONFLICT, EDITOR_FILES, EDITOR_METHODS, MCP_APPS_VERSION, VIEW_CALL_DECLINED, ViewBridge, keyMatches, toolViewOf, viewCallWords, viewIdOfLink } from "../src/index.js";
-import type { EditorKey, EditorSaved, ViewBridgeOptions, ViewCallAsk, ViewFiles } from "../src/index.js";
+import { EDITOR_CONFLICT, ErrorCodes, STATE_METHODS, STATE_MISMATCH, TroupeRpcError, savedState, EDITOR_FILES, EDITOR_METHODS, MCP_APPS_VERSION, VIEW_CALL_DECLINED, ViewBridge, keyMatches, toolViewOf, viewCallWords, viewIdOfLink } from "../src/index.js";
+import type { ArtifactState, ArtifactStateSaved, ViewState, EditorKey, EditorSaved, ViewBridgeOptions, ViewCallAsk, ViewFiles } from "../src/index.js";
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
@@ -247,5 +247,102 @@ describe("a view's words and links", () => {
     assert.equal(toolViewOf({ id: "vw_1" }), undefined);
     assert.equal(viewIdOfLink("https://p.example.test/console#/views/vw_Ab-9_"), "vw_Ab-9_");
     assert.equal(viewIdOfLink("https://p.example.test/console#/views/x"), null);
+  });
+});
+
+// An artifact's shared state (troupe #1489): a plain page is given the state at ui/initialize
+// and saves it compare-and-set; a save is told to every frame of that artifact in this client.
+describe("an artifact page's shared state", () => {
+  function store(start: { document: unknown; version: number } = { document: null, version: 0 }) {
+    let row: ArtifactState = { artifact: "art_1", document: start.document, version: start.version, updated_by: null, updated_at: null };
+    const state: ViewState = {
+      artifact: "art_1",
+      get: async () => row,
+      put: async (document, version): Promise<ArtifactStateSaved> => {
+        if (version !== row.version) return { mismatch: row };
+        row = { ...row, document, version: row.version + 1, updated_by: { subject: "ada" }, updated_at: "2026-12-07T10:00:00Z" };
+        return { saved: row };
+      },
+    };
+    return { state, set: (r: Partial<ArtifactState>) => (row = { ...row, ...r }) };
+  }
+
+  function page(state: ViewState) {
+    const sent: any[] = [];
+    const b = new ViewBridge({ context: { theme: "dark", locale: "en-GB", stage: { maxWidth: 800, maxHeight: 600 } }, post: (m) => sent.push(m), ask: async () => true, call: async () => ({ text: "", isError: false }), state });
+    return { b, sent };
+  }
+
+  it("gives a plain page its state at ui/initialize, with no server tools", async () => {
+    const { state } = store({ document: { todo: ["milk"] }, version: 3 });
+    const { b, sent } = page(state);
+    b.receive({ jsonrpc: "2.0", id: 1, method: "ui/initialize", params: { protocolVersion: MCP_APPS_VERSION } });
+    await settle();
+    const init = sent[0].result;
+    assert.deepEqual(init.hostContext.troupe, { state: { document: { todo: ["milk"] }, version: 3 } });
+    assert.equal(init.hostCapabilities.serverTools, undefined);
+    assert.ok(init.hostCapabilities[STATE_METHODS.put]);
+
+    b.receive({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "greet", arguments: {} } });
+    await settle();
+    assert.equal(sent.at(-1).error.code, -32601);
+    b.close();
+  });
+
+  it("saves over the version it was made from, and refuses a stale one with the row as it is now", async () => {
+    const { state } = store();
+    const { b, sent } = page(state);
+    b.receive({ jsonrpc: "2.0", id: 1, method: STATE_METHODS.put, params: { document: { n: 1 }, version: 0 } });
+    await settle();
+    const saved = sent.find((m) => m.id === 1);
+    assert.equal(saved.result.version, 1);
+    assert.deepEqual(saved.result.document, { n: 1 });
+
+    b.receive({ jsonrpc: "2.0", id: 2, method: STATE_METHODS.put, params: { document: { n: 2 }, version: 0 } });
+    await settle();
+    const refused = sent.find((m) => m.id === 2);
+    assert.equal(refused.error.code, STATE_MISMATCH);
+    assert.equal(refused.error.data.reason, "version_mismatch");
+    assert.equal(refused.error.data.version, 1);
+    assert.deepEqual(refused.error.data.document, { n: 1 });
+
+    b.receive({ jsonrpc: "2.0", id: 3, method: STATE_METHODS.put, params: { document: { n: 3 } } });
+    await settle();
+    assert.equal(sent.find((m) => m.id === 3).error.code, -32602);
+    b.close();
+  });
+
+  it("tells every frame of the artifact of a save, and of a newer version read on focus", async () => {
+    const { state, set } = store();
+    const one = page(state);
+    const two = page(state);
+    one.b.receive({ jsonrpc: "2.0", id: 1, method: STATE_METHODS.put, params: { document: { n: 1 }, version: 0 } });
+    await settle();
+    const changed = (sent: any[]) => sent.filter((m) => m.method === STATE_METHODS.changed);
+    assert.deepEqual(changed(two.sent).map((m) => m.params.version), [1]);
+    assert.equal(changed(two.sent)[0].params.updated_by.subject, "ada");
+
+    // Somebody elsewhere saved: the next read finds version 5, told once to each frame.
+    set({ document: { n: 9 }, version: 5 });
+    await two.b.refreshState();
+    await two.b.refreshState();
+    assert.deepEqual(changed(one.sent).map((m) => m.params.version), [1, 5]);
+    assert.deepEqual(changed(two.sent).map((m) => m.params.version), [1, 5]);
+
+    // A closed frame is told nothing more.
+    two.b.close();
+    set({ version: 6 });
+    await one.b.refreshState();
+    assert.deepEqual(changed(two.sent).map((m) => m.params.version), [1, 5]);
+    assert.deepEqual(changed(one.sent).map((m) => m.params.version), [1, 5, 6]);
+    one.b.close();
+  });
+
+  it("reads a refused save's row out of the plane's conflict", async () => {
+    const row = { artifact: "art_1", document: { n: 1 }, version: 4, updated_by: { subject: "bo" }, updated_at: "2026-12-07T10:00:00Z" };
+    const refused = await savedState(Promise.reject(new TroupeRpcError("artifact.state.put", { code: ErrorCodes.conflict, message: "version_mismatch", data: { reason: "version_mismatch", ...row } })));
+    assert.deepEqual(refused, { mismatch: row });
+    assert.deepEqual(await savedState(Promise.resolve(row)), { saved: row });
+    await assert.rejects(savedState(Promise.reject(new TroupeRpcError("artifact.state.put", { code: ErrorCodes.conflict, message: "other", data: { reason: "other" } }))));
   });
 });

@@ -8,8 +8,10 @@
 // and its preview is an address on the artifacts host (`artifact.preview`) that the client
 // frames, sandboxed, as it frames nothing else.
 
+import { TroupeRpcError } from "./connection.js";
 import { andList } from "./newSession.js";
 import type { Person } from "./invites.js";
+import { ErrorCodes } from "./types.js";
 import type { GateAnswer, PublicationGate } from "./transcript.js";
 
 type Rpc = <T = unknown>(method: string, params?: unknown) => Promise<T>;
@@ -279,6 +281,53 @@ export interface ArtifactThread {
   may_comment: boolean;
   max_length: number;
   comments: ArtifactComment[];
+}
+
+/**
+ * An artifact's shared state document (troupe #1489), as `artifact.state.get` answers it:
+ * one per artifact, which its page saves and everyone who opens it reads. `document` is null
+ * and `version` 0 where nobody has saved one.
+ */
+export interface ArtifactState {
+  artifact: string;
+  document: unknown;
+  version: number;
+  updated_by: { subject: string; display_name?: string | null } | null;
+  updated_at: string | null;
+}
+
+/** What a save came to: the new row, or the row as it is now where somebody saved since the version it was made over. */
+export type ArtifactStateSaved = { saved: ArtifactState } | { mismatch: ArtifactState };
+
+/** The row a refused save carries, where `e` is `artifact.state.put`'s `version_mismatch`; else null. */
+export function stateMismatch(e: unknown): ArtifactState | null {
+  if (!(e instanceof TroupeRpcError) || e.code !== ErrorCodes.conflict || e.data?.["reason"] !== "version_mismatch") return null;
+  return stateOf(e.data);
+}
+
+/** A save's answer as `ArtifactStateSaved`: a `version_mismatch` is an answer, anything else is thrown on. */
+export async function savedState(put: Promise<ArtifactState>): Promise<ArtifactStateSaved> {
+  try {
+    return { saved: stateOf(await put) };
+  } catch (e) {
+    const now = stateMismatch(e);
+    if (now) return { mismatch: now };
+    throw e;
+  }
+}
+
+/** A state row from what the plane sent, each field checked. */
+export function stateOf(v: unknown): ArtifactState {
+  const o = (typeof v === "object" && v !== null ? v : {}) as Record<string, unknown>;
+  const by = o["updated_by"];
+  const who = typeof by === "object" && by !== null && typeof (by as Record<string, unknown>)["subject"] === "string" ? (by as ArtifactState["updated_by"]) : null;
+  return {
+    artifact: typeof o["artifact"] === "string" ? o["artifact"] : "",
+    document: o["document"] ?? null,
+    version: typeof o["version"] === "number" ? o["version"] : 0,
+    updated_by: who,
+    updated_at: typeof o["updated_at"] === "string" ? o["updated_at"] : null,
+  };
 }
 
 /** A team that reads an artifact, as `artifact.access.get` answers it: who added it, and when. */
@@ -667,6 +716,16 @@ export class ArtifactApi {
   /** A comment's text replaced by its author, marked edited. */
   editComment(id: string, comment: string, body: string): Promise<{ id: string; comment: ArtifactComment }> {
     return this.rpc<{ id: string; comment: ArtifactComment }>("artifact.comment.edit", { id, comment, body });
+  }
+
+  /** Its shared state document, for whoever may open it. */
+  async state(artifact: string): Promise<ArtifactState> {
+    return stateOf(await this.rpc<unknown>("artifact.state.get", { artifact }));
+  }
+
+  /** Save its shared state over `version`, the version it was read at. */
+  putState(artifact: string, document: unknown, version: number): Promise<ArtifactStateSaved> {
+    return savedState(this.rpc<ArtifactState>("artifact.state.put", { artifact, document, version }));
   }
 
   /** Revoke a link by its id, or one person from every link by their subject. */
