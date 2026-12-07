@@ -101,7 +101,12 @@ function canonical(value: unknown): string {
 let minted = 0;
 function secretOf(prefix: string): string {
   minted += 1;
-  return `${prefix}_${minted.toString(36)}${Math.random().toString(36).slice(2, 14)}${Math.random().toString(36).slice(2, 14)}`;
+  return `${prefix}_${minted.toString(36)}${randomLetters(24)}`;
+}
+
+/** `length` random lower-case letters and digits, drawn from the platform's secure source. */
+function randomLetters(length: number): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(length)), (b) => (b % 36).toString(36)).join("");
 }
 
 /** Whether a notification target still passes the rule it was accepted under, in `Notify.validate/1`'s words. */
@@ -152,7 +157,7 @@ function revisionJson(r: { revision: number; hash: string; created_by: string; c
 
 /** A trigger's webhook key, as `Triggers.rotate_key/2` mints one: answered once. */
 function mintKey(): string {
-  return `twk_fake${Math.random().toString(36).slice(2, 14)}`;
+  return `twk_fake${randomLetters(12)}`;
 }
 
 const SIGNATURE_SCHEMES = ["hmac_sha256_hex", "standard_webhooks", "slack_v0"];
@@ -160,7 +165,7 @@ const FIXED_HEADERS: Record<string, string> = { standard_webhooks: "webhook-sign
 
 /** A secret as `Triggers.Signature.mint/1` makes one: 64 hex digits, or `whsec_` and base64. */
 function mintSignatureSecret(scheme: string): string {
-  const bytes = Array.from({ length: 32 }, () => Math.floor(Math.random() * 256));
+  const bytes = Array.from(crypto.getRandomValues(new Uint8Array(32)));
   if (scheme === "standard_webhooks") return `whsec_${btoa(String.fromCharCode(...bytes))}`;
   return bytes.map((b) => b.toString(16).padStart(2, "0")).join("");
 }
