@@ -8,6 +8,108 @@ import type { ReleaseNotes } from "./releaseNotes.js";
 
 export const RELEASES: readonly ReleaseNotes[] = [
   {
+    "version": "0.60.0-beta",
+    "date": "2026-12-07",
+    "title": "Artifact pages share state, the chart sets up OpenBao, and a stuck wake says so",
+    "summary": "An artifact's page can now keep one state document on the plane: a change a person makes on the page is seen by everyone who opens it, and the agent reads it on its next run, a scheduled one included. A built-in skill says how to give an MCP tool an interactive page. The chart runs an OpenBao setup Job that writes the policies and roles a release needs, so a new grant is no longer a hand step after every upgrade. A session whose pod cannot wake it says so on its page, with a Try again, and the plane waits longer between tries instead of every sixteen seconds for ever. The desktop launcher loses its Documentation tile, a phone's session head keeps its title, a profile applied to the cluster directly shows its rules, and a private session no longer refuses a person who was just invited again.",
+    "entries": [
+      {
+        "tag": "new",
+        "headline": "An artifact's page keeps one shared state document",
+        "detail": "A page saves it through the bridge the clients host or, opened as a bare link, through one route on the artifacts host under the page's own signed address; `/_bridge.js` gives a page the three calls. Anyone who may open the artifact reads and saves it, saves are compare-and-set so two people cannot overwrite each other, every save is audited, and the document is kept across versions and deleted with the artifact. The agent finds each artifact's state in its workspace at every wake and reads or writes it with the `artifact_state` tool. A frame reads again when it comes back into focus; a push to another person's open frame is #1494.",
+        "refs": [
+          1489
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "A built-in skill says how to give an MCP tool an interactive page",
+        "detail": "`mcp-apps-view` covers the declaration, what the page receives and when, calling tools with the person's approval, the sandbox, and keeping state; `web-app-artifact` says how to keep state too.",
+        "refs": [
+          1480
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "The chart runs an OpenBao setup Job on install and upgrade",
+        "detail": "With `bao.setup.tokenSecret` naming a Secret that holds a token the operator made once, a hook Job writes the engines, the plane's transit keys, every policy the release renders and the roles that carry them, idempotently, one line per step; a role is widened and never narrowed, and nothing is deleted. With `bao.people.enabled` it sets up the `jwt` method and the person role. The by-hand steps stay documented for a plane without the Job.",
+        "refs": [
+          1483
+        ]
+      },
+      {
+        "tag": "improved",
+        "headline": "`profile.get` shows a profile applied to the cluster directly",
+        "detail": "It carries the rules the profile's sessions obey and says it is read from the cluster rather than a row; what only a row carries is named as not kept.",
+        "refs": [
+          1464
+        ]
+      },
+      {
+        "tag": "changed",
+        "headline": "The desktop launcher has no Documentation tile",
+        "detail": "The documentation is offered on the plane's front page and at the end of the first run.",
+        "refs": [
+          1491
+        ]
+      },
+      {
+        "tag": "changed",
+        "headline": "On a phone the session's head holds back, title, status and the backstage button",
+        "detail": "Invite and Copy link moved into the session card's Name row in the backstage.",
+        "refs": [
+          1474
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A session whose pod cannot wake it says so on its page",
+        "detail": "What failed, how many times, when it is tried next, and Try again (`/retry` in the terminal). The plane waits longer between tries, doubling to ten minutes, instead of every sixteen seconds for ever, and a cause that cannot change parks the session read-only after three tries.",
+        "refs": [
+          1459
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A private session's offer no longer refuses a person who was just invited again",
+        "detail": "The daemon's record of whom a session is shared with was overwritten by a late answer to an earlier change.",
+        "refs": [
+          1479
+        ]
+      },
+      {
+        "tag": "admin",
+        "headline": "Two migrations",
+        "detail": "The artifact state table, and the session row's `activation_error`.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "Protocol additions, all backward compatible",
+        "detail": "`artifact.state.get` and `artifact.state.put`, `session.retry`, `view.open` answers `artifact` for an artifact's view, `profile.get` carries `source` and `not_kept`, and a session that cannot wake answers `session.open` with the step `not_woken`. An older client shows the page waiting as before.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "The artifacts host's page policy names one more path",
+        "detail": "`/_state` on the same host, and the host serves `/_bridge.js`.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "The OpenBao Job is optional",
+        "detail": "Set `bao.setup.tokenSecret` to use it; unset, nothing changes. Make a fresh setup token before an upgrade: a failed hook fails the upgrade.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "No CRD change, no new grant for the plane's own role",
+        "detail": "",
+        "refs": []
+      }
+    ]
+  },
+  {
     "version": "0.59.0-beta",
     "date": "2026-12-06",
     "title": "The backstage restructured with a file viewer, and notifications start off",
