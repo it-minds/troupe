@@ -181,6 +181,29 @@ defmodule Troupe.Gateway.RemoteTest do
       assert got["remote"] == nil
     end
 
+    test "a late answer to an earlier reshare does not undo the share the daemon holds now", ctx do
+      %{session: session} = start_session(ctx, default: {:text, "done"}, kind: :private)
+      invited(session.id, @bea, "control")
+      {:ok, _} = offer(ctx, session.id, [], %{"consent" => "private"})
+      assert_receive {:relay, "relay.offer", _}, 5_000
+
+      Log.append(session.id, ["root"], :session_uninvited, %{"subject" => @bea, "by" => @ada})
+      :ok = Remote.reshare(session.id)
+      assert_receive {:relay, "relay.offer", %{"share" => []}}, 5_000
+
+      invited(session.id, @bea, "control")
+      :ok = Remote.reshare(session.id)
+      assert_receive {:relay, "relay.offer", %{"share" => [%{"person" => @bea}]}}, 5_000
+
+      # The plane's answer to the first of the two reaches the daemon after the second
+      # reshare: the answers come from a task each, in no fixed order.
+      send(Process.whereis(Remote), {:answered, :reshare, nil, session.id, nil, {:ok, %{"shares" => []}}})
+      _ = :sys.get_state(Remote)
+
+      assert Remote.role(session.id, @bea) == "control"
+      viewer(ctx, "v-late", session.id, @bea, "control")
+    end
+
     test "nothing is offered without a token to offer it with", ctx do
       %{session: session} = start_session(ctx, default: {:text, "ok"})
 

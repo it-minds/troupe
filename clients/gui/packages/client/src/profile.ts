@@ -137,6 +137,10 @@ export interface ProfileViewHarnessTool {
 /** The answer to `profile.get`. Fields the plane cannot fill are null. */
 export interface ProfileView {
   name: string;
+  /** `resource` for a profile with no row, read from the cluster; `row` or absent otherwise. */
+  source?: "row" | "resource" | string;
+  /** What only a row keeps and a profile read from the cluster has none of: `channel`, `room`, `budget`. */
+  not_kept?: string[];
   channel: string | null;
   bundle_version: string | null;
   bundle_hash: string | null;

@@ -548,17 +548,22 @@ defmodule Troupe.Gateway.Remote do
     end
   end
 
-  # The plane's names for the people a private session is shared anew with.
+  # The plane's names for the people a private session is shared anew with. Who is shared
+  # with is this daemon's own record, which a later reshare may already have changed: an
+  # answer, which may arrive after a newer request's, only names the people the record still
+  # holds, and never adds or takes one away.
   def handle_info(
         {:answered, :reshare, _from, session_id, _subject, {:ok, %{"shares" => shares}}},
         state
       ) do
     case Map.fetch(state.offers, session_id) do
       {:ok, offer} ->
+        kept = name_shares(offer["shares"], shares)
+
         {:noreply,
          publish(%{
            state
-           | offers: Map.put(state.offers, session_id, Map.put(offer, "shares", shares))
+           | offers: Map.put(state.offers, session_id, Map.put(offer, "shares", kept))
          })}
 
       :error ->
@@ -709,6 +714,19 @@ defmodule Troupe.Gateway.Remote do
         "display_name" => invite["display_name"] || subject,
         "role" => "control"
       }
+    end)
+  end
+
+  # The record's shares with the names the plane gave them: nobody added, nobody taken away,
+  # and the role stays the record's.
+  defp name_shares(held, answered) do
+    named = Map.new(answered, &{&1["subject"], &1})
+
+    Enum.map(held, fn share ->
+      case Map.fetch(named, share["subject"]) do
+        {:ok, answer} -> Map.merge(share, Map.drop(answer, ["role"]))
+        :error -> share
+      end
     end)
   end
 
