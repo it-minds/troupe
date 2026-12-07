@@ -132,6 +132,7 @@ export { ONCE_ONLY_SENTENCE, callConsequence, callEvidence, callHeadline, callSc
 export type { CallEvidence, CallWhere } from "./calls.js";
 export { foldScratch, scratchDocumentOf, scratchVersion } from "./scratch.js";
 export { ago, bytes, countWords, durationWords, errorText, inWords, moneyWords, sessionStateWords } from "./words.js";
+export { trimEnd } from "./text.js";
 export { activationErrorOf, notWokenFor, notWokenWords } from "./wake.js";
 export type { ActivationError, NotWoken } from "./wake.js";
 export { TAKE_BACK_LINE, giveLine, sessionWhose, teamWords, visibilityRefusal, whoseSentence } from "./visibility.js";

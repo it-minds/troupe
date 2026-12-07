@@ -17,6 +17,8 @@
 // the plain scripts on other pages follow the same rules, and a test can hold them without
 // a browser.
 
+import { trimEnd } from "./text.js";
+
 export type AppLink = { kind: "open"; plane: string | null } | { kind: "session"; id: string; plane: string } | { kind: "artifact"; id: string; plane: string };
 
 /** A link the app will not follow, and the one sentence that says why. */
@@ -49,7 +51,7 @@ export function planeAddress(text: string): string | null {
   if (url.username || url.password || url.search || url.hash) return null;
   const local = url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]";
   if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) return null;
-  return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
+  return `${url.origin}${trimEnd(url.pathname, "/")}`;
 }
 
 /** The link for a place, with the plane's address as `planeAddress` writes it. */
@@ -91,7 +93,7 @@ export function docsOf(discovery: { plane?: { [k: string]: unknown } } | null | 
  * there, at the same place, and the web app offers the app.
  */
 export function webAppLink(app: string, place: { kind: "session" | "artifact"; id: string }): string {
-  return `${app.replace(/\/+$/, "")}/#/${place.kind}/${encodeURIComponent(place.id)}`;
+  return `${trimEnd(app, "/")}/#/${place.kind}/${encodeURIComponent(place.id)}`;
 }
 
 /** Where a session's copied link points besides the app: the web app, and the console's page for it. */
@@ -115,7 +117,7 @@ export interface LinkElsewhere {
 export function sessionLinkText(id: string, plane: string, elsewhere: LinkElsewhere = {}): string {
   const lines = [appLink({ kind: "session", id, plane })];
   if (elsewhere.app) lines.push(webAppLink(elsewhere.app, { kind: "session", id }));
-  if (elsewhere.console && elsewhere.privateSession) lines.push(`${elsewhere.console.replace(/\/+$/, "")}/#/sessions/invited/${encodeURIComponent(id)}`);
+  if (elsewhere.console && elsewhere.privateSession) lines.push(`${trimEnd(elsewhere.console, "/")}/#/sessions/invited/${encodeURIComponent(id)}`);
   return lines.join("\n");
 }
 

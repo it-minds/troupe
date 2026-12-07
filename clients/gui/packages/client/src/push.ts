@@ -37,10 +37,21 @@ export function knowsPushDevices(capabilities: Record<string, unknown>): boolean
 /** A browser as a list says it: its name, else its push service. */
 export function deviceWords(d: PushDevice): string {
   if (d.name) return d.name;
-  if (d.service.endsWith("googleapis.com")) return "A Chrome or Edge browser";
-  if (d.service.endsWith("mozilla.com")) return "A Firefox browser";
-  if (d.service.endsWith("apple.com")) return "A Safari browser";
+  const host = serviceHost(d.service);
+  const under = (domain: string): boolean => host === domain || host.endsWith(`.${domain}`);
+  if (under("googleapis.com")) return "A Chrome or Edge browser";
+  if (under("mozilla.com")) return "A Firefox browser";
+  if (under("apple.com")) return "A Safari browser";
   return `A browser told through ${d.service}`;
+}
+
+/** The host a push service names, read as an address's host; empty for one that is not a host. */
+function serviceHost(service: string): string {
+  try {
+    return new URL(service.includes("://") ? service : `https://${service}`).hostname;
+  } catch {
+    return "";
+  }
 }
 
 /** A browser's subscription, as `PushSubscription.toJSON()` gives it and `me.push.subscribe` takes it. */

@@ -6,6 +6,8 @@
 // has its own copy of the same rules in Elixir (`Troupe.UI.NewSession`), and the two are
 // held to the same examples by their suites.
 
+import { LINE_ENDS } from "./text.js";
+
 /** Where a session runs: a pod on the platform, or this computer's daemon. */
 export type NewSessionWhere = "platform" | "local";
 
@@ -59,10 +61,26 @@ export function cleanMessage(text: string, names: TokenNames): string {
   let t = strip(text, PROFILE, names.profiles);
   t = strip(t, AGENT, names.agents);
   t = strip(t, WHERE, null);
-  return t
-    .replace(/[ \t]+/g, " ")
-    .replace(/ *\n */g, "\n")
-    .trim();
+  return blankRuns(t, (_run, start, end) => (t[start - 1] === "\n" || t[end] === "\n" ? "" : " ")).trim();
+}
+
+/**
+ * The text with every run of spaces and tabs replaced by what `replace` makes of it, given
+ * the run and where it starts and ends. One walk, by hand: a pattern for a run that ends a
+ * line is slow on a long one that does not.
+ */
+function blankRuns(text: string, replace: (run: string, start: number, end: number) => string): string {
+  let out = "";
+  let last = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== " " && text[i] !== "\t") continue;
+    let end = i;
+    while (end < text.length && (text[end] === " " || text[end] === "\t")) end++;
+    out += text.slice(last, i) + replace(text.slice(i, end), i, end);
+    last = end;
+    i = end - 1;
+  }
+  return out + text.slice(last);
 }
 
 /**
@@ -75,7 +93,8 @@ export function stripTokens(text: string, picked: { profile?: unknown; agent?: u
   if ("profile" in picked) t = strip(t, PROFILE, names.profiles);
   if ("agent" in picked) t = strip(t, AGENT, names.agents);
   if ("where" in picked) t = strip(t, WHERE, null);
-  return t.replace(/[ \t]{2,}/g, " ").replace(/[ \t]+$/gm, "").replace(/^[ \t]+/, "");
+  // A run at the start, or at the end of a line, goes; a longer one inside a line is one space.
+  return blankRuns(t, (run, start, end) => (start === 0 || end === t.length || LINE_ENDS.includes(t[end]!) ? "" : run.length > 1 ? " " : run));
 }
 
 /** The title the cleaned message gives: its first sentence or line, at most 60 characters. */

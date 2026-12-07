@@ -17,6 +17,7 @@
 
 import { PlaneHttpError } from "./plane.js";
 import type { Discovery, IdpTokens } from "./plane.js";
+import { trimEnd } from "./text.js";
 
 /** What the provider publishes about itself. Standard OIDC discovery. */
 export interface IdpMetadata {
@@ -80,7 +81,7 @@ export async function idpMetadata(discovery: Discovery, fetchImpl: typeof fetch 
       ...(discovery.device_authorization_endpoint ? { device_authorization_endpoint: discovery.device_authorization_endpoint } : {}),
     };
   }
-  const url = `${discovery.issuer.replace(/\/+$/, "")}/.well-known/openid-configuration`;
+  const url = `${trimEnd(discovery.issuer, "/")}/.well-known/openid-configuration`;
   const res = await fetchImpl(url, { headers: { accept: "application/json" } });
   if (!res.ok) throw new PlaneHttpError("openid-configuration", res.status, await res.text());
   return (await res.json()) as IdpMetadata;

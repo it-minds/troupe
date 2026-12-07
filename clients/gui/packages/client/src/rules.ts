@@ -9,6 +9,8 @@
 // against (`apps/troupe_protocol/test/support/permission_rules.json`); the plane's check
 // stays the one that counts.
 
+import { trimEnd } from "./text.js";
+
 /** The three actions, strictest first. */
 export const RULE_ACTIONS = ["deny", "ask", "allow"] as const;
 export type RuleAction = (typeof RULE_ACTIONS)[number];
@@ -96,9 +98,11 @@ function pattern(tool: string, given: string): { ok: true; rule: ReadRule } | { 
     case "command": {
       const words = given.split(/\s+/).filter(Boolean).join(" ");
       if (words.endsWith(":*")) {
-        return { ok: false, reason: `${tool}(${given}): drop the :*, since ${tool}(${words.replace(/(:\*)+$/, "")}) already matches every command that starts with it` };
+        let end = words.length;
+        while (end >= 2 && words.startsWith(":*", end - 2)) end -= 2;
+        return { ok: false, reason: `${tool}(${given}): drop the :*, since ${tool}(${words.slice(0, end)}) already matches every command that starts with it` };
       }
-      if (words.replace(/\*+$/, "").includes("*")) return { ok: false, reason: `${tool}(${given}): a shell rule is a command prefix, which * may only end, as in git push*` };
+      if (trimEnd(words, "*").includes("*")) return { ok: false, reason: `${tool}(${given}): a shell rule is a command prefix, which * may only end, as in git push*` };
       return { ok: true, rule: rule(tool, words) };
     }
     case "mcp":
@@ -134,6 +138,11 @@ export function checkRuleSet(set: unknown): string[] {
 
 /** A rule split back into the tool and the pattern an editor shows, as written: an empty pattern where it has none. */
 export function ruleParts(text: string): { tool: string; pattern: string } {
-  const m = /^\s*([^(]*?)\s*(?:\((.*)\))?\s*$/s.exec(text);
-  return m ? { tool: m[1] ?? "", pattern: m[2] ?? "" } : { tool: text, pattern: "" };
+  // The tool runs to the first bracket, the pattern from there to a closing one that ends
+  // the rule; a bracket left open is no rule, and comes back whole as the tool.
+  const open = text.indexOf("(");
+  if (open < 0) return { tool: text.trim(), pattern: "" };
+  const end = text.trimEnd().length;
+  if (text[end - 1] !== ")") return { tool: text, pattern: "" };
+  return { tool: text.slice(0, open).trim(), pattern: text.slice(open + 1, end - 1) };
 }

@@ -15,6 +15,7 @@ import type { ActivationError } from "./wake.js";
 import type { OwnTrigger, OwnTriggerPut, OwnTriggers } from "./ownTriggers.js";
 import type { PushAbout, PushDevice, PushSubscriptionWire } from "./push.js";
 import type { JsonRpcError, JsonRpcResponse } from "./types.js";
+import { trimEnd } from "./text.js";
 
 export interface Discovery {
   issuer: string;
@@ -320,8 +321,6 @@ export interface CreateSessionParams {
   repositories?: RepositoryName[];
 }
 
-const trimSlash = (s: string) => s.replace(/\/+$/, "");
-
 export class PlaneHttpError extends Error {
   readonly status: number;
   readonly body: string;
@@ -355,7 +354,7 @@ export class PlaneClient {
   private nextId = 1;
 
   constructor(baseUrl: string, fetchImpl: typeof fetch = globalThis.fetch) {
-    this.baseUrl = trimSlash(baseUrl);
+    this.baseUrl = trimEnd(baseUrl, "/");
     // Bound, because a browser's `fetch` refuses to run with any receiver but the
     // window: held as a field and called as `this.fetchImpl(…)` it would throw
     // "Illegal invocation", which arrives looking exactly like a blocked request.

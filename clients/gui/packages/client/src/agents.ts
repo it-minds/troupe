@@ -336,7 +336,7 @@ function scalar(value: string): string {
     !/^[-?:,[\]{}#&*!|>'"%@`]/.test(value) &&
     !/: |\s#|[\r\n\t]/.test(value) &&
     !value.endsWith(":") &&
-    !/^(true|false|yes|no|on|off|null|~|[-+]?(\d[\d_]*)?\.?\d+([eE][-+]?\d+)?)$/i.test(value);
+    !/^(true|false|yes|no|on|off|null|~|[-+]?(?:\d(?:[\d_]*\d)?|(?:\d[\d_]*)?\.\d+)(?:[eE][-+]?\d+)?)$/i.test(value);
   return plain ? value : JSON.stringify(value);
 }
 
@@ -447,7 +447,7 @@ function render(key: keyof AgentFields, fields: AgentFields): string[] {
     case "max_turns":
     case "budget_share": {
       const value = fields[key].trim();
-      return value === "" ? [] : [`${key}: ${/^[-+]?\d*\.?\d+$/.test(value) ? value : scalar(value)}`];
+      return value === "" ? [] : [`${key}: ${/^[-+]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(value) ? value : scalar(value)}`];
     }
     // As typed, so a space typed at the end of a word is still there for the next one:
     // `scalar` quotes a value that ends in one.
