@@ -1,0 +1,24 @@
+{
+  "$id": "https://troupe.dev/schema/v1/commands/artifact.state.put.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "artifact": {
+      "type": "string"
+    },
+    "command_id": {
+      "type": "string"
+    },
+    "document": {},
+    "version": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "artifact",
+    "document",
+    "version"
+  ],
+  "title": "artifact.state.put",
+  "type": "object"
+}

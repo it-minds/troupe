@@ -8,13 +8,17 @@
 // nothing runs. There is no answer that stands for the next call. Somebody who follows the
 // session is told they cannot run its tools, and the view is answered no.
 //
+// An artifact's view reads and saves the artifact's shared state through the same bridge
+// (troupe #1489), as this person, and is read again when the window comes back into focus,
+// so a save made elsewhere meanwhile reaches it.
+//
 // `#/views/<id>` is a view's own page, the link a call's view carries: it opens the view the
 // same way and attaches to its session only once a call is approved.
 
 import { useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
-import { SessionAttachment, ViewBridge, planeOpener, viewCallWords } from "@troupe/client";
-import type { ViewCallAsk, ViewCallResult, ViewContext, ViewOpened } from "@troupe/client";
+import { SessionAttachment, ViewBridge, planeOpener, savedState, stateOf, viewCallWords } from "@troupe/client";
+import type { ArtifactState, ViewCallAsk, ViewCallResult, ViewContext, ViewOpened, ViewState } from "@troupe/client";
 import { describeError, useConsole } from "../console";
 import { Empty } from "./bits";
 
@@ -55,6 +59,7 @@ export interface ViewFrameProps {
 
 /** One view, framed, with the person's answer to each call it asks for. */
 export function ViewFrame({ open, call, canCall, input, result }: ViewFrameProps): JSX.Element {
+  const { auth } = useConsole();
   const frame = useRef<HTMLIFrameElement | null>(null);
   const bridge = useRef<ViewBridge | null>(null);
   const [opened, setOpened] = useState<ViewOpened | null>(null);
@@ -81,8 +86,17 @@ export function ViewFrame({ open, call, canCall, input, result }: ViewFrameProps
   const start = (): void => {
     bridge.current?.close();
     if (!opened) return;
+    const artifact = opened.artifact;
+    const state: ViewState | null = artifact
+      ? {
+          artifact,
+          get: async () => stateOf(await auth.rpc<unknown>("artifact.state.get", { artifact })),
+          put: (document, version) => savedState(auth.rpc<ArtifactState>("artifact.state.put", { artifact, document, version })),
+        }
+      : null;
     bridge.current = new ViewBridge({
       view: { id: opened.id, server: opened.server, tool: opened.tool },
+      ...(state ? { state } : {}),
       context: context(),
       post: (m) => frame.current?.contentWindow?.postMessage(m, "*"),
       ask: (c) =>
@@ -106,9 +120,13 @@ export function ViewFrame({ open, call, canCall, input, result }: ViewFrameProps
     const on = (e: MessageEvent): void => {
       if (e.source !== null && e.source === frame.current?.contentWindow) bridge.current?.receive(e.data);
     };
+    // Back in focus, the artifact's state is read again: a save made elsewhere reaches the page.
+    const focused = (): void => void bridge.current?.refreshState();
     globalThis.addEventListener("message", on);
+    globalThis.addEventListener("focus", focused);
     return () => {
       globalThis.removeEventListener("message", on);
+      globalThis.removeEventListener("focus", focused);
       bridge.current?.close();
       bridge.current = null;
     };

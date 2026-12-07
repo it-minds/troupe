@@ -966,6 +966,31 @@ defmodule Troupe.Plane.Control.Connection do
     end
   end
 
+  # An agent of a session on this pod reading or saving an artifact's shared state
+  # (`artifact_state`), as the session's owner: with `document`, a save over `version`,
+  # compare-and-set; without, a read. What the owner may open, and nothing else.
+  defp dispatch("session.artifact.state", params, state) do
+    with %Session{} = session <- session_of(params["session_id"], state.worker),
+         :ok <- at_epoch(session, params["epoch"]),
+         {:owner, %User{active: true} = owner} <- {:owner, Identity.get_user(session.owner_subject)},
+         {:ok, id} <- artifact_id(params["artifact"]) do
+      admin? = Admin.actor_for(owner).role == :platform_admin
+
+      answer =
+        if Map.has_key?(params, "document"),
+          do: Artifacts.put_state(id, owner, params["document"], params["version"], platform_admin?: admin?),
+          else: Artifacts.state(id, owner, platform_admin?: admin?)
+
+      case answer do
+        {:ok, row} -> {:ok, row, state}
+        {:error, %Error{} = error} -> {:error, error, state}
+      end
+    else
+      {:error, %Error{} = error} -> {:error, error, state}
+      refused -> pod_artifact_refusal(refused, params, state)
+    end
+  end
+
   # The files of a version too large for one message, sent to the object store first: an
   # upload handle for the session's owner, which `session.artifact.publish` then names.
   defp dispatch("session.artifact.upload.begin", params, state) do

@@ -769,6 +769,8 @@ evoked where nothing is set and there was a sign-in. */
    * (`artifact.list`, troupe #62); null for a daemon signed in to none.
    */
   artifacts: Array<Record<string, unknown>> | null = null;
+  /** Each artifact's shared state as `artifact.state.get` answers it, by id; one absent has none. */
+  readonly artifactStates = new Map<string, Record<string, unknown>>();
   /** Every `artifact.publish` asked, in order. */
   readonly publishedArtifacts: Array<Record<string, unknown>> = [];
   /** What the artifacts host blocks in each artifact's newest version, by id, as a publish here found it. */
@@ -2281,6 +2283,21 @@ evoked where nothing is set and there was a sign-in. */
         const teams = this.profileTeams[wanted];
         if (!teams) return reply(ws, id, null, { code: -32005, message: "not_found", data: { profile: wanted } });
         return reply(ws, id, { profile: wanted, teams });
+      }
+
+      // An artifact's shared state (troupe #1489), forwarded to the plane: a row per artifact,
+      // saved over the version it was read at; a stale save is the plane's version_mismatch.
+      case "artifact.state.get":
+      case "artifact.state.put": {
+        if (!this.artifacts) return reply(ws, id, null, { code: -32010, message: "unavailable", data: { reason: "this computer's daemon is not signed in to a Troupe plane; troupe login signs it in" } });
+        const key = String(params["artifact"] ?? "");
+        if (!this.artifacts.some((a) => a["id"] === key)) return reply(ws, id, null, { code: -32005, message: "not_found", data: { id: key } });
+        const row = this.artifactStates.get(key) ?? { artifact: key, document: null, version: 0, updated_by: null, updated_at: null };
+        if (method === "artifact.state.get") return reply(ws, id, row);
+        if (params["version"] !== row["version"]) return reply(ws, id, null, { code: -32006, message: "conflict", data: { reason: "version_mismatch", ...row } });
+        const saved = { artifact: key, document: params["document"], version: Number(row["version"]) + 1, updated_by: { subject: this.principal.subject }, updated_at: new Date().toISOString() };
+        this.artifactStates.set(key, saved);
+        return reply(ws, id, saved);
       }
 
       case "artifact.list":

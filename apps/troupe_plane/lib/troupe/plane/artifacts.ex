@@ -64,7 +64,7 @@ defmodule Troupe.Plane.Artifacts do
   alias Troupe.ObjectStore
   alias Troupe.Plane.{Admin, Audit, Identity, Repo, Settings}
   alias Troupe.Plane.Artifacts.{Artifact, Blocked, Comments, Keeps, Markdown, People, Previews}
-  alias Troupe.Plane.Artifacts.{Retention, Shares, Teams, Uploads, Version}
+  alias Troupe.Plane.Artifacts.{Retention, Shares, States, Teams, Uploads, Version}
   alias Troupe.Plane.Identity.User
   alias Troupe.Plane.Sessions.{Sensitive, Session}
   alias Troupe.Protocol.Digest
@@ -2593,6 +2593,26 @@ defmodule Troupe.Plane.Artifacts do
          {:ok, artifact} <- visible(id, user, Keyword.get(opts, :platform_admin?, false)) do
       Comments.edit(artifact, user, role(artifact, user), comment, body)
     end
+  end
+
+  # -- its shared state ---------------------------------------------------------------
+
+  @doc "Artifact `id`'s shared state document, for whoever may open it (`States`)."
+  @spec state(String.t(), User.t(), keyword()) :: {:ok, map()} | {:error, Error.t()}
+  def state(id, %User{} = user, opts \\ []) do
+    with {:ok, artifact} <- visible(id, user, Keyword.get(opts, :platform_admin?, false)),
+         do: {:ok, States.get(artifact)}
+  end
+
+  @doc """
+  Save `document` as artifact `id`'s shared state over `version`, by whoever may open it:
+  compare-and-set, as `States.put/4` says.
+  """
+  @spec put_state(String.t(), User.t(), term(), term(), keyword()) :: {:ok, map()} | {:error, Error.t()}
+  def put_state(id, %User{} = user, document, version, opts \\ []) do
+    with :ok <- on(),
+         {:ok, artifact} <- visible(id, user, Keyword.get(opts, :platform_admin?, false)),
+         do: States.put(artifact, user, document, version)
   end
 
   # Whether `user` may take `artifact` down, as `delete/3` lets them: whoever may do that

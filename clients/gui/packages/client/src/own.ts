@@ -13,7 +13,8 @@
 import { TroupeRpcError } from "./connection.js";
 import { planeReadsOnlyText } from "./daemon.js";
 import type { EntriesOrText } from "./daemon.js";
-import type { ArtifactAccess, ArtifactAccessChange, ArtifactAccessWaiting, ArtifactComment, ArtifactDetail, ArtifactFilter, ArtifactList, ArtifactNewLink, ArtifactPersonShare, ArtifactShareRole, ArtifactThread, ArtifactTicket, ArtifactTransferTo } from "./artifacts.js";
+import { savedState, stateOf } from "./artifacts.js";
+import type { ArtifactAccess, ArtifactAccessChange, ArtifactAccessWaiting, ArtifactComment, ArtifactDetail, ArtifactFilter, ArtifactList, ArtifactNewLink, ArtifactPersonShare, ArtifactShareRole, ArtifactState, ArtifactStateSaved, ArtifactThread, ArtifactTicket, ArtifactTransferTo } from "./artifacts.js";
 import type { Person } from "./invites.js";
 import type { MemoryDocument, MemoryPreview, MemorySaved } from "./admin.js";
 import { renderEntries } from "./entries.js";
@@ -60,6 +61,10 @@ export interface OwnPlane {
   deleteArtifactComment(id: string, comment: string): Promise<{ id: string; comment: string; deleted: boolean }>;
   /** A comment's text replaced by its author, marked edited. */
   editArtifactComment(id: string, comment: string, body: string): Promise<{ id: string; comment: ArtifactComment }>;
+  /** Its shared state document (troupe #1489), for whoever may open it. */
+  artifactState(artifact: string): Promise<ArtifactState>;
+  /** Save its shared state over `version`: the new row, or the row as it is now where somebody saved meanwhile. */
+  putArtifactState(artifact: string, document: unknown, version: number): Promise<ArtifactStateSaved>;
   /** The share picker's search: people whose name, email or subject starts with `query`; with `artifact`, among the people its session's profile covers too. */
   searchPeople(query: string, opts?: { artifact?: string }): Promise<{ people: Person[] }>;
 }
@@ -206,6 +211,14 @@ export class PlaneOwn implements OwnPlane {
 
   editArtifactComment(id: string, comment: string, body: string): Promise<{ id: string; comment: ArtifactComment }> {
     return this.ask<{ id: string; comment: ArtifactComment }>("artifact.comment.edit", { id, comment, body });
+  }
+
+  async artifactState(artifact: string): Promise<ArtifactState> {
+    return stateOf(await this.rpc<unknown>("artifact.state.get", { artifact }));
+  }
+
+  putArtifactState(artifact: string, document: unknown, version: number): Promise<ArtifactStateSaved> {
+    return savedState(this.rpc<ArtifactState>("artifact.state.put", { artifact, document, version }));
   }
 
   searchPeople(query: string, opts: { artifact?: string } = {}): Promise<{ people: Person[] }> {

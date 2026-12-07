@@ -52,6 +52,7 @@ defmodule Troupe.Plane.Harness do
     Views
   }
 
+  alias Troupe.Plane.Artifacts.States, as: ArtifactStates
   alias Troupe.Plane.Control.Router
   alias Troupe.Plane.Fleet.{Extends, History, Scaler}
   alias Troupe.Plane.Identity.User
@@ -300,6 +301,9 @@ defmodule Troupe.Plane.Harness do
     # and its author's edit.
     "artifact.comment.delete" => :control,
     "artifact.comment.edit" => :control,
+    # Its shared state document: read and saved by whoever may open it.
+    "artifact.state.get" => :observe,
+    "artifact.state.put" => :control,
     # As `session.redeem`: its caller is not yet anybody on this artifact, and what the link
     # gives them was decided when it was made.
     "artifact.redeem" => :observe,
@@ -799,6 +803,15 @@ defmodule Troupe.Plane.Harness do
 
   defp handle("artifact.comment.edit", %{"id" => id} = params, %{user: user} = context),
     do: Artifacts.edit_comment(id, user, params["comment"], params["body"], platform_admin?: admin?(context))
+
+  defp handle("artifact.state.get", %{"artifact" => id}, %{user: user} = context) when is_binary(id),
+    do: Artifacts.state(id, user, platform_admin?: admin?(context))
+
+  defp handle("artifact.state.put", %{"artifact" => id} = params, %{user: user} = context) when is_binary(id),
+    do: Artifacts.put_state(id, user, params["document"], params["version"], platform_admin?: admin?(context))
+
+  defp handle(method, _params, _context) when method in ~w(artifact.state.get artifact.state.put),
+    do: {:error, Error.new(:invalid_params, %{field: "artifact", reason: "#{method} takes an artifact's id as artifact"})}
 
   defp handle("artifact.redeem", %{"token" => token}, %{user: user}) when is_binary(token),
     do: Artifacts.redeem_link(token, user)
@@ -3686,6 +3699,7 @@ defmodule Troupe.Plane.Harness do
       |> Map.merge(idle_params(team))
       |> Map.merge(fork_params(session))
       |> Map.merge(repository_params(session))
+      |> Map.merge(artifact_state_params(session))
       |> then(fn params -> if prompt, do: Map.put(params, "prompt", prompt), else: params end)
 
     case Router.push(worker, "session.activate", params) do
@@ -4093,6 +4107,7 @@ defmodule Troupe.Plane.Harness do
       |> Map.merge(session_terms(session))
       |> Map.merge(idle_params(team_of(session)))
       |> Map.merge(repository_params(session))
+      |> Map.merge(artifact_state_params(session))
       |> Map.merge(first_start_params(session))
 
     case Router.push(worker, "session.activate", params) do
@@ -4643,6 +4658,17 @@ defmodule Troupe.Plane.Harness do
           "repository" => session.repository,
           "repositories" => Enum.map(entries, &Map.delete(&1, "github"))
         }
+    end
+  end
+
+  # The shared state of each artifact the session published, as the plane holds it now, for
+  # the pod to lay into its workspace at this wake: what a page's readers saved is the
+  # agent's to read on its next run, a trigger's included, without a call. Nothing where
+  # none of its artifacts has one.
+  defp artifact_state_params(%Session{} = session) do
+    case ArtifactStates.of_session(session.id) do
+      [] -> %{}
+      states -> %{"artifact_states" => states}
     end
   end
 

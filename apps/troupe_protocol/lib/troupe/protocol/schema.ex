@@ -1641,6 +1641,17 @@ defmodule Troupe.Protocol.Schema do
         "comment" => required(:string),
         "body" => required(:string)
       },
+      # Its shared state document (#1489), for whoever may open it: `{artifact, document,
+      # version, updated_by, updated_at}`, `document` null and `version` 0 where none was
+      # saved; and a save over `version`, compare-and-set, a stale one refused as `conflict`
+      # with `reason: "version_mismatch"` and the row as it is now.
+      "artifact.state.get" => %{"artifact" => required(:string)},
+      "artifact.state.put" => %{
+        "command_id" => optional(:string),
+        "artifact" => required(:string),
+        "document" => required(:any),
+        "version" => required(:integer)
+      },
       # The share picker's search: people whose name, email or subject starts with `query`,
       # among those the plane lets the person find, as its `people.search`; with `artifact`,
       # one of theirs, the people its session's profile covers too.

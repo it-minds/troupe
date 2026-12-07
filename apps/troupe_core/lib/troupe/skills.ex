@@ -47,8 +47,8 @@ defmodule Troupe.Skills do
 
   Troupe ships skills of its own too, in `priv/skills/` (`builtin_dir/0`), each offered to
   every agent only where what it teaches can be done: `web-app-artifact`, how to build a
-  web app in the workspace and publish it as its files, where `publish_artifact` is
-  offered. One whose `requires:` this machine does not meet is left out, never listed as
+  web app in the workspace and publish it as its files, and `mcp-apps-view`, how to give an
+  MCP tool or an artifact an interactive page, both where `publish_artifact` is offered. One whose `requires:` this machine does not meet is left out, never listed as
   unable to run: that listing is for a skill somebody chose. They are the lowest layer: a
   skill of the same name in the bundle replaces one, and so does the person's own or the
   repository's on a laptop; on a pod they beat the working copy's as the built-in agents
@@ -209,6 +209,7 @@ defmodule Troupe.Skills do
 
   # A skill about publishing is one only where `publish_artifact` is offered.
   defp here?("web-app-artifact"), do: Artifacts.reachable?()
+  defp here?("mcp-apps-view"), do: Artifacts.reachable?()
   defp here?(_name), do: true
 
   # Troupe's own, but for those of a name the bundle has, or the disk has where the disk's

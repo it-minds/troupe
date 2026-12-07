@@ -26,11 +26,19 @@ defmodule Troupe.Plane.Web.Artifacts.CSP do
   declared (`connectDomains`), as `policy/2` writes it and `connects?/2` reads it. Nothing
   else widens: no script, style, image, frame or sandbox flag from a declaration, and a view
   that declares nothing has this policy exactly.
+
+  **A page's shared state** (`Troupe.Plane.Artifacts.States`): `connect-src` names this
+  host's `/_state`, the one route a page may read and write in CORS mode, under its own
+  key, by the script this host serves at `/_bridge.js`. Named whole, path and all, so a
+  browser that does not count this host as the sandboxed page's `'self'` still lets that one
+  path through and nothing else of the host's.
   """
 
   @behaviour Plug
 
   import Plug.Conn
+
+  alias Troupe.Plane.Artifacts
 
   # What a page may load and from where, as the header says it.
   @loads [
@@ -55,11 +63,16 @@ defmodule Troupe.Plane.Web.Artifacts.CSP do
   @doc """
   The policy, as the header carries it, framed by `plane` (an origin) or by nothing; with
   `connect`, a view's declared origins added to `connect-src` and nothing else changed.
+  `connect-src` names this host's `/_state` wherever the host's address is known.
   """
   @spec policy(String.t() | nil, [String.t()]) :: String.t()
   def policy(plane, connect \\ []) do
     @loads
-    |> List.keyreplace("connect-src", 0, {"connect-src", sources("connect-src") ++ connect})
+    |> List.keyreplace(
+      "connect-src",
+      0,
+      {"connect-src", sources("connect-src") ++ state_route() ++ connect}
+    )
     |> Kernel.++([{"frame-ancestors", [plane || "'none'"]}, {"sandbox", @sandbox}])
     |> Enum.map_join("; ", fn {directive, sources} -> Enum.join([directive | sources], " ") end)
   end
@@ -134,6 +147,17 @@ defmodule Troupe.Plane.Web.Artifacts.CSP do
       nil -> sources("default-src")
     end
   end
+
+  @doc "Where a page reads and saves its shared state: this host's `/_state`, or `nil` without a host address."
+  @spec state_url() :: String.t() | nil
+  def state_url do
+    case Artifacts.host_url() do
+      nil -> nil
+      host -> host <> "/_state"
+    end
+  end
+
+  defp state_route, do: List.wrap(state_url())
 
   @doc "The plane's own origin, which alone may frame an artifact, or `nil`."
   @spec plane_origin() :: String.t() | nil

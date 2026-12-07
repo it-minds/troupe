@@ -4,7 +4,7 @@ A view is a page an MCP server makes for one of its tools' results (MCP Apps, sp
 2026-01-26), or an agent's artifact that asks for the same bridge with an `mcp-app.json`. People
 see it in the console and the app in a browser, and its tool calls run in its session only
 after the person says yes to each one.
-What people see is in [artifacts](../user/artifacts.md#a-page-that-works-with-the-session).
+What people see is in [artifacts](../user/artifact-pages.md#a-page-that-works-with-the-session).
 
 ## What it needs
 
@@ -16,6 +16,9 @@ plane's database (`session_views`, one migration) and deleted with its session; 
 the gallery, nor counted against a team's storage.
 
 Only a session on a pod keeps views. A session on a person's computer shows the tool's text.
+Troupe ships a skill, `mcp-apps-view`, that tells an agent how a view is declared, what it is
+sent and what it may reach; every agent is offered it where `publish_artifact` is, and a
+skill of that name in a bundle replaces it.
 
 ## What a view may reach
 
@@ -71,6 +74,28 @@ requests (Firefox, Safari, Brave, and Chromium with third-party cookies blocked)
 A file requested with neither a cookie nor a key is answered `401` with a sentence, not sent
 to sign in. A key past its hour is refused the same way for a file, and a page opened again
 under it is sent round for a fresh one. Nothing is configured.
+
+## An artifact's shared state
+
+Each artifact keeps at most one state document its page saves: JSON of at most 256 KiB, in
+the plane's database (`artifact_states`, one migration), deleted with the artifact by
+retention or by hand, and kept across its versions. Anyone who may read the artifact reads and
+saves it, as the person, over the version they read (`artifact.state.get`,
+`artifact.state.put`); a stale save is refused `conflict` with `version_mismatch` and the
+current row. Each save is audited as `artifact.state.put` with its size and new version, never
+its contents.
+
+A framed page reaches it through the client's bridge. A page opened as a link reaches the host
+itself: `GET` and `PUT /_state` on the artifacts host, under the same key as the page's own
+address (`a`, `v` and `k`, the hour-long key above) or a view's two-hour address (`ui`),
+checked as the page's are. That one path is the only thing added to every page's
+`connect-src`; it answers with `Access-Control-Allow-Origin: *` and no credentials, since the
+key in the request is what admits it, and no file is read that way. The host also serves
+`/_bridge.js`, the script a page loads to use either, and the `blocked` scan lets that one
+path through. A pod's session finds the state of each of its artifacts at
+`.troupe/artifacts/<id>/state.json` in its workspace at each wake (at most 2 MiB in all), and
+its agents have an `artifact_state` tool. Nothing is configured; with artifacts switched off,
+nothing is saved.
 
 ## The code editor
 

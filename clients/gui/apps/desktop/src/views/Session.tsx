@@ -591,6 +591,11 @@ export function Session({
   // Where the person's artifacts are listed from for the composer's "Add from artifacts":
   // the plane they are signed in to, for a session there; this computer's daemon otherwise.
   const own = useMemo<OwnPlane | null>(() => (!here && auth ? new PlaneOwn((method, params) => auth.rpc(method, params), auth.planeUrl) : daemon), [here, auth, daemon]);
+  // A page's shared state is read and saved through the same plane, as this person.
+  const stateHost = useMemo<ViewHost | null>(
+    () => (viewHost && own ? { ...viewHost, state: { get: (id) => own.artifactState(id), put: (id, doc, version) => own.putArtifactState(id, doc, version) } } : viewHost),
+    [viewHost, own],
+  );
   // A reply's Retry sends the person's words again, as a new turn.
   const send = view.send;
   const retry = useCallback((text: string) => send(text), [send]);
@@ -860,7 +865,7 @@ export function Session({
 
       <div className="stagearea">
         <div className="conversation" ref={column}>
-          <ViewHostContext.Provider value={viewHost}>
+          <ViewHostContext.Provider value={stateHost}>
             <Stream
               key={sessionId}
               seed={sessionId}

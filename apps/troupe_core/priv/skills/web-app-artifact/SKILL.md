@@ -167,7 +167,29 @@ blocked will not load, so fix the source, build again and publish a new version.
 ## What the page cannot do
 
 - Read a file with `fetch`, `XMLHttpRequest`, `EventSource` or `import()`, even its own,
-  or reach any server. Import data instead: `import rows from "./data.json"` is bundled
+  or reach any server but its shared state below. Import data instead: `import rows from "./data.json"` is bundled
   into `app.js`.
-- Keep anything: `localStorage`, `sessionStorage` and cookies throw. Hold state in memory.
+- Keep anything in the browser: `localStorage`, `sessionStorage` and cookies throw. Hold
+  state in memory, and what must last in the shared state below.
 - Change its address with the history API: use `#` routes if it has pages.
+
+## Keeping state
+
+The page keeps one shared state document on the plane: a JSON value of at most 256 KiB.
+Everyone who may read the artifact reads the same document, and anyone of them saves over it;
+it is not per person, and it is not for secrets. Load the host's script in `index.html`,
+before `app.js`, with `<script src="/_bridge.js"></script>` (that one absolute path is
+allowed), and use its three calls:
+
+- `await troupe.state.get()` answers `{document, version, updated_by}`; `document` is `null`
+  and `version` `0` before the first save.
+- `await troupe.state.put(document, version)` saves over the `version` read and answers the
+  new row. If somebody saved since, it rejects with an error whose `code` is
+  `"version_mismatch"` and whose `current` is the row as it is now: merge the person's change
+  into `current.document` and save again with `current.version`.
+- `troupe.state.onChange((row) => ...)` is called when somebody else's save is seen, at the
+  latest when the page's window comes back into focus.
+
+You read the state on your next run from `.troupe/artifacts/<artifact id>/state.json` in the
+workspace, or now with the `artifact_state` tool, which saves it under the same rule. A new
+version of the artifact keeps the state.

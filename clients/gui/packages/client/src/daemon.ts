@@ -15,7 +15,8 @@ import type { LocalSchedule, LocalSchedulePut, LocalScheduleRunNow, LocalSchedul
 import { TroupeConnection, TroupeRpcError } from "./connection.js";
 import { SessionView } from "./session.js";
 import type { CallOptions, ConnectOptions, ConnectionHooks } from "./connection.js";
-import type { Artifact, ArtifactAccess, ArtifactAccessChange, ArtifactAccessWaiting, ArtifactBlocked, ArtifactComment, ArtifactDetail, ArtifactFilter, ArtifactKind, ArtifactList, ArtifactNewLink, ArtifactOwner, ArtifactPersonShare, ArtifactShareRole, ArtifactText, ArtifactThread, ArtifactThumbnail, ArtifactTicket, ArtifactTransferTo, ArtifactUpload } from "./artifacts.js";
+import type { Artifact, ArtifactAccess, ArtifactAccessChange, ArtifactAccessWaiting, ArtifactBlocked, ArtifactComment, ArtifactDetail, ArtifactFilter, ArtifactKind, ArtifactList, ArtifactNewLink, ArtifactOwner, ArtifactPersonShare, ArtifactShareRole, ArtifactState, ArtifactStateSaved, ArtifactText, ArtifactThread, ArtifactThumbnail, ArtifactTicket, ArtifactTransferTo, ArtifactUpload } from "./artifacts.js";
+import { savedState, stateOf } from "./artifacts.js";
 import type { AgentBroken, AgentCheck, AgentDefinition, AgentDeleted, AgentRow, AgentScope, AgentSkippedFile, AgentsChanged, AgentWritten } from "./agents.js";
 import type { ConfigScope, ConfigSetParams, ModelConfig, ModelDiscovery, ModelsParams } from "./config.js";
 import { remoteOffer, syncState } from "./fleet.js";
@@ -1428,6 +1429,16 @@ export class DaemonClient implements OwnPlane {
   /** A comment's text replaced by its author: the plane's `artifact.comment.edit`, as the person. */
   editArtifactComment(id: string, comment: string, body: string): Promise<{ id: string; comment: ArtifactComment }> {
     return this.command<{ id: string; comment: ArtifactComment }>("artifact.comment.edit", { id, comment, body });
+  }
+
+  /** Its shared state document: the plane's `artifact.state.get`, as the person. */
+  async artifactState(artifact: string): Promise<ArtifactState> {
+    return stateOf(await this.call<unknown>("artifact.state.get", { artifact }));
+  }
+
+  /** Its shared state saved over `version`: the plane's `artifact.state.put`, as the person. */
+  putArtifactState(artifact: string, document: unknown, version: number): Promise<ArtifactStateSaved> {
+    return savedState(this.command<ArtifactState>("artifact.state.put", { artifact, document, version }));
   }
 
   /** The share picker's search, the plane's `people.search` as the person; with `artifact`, among the people its session's profile covers too. */

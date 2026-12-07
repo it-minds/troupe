@@ -7,13 +7,17 @@
 // and the arguments, and runs only on "Run it"; a no answers the view with a refusal and
 // nothing runs. No answer stands for the next call.
 //
+// An artifact's view reads and saves the artifact's shared state through the same bridge
+// (troupe #1489), where the session's host offers it, and is read again when the window
+// comes back into focus.
+//
 // The web build frames it. The desktop app's own window frames nothing from another origin,
 // so there the call offers the view's page in the browser instead.
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
 import { ViewBridge, errorText, viewCallWords } from "@troupe/client";
-import type { Entry, ToolView, ViewCallAsk, ViewCallResult, ViewContext, ViewOpened } from "@troupe/client";
+import type { ArtifactState, ArtifactStateSaved, Entry, ToolView, ViewCallAsk, ViewCallResult, ViewContext, ViewOpened } from "@troupe/client";
 import { shell } from "../shell";
 
 const STAGE = { maxWidth: 1200, maxHeight: 900 };
@@ -28,6 +32,11 @@ export interface ViewHost {
   call: (call: ViewCallAsk) => Promise<ViewCallResult>;
   /** Whether this person may run the session's tools. */
   canCall: boolean;
+  /** An artifact's shared state, read and saved as this person: absent where nothing here reaches the plane. */
+  state?: {
+    get: (artifact: string) => Promise<ArtifactState>;
+    put: (artifact: string, document: unknown, version: number) => Promise<ArtifactStateSaved>;
+  };
 }
 
 export const ViewHostContext = createContext<ViewHost | null>(null);
@@ -118,9 +127,13 @@ function ViewFrame({ view, host, input, result }: { view: ToolView; host: ViewHo
     const on = (e: MessageEvent): void => {
       if (e.source !== null && e.source === frame.current?.contentWindow) bridge.current?.receive(e.data);
     };
+    // Back in focus, the artifact's state is read again: a save made elsewhere reaches the page.
+    const focused = (): void => void bridge.current?.refreshState();
     globalThis.addEventListener("message", on);
+    globalThis.addEventListener("focus", focused);
     return () => {
       globalThis.removeEventListener("message", on);
+      globalThis.removeEventListener("focus", focused);
       bridge.current?.close();
       bridge.current = null;
     };
@@ -130,8 +143,11 @@ function ViewFrame({ view, host, input, result }: { view: ToolView; host: ViewHo
   const start = (): void => {
     bridge.current?.close();
     if (!opened) return;
+    const artifact = opened.artifact;
+    const reach = now.current.state;
     bridge.current = new ViewBridge({
       view: { id: opened.id, server: opened.server, tool: opened.tool },
+      ...(artifact && reach ? { state: { artifact, get: () => reach.get(artifact), put: (document, version) => reach.put(artifact, document, version) } } : {}),
       context: context(),
       post: (m) => frame.current?.contentWindow?.postMessage(m, "*"),
       ask: (c) =>

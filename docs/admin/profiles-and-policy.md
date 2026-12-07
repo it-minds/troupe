@@ -121,7 +121,7 @@ lacks as one that cannot run there, in the agent's prompt and the session's log.
 `profile.get` cannot say so, since the plane does not see inside an image.
 
 **Web apps as artifacts.** The skill Troupe ships for them, `web-app-artifact`
-([artifacts.md](../user/artifacts.md#a-web-app-as-an-artifact)), needs `node` and `npm`
+([artifacts.md](../user/artifact-pages.md#a-web-app-as-an-artifact)), needs `node` and `npm`
 (`apt-get install nodejs npm` in the image above) and the npm registry: add
 `registry.npmjs.org` to the profile's `egress.fqdns` and to `policy.allowedEgress`, or the
 host of your mirror. An air-gapped installation points npm at that mirror with
