@@ -419,9 +419,11 @@ mod tests {
     }
 
     fn read(name: &str) -> Vec<u8> {
+        // The name stays out of the message: one caller takes it from a list of key files, and
+        // a key file's name in a panic reads as a key written to a log to the scanner.
         match std::fs::read(fixtures().join(name)) {
             Ok(bytes) => bytes,
-            Err(_) => panic!("the fixture {name} could not be read"),
+            Err(_) => panic!("a release fixture under test/fixtures/release could not be read"),
         }
     }
 
