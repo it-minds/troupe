@@ -7,6 +7,7 @@ at the launcher's foot and at the foot of the console's map opens them again.
 
 | Release | Day | |
 |---|---|---|
+| [0.60.1-beta](0.60.1-beta.md) | 7 December 2026 | The critical and high code-scanning findings on the clients are closed |
 | [0.60.0-beta](0.60.0-beta.md) | 7 December 2026 | Artifact pages share state, the chart sets up OpenBao, and a stuck wake says so |
 | [0.59.0-beta](0.59.0-beta.md) | 6 December 2026 | The backstage restructured with a file viewer, and notifications start off |
 | [0.58.0-beta](0.58.0-beta.md) | 5 December 2026 | The plane can ask a model of its own, and one site for everything written |

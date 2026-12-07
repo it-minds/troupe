@@ -8,6 +8,44 @@ import type { ReleaseNotes } from "./releaseNotes.js";
 
 export const RELEASES: readonly ReleaseNotes[] = [
   {
+    "version": "0.60.1-beta",
+    "date": "2026-12-07",
+    "title": "The critical and high code-scanning findings on the clients are closed",
+    "summary": "A fix release the day of 0.60.0-beta. GitHub's code scanning listed one critical and twenty-nine high findings on the repository, all in the desktop app and the client library: the desktop shell parsed a daemon's answer as an untyped tree, twenty functions ran a backtracking pattern on text from the plane, the daemon, a link or the person, a push device's browser was named by a suffix of its service's address, and nine were in test code. Every one is closed at its cause. Nothing changes for a plane, and the clients say the same words as before.",
+    "entries": [
+      {
+        "tag": "fixed",
+        "headline": "A push device's browser is named from its service's host",
+        "detail": "`googleapis.com`, `mozilla.com` and `apple.com` were matched as a suffix of the address; the host is compared now, equal or under the domain.",
+        "refs": [
+          1510
+        ]
+      },
+      {
+        "tag": "security",
+        "headline": "The desktop app parses a daemon's answer as one typed JSON-RPC answer",
+        "detail": "A frame from the daemon on this computer was parsed into an untyped tree before anything was checked; it is now read as an answer with an id, a result and an error, every other member ignored, and a frame of any other shape is skipped. The frame's size was already bounded.",
+        "refs": [
+          1509
+        ]
+      },
+      {
+        "tag": "security",
+        "headline": "The desktop app and the console no longer run a backtracking pattern on text from outside",
+        "detail": "Twenty places trimmed slashes, spaces and stars, split a rule, read a version or a subject, or parsed the release notes' inline Markdown with a pattern that a long run of one character made quadratic. Each is a walk over the text now, with the same result for every input.",
+        "refs": [
+          1510
+        ]
+      },
+      {
+        "tag": "admin",
+        "headline": "Nothing",
+        "detail": "No migration, no CRD change, no new grant, no protocol change. The plane's and the worker's own code is as in 0.60.0-beta; the plane image carries the console's and the web build's fixes, and the desktop app its own.",
+        "refs": []
+      }
+    ]
+  },
+  {
     "version": "0.60.0-beta",
     "date": "2026-12-07",
     "title": "Artifact pages share state, the chart sets up OpenBao, and a stuck wake says so",
