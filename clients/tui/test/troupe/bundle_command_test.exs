@@ -97,6 +97,25 @@ defmodule Troupe.BundleCommandTest do
     end)
   end
 
+  test "a raise that moved the session off a pod behind its profile says so in the plane's words" do
+    moved = %{
+      "bundle_version" => 12,
+      "moved" => %{
+        "from" => "troupe-w-build-0",
+        "to" => nil,
+        "reason" =>
+          "its pod ran an older revision of build and no current pod has room: the session " <>
+            "waits for a free place in build, and runs v14 when it wakes there"
+      }
+    }
+
+    assert Bundle.raised(moved) ==
+             "Its pod ran an older revision of build and no current pod has room: the session " <>
+               "waits for a free place in build, and runs v14 when it wakes there."
+
+    assert Bundle.raised(Map.delete(moved, "moved")) =~ "Configuration v12 now"
+  end
+
   test "a session on this computer has no bundle" do
     {sid, _, _} = start_session!(script: [])
     assert {:error, refused} = Client.bundle(sid, :update)

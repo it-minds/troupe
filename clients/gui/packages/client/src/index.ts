@@ -14,6 +14,7 @@ export type {
   Me,
   OwnClient,
   Team,
+  RaiseMoved,
   SessionRow,
   SessionsFilter,
   CreateSessionParams,
@@ -275,7 +276,7 @@ export {
 } from "./releaseNotes.js";
 export type { InlinePart, ReleaseEntry, ReleaseNotes, ReleaseTag } from "./releaseNotes.js";
 export { RELEASES } from "./releaseNotes.data.js";
-export { behind, configurationLine, owedLine, raiseKept, raiseRefusal, updateLine, upgradedText, versionOf } from "./bundle.js";
+export { behind, configurationLine, owedLine, raiseKept, raiseMovedText, raiseRefusal, updateLine, upgradedText, versionOf } from "./bundle.js";
 export { AGENT_NOT_HERE, moveAsk, movedSentence, moveRefusal, parkedFor, parkedRefusal, parkedSentence } from "./agentMove.js";
 export type { Parked } from "./agentMove.js";
 export type {

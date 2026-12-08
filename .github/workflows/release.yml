@@ -12,8 +12,11 @@
 #
 # Nothing here trusts an earlier run: the whole suite runs again, soak and cluster
 # included, on exactly the commit being released, and the images are built from that
-# commit and tagged with the version. A release candidate (`0.4.0-rc.1`) does all of it
-# and is published as a GitHub pre-release.
+# commit and tagged with the version. A GitHub pre-release is only an untested `-pre.<run>`
+# build, which `prerelease.yml` publishes; every version this run cuts, a beta (`0.4.0-beta`)
+# or a release candidate (`0.4.0-rc.1`) included, is a full release and is marked Latest
+# when it goes live, so `/releases/latest` and a pipeline that asks GitHub for the newest
+# release name the newest tested one.
 name: release
 
 on:
@@ -54,7 +57,7 @@ jobs:
           tag="v${version}"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
-          case "$version" in *-*) echo "prerelease=true" ;; *) echo "prerelease=false" ;; esac >> "$GITHUB_OUTPUT"
+          case "$version" in *-pre.*) echo "prerelease=true" ;; *) echo "prerelease=false" ;; esac >> "$GITHUB_OUTPUT"
           if [ "$EVENT" = push ] && git diff --quiet HEAD^1 HEAD -- VERSION; then
             echo "cut=false" >> "$GITHUB_OUTPUT"
             echo "VERSION did not change in this push; nothing to cut." >> "$GITHUB_STEP_SUMMARY"
@@ -293,4 +296,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
           PRERELEASE: ${{ needs.version.outputs.prerelease }}
-        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease="$PRERELEASE"
+        run: |
+          if [ "$PRERELEASE" = "true" ]; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease=true
+          else
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease=false --latest
+          fi

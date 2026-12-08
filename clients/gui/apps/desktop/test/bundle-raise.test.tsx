@@ -113,6 +113,33 @@ describe("a pod session behind its channel", () => {
     await waitFor(() => configuration()?.text === "v4", "the version once it landed");
   });
 
+  it("says so when the raise moved the session off a pod behind its profile", async () => {
+    const moved = harness.plane.seed("ada@example.com", { title: "On an old pod" });
+    harness.plane.bundleCurrent.set("dev", 4);
+    harness.plane.podBehind.add(moved.id);
+    await signIn();
+    await open("On an old pod");
+    const update = await waitFor(() => configuration()?.update ?? null, "Update");
+
+    update.click();
+    await waitFor(
+      () => says("Its pod ran an older revision of dev, so the session moved to a current pod and runs v4 there."),
+      "the move, said",
+    );
+    expect(document.querySelector(".banner.error")).toBeNull();
+  });
+
+  it("says nothing of a move when the raise did not move it", async () => {
+    harness.plane.seed("ada@example.com", { title: "On a current pod" });
+    harness.plane.bundleCurrent.set("dev", 4);
+    await signIn();
+    await open("On a current pod");
+    const update = await waitFor(() => configuration()?.update ?? null, "Update");
+    update.click();
+    await waitFor(() => configuration()?.text === "v4", "the version once it landed");
+    expect(says("older revision")).toBe(false);
+  });
+
   it("shows a refusal in the view's banner", async () => {
     harness.plane.seed("ada@example.com", { title: "Refused" });
     harness.plane.bundleCurrent.set("dev", 4);

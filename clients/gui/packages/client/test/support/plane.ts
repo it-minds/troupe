@@ -1120,6 +1120,12 @@ export class FakePlane {
    */
   readonly bundleCurrent = new Map<string, number>();
 
+  /**
+   * Sessions whose pod the operator reports behind their profile, by id (troupe #1482): a
+   * raise there moves the session to a current pod, and its answer's `moved` says so.
+   */
+  readonly podBehind = new Set<string>();
+
   /** Whether this plays a plane whose triggers are a repository's, for a yes to a proposal (troupe #1208). */
   proposalsGitops = false;
 
@@ -2859,6 +2865,11 @@ export class FakePlane {
           };
         }
         this.raise(row, subject, current);
+        if (this.podBehind.has(row.id)) {
+          this.podBehind.delete(row.id);
+          const reason = `its pod ran an older revision of ${row.profile}, so the session moved to a current pod and runs v${current} there`;
+          return { result: { ...(this.sessionJson(row, subject) as Record<string, unknown>), moved: { from: "troupe-w-dev-0", to: "troupe-w-dev-1", reason } } };
+        }
         return { result: this.sessionJson(row, subject) };
       }
 

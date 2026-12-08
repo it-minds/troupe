@@ -204,11 +204,24 @@ export interface SessionRow {
   bundle_current?: number | null;
   bundle_raise_to?: number | null;
   /**
+   * On `session.bundle.raise`'s answer only, where the session's pod ran an older revision
+   * of its profile (troupe #1482): the raise moved it to a current pod (`to`), or it waits for
+   * a place on one (`to` null), and `reason` says which in the plane's words.
+   */
+  moved?: RaiseMoved;
+  /**
    * Every GitHub repository it holds, the one it was created on first (troupe #1207); absent
    * from an older plane, which says the one in `repository`.
    */
   repositories?: SessionRepository[];
   [k: string]: unknown;
+}
+
+/** A raise that moved its session off a pod behind its profile: the pods by name, and why. */
+export interface RaiseMoved {
+  from: string;
+  to: string | null;
+  reason: string;
 }
 
 /** What a session did on one repository, as its pod reported it: metadata only. */
@@ -725,7 +738,8 @@ export class PlaneClient {
   /**
    * Raise a pod session to its channel's current bundle version (troupe #1177); the answer
    * is its row. Its owner's alone. A session whose agent is working is refused `conflict`
-   * with `raise_to`: the raise is kept, and lands when the agent is done (`raiseKept`).
+   * with `raise_to`: the raise is kept, and lands when the agent is done (`raiseKept`). One
+   * on a pod behind its profile is moved to a current pod, and the answer's `moved` says so.
    */
   raiseSessionBundle(planeToken: string, sessionId: string): Promise<SessionRow> {
     return this.rpc<SessionRow>(planeToken, "session.bundle.raise", { session_id: sessionId });
