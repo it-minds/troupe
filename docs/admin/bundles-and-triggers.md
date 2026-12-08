@@ -128,7 +128,9 @@ which pods are `current`, `ahead` or `stale`. `admin.bundle.validate`,
 A publish moves **no running or sleeping session**: each keeps its pinned version until its
 owner raises it to the channel's current one (`session.bundle.raise`: *Update* in the session
 panel, `/bundle update`) or `admin.bundle.retire` retires it, at its next start, with a durable
-`config_upgraded`. A channel with nothing published offers the built-in agents, unless the
+`config_upgraded`. A raise on a pod that runs an older revision of the profile, as one does
+until its sessions have left after a `WorkerProfile` change, moves the session to a pod on the
+current revision, or leaves it waiting for a place on one, and says so. A channel with nothing published offers the built-in agents, unless the
 profile's `spec.agents` rule leaves some out ([profile options](profile-options.md#which-agents-a-profile-has)).
 
 **Renaming or removing an agent strands the sessions that run as it.** A session keeps the

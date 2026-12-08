@@ -11,7 +11,7 @@ defmodule Troupe.Worker.ArtifactsTest do
   alias Ecto.Adapters.SQL.Sandbox
   alias Troupe.ObjectStore
   alias Troupe.Plane.Control.{Connections, Listener}
-  alias Troupe.Plane.{Fleet, Identity, Repo}
+  alias Troupe.Plane.{DataCase, Fleet, Identity, Repo}
   alias Troupe.Plane.Sessions, as: PlaneSessions
   alias Troupe.Worker.{Artifacts, PlaneHelper}
   alias Troupe.Worker.Plane.Link
@@ -29,8 +29,9 @@ defmodule Troupe.Worker.ArtifactsTest do
 
     on_exit(fn ->
       Application.delete_env(:troupe_plane, :artifacts)
-      ObjectStore.delete_prefix(ObjectStore.from_env(), "artifacts/")
     end)
+
+    DataCase.delete_artifact_objects_on_exit()
 
     start_supervised!({Registry, keys: :duplicate, name: Troupe.Plane.Control.Registry})
     start_supervised!(Connections)
@@ -129,8 +130,6 @@ defmodule Troupe.Worker.ArtifactsTest do
   # handle the plane gives for the session's owner, and the publish names the handle.
   test "a version too large for one message goes by an upload handle, straight to the store",
        context do
-    on_exit(fn -> ObjectStore.delete_prefix(ObjectStore.from_env(), "artifact-uploads/") end)
-
     # Running on this pod, so the index the plane asks for after enrolling lists it, and the
     # placement below is not taken back as a session the pod does not hold.
     assert {:ok, _} = activate(context)

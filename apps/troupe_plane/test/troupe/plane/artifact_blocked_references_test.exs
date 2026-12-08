@@ -10,7 +10,6 @@ defmodule Troupe.Plane.ArtifactBlockedReferencesTest do
 
   use Troupe.Plane.DataCase, async: false
 
-  alias Troupe.ObjectStore
   alias Troupe.Plane.{Admin, Harness}
 
   @moduletag timeout: 60_000
@@ -34,8 +33,9 @@ defmodule Troupe.Plane.ArtifactBlockedReferencesTest do
 
     on_exit(fn ->
       Application.delete_env(:troupe_plane, :artifacts)
-      ObjectStore.delete_prefix(ObjectStore.from_env(), "artifacts/")
     end)
+
+    delete_artifact_objects_on_exit()
 
     _engineering = team_with_grant("engineering", "dev", name: "engineering")
     %{ada: person("ada@example.test", ["engineering"])}
