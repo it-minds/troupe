@@ -33,7 +33,7 @@ defmodule Troupe.Plane.ArtifactsTest do
 
     store = ObjectStore.from_env()
 
-    on_exit(fn -> ObjectStore.delete_prefix(store, "artifacts/") end)
+    delete_artifact_objects_on_exit()
 
     %{
       store: store,
@@ -433,6 +433,23 @@ defmodule Troupe.Plane.ArtifactsTest do
                call(context.ada, "artifact.open", %{"id" => artifact["id"]})
 
       assert reason =~ "artifactsHost"
+    end
+  end
+
+  # The object store these tests use is one bucket for every checkout on the machine (#1460).
+  describe "a test's clean-up" do
+    test "deletes its own artifacts' objects and leaves another checkout's", context do
+      tracker = track_artifact_objects()
+      assert {:ok, mine} = publish(context.ada, %{"teams" => ["engineering"]})
+      prefix = "artifacts/art-other-#{System.unique_integer([:positive])}/"
+      theirs = prefix <> "1/index.html"
+      {:ok, _} = ObjectStore.put(context.store, theirs, "<h1>Theirs</h1>")
+      on_exit(fn -> ObjectStore.delete_prefix(ObjectStore.from_env(), prefix) end)
+
+      :ok = delete_artifact_objects(tracker)
+
+      assert {:ok, []} = ObjectStore.list(context.store, "artifacts/#{mine["id"]}/")
+      assert {:ok, "<h1>Theirs</h1>"} = ObjectStore.get(context.store, theirs)
     end
   end
 end

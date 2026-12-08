@@ -12,7 +12,6 @@ defmodule Troupe.Plane.ViewsTest do
 
   use Troupe.Plane.DataCase, async: false
 
-  alias Troupe.ObjectStore
   alias Troupe.Plane.{Harness, Sessions, Views}
   alias Troupe.Plane.Web.Artifacts
   alias Troupe.Plane.Web.Artifacts.CSP
@@ -35,8 +34,9 @@ defmodule Troupe.Plane.ViewsTest do
     on_exit(fn ->
       Application.delete_env(:troupe_plane, :base_url)
       Application.delete_env(:troupe_plane, :artifacts)
-      ObjectStore.delete_prefix(ObjectStore.from_env(), "artifacts/")
     end)
+
+    delete_artifact_objects_on_exit()
 
     team = team_with_grant("engineering", "dev", name: "engineering")
     ada = person("ada@example.test", ["engineering"])

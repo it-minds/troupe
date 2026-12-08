@@ -261,7 +261,10 @@ describe("artifacts", () => {
 
     // Opening it starts the count again: its date moves out to sixty days from today.
     (await seesButton("Open")).click();
-    await waitFor(() => fake.plane.opened.length === 1, "opened");
+    // The open ends in its tab pointed at the link; a test that left before then would see
+    // that address land in the next test's tab list.
+    await waitFor(() => opened.length === 1, "the tab opened");
+    expect(opened).toEqual([fake.plane.opened[0]!.url]);
     expect(fake.plane.artifacts.get("art-carol-weekly")!.opened_at).toBeTruthy();
   });
 

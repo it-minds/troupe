@@ -432,8 +432,9 @@ defmodule Troupe.Plane.ControlTest do
 
       on_exit(fn ->
         Application.delete_env(:troupe_plane, :artifacts)
-        Troupe.ObjectStore.delete_prefix(Troupe.ObjectStore.from_env(), "artifacts/")
       end)
+
+      delete_artifact_objects_on_exit()
     end
 
     test "publishes for the owner of a session this pod holds, and for nobody else", %{port: port} do

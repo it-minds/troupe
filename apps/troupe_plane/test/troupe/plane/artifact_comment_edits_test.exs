@@ -13,7 +13,6 @@ defmodule Troupe.Plane.ArtifactCommentEditsTest do
 
   use Troupe.Plane.DataCase, async: false
 
-  alias Troupe.ObjectStore
   alias Troupe.Plane.{Admin, Audit, Harness, Identity}
 
   @moduletag timeout: 60_000
@@ -25,8 +24,9 @@ defmodule Troupe.Plane.ArtifactCommentEditsTest do
     on_exit(fn ->
       Application.delete_env(:troupe_plane, :platform_admin_group)
       Application.delete_env(:troupe_plane, :artifacts)
-      ObjectStore.delete_prefix(ObjectStore.from_env(), "artifacts/")
     end)
+
+    delete_artifact_objects_on_exit()
 
     {:ok, group} = Identity.upsert_group(%{external_id: "platform", display_name: "platform"})
     {:ok, _team} = Identity.enable_team(group, %{name: "platform"})
