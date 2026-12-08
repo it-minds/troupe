@@ -16,7 +16,8 @@ defmodule Troupe.KMS.Setup do
      never narrowed: a policy the role carries that the release does not name, an
      operator's own, stays on it;
   5. where people's keys are asked for, the `jwt` auth method, the person policy, the
-     mount's keys (the session-token key's public halves) and the person role.
+     mount's configuration (the session-token key's public halves and the plane's issuer,
+     which OpenBao keeps on the mount and not on a role) and the person role.
 
   A step that fails does not stop the rest; `run/2` answers `{:error, results}` when any
   did, which the Job turns into a failed hook. Nothing here deletes, reads a session key or
@@ -111,15 +112,12 @@ defmodule Troupe.KMS.Setup do
     %{
       auth_path: auth_path,
       session_key: Keyword.get(opts, :session_key, "troupe-session-tokens"),
+      issuer: Keyword.fetch!(people, :issuer),
       policy: %{name: Policy.person_policy_name(), text: {auth_path, &Policy.person(kv, &1)}},
       role: %{
         auth_path: auth_path,
         name: Policy.person_policy_name(),
-        fields:
-          Policy.person_role(
-            Keyword.fetch!(people, :issuer),
-            Keyword.get(opts, :audience, "troupe-kms")
-          ),
+        fields: Policy.person_role(Keyword.get(opts, :audience, "troupe-kms")),
         policies: [Policy.person_policy_name()]
       }
     }
@@ -284,11 +282,11 @@ defmodule Troupe.KMS.Setup do
     end
   end
 
-  # Only what the role reads back: a field OpenBao takes and does not keep on a role (the
-  # JWT role's `bound_issuer`) would otherwise be written again at every run.
+  # Every field the release writes, as the role reads it back: one OpenBao does not keep
+  # is one the role does not have, and the release names none it does not keep.
   defp same_fields?(have, fields) do
     Enum.all?(fields, fn {key, value} ->
-      not Map.has_key?(have, key) or normal(have[key]) == normal(value)
+      Map.has_key?(have, key) and normal(have[key]) == normal(value)
     end)
   end
 
@@ -328,13 +326,14 @@ defmodule Troupe.KMS.Setup do
   end
 
   # The mount checks a person's assertion against every version of the session-token key,
-  # since one minted moments before a rotation is signed by the one before.
+  # since one minted moments before a rotation is signed by the one before, and binds its
+  # issuer to the plane's. A mount written before it bound the issuer is written again.
   defp jwt_config(people, bao) do
     step = "config auth/#{people.auth_path}/config"
 
     with {:ok, %{"keys" => versions}} <- OpenBao.transit_key(people.session_key, bao),
          pems = public_halves(versions),
-         wanted = Policy.person_auth_config(pems),
+         wanted = Policy.person_auth_config(pems, people.issuer),
          {:ok, have} <- current_config(people.auth_path, bao) do
       if have && same_config?(have, wanted),
         do: {step, :unchanged, nil},
@@ -365,6 +364,7 @@ defmodule Troupe.KMS.Setup do
     trimmed = fn pems -> pems |> List.wrap() |> Enum.map(&String.trim/1) |> Enum.sort() end
 
     trimmed.(have["jwt_validation_pubkeys"]) == trimmed.(wanted["jwt_validation_pubkeys"]) and
+      have["bound_issuer"] == wanted["bound_issuer"] and
       have["default_role"] == wanted["default_role"]
   end
 

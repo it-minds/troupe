@@ -65,10 +65,22 @@ defmodule Troupe.Plane.Admin do
   alias Troupe.Plane.GitHub.Policy, as: GitHubPolicy
   alias Troupe.Plane.Gitops.Bundles, as: GitopsBundles
   alias Troupe.Plane.Gitops.GitHubApp, as: GitopsGitHubApp
+  alias Troupe.Plane.Gitops.Profiles, as: GitopsProfiles
   alias Troupe.Plane.Gitops.TriggerCopies
   alias Troupe.Plane.Gitops.Triggers, as: GitopsTriggers
   alias Troupe.Plane.Identity.ServicePrincipal
-  alias Troupe.Plane.{KMSCheck, Names, OIDC, Principals, Provision, Reach, Sessions, Settings, Triggers}
+  alias Troupe.Plane.{
+    KMSCheck,
+    Names,
+    OIDC,
+    Principals,
+    ProfileView,
+    Provision,
+    Reach,
+    Sessions,
+    Settings,
+    Triggers
+  }
   alias Troupe.Plane.Notifications.Instances
   alias Troupe.Plane.SCIM.Connector
   alias Troupe.Plane.Sessions.{AgentMove, Session}
@@ -80,6 +92,7 @@ defmodule Troupe.Plane.Admin do
   alias Troupe.Protocol.Memory.Entries
   alias Troupe.Protocol.ProviderTypes
   alias Troupe.Protocol.Words
+  alias Troupe.WorkerProfile
 
   require Logger
 
@@ -291,16 +304,23 @@ defmodule Troupe.Plane.Admin do
   a manifest that never became a profile is somewhere a person will see it. Those are a
   platform admin's: a team admin sees the profiles their teams are granted, and a refused
   resource is granted to nobody.
+
+  Each says its `source`: `row`, or `resource` for one the plane has no row for. A
+  `WorkerProfile` applied to the cluster directly is listed as its resource says it, as
+  `profile_get/3` composes it, since its pods run and its sessions obey it all the same;
+  what only a row keeps (the channel, the room, the budget) is `nil` in it. A team admin
+  sees one their teams are granted.
   """
   @spec profiles_list(actor()) :: result()
   def profiles_list(actor) do
     with :ok <- require_admin(actor) do
       reports = gitops_reports()
       profiles = profiles_for(actor)
+      refused = refused_only(actor, profiles, reports)
 
       {:ok,
        Enum.map(profiles, &(&1 |> profile_summary() |> Map.put(:gitops, gitops_state(&1, reports)))) ++
-         refused_only(actor, profiles, reports)}
+         refused ++ resource_only(actor, profiles, refused, reports)}
     end
   end
 
@@ -336,11 +356,65 @@ defmodule Troupe.Plane.Admin do
     for {name, %{problem: "refused"}} <- reports, not MapSet.member?(known, name) do
       %Fleet.Profile{name: name, replicas: 0, sessions_per_pod: 0}
       |> profile_summary()
-      |> Map.put(:gitops, gitops_state(%Fleet.Profile{name: name}, reports))
+      |> Map.merge(%{source: "resource", gitops: gitops_state(%Fleet.Profile{name: name}, reports)})
     end
   end
 
   defp refused_only(_actor, _profiles, _reports), do: []
+
+  # Every `WorkerProfile` the cluster holds that the plane has no row for and has not
+  # already listed as refused, read as a session on it reads it. A cluster that does not
+  # answer, or no cluster, lists none: the rows are still the plane's to answer with.
+  defp resource_only(actor, profiles, refused, reports) do
+    listed = MapSet.new(profiles ++ refused, & &1.name)
+    may_see = resource_names_for(actor)
+
+    case Gitops.list(GitopsProfiles) do
+      {:ok, items} ->
+        for item <- items,
+            name = get_in(item, ["metadata", "name"]),
+            is_binary(name),
+            not MapSet.member?(listed, name),
+            may_see.(name),
+            {:ok, %Fleet.Profile{} = profile} <- [Provision.unrecorded(name)] do
+          profile
+          |> resource_summary()
+          |> Map.put(:gitops, gitops_state(profile, reports))
+        end
+
+      {:error, _reason} ->
+        []
+    end
+  end
+
+  defp resource_names_for(%{role: :platform_admin}), do: fn _name -> true end
+
+  defp resource_names_for(actor) do
+    granted = granted_profiles(actor)
+    &MapSet.member?(granted, &1)
+  end
+
+  # A profile read from its resource, summarised as a row is, with what only a row keeps
+  # (its class, its count, its ceiling, its channel, its budget) as `nil` rather than the
+  # defaults an empty row would claim.
+  defp resource_summary(profile) do
+    profile
+    |> profile_summary()
+    |> Map.merge(%{
+      source: "resource",
+      size_class: nil,
+      size_class_summary: nil,
+      max_sessions: nil,
+      budget_micros: nil,
+      warm_workers: nil,
+      replicas: nil,
+      sessions_per_pod: nil,
+      capacity_sessions: nil,
+      at_once: nil,
+      channel: nil,
+      bundle_channel: nil
+    })
+  end
 
   @doc """
   One profile in full: what was asked for, what policy makes of it, and what is running.
@@ -355,57 +429,122 @@ defmodule Troupe.Plane.Admin do
   # save keeps following the parent rather than copying it. The summary is the profile in
   # effect, since that is what its pods run. With `effective`, the resolved profile too,
   # each field with the profile it came from.
+  #
+  # A profile the plane has no row for, applied to the cluster directly, is composed from
+  # its `WorkerProfile` as `ProfileView.get/3` composes it, with the same `source` and
+  # `not_kept`; where the cluster will not answer it is `profile_rules_unavailable`, as
+  # there.
   @spec profile_get(actor(), String.t(), boolean() | nil) :: result()
   def profile_get(actor, name, effective \\ false) do
     with :ok <- require_platform_admin(actor),
-         {:ok, profile} <- fetch_profile(name) do
-      written = Extends.written(profile)
-
+         {:ok, source, profile} <- profile_or_resource(name) do
       {:ok,
-       %{
-         profile: profile_summary(profile),
-         spec: written["spec"],
-         written: Map.put(written, "extends", profile.extends),
-         extended_by: Extends.children(profile.name),
-         policy: Provision.verdict(profile),
-         bundle: bundle_state(profile),
-         budget: budget_state(profile),
-         # A server the bundle calls as the profile's own identity that the profile gives
-         # none, or an incomplete one: reported, like a missing Secret, since the bundle and
-         # the profile are written by different people and either may come first.
-         identity_problems: Provision.identity_problems(profile),
-         gitops: gitops_state(profile, gitops_reports())
-       }
+       source
+       |> profile_detail(profile)
        |> then(
-         &if(effective == true, do: Map.put(&1, :effective, effective_view(profile)), else: &1)
+         &if(effective == true,
+           do: Map.put(&1, :effective, effective_view(source, profile)),
+           else: &1
+         )
        )}
     end
   end
 
-  # The profile in effect and where each of its fields came from. A profile that extends
-  # nothing has all of its own; a chain that no longer resolves says why.
-  defp effective_view(profile) do
-    case Extends.resolve(profile.name) do
-      {:ok, resolved} ->
-        %{
-          extends: profile.extends,
-          chain: resolved.chain,
-          profile: Extends.row_attrs(resolved),
-          fields: Extends.fields(resolved),
-          problems: resolved.problems,
-          bundle: bundle_view(resolved.bundle)
-        }
+  defp profile_or_resource(name) do
+    case Fleet.get_profile(name) do
+      %Fleet.Profile{} = profile ->
+        {:ok, "row", profile}
 
-      {:error, reason} ->
-        %{
-          extends: profile.extends,
-          chain: [],
-          profile: nil,
-          fields: [],
-          problems: [reason],
-          bundle: nil
-        }
+      nil ->
+        case Provision.unrecorded(name) do
+          {:ok, %Fleet.Profile{} = profile} -> {:ok, "resource", profile}
+          {:ok, nil} -> {:error, Error.new(:not_found, %{profile: name})}
+          {:error, reason} -> {:error, ProfileView.rules_unavailable(name, reason)}
+        end
     end
+  end
+
+  # Of a resource the plane holds only the spec and the parent: no class, image or channel
+  # of a row's, so neither a verdict the plane would make of what it writes nor a bundle
+  # or a budget. The identities are checked against the servers its spec says.
+  defp profile_detail("resource", profile) do
+    %{
+      source: "resource",
+      not_kept: ProfileView.not_kept("resource"),
+      profile: resource_summary(profile),
+      spec: profile.spec,
+      written: %{"extends" => profile.extends, "spec" => profile.spec},
+      extended_by: Extends.children(profile.name),
+      policy: nil,
+      bundle: nil,
+      budget: nil,
+      identity_problems:
+        WorkerProfile.identity_problems(WorkerProfile.from_resource(%{"spec" => profile.spec || %{}})),
+      gitops: gitops_state(profile, gitops_reports())
+    }
+  end
+
+  defp profile_detail("row", profile) do
+    written = Extends.written(profile)
+
+    %{
+      source: "row",
+      not_kept: ProfileView.not_kept("row"),
+      profile: profile_summary(profile),
+      spec: written["spec"],
+      written: Map.put(written, "extends", profile.extends),
+      extended_by: Extends.children(profile.name),
+      policy: Provision.verdict(profile),
+      bundle: bundle_state(profile),
+      budget: budget_state(profile),
+      # A server the bundle calls as the profile's own identity that the profile gives
+      # none, or an incomplete one: reported, like a missing Secret, since the bundle and
+      # the profile are written by different people and either may come first.
+      identity_problems: Provision.identity_problems(profile),
+      gitops: gitops_state(profile, gitops_reports())
+    }
+  end
+
+  # The profile in effect and where each of its fields came from. A profile that extends
+  # nothing has all of its own; a chain that no longer resolves says why. One read from its
+  # resource stands in for its own row and is walked through the rows above it, and has no
+  # bundle: the channel is a row's.
+  defp effective_view("resource", profile) do
+    own = %{profile.name => %{extends: profile.extends, written: %{"spec" => profile.spec}}}
+
+    case Extends.resolve(profile.name, own) do
+      {:ok, resolved} -> %{resolved_view(profile, resolved) | bundle: nil}
+      {:error, reason} -> unresolved_view(profile, reason)
+    end
+  end
+
+  defp effective_view("row", profile) do
+    case Extends.resolve(profile.name) do
+      {:ok, resolved} -> resolved_view(profile, resolved)
+      {:error, reason} -> unresolved_view(profile, reason)
+    end
+  end
+
+  defp resolved_view(profile, resolved) do
+    %{
+      extends: profile.extends,
+      chain: resolved.chain,
+      profile: Extends.row_attrs(resolved),
+      fields: Extends.fields(resolved),
+      problems: resolved.problems,
+      bundle: bundle_view(resolved.bundle)
+    }
+  end
+
+  defp unresolved_view(profile, reason) do
+    %{
+      extends: profile.extends,
+      chain: [],
+      profile: nil,
+      fields: [],
+      problems: [reason],
+      bundle: nil
+    }
   end
 
   # The bundle the profile's pods load: the channel it is on, its hash, the channels of the
@@ -6001,13 +6140,15 @@ defmodule Troupe.Plane.Admin do
   defp profiles_for(%{role: :platform_admin}), do: Fleet.list_profiles()
 
   defp profiles_for(actor) do
-    granted =
-      actor
-      |> visible_teams()
-      |> Enum.flat_map(&Enum.map(Identity.grants_for_team(&1), fn grant -> grant.profile end))
-      |> MapSet.new()
-
+    granted = granted_profiles(actor)
     Enum.filter(Fleet.list_profiles(), &MapSet.member?(granted, &1.name))
+  end
+
+  defp granted_profiles(actor) do
+    actor
+    |> visible_teams()
+    |> Enum.flat_map(&Enum.map(Identity.grants_for_team(&1), fn grant -> grant.profile end))
+    |> MapSet.new()
   end
 
   defp count_sessions(actor, state) do
@@ -6025,6 +6166,8 @@ defmodule Troupe.Plane.Admin do
 
     %{
       name: profile.name,
+      # Where the plane read it: its row, or (`resource_summary/1`) its resource alone.
+      source: "row",
       # The profile this one extends, if any; everything below is the profile in effect.
       extends: profile.extends,
       # What an administrator answers, first, because it is what they came for.
