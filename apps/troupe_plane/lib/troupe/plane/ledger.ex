@@ -4,8 +4,11 @@ defmodule Troupe.Plane.Ledger do
 
   Two tables with different jobs. `usage_records` is append-only and unique on the
   gateway's request id: it is the record of what actually happened, and the nightly
-  reconciliation against the gateway joins on that id. `budget_reservations` is what a
-  running session has promised to spend, held while it runs and released when it stops.
+  reconciliation against the gateway joins on that id. The one change a row may take is
+  an unpriced call's cost, once the gateway's spend log has one (`price_unpriced/3`): the
+  row never had a figure, so taking the gateway's loses no evidence. `budget_reservations`
+  is what a running session has promised to spend, held while it runs and released when
+  it stops.
 
   The uniqueness is load-bearing. A worker that loses the plane keeps sealing and
   replays its reports when it comes back, so the same request is reported more than
@@ -385,6 +388,64 @@ defmodule Troupe.Plane.Ledger do
       %{calls: 0} -> nil
       totals -> Map.put(totals, :since, since)
     end
+  end
+
+  @typedoc "What records a repricing, inside its transaction."
+  @type witness :: ([UsageRecord.t()] -> :ok | {:error, term()})
+
+  @doc """
+  Unpriced calls in a window, oldest first: what `price_unpriced/3` may change.
+  """
+  @spec unpriced_records(DateTime.t(), DateTime.t()) :: [UsageRecord.t()]
+  def unpriced_records(from, to) do
+    Repo.all(
+      from(u in UsageRecord,
+        where: u.priced == false and u.occurred_at >= ^from and u.occurred_at < ^to,
+        order_by: u.occurred_at,
+        preload: :team
+      )
+    )
+  end
+
+  @doc """
+  Write the gateway's later figure onto unpriced calls, `[{record_id, cost_micros}]`, and
+  mark each priced, repriced at `at`. `{:ok, rows}`, the rows it changed.
+
+  Only a row still unpriced is written, in the same statement that checks it: a call that
+  was priced when recorded, or by a run before this one, keeps the figure it has, so this
+  can never rewrite a cost somebody gave. `witness` is handed the changed rows inside the
+  same transaction, so what records the change and the change are kept or lost together;
+  an `{:error, reason}` from it writes nothing. The teams' remembered sums are forgotten
+  once it is committed.
+  """
+  @spec price_unpriced([{Ecto.UUID.t(), pos_integer()}], DateTime.t(), witness()) ::
+          {:ok, [UsageRecord.t()]} | {:error, term()}
+  def price_unpriced(costs, at, witness \\ fn _rows -> :ok end) do
+    Repo.transaction(fn ->
+      changed = Enum.flat_map(costs, fn {id, cost} -> price_one(id, cost, at) end)
+
+      case witness.(changed) do
+        :ok -> changed
+        {:error, reason} -> Repo.rollback(reason)
+      end
+    end)
+    |> tap(fn
+      {:ok, changed} ->
+        changed |> Enum.map(& &1.team_id) |> Enum.uniq() |> Enum.each(&Cache.invalidate/1)
+
+      _rolled_back ->
+        :ok
+    end)
+  end
+
+  defp price_one(id, cost, at) when is_integer(cost) and cost > 0 do
+    {_count, rows} =
+      Repo.update_all(
+        from(u in UsageRecord, where: u.id == ^id and u.priced == false, select: u),
+        set: [cost_micros: cost, priced: true, repriced_at: at, updated_at: at]
+      )
+
+    rows
   end
 
   @doc "Promises one profile's sessions have outstanding, by session."

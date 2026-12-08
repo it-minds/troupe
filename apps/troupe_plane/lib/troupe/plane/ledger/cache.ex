@@ -8,10 +8,13 @@ defmodule Troupe.Plane.Ledger.Cache do
   is a sequential scan that gets slower every day the product is used.
 
   Everything here is derived and everything here may be thrown away. A miss costs a
-  query; a stale entry cannot happen, because the only writer of the underlying table is
+  query; a recorded call cannot leave an entry stale, because the only writer of calls is
   `Troupe.Plane.TeamBudget`, which is one actor per team, and it invalidates this on the
   way past. That is the whole reason the invalidation is safe without a lock: the write
-  is already serialised somewhere else.
+  is already serialised somewhere else. The one other write is an unpriced row taking the
+  gateway's later figure (`Troupe.Plane.Ledger.price_unpriced/3`), which forgets the teams
+  it changed; run from another node, as the reconcile task is, a sum here is at most a
+  minute behind it.
 
   The table is public and read by request processes; this process owns it and sweeps out
   what has aged, so a team that was looked at once is not remembered forever.
