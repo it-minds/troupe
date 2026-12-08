@@ -19,6 +19,8 @@
 // and triggers a repository holds, so the Configure area shows them locked, and one
 // channel's bundle with them. ASSISTANT=1 is a plane whose own model may read the month's
 // spend, so Overview has its Ask the plane card; ASSISTANT=refused has its provider refuse.
+// UNRECORDED=1 adds fixing, a WorkerProfile applied to the cluster directly that the plane
+// keeps no row for, which Profiles lists as read from the cluster.
 //
 // Sessions' Mine has something of the person's own: a laptop's session offered to them and
 // one of their sessions on a worker; Client versions two of their clients' versions; Memory
@@ -62,6 +64,22 @@ if (unpricedProfile) {
   const profile = admin.profiles.find((p) => p.name === unpricedProfile);
   if (profile) profile.unpriced = { calls: 14, tokens: 182_400 };
   for (const team of admin.teams.values()) if (team.grants.some((g) => g.profile === unpricedProfile)) team.unpriced_calls = 14;
+}
+if (process.env["UNRECORDED"]) {
+  admin.profiles.push({
+    name: "fixing",
+    resource: true,
+    size_class: "standard",
+    replicas: 1,
+    sessions_per_pod: 4,
+    channel: null,
+    image: null,
+    provisioner: "kubernetes",
+    missing_guarantees: [],
+    unenforced: false,
+    pods: [],
+    spec: { llm: { endpoint: "https://models.example.test/v1", model: "big" }, permissions: { deny: ["shell(curl)"] } },
+  });
 }
 const assistant = process.env["ASSISTANT"];
 if (assistant) {

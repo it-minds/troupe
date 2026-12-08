@@ -39,6 +39,7 @@ import {
   roomWords,
   ruleAccessWords,
   ruleText,
+  rulesNameServer,
   teamBudgetWords,
   toolLines,
   whoseWords,
@@ -279,7 +280,7 @@ function CanDo({ view }: { view: ProfileView }): JSX.Element {
               </div>
               {s.about?.summary && <p className="profile-subtitle">{s.about.summary}</p>}
             </div>
-            <ServerTools server={s} />
+            <ServerTools server={s} ruled={rulesNameServer(view.tools.rules, s.name)} />
             <p className="profile-card-foot">
               {accessWords(s.access)} · {s.permission === "ask" ? "asks first" : askWords(s.permission)}
             </p>
@@ -306,11 +307,11 @@ function badgeWords(access: string): string {
  * hover or focus, and as its title; a server with every tool says so in one line, before
  * the lines its author wrote. The host and the names together are under the hood.
  */
-function ServerTools({ server }: { server: ProfileViewServer }): JSX.Element {
+function ServerTools({ server, ruled }: { server: ProfileViewServer; ruled: boolean }): JSX.Element {
   const tools = toolLines(server);
   return (
     <ul className="tool-lines">
-      {server.tools === "all" && <li className="every">{tools.length === 0 ? "Every tool it has" : "Every tool it has, among them:"}</li>}
+      {server.tools === "all" && <li className="every">{`Every tool it has${ruled ? ", less what the rules below refuse" : ""}${tools.length === 0 ? "" : ", among them:"}`}</li>}
       {tools.map((t) =>
         t.line === null ? (
           <li key={t.name} className="mono" title={t.name}>

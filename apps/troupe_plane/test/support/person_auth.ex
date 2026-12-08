@@ -1,8 +1,8 @@
 defmodule Troupe.Plane.PersonAuth do
   @moduledoc """
   What an operator writes once so a person can be vouched for at the development
-  OpenBao: the person policy, a JWT auth mount, and a role bound to the plane's issuer
-  and the key manager's audience, verifying against the transit key's public half.
+  OpenBao: the person policy, a JWT auth mount verifying against the transit key's public
+  half and bound to the plane's issuer, and a role bound to the key manager's audience.
 
   A compiled module rather than a helper in one test file, because the worker's suite
   proves a pod's half of the same exchange against a real plane and needs the same mount.
@@ -28,8 +28,8 @@ defmodule Troupe.Plane.PersonAuth do
            put("/v1/sys/policies/acl/#{Policy.person_policy_name()}", %{
              "policy" => Policy.person(mount(), accessor)
            }),
-         :ok <- put("/v1/auth/#{auth_path}/config", Policy.person_auth_config([pem])) do
-      put("/v1/auth/#{auth_path}/role/#{role}", Policy.person_role(issuer, Tokens.kms_audience()))
+         :ok <- put("/v1/auth/#{auth_path}/config", Policy.person_auth_config([pem], issuer)) do
+      put("/v1/auth/#{auth_path}/role/#{role}", Policy.person_role(Tokens.kms_audience()))
     end
   end
 

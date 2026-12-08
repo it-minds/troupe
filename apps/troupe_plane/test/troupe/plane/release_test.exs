@@ -67,7 +67,9 @@ defmodule Troupe.Plane.ReleaseTest do
       )
 
     assert plan.people.auth_path == "jwt"
-    assert plan.people.role.fields["bound_issuer"] == "https://plane.example.test"
+    # The issuer is the mount's to bind, where OpenBao keeps it; a role drops it.
+    assert plan.people.issuer == "https://plane.example.test"
+    refute Map.has_key?(plan.people.role.fields, "bound_issuer")
     assert plan.people.role.fields["bound_audiences"] == ["troupe-kms"]
   end
 end

@@ -122,6 +122,55 @@ describe("a profile", () => {
   });
 });
 
+// #1497: a WorkerProfile applied to the cluster directly has no row, and its sessions run
+// on it; the plane lists it and composes it from its resource.
+describe("a profile applied to the cluster directly", () => {
+  beforeEach(() => {
+    fake.admin.profiles.push({
+      name: "fixing",
+      resource: true,
+      size_class: "standard",
+      replicas: 1,
+      sessions_per_pod: 4,
+      channel: null,
+      image: null,
+      provisioner: "kubernetes",
+      missing_guarantees: [],
+      unenforced: false,
+      pods: [],
+      spec: { llm: { endpoint: "https://models.example.test/v1", model: "big" }, permissions: { deny: ["shell(curl)"] } },
+    });
+  });
+
+  it("is listed, saying it is read from the cluster", async () => {
+    await open("#/profiles");
+    await waitFor(() => row("fixing read from the cluster"), "the profile read from the cluster");
+    await sees("0 / —", () => row("fixing read from the cluster"));
+    await sees("draining", () => row("dev"));
+  });
+
+  it("is read from its resource, saying what only a row keeps, and offers no change", async () => {
+    await open("#/profiles/fixing");
+    await waitFor(() => heading() === "fixing" && says("What runs"), "fixing");
+    await sees("fixing is read from the cluster: it was applied there directly and the plane keeps no row for it.");
+    await sees("0 pods reporting");
+    await sees("big");
+    await sees("not kept: the plane has no row for it");
+    await sees("Not judged here: the plane judges what it writes");
+    expect(says("no ceiling: its sessions spend")).toBe(false);
+    expect(says("The cluster policy allows this profile.")).toBe(false);
+    expect(button("Change fixing")).toBeNull();
+    expect(button("Delete fixing")).toBeNull();
+
+    close();
+    await open("#/profiles/dev");
+    await waitFor(() => heading() === "dev" && says("What runs"), "dev");
+    expect(says("is read from the cluster")).toBe(false);
+    expect(says("not kept: the plane has no row for it")).toBe(false);
+    await seesButton("Change dev");
+  });
+});
+
 describe("the editor", () => {
   // #957: a ceiling above what the pods could ever run is saved, and the preview says so with both numbers.
   it("says where the most sessions at once is above what the profile's pods can run, and saves it anyway", async () => {

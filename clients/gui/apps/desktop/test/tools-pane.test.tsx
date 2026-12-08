@@ -153,7 +153,7 @@ describe("a pod session's Tools pane", () => {
     const asked: string[] = [];
     let reached = 0;
     const session = { config: () => Promise.reject(new Error("not asked")) as Promise<SessionConfig> } as unknown as SessionView;
-    const counts = { tools: { bash: { calls: 3, failed: 0 }, "mcp.jira.search_issues": { calls: 2, failed: 0 } }, skills: {} };
+    const counts = { tools: { shell: { calls: 3, failed: 0 }, "mcp.jira.search_issues": { calls: 2, failed: 0 } }, skills: {} };
 
     unmount = render(
       <Tools
@@ -168,7 +168,7 @@ describe("a pod session's Tools pane", () => {
     await sees("deny rm -rf *");
     expect(asked).toEqual(["dev"]);
     expect(rows(document.body)).toEqual([
-      ["bash", "deny rm -rf *ask git push *", "3"],
+      ["shell", "deny rm -rf *ask git push *", "3"],
       ["publish_artifact", "deny · the organisation", "0"],
       ["webfetch", "allow", "0"],
       ["MCP server jira · 2 calls"],

@@ -13,6 +13,7 @@ defmodule Troupe.Plane.AdminTest do
     Admin,
     Audit,
     Bundles,
+    FakeCluster,
     FakeWorkerProfiles,
     Fleet,
     Identity,
@@ -1565,6 +1566,91 @@ defmodule Troupe.Plane.AdminTest do
     end
   end
 
+  # Issue #1497: a profile applied to the cluster directly has no row, and its sessions
+  # run on it; the admin readers compose it from its resource as profile.get does.
+  describe "a profile the plane has no row for" do
+    test "is composed from its resource, saying so and what only a row keeps", context do
+      FakeCluster.start()
+
+      :ok =
+        FakeCluster.put(
+          worker_profile("fixing", %{
+            "sessionsPerPod" => 2,
+            "permissions" => %{"deny" => ["shell(curl)"]},
+            "llm" => %{"endpoint" => "https://models.example.test/v1", "model" => "big"}
+          })
+        )
+
+      assert Fleet.get_profile("fixing") == nil
+      assert {:ok, detail} = Admin.profile_get(context.root, "fixing", true)
+
+      assert detail.source == "resource"
+      assert detail.not_kept == ["channel", "room", "budget"]
+      assert detail.spec["permissions"] == %{"deny" => ["shell(curl)"]}
+      assert detail.spec["llm"]["model"] == "big"
+      assert detail.written == %{"extends" => nil, "spec" => detail.spec}
+      assert detail.bundle == nil and detail.budget == nil and detail.policy == nil
+
+      summary = detail.profile
+      assert summary.name == "fixing" and summary.source == "resource"
+      assert summary.replicas == nil and summary.sessions_per_pod == nil
+      assert summary.channel == nil and summary.budget_micros == nil
+      assert summary.size_class == nil and summary.max_sessions == nil
+      assert summary.pods == []
+
+      assert detail.effective.chain == ["fixing"]
+      assert detail.effective.bundle == nil
+      assert detail.effective.problems == []
+
+      # Read, not recorded.
+      assert Fleet.get_profile("fixing") == nil
+
+      # A row's answer says it is one.
+      assert {:ok, %{source: "row", not_kept: [], profile: %{source: "row"}}} =
+               Admin.profile_get(context.root, "dev")
+    end
+
+    test "is listed beside the rows, to a team admin only where their team is granted it",
+         context do
+      FakeCluster.start()
+      :ok = FakeCluster.put(worker_profile("fixing", %{}))
+      # A resource the plane has a row for is the row, listed once.
+      :ok = FakeCluster.put(worker_profile("dev", %{}))
+
+      assert {:ok, all} = Admin.profiles_list(context.root)
+      assert Enum.sort(Enum.map(all, & &1.name)) == ["dev", "fixing", "ux"]
+      assert %{source: "resource", replicas: nil, channel: nil} = Enum.find(all, &(&1.name == "fixing"))
+      assert %{source: "row"} = Enum.find(all, &(&1.name == "dev"))
+
+      assert {:ok, granted} = Admin.profiles_list(context.lead)
+      assert Enum.map(granted, & &1.name) == ["dev"]
+
+      {:ok, _} = Identity.grant(context.engineering, "fixing")
+      assert {:ok, granted} = Admin.profiles_list(context.lead)
+      assert Enum.sort(Enum.map(granted, & &1.name)) == ["dev", "fixing"]
+    end
+
+    test "is unavailable where its resource cannot be read, as profile.get says", context do
+      FakeWorkerProfiles.start(%{"fixing" => :exit})
+
+      assert {:error, error} = Admin.profile_get(context.root, "fixing")
+      assert error.message == "unavailable"
+      assert error.data.failed_reason == "profile_rules_unavailable"
+      assert error.data.profile == "fixing"
+
+      # The list still answers with the rows.
+      assert {:ok, all} = Admin.profiles_list(context.root)
+      assert Enum.sort(Enum.map(all, & &1.name)) == ["dev", "ux"]
+    end
+
+    test "is not found where neither a row nor a resource has the name", context do
+      FakeCluster.start()
+
+      assert {:error, %{message: "not_found", data: %{profile: "nowhere"}}} =
+               Admin.profile_get(context.root, "nowhere")
+    end
+  end
+
   describe "a trigger as it is written" do
     setup context do
       {:ok, principal} =
@@ -1627,6 +1713,15 @@ defmodule Troupe.Plane.AdminTest do
   end
 
   # -- helpers ----------------------------------------------------------------
+
+  defp worker_profile(name, spec) do
+    %{
+      "apiVersion" => "troupe.dev/v1alpha1",
+      "kind" => "WorkerProfile",
+      "metadata" => %{"name" => name, "namespace" => FakeCluster.namespace()},
+      "spec" => Map.put(spec, "image", %{"repository" => "ghcr.io/troupe/worker", "tag" => "1"})
+    }
+  end
 
   defp session!(id, team, profile) do
     {:ok, session} =
