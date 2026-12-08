@@ -1,5 +1,5 @@
 // A person's own triggers as the plane answers them (troupe #1235, #1281): `trigger.own.list`,
-// `.put`, `.disable`, `.enable` and `.delete`, over the rows a fake keeps, the administrative
+// `.put`, `.disable`, `.enable`, `.delete` and `.run`, over the rows a fake keeps, the administrative
 // half's where there is one, so the console's Triggers page and a person's own list are one set.
 // A put is checked as `Troupe.Plane.Triggers.Own.put/2` checks it, in its words: the team,
 // the name, the profile and its agents, the schedule, the prompt, the budget, a rule the
@@ -212,7 +212,7 @@ function json(row: FakeTrigger, now: Date): Record<string, unknown> {
   };
 }
 
-/** The four methods, as the plane answers them for `subject`. */
+/** The methods, as the plane answers them for `subject`. */
 export function ownTriggerRpc(plane: OwnTriggerPlane, subject: string, method: string, params: Record<string, unknown>): Answer {
   const now = plane.now?.() ?? new Date();
   const mine = plane.rows.filter((r) => r.own_by === subject && plane.teams.includes(r.team));
@@ -236,6 +236,22 @@ export function ownTriggerRpc(plane: OwnTriggerPlane, subject: string, method: s
     };
   }
   const name = `${row.team}/${row.name}`;
+  // Run now (troupe #1490), as `Troupe.Plane.Triggers.Own.run/3` answers: one run, which
+  // goes until a test or the fake says it ended; refused while it is off or a run is going.
+  if (method === "trigger.own.run") {
+    if (!row.enabled) return { error: { code: -32004, message: "forbidden", data: { trigger: name, reason: "it is switched off; switch it on to run it" } } };
+    const going = row.last_run;
+    if (going && ["created", "running", "waiting"].includes(going.state)) {
+      return { error: { code: -32006, message: "conflict", data: { trigger: name, run: going.id ?? null, session_id: going.session_id, reason: "a run of it is still going, and a trigger of yours runs one at a time" } } };
+    }
+    const at = now.toISOString();
+    const id = `run-${row.name}-${Date.parse(at)}`;
+    const session = `s-${id}`;
+    plane.record(subject, "trigger.own.run", name, { window: `manual:${row.id}:${subject}:`, via: "own", principal: row.principal });
+    row.last_run = { id, fired_at: at, state: "running", session_id: session, reason: null };
+    row.last_fired_at = at;
+    return { result: { run: { id, source: "manual", fired_at: at, state: "created", session_id: session, reason: null }, session_id: session, state: "created", trigger: json(row, now) } };
+  }
   if (method === "trigger.own.delete") {
     if (row.gitops?.problem !== "missing") {
       const held = plane.held(subject, "trigger.delete", name);

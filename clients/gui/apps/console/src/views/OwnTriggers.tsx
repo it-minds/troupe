@@ -2,8 +2,8 @@
 // the reruns a yes of theirs turned on and the prompts of theirs they put on a schedule,
 // which run as them and spend their budget. Your triggers stands under Your sessions on
 // Sessions' Mine, each with whether it is on and when it runs next, how its last run went
-// and what a run may spend, and Switch off or Switch on and Remove, asked once more in
-// place. New opens the form above the table, Edit the same form on a row the person put:
+// and what a run may spend, and Switch off or Switch on, Run now (#1490) and Remove, the
+// last two asked once more in place. New opens the form above the table, Edit the same form on a row the person put:
 // the profile and its agent, when, what each run is asked, a run's budget and what it may do
 // unasked, ticked from the profile's own allow rules; a refusal in the plane's words under
 // it. Each is what the desktop asks (`trigger.own.*`), as the person; a plane whose
@@ -13,12 +13,15 @@ import { useEffect, useState } from "react";
 import type { JSX } from "react";
 import {
   OWN_TRIGGER_ACTIONS,
+  OWN_TRIGGER_RUN,
   autoRules,
   blankOwnTrigger,
   editableOwnTrigger,
   errorText,
   lastRunWords,
   ownBudgetWords,
+  ownRunRefusal,
+  ownRunWords,
   ownTriggerFields,
   ownTriggerProblem,
   ownTriggerPut,
@@ -28,6 +31,7 @@ import {
   ownTriggerYaml,
   planeKnowsOwnTriggers,
   removeConfirm,
+  runNowConfirm,
 } from "@troupe/client";
 import type { OwnTrigger, OwnTriggerAction, OwnTriggerFields, ProfileOffering } from "@troupe/client";
 import { useConsole, useLoad } from "../console";
@@ -44,11 +48,11 @@ function useOwnTriggers(): [Load<OwnTrigger[] | null>, () => void] {
   }, [auth]);
 }
 
-/** Switch off or on, Edit on one the person put, and Remove asked once more; what a refusal said beside them. */
+/** Switch off or on, Run now and Remove each asked once more, and Edit on one the person put; what a refusal said beside them. */
 function OwnTriggerControls({ trigger, onChanged, onEdit }: { trigger: OwnTrigger; onChanged: () => void; onEdit: (() => void) | null }): JSX.Element {
   const { auth, notify } = useConsole();
   const [busy, setBusy] = useState(false);
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<"remove" | "run" | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const act = async (action: OwnTriggerAction): Promise<void> => {
     setBusy(true);
@@ -56,7 +60,7 @@ function OwnTriggerControls({ trigger, onChanged, onEdit }: { trigger: OwnTrigge
     try {
       await auth.withToken<unknown>((plane, token) => (action === "remove" ? plane.removeOwnTrigger(token, trigger.id) : plane.switchOwnTrigger(token, trigger.id, action === "on")));
       notify(action === "remove" ? `${trigger.name} is removed.` : action === "off" ? `${trigger.name} is switched off.` : `${trigger.name} is switched on.`);
-      setAsking(false);
+      setAsking(null);
       onChanged();
     } catch (e) {
       setRefused(ownTriggerRefusal(e, action));
@@ -64,16 +68,42 @@ function OwnTriggerControls({ trigger, onChanged, onEdit }: { trigger: OwnTrigge
       setBusy(false);
     }
   };
+  const runNow = async (): Promise<void> => {
+    setBusy(true);
+    setRefused(null);
+    try {
+      const ran = await auth.withToken((plane, token) => plane.runOwnTrigger(token, trigger.id));
+      if (ran.state === "skipped") setRefused(ownRunWords(trigger.name, ran));
+      else notify(ownRunWords(trigger.name, ran));
+      onChanged();
+    } catch (e) {
+      setRefused(ownRunRefusal(e, trigger.name));
+    } finally {
+      setAsking(null);
+      setBusy(false);
+    }
+  };
   const flip: OwnTriggerAction = trigger.enabled ? "off" : "on";
-  return asking ? (
+  return asking === "remove" ? (
     <span role="group" aria-label={`Remove ${trigger.name}?`}>
       {removeConfirm(trigger)}{" "}
       <button type="button" className="link" disabled={busy} onClick={() => void act("remove")}>
         {OWN_TRIGGER_ACTIONS.remove.label}
       </button>
       {" · "}
-      <button type="button" className="link" disabled={busy} onClick={() => setAsking(false)}>
+      <button type="button" className="link" disabled={busy} onClick={() => setAsking(null)}>
         Keep it
+      </button>
+    </span>
+  ) : asking === "run" ? (
+    <span role="group" aria-label={`Run ${trigger.name} now?`}>
+      {runNowConfirm(trigger)}{" "}
+      <button type="button" className="link" disabled={busy} onClick={() => void runNow()}>
+        {busy ? OWN_TRIGGER_RUN.busy : OWN_TRIGGER_RUN.label}
+      </button>
+      {" · "}
+      <button type="button" className="link" disabled={busy} onClick={() => setAsking(null)}>
+        Not now
       </button>
     </span>
   ) : (
@@ -81,6 +111,14 @@ function OwnTriggerControls({ trigger, onChanged, onEdit }: { trigger: OwnTrigge
       <button type="button" className="link" disabled={busy} onClick={() => void act(flip)}>
         {busy ? OWN_TRIGGER_ACTIONS[flip].busy : OWN_TRIGGER_ACTIONS[flip].label}
       </button>
+      {trigger.enabled && (
+        <>
+          {" · "}
+          <button type="button" className="link" disabled={busy} onClick={() => setAsking("run")}>
+            {OWN_TRIGGER_RUN.label}
+          </button>
+        </>
+      )}
       {onEdit && (
         <>
           {" · "}
@@ -90,7 +128,7 @@ function OwnTriggerControls({ trigger, onChanged, onEdit }: { trigger: OwnTrigge
         </>
       )}
       {" · "}
-      <button type="button" className="link" disabled={busy} onClick={() => setAsking(true)}>
+      <button type="button" className="link" disabled={busy} onClick={() => setAsking("remove")}>
         {OWN_TRIGGER_ACTIONS.remove.label}
       </button>
       {refused && (

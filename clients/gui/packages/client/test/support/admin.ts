@@ -482,7 +482,7 @@ export interface FakeTrigger {
   /** The session and artifact a yes made it from. */
   made?: { session_id: string; artifact_id: string | null };
   /** Its last run, as the person's own list says it. */
-  last_run?: { fired_at: string; state: string; session_id: string | null; reason?: string | null };
+  last_run?: { id?: string; fired_at: string; state: string; session_id: string | null; reason?: string | null };
 }
 
 /**

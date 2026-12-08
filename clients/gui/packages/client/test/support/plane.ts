@@ -2808,13 +2808,14 @@ export class FakePlane {
         return { result: { ...result, edited } };
       }
 
-      // A person's own triggers (troupe #1235, #1281): listed, put, switched off and on, and
-      // removed by them, every other trigger refused as not theirs.
+      // A person's own triggers (troupe #1235, #1281, #1490): listed, put, switched off and on,
+      // removed and run now by them, every other trigger refused as not theirs.
       case "trigger.own.list":
       case "trigger.own.put":
       case "trigger.own.disable":
       case "trigger.own.enable":
-      case "trigger.own.delete": {
+      case "trigger.own.delete":
+      case "trigger.own.run": {
         if (this.opts.beforeOwnTriggers) return { error: { code: -32601, message: "method_not_found", data: { method } } };
         const admin = this.opts.admin;
         return ownTriggerRpc(

@@ -6,8 +6,9 @@ defmodule Troupe.Client.OwnTriggers do
   on again, and remove. `/triggers` lists them, each with whether it is on and when it runs
   next, how its last run went and what a run may spend, a prompt of theirs marked so;
   `/trigger off|on|remove NAME` changes one at the plane, as this person
-  (`trigger.own.disable`, `.enable`, `.delete`). Anybody else's trigger is refused by the
-  plane, saying whose it is.
+  (`trigger.own.disable`, `.enable`, `.delete`), and `/trigger run NAME` runs one now
+  (`trigger.own.run`, #1490), one ordinary run of it, in the words the web apps' Run now
+  says. Anybody else's trigger is refused by the plane, saying whose it is.
 
   `/trigger new` and `/trigger edit NAME` open the trigger's fields as a document in the
   person's editor, the way the TUI edits an agent's definition: a field a line, what each
@@ -17,14 +18,15 @@ defmodule Troupe.Client.OwnTriggers do
   """
 
   @typedoc "What `/triggers` and `/trigger` ask."
-  @type verb :: :list | :new | {:edit, String.t()} | {:off | :on | :remove, String.t()}
+  @type verb ::
+          :list | :new | {:edit, String.t()} | {:off | :on | :remove | :run, String.t()}
 
   @typedoc "A form opened in the editor: its document, and the trigger it edits, or `nil`."
   @type form :: %{text: String.t(), editing: map() | nil}
 
-  @usage "/trigger new, /trigger edit NAME, /trigger off NAME, /trigger on NAME or /trigger remove NAME; /triggers lists yours"
+  @usage "/trigger new, /trigger edit NAME, /trigger run NAME, /trigger off NAME, /trigger on NAME or /trigger remove NAME; /triggers lists yours"
 
-  @doc "What `/trigger` names after the command: `new`, or `edit`, `off`, `on` or `remove` and the trigger."
+  @doc "What `/trigger` names after the command: `new`, or `edit`, `run`, `off`, `on` or `remove` and the trigger."
   @spec parse(String.t()) :: {:ok, verb()} | {:error, String.t()}
   def parse(args) do
     case String.split(String.trim(args), ~r/\s+/, parts: 2) do
@@ -34,9 +36,9 @@ defmodule Troupe.Client.OwnTriggers do
       ["edit", name] when name != "" ->
         {:ok, {:edit, String.trim(name)}}
 
-      [word, name] when word in ["off", "on", "remove"] and name != "" ->
-        {:ok,
-         {Map.fetch!(%{"off" => :off, "on" => :on, "remove" => :remove}, word), String.trim(name)}}
+      [word, name] when word in ["off", "on", "remove", "run"] and name != "" ->
+        verbs = %{"off" => :off, "on" => :on, "remove" => :remove, "run" => :run}
+        {:ok, {Map.fetch!(verbs, word), String.trim(name)}}
 
       _ ->
         {:error, @usage}
@@ -198,8 +200,9 @@ defmodule Troupe.Client.OwnTriggers do
 
     Enum.join(
       [
-        "Your triggers; /trigger off NAME switches one off, /trigger remove NAME removes it, " <>
-          "/trigger edit NAME changes a prompt of yours, /trigger new makes one:"
+        "Your triggers; /trigger run NAME runs one now, /trigger off NAME switches one off, " <>
+          "/trigger remove NAME removes it, /trigger edit NAME changes a prompt of yours, " <>
+          "/trigger new makes one:"
         | lines
       ],
       "\n"
@@ -230,6 +233,29 @@ defmodule Troupe.Client.OwnTriggers do
     lead = %{off: "not switched off", on: "not switched on", remove: "not removed"}[verb]
     "#{lead}: #{why}"
   end
+
+  @doc """
+  What `/trigger run NAME` answers, as the web apps' Run now says it: that it started and its
+  session, or, where the run was skipped over a cap, that it did not start and why.
+  """
+  @spec ran(String.t(), map()) :: {:ok, String.t()} | {:error, String.t()}
+  def ran(name, %{"state" => "skipped"} = answer),
+    do: {:error, not_run(name, get_in(answer, ["run", "reason"]) || "the plane gave no reason")}
+
+  def ran(name, answer) do
+    session = if answer["session_id"], do: ", in session #{answer["session_id"]}", else: ""
+    {:ok, "#{name} started#{session}; /triggers shows how its run goes"}
+  end
+
+  @doc "Why `/trigger run NAME` started nothing, in a sentence."
+  @spec not_run(String.t(), String.t()) :: String.t()
+  def not_run(name, why), do: "#{name} did not start: #{why}"
+
+  @doc "What a plane from before `trigger.own.run` says to `/trigger run`."
+  @spec run_not_known() :: String.t()
+  def run_not_known,
+    do:
+      "this plane does not run a trigger of yours by hand yet; a team administrator can, on the console's Configure → Triggers"
 
   @doc "What a plane from before them says to `/triggers` and `/trigger`."
   @spec not_known() :: String.t()

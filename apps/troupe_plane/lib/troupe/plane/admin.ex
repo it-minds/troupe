@@ -5622,7 +5622,7 @@ defmodule Troupe.Plane.Admin do
   Fire a trigger now, by hand.
 
   Fired as a webhook's blind retry is, in a window that names the person
-  (`Triggers.fire_by_hand/5`): a second click, or a retry of a call whose answer was lost,
+  (`Triggers.run_by_hand/3`, as a person's run of their own trigger is): a second click, or a retry of a call whose answer was lost,
   less than a minute after the first is the run the first one made, on either side of the
   clock's minute, and a click a minute on is a second run. On the second, a retry that
   crossed one boundary made a second session; on the clock's minute, a click at :59 and
@@ -5631,7 +5631,7 @@ defmodule Troupe.Plane.Admin do
   The source is `manual` and the console is the only door that may say so: a person's
   hand is the one thing about a run that cannot be inferred afterwards.
 
-  The same in GitOps mode (Decision 737): firing a trigger is something done with it, not
+  The same in GitOps mode: firing a trigger is something done with it, not
   a change to what it is, and the run it makes names the revision the repository's
   version hashes to.
   """
@@ -5639,15 +5639,12 @@ defmodule Troupe.Plane.Admin do
   def trigger_run(actor, team_name, name) do
     with {:ok, team} <- fetch_team(actor, team_name),
          {:ok, trigger} <- fetch_trigger(team, name) do
-      now = DateTime.utc_now()
-      window = "manual:#{trigger.id}:#{actor.subject}:"
-      at = now |> DateTime.truncate(:second) |> DateTime.to_iso8601()
-      event = %{"kind" => "manual", "by" => actor.subject, "at" => at}
+      window = Triggers.by_hand_window(trigger, actor.subject)
 
       {:ok, _} =
         Audit.record(actor.subject, "trigger.run", "#{team.name}/#{name}", %{"window" => window})
 
-      case Triggers.fire_by_hand(trigger, window, event, actor.subject, now) do
+      case Triggers.run_by_hand(trigger, actor.subject) do
         {:ok, fired} -> {:ok, Triggers.fired_json(fired)}
         {:error, %Error{} = error} -> {:error, error}
       end

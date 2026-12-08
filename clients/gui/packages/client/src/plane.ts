@@ -12,7 +12,7 @@ import type { ProposalResult } from "./proposals.js";
 import type { RemoteListRow } from "./remote.js";
 import type { ShareRequest, ShareWaiting } from "./sensitive.js";
 import type { ActivationError } from "./wake.js";
-import type { OwnTrigger, OwnTriggerPut, OwnTriggers } from "./ownTriggers.js";
+import type { OwnTrigger, OwnTriggerPut, OwnTriggerRan, OwnTriggers } from "./ownTriggers.js";
 import type { PushAbout, PushDevice, PushSubscriptionWire } from "./push.js";
 import type { JsonRpcError, JsonRpcResponse } from "./types.js";
 import { trimEnd } from "./text.js";
@@ -690,6 +690,16 @@ export class PlaneClient {
   /** Switch one of the person's own triggers off (`false`) or on again (`true`); the answer is it as it now is. Anybody else's is refused `forbidden`. */
   switchOwnTrigger(planeToken: string, trigger: string, on: boolean): Promise<{ trigger: OwnTrigger }> {
     return this.rpc<{ trigger: OwnTrigger }>(planeToken, on ? "trigger.own.enable" : "trigger.own.disable", { trigger });
+  }
+
+  /**
+   * Run one of the person's own triggers now (troupe #1490): one ordinary run of it, the
+   * answer the run, its session and the trigger as it now is. One switched off is refused
+   * `forbidden`; one with a run going `conflict`, naming that run's `session_id`. A plane
+   * before it answers `method_not_found`.
+   */
+  runOwnTrigger(planeToken: string, trigger: string): Promise<OwnTriggerRan> {
+    return this.rpc<OwnTriggerRan>(planeToken, "trigger.own.run", { trigger });
   }
 
   /**

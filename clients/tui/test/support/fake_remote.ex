@@ -2187,6 +2187,51 @@ defmodule Troupe.FakeRemote do
     end
   end
 
+  # Run now (root #1490): the caller's own, on and with no run going, starts one run; any
+  # other is refused as the plane refuses it.
+  defp dispatch(%{own_triggers: rows} = state, :plane, "trigger.own.run", %{"trigger" => ref}, _pid)
+       when is_list(rows) do
+    case Enum.find(rows, &(ref in [&1["id"], &1["name"], "#{&1["team"]}/#{&1["name"]}"])) do
+      nil ->
+        {{:error, -32_005, "not_found", %{"trigger" => ref}}, state}
+
+      %{"mine" => false} = theirs ->
+        reason = "#{theirs["team"]}/#{theirs["name"]} runs as #{theirs["principal"]}"
+        {{:error, -32_004, "forbidden", %{"reason" => reason}}, state}
+
+      %{"enabled" => false} ->
+        reason = "it is switched off; switch it on to run it"
+        {{:error, -32_004, "forbidden", %{"reason" => reason}}, state}
+
+      %{"last_run" => %{"state" => "running"} = going} ->
+        reason = "a run of it is still going, and a trigger of yours runs one at a time"
+
+        {{:error, -32_006, "conflict", %{"reason" => reason, "session_id" => going["session_id"]}},
+         state}
+
+      mine ->
+        session = "s-ran-" <> mine["name"]
+
+        run = %{
+          "fired_at" => "2026-12-08T09:00:00Z",
+          "state" => "running",
+          "session_id" => session
+        }
+
+        now = %{mine | "last_run" => run}
+        rows = Enum.map(rows, &if(&1 == mine, do: now, else: &1))
+
+        answer = %{
+          "run" => Map.merge(run, %{"id" => "run-1", "source" => "manual"}),
+          "session_id" => session,
+          "state" => "created",
+          "trigger" => Map.delete(now, "mine")
+        }
+
+        {{:ok, answer}, %{state | own_triggers: rows}}
+    end
+  end
+
   defp dispatch(%{own_triggers: rows} = state, :plane, method, %{"trigger" => ref}, _pid)
        when is_list(rows) and
               method in ["trigger.own.disable", "trigger.own.enable", "trigger.own.delete"] do

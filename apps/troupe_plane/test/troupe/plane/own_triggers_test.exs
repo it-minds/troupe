@@ -8,7 +8,20 @@ defmodule Troupe.Plane.OwnTriggersTest do
 
   use Troupe.Plane.DataCase, async: false
 
-  alias Troupe.Plane.{Audit, Fleet, Harness, Identity, Principals, Proposals, Triggers}
+  alias Troupe.Plane.{
+    Audit,
+    FakePod,
+    FakeWatch,
+    Fleet,
+    Harness,
+    Identity,
+    Principals,
+    Proposals,
+    Sessions,
+    Triggers
+  }
+
+  alias Troupe.Plane.Control.{Connections, Listener}
   alias Troupe.Plane.Gitops.Report
   alias Troupe.Plane.Proposals.Made
   alias Troupe.Plane.Triggers.{Cron, Run}
@@ -386,6 +399,125 @@ defmodule Troupe.Plane.OwnTriggersTest do
                call("trigger.own.enable", %{"trigger" => "weekly"}, ada)
 
       refute Triggers.get(team, "weekly").enabled
+    end
+  end
+
+  # Run now (#1490): the person does not wait for the schedule. It is one ordinary run of
+  # the trigger, on a pod as a scheduled one is, recorded among its runs and told at its end.
+  describe "running it now" do
+    setup %{ada: ada, team: team} do
+      start_supervised!({Registry, keys: :duplicate, name: Troupe.Plane.Control.Registry})
+      start_supervised!(Connections)
+      start_supervised!(Troupe.Plane.Singleton)
+      start_supervised!({Listener, port: 0, verify: &FakePod.verify/1})
+      FakePod.enrol(Listener.port(), "dev-token", "troupe-w-dev-0", capacity: 4)
+
+      {:ok, _told} =
+        Triggers.put(
+          team,
+          %{"name" => "weekly", "notify" => [ada.subject], "notify_on_end" => true},
+          ada.subject
+        )
+
+      :ok
+    end
+
+    test "the owner runs it: one run by hand, recorded, audited and told at its end", %{
+      ada: ada,
+      team: team
+    } do
+      FakeWatch.open(ada.subject)
+
+      assert {:ok, ran} = call("trigger.own.run", %{"trigger" => "weekly"}, ada)
+      assert_receive {:pushed, "session.activate", pushed}, 5_000
+      assert pushed["origin"]["source"] == "manual"
+
+      session_id = ran["session_id"]
+      assert is_binary(session_id)
+      assert ran["run"]["source"] == "manual"
+      assert ran["run"]["fired_by"] == ada.subject
+      assert ran["run"]["event"]["by"] == ada.subject
+      assert ran["trigger"]["name"] == "weekly"
+      assert ran["trigger"]["last_run"]["session_id"] == session_id
+      refute Map.has_key?(ran, "token")
+
+      assert [{run, _trigger, _session}] = Triggers.runs(team)
+      assert run.session_id == session_id
+      assert run.idempotency_key =~ "manual:#{run.trigger_id}:#{ada.subject}:"
+
+      assert [audit] = audited("trigger.own.run", "eng/weekly")
+      assert audit.actor == ada.subject
+      assert audit.detail["via"] == "own"
+      assert audit.detail["principal"] == "svc:eng/own-ada-example-test"
+      assert audit.detail["window"] == "manual:#{run.trigger_id}:#{ada.subject}:"
+
+      {:ok, _} =
+        session_id
+        |> Sessions.get()
+        |> Ecto.Changeset.change(status: "done")
+        |> Repo.update()
+
+      assert Triggers.announce(session_id) == :ok
+
+      assert_receive {:told, "ada@example.test", "trigger.run_ended",
+                      %{"session_id" => ^session_id, "trigger" => "weekly", "state" => "done"}}
+    end
+
+    test "one still going is the answer, naming its run, and no second starts", %{
+      ada: ada,
+      team: team
+    } do
+      assert {:ok, first} = call("trigger.own.run", %{"trigger" => "weekly"}, ada)
+      assert_receive {:pushed, "session.activate", _pushed}, 5_000
+
+      # A second click a moment later is the run the first made, as an administrator's is.
+      assert {:ok, again} = call("trigger.own.run", %{"trigger" => "weekly"}, ada)
+      assert again["run"]["id"] == first["run"]["id"]
+      assert again["session_id"] == first["session_id"]
+
+      # A minute on, the run still going is the answer, and nothing new is fired.
+      {1, _} =
+        Repo.update_all(from(r in Run, where: r.id == ^first["run"]["id"]),
+          set: [fired_at: DateTime.add(DateTime.utc_now(), -61, :second)]
+        )
+
+      assert {:error, error} = call("trigger.own.run", %{"trigger" => "eng/weekly"}, ada)
+      assert error.message == "conflict"
+      assert error.data.run == first["run"]["id"]
+      assert error.data.session_id == first["session_id"]
+
+      assert error.data.reason ==
+               "a run of it is still going, and a trigger of yours runs one at a time"
+
+      assert [_one] = Triggers.runs(team)
+      assert length(audited("trigger.own.run", "eng/weekly")) == 2
+      refute_receive {:pushed, "session.activate", _pushed}, 200
+    end
+
+    test "one switched off is refused, saying so", %{ada: ada, team: team} do
+      assert {:ok, _} = call("trigger.own.disable", %{"trigger" => "weekly"}, ada)
+
+      assert {:error, error} = call("trigger.own.run", %{"trigger" => "weekly"}, ada)
+      assert error.message == "forbidden"
+      assert error.data.reason == "it is switched off; switch it on to run it"
+      assert Triggers.runs(team) == []
+      assert audited("trigger.own.run", "eng/weekly") == []
+    end
+
+    test "nobody else may run it, an administrator's trigger is not a member's own", %{
+      bea: bea,
+      ada: ada,
+      team: team
+    } do
+      assert {:error, error} = call("trigger.own.run", %{"trigger" => "eng/weekly"}, bea)
+      assert error.message == "forbidden"
+      assert error.data.principal == "svc:eng/own-ada-example-test"
+
+      assert {:error, error} = call("trigger.own.run", %{"trigger" => "admins-nightly"}, ada)
+      assert error.message == "forbidden"
+
+      assert Triggers.runs(team) == []
+      refute_receive {:pushed, "session.activate", _pushed}, 200
     end
   end
 

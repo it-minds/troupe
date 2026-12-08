@@ -784,6 +784,32 @@ defmodule Troupe.Plane.Triggers do
   def fire_by_hand(trigger, window, event, by, now \\ DateTime.utc_now()) when is_binary(window),
     do: windowed(trigger, "manual", window, event, by, now)
 
+  @doc """
+  Run a trigger now by a person's hand, as one run of it: `manual`, in the window that
+  names the trigger and the person (`by_hand_window/2`), the event saying who and when.
+  An administrator's run from the console and a person's run of their own are both this.
+  """
+  @spec run_by_hand(Trigger.t(), String.t(), DateTime.t()) :: {:ok, fired()} | {:error, Error.t()}
+  def run_by_hand(%Trigger{} = trigger, by, now \\ DateTime.utc_now()) when is_binary(by) do
+    at = now |> DateTime.truncate(:second) |> DateTime.to_iso8601()
+    event = %{"kind" => "manual", "by" => by, "at" => at}
+    fire_by_hand(trigger, by_hand_window(trigger, by), event, by, now)
+  end
+
+  @doc "The window a person's run by hand of a trigger is drawn in, which its audit records."
+  @spec by_hand_window(Trigger.t(), String.t()) :: String.t()
+  def by_hand_window(%Trigger{id: id}, by), do: "manual:#{id}:#{by}:"
+
+  @doc """
+  Whether a firing under `window` at `now` repeats `run`: the run was fired under the same
+  window less than a minute before, so it is the run the firing gets, not a second.
+  """
+  @spec repeats?(Run.t(), String.t(), DateTime.t()) :: boolean()
+  def repeats?(%Run{idempotency_key: key, fired_at: at}, window, %DateTime{} = now),
+    do:
+      String.starts_with?(key, window) and
+        DateTime.compare(at, DateTime.add(now, -@window_seconds, :second)) == :gt
+
   defp windowed(%Trigger{enabled: false} = trigger, _source, _window, _event, _by, _now),
     do: {:error, disabled(trigger)}
 
@@ -930,19 +956,28 @@ defmodule Troupe.Plane.Triggers do
   # a person has not finished with it and a second one would be a second question. A
   # turn the harness stopped is a run that failed, and holds no place.
   defp live_runs(trigger, %Run{id: except}) do
-    Repo.one(
-      from(r in Run,
-        left_join: s in Session,
-        on: s.id == r.session_id,
-        where:
-          r.trigger_id == ^trigger.id and r.id != ^except and r.state == "created" and
-            (is_nil(r.session_id) or s.status == "waiting" or
-               (s.state == "active" and s.status not in ["done", "interrupted"] and
-                  is_nil(s.failed_reason))),
-        select: count(r.id)
-      )
-    ) || 0
+    Repo.one(from(r in live(trigger), where: r.id != ^except, select: count(r.id))) || 0
   end
+
+  defp live(trigger) do
+    from(r in Run,
+      left_join: s in Session,
+      on: s.id == r.session_id,
+      where:
+        r.trigger_id == ^trigger.id and r.state == "created" and
+          (is_nil(r.session_id) or s.status == "waiting" or
+             (s.state == "active" and s.status not in ["done", "interrupted"] and
+                is_nil(s.failed_reason)))
+    )
+  end
+
+  @doc """
+  The newest of a trigger's runs that is still live, as its cap counts them: a session
+  still to start, one thinking or acting, or one waiting on a person. `nil` when none is.
+  """
+  @spec going(Trigger.t()) :: Run.t() | nil
+  def going(%Trigger{} = trigger),
+    do: Repo.one(from(r in live(trigger), order_by: [desc: r.fired_at], limit: 1))
 
   # A run on a GitHub repository counts against the fix loop's caps as well as its
   # trigger's own: the runs on a repository its profile (`spec.github.maxRuns`) and its

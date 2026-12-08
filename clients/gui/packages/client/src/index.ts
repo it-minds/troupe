@@ -191,6 +191,11 @@ export {
   lastRunWords,
   ownBudgetWords,
   ownTriggerRefusal,
+  OWN_TRIGGER_RUN,
+  ownRunGoing,
+  ownRunRefusal,
+  ownRunWords,
+  runNowConfirm,
   ownTriggerState,
   planeKnowsOwnTriggers,
   proposalTriggerLine,
@@ -198,7 +203,7 @@ export {
   triggerOfProposal,
   utcWords,
 } from "./ownTriggers.js";
-export type { OwnTrigger, OwnTriggerAction, OwnTriggerFields, OwnTriggerPut, OwnTriggerRun, OwnTriggers } from "./ownTriggers.js";
+export type { OwnTrigger, OwnTriggerAction, OwnTriggerFields, OwnTriggerPut, OwnTriggerRan, OwnTriggerRun, OwnTriggers } from "./ownTriggers.js";
 export {
   DAEMON_UP_MARK,
   blankLocalSchedule,

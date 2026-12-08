@@ -6,6 +6,8 @@
 // own (`trigger.own.put`) and changes one (`trigger.own.disable`, `.enable`, `.delete`),
 // and says it has them in `initialize`'s `own_triggers`; a client offers the controls only
 // then. A plane of the release before answers a put `method_not_found`, which the form says.
+// Run now (`trigger.own.run`, #1490) runs one there and then, one ordinary run of it; a plane
+// before 0.61 answers it `method_not_found`, which the row says.
 
 import { TroupeRpcError } from "./connection.js";
 import { planeCapabilities } from "./lifespan.js";
@@ -275,6 +277,43 @@ export function ownTriggerYaml(e: unknown): string | null {
   if (!(e instanceof TroupeRpcError) || e.code !== ErrorCodes.managed_by_gitops) return null;
   const yaml = (e.data as { yaml?: unknown } | undefined)?.yaml;
   return typeof yaml === "string" ? yaml : null;
+}
+
+// -- run now (troupe #1490) -----------------------------------------------------------
+
+/** What `trigger.own.run` answers: the run it started, its session and state, and the trigger as it now is. */
+export interface OwnTriggerRan {
+  run: { id: string; source: string; fired_at: string; state: string; session_id: string | null; reason?: string | null };
+  session_id: string | null;
+  /** `created`, `running` or `waiting` for a run that started; `skipped` where a cap said no. */
+  state: string;
+  trigger: OwnTrigger;
+}
+
+/** Run now's words on its button. */
+export const OWN_TRIGGER_RUN = { label: "Run now", busy: "Starting…" } as const;
+
+/** What Run now asks once more, saying what a run is and what it may spend. */
+export function runNowConfirm(t: Pick<OwnTrigger, "name" | "budget_micros">): string {
+  return `Run “${t.name}” now? It is one run of it, as its schedule starts one, on your budget: ${ownBudgetWords(t)}. Its schedule stays as it is.`;
+}
+
+/** What Run now answered, in a sentence: it started, or why it did not. */
+export function ownRunWords(name: string, ran: Pick<OwnTriggerRan, "state" | "run">): string {
+  return ran.state === "skipped" ? `${name} did not start: ${ran.run.reason ?? "the plane gave no reason"}.` : `${name} started.`;
+}
+
+/** Why Run now started nothing, in words for the row; a plane from before it says so. */
+export function ownRunRefusal(e: unknown, name: string): string {
+  if (e instanceof TroupeRpcError && e.code === ErrorCodes.method_not_found) return `${name} did not start: this plane does not run a trigger of yours by hand yet; a team admin can, on the console's Triggers page.`;
+  return `${name} did not start: ${errorText(e)}.`;
+}
+
+/** The session of the run still going that a refused Run now named, to open; null otherwise. */
+export function ownRunGoing(e: unknown): string | null {
+  if (!(e instanceof TroupeRpcError) || e.code !== ErrorCodes.conflict) return null;
+  const session = (e.data as { session_id?: unknown } | undefined)?.session_id;
+  return typeof session === "string" ? session : null;
 }
 
 /** Why a switch or a removal did not go through, in words for the row. */
