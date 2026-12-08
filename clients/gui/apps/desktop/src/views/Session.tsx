@@ -468,7 +468,12 @@ export function Session({
   // Its owner updates it from the panel; a raise kept while the agent works says so there.
   const pinRow = row?.raw as { bundle_version?: unknown; bundle_current?: unknown; bundle_raise_to?: unknown } | undefined;
   const [raiseError, setRaiseError] = useState<string | null>(null);
-  useEffect(() => setRaiseError(null), [sessionId]);
+  // A raise that moved the session off a pod behind its profile says so (troupe #1482).
+  const [raiseMoved, setRaiseMoved] = useState<string | null>(null);
+  useEffect(() => {
+    setRaiseError(null);
+    setRaiseMoved(null);
+  }, [sessionId]);
   const pinned = versionOf(view.state.bundleVersion) ?? versionOf(pinRow?.bundle_version);
   const owed = versionOf(pinRow?.bundle_raise_to);
   const configuration: Configuration | undefined =
@@ -482,8 +487,9 @@ export function Session({
             marking && row.yourRole === "owner"
               ? async () => {
                   setRaiseError(null);
+                  setRaiseMoved(null);
                   try {
-                    await marking.marks.raise(marking.row);
+                    setRaiseMoved(await marking.marks.raise(marking.row));
                   } catch (e) {
                     if (raiseKept(e) === null) setRaiseError(raiseRefusal(e));
                   }
@@ -856,6 +862,11 @@ export function Session({
       {raiseError && (
         <div className="banner error" role="alert">
           <p>{raiseError}</p>
+        </div>
+      )}
+      {raiseMoved && (
+        <div className="banner queued" role="status">
+          <p>{raiseMoved}</p>
         </div>
       )}
       <Banners

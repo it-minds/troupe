@@ -54,7 +54,7 @@ defmodule Troupe.Plane.Harness do
 
   alias Troupe.Plane.Artifacts.States, as: ArtifactStates
   alias Troupe.Plane.Control.Router
-  alias Troupe.Plane.Fleet.{Extends, History, Scaler}
+  alias Troupe.Plane.Fleet.{Extends, History, Scaler, Worker}
   alias Troupe.Plane.Identity.User
   alias Troupe.Plane.Memory.InEffect
   alias Troupe.Plane.Provision
@@ -95,6 +95,10 @@ defmodule Troupe.Plane.Harness do
   # How long an archive waits for the pod: what a pod gives one session to seal, upload
   # its workspace and stop (`Troupe.Worker.Session.Manager.go_dormant/2`).
   @archive_ms 120_000
+
+  # What a pod reports of a session whose agent thinks or runs a tool: not at rest, so a
+  # raise that would move it waits, as a restart in place waits on the pod.
+  @working ["thinking", "acting"]
 
   # How long attaching a repository waits for the pod: a clone, which the pod gives five
   # minutes, and the answer.
@@ -349,7 +353,7 @@ defmodule Troupe.Plane.Harness do
   @spec admit(Session.t()) :: {:ok, map()} | {:error, term()}
   def admit(%Session{} = session) when session.epoch > 1 do
     with {:ok, _team} <- still_granted(session),
-         {:ok, %{worker: worker}} <- Placement.reserve(session.profile, session.id),
+         {:ok, %{worker: worker}} <- Placement.reserve(session.profile, session.id, placing(session)),
          {:ok, _restored} <-
            restore_on_pod(worker, Sessions.get(session.id), on_failure: :requeue),
          {:ok, _session} <- admitted(session, worker, true) do
@@ -1864,6 +1868,8 @@ defmodule Troupe.Plane.Harness do
   # a pod starts the session on it: a dormant session takes it at its next wake; a running
   # one has its tree started again on its pod at once when it is at rest, and when its root
   # next comes to rest when it is not, which is answered `conflict` with what it is doing.
+  # On a pod the operator reports behind its profile it is moved to a current pod instead,
+  # or waits for a place on one, and the answer's `moved` says so.
   defp handle("session.bundle.raise", params, %{user: user}) do
     with {:ok, session} <- visible(params["session_id"], user),
          :ok <- must_administer(user, session),
@@ -2344,7 +2350,9 @@ defmodule Troupe.Plane.Harness do
   defp raise_to(session, team, channel, target, user) do
     with :ok <- agent_on(session, team, channel, target),
          {:ok, owed} <- owe_raise(session, target, user) do
-      raise_now(owed, team, target, user)
+      {answer, moved} = raise_now(owed, team, target, user)
+      :ok = record_raise(session, target, user, moved)
+      answer
     end
   end
 
@@ -2427,25 +2435,197 @@ defmodule Troupe.Plane.Harness do
 
   defp owe_raise(session, target, user) do
     case Sessions.owe_raise(session.id, target.version, user.subject) do
-      {:ok, owed} ->
-        {:ok, _audit} =
-          Audit.record(user.subject, "session.bundle.raise", session.id, %{
-            "from" => session.bundle_version,
-            "to" => target.version
-          })
-
-        {:ok, owed}
-
-      {:error, reason} ->
-        {:error, Error.new(:internal_error, %{reason: inspect(reason)})}
+      {:ok, owed} -> {:ok, owed}
+      {:error, reason} -> {:error, Error.new(:internal_error, %{reason: inspect(reason)})}
     end
   end
 
-  # A session no pod holds takes the raise at its next wake, which is the row's to say.
+  # One audit row, whatever the pod answered: the raise is owed from here on. A raise that
+  # moved the session says from which pod and to which, by worker id; none, while it waits.
+  defp record_raise(session, target, user, moved) do
+    {:ok, _audit} =
+      Audit.record(
+        user.subject,
+        "session.bundle.raise",
+        session.id,
+        Map.merge(%{"from" => session.bundle_version, "to" => target.version}, moved)
+      )
+
+    :ok
+  end
+
+  # A session no pod holds takes the raise at its next wake, which is the row's to say. One
+  # on a pod the operator reports behind its profile is moved to a current pod; one on a
+  # current pod is started again where it is. The answer, and what the audit row adds.
   defp raise_now(%Session{state: "active", worker_id: worker_id} = session, team, target, user)
        when is_binary(worker_id) do
-    with {:ok, worker} <- worker_of(session),
-         {:ok, params} <- restart_params(session, team) do
+    case worker_of(session) do
+      {:ok, %Worker{upgrade_pending: true} = worker} -> raise_by_moving(session, worker, target, user)
+      {:ok, worker} -> {restart_in_place(session, worker, team, target, user), %{}}
+      {:error, _gone} = refused -> {refused, %{}}
+    end
+  end
+
+  defp raise_now(session, _team, _target, user), do: {{:ok, session_json(session, user)}, %{}}
+
+  # The pod runs an older revision of the profile than the cluster has, and a tree started
+  # again there would still lack what the new one gives, an MCP server's identity among
+  # them. So the session is put to sleep there and woken on a pod on the current revision,
+  # the move a drain makes; with none that has room it waits for a place, and the raise
+  # lands when it wakes. While its agent works it is kept, and the pod's report that the
+  # session is at rest moves it then (`at_rest/2`), as a restart in place waits for rest.
+  defp raise_by_moving(%Session{status: status}, _worker, target, _user) when status in @working do
+    kept =
+      Error.new(:conflict, %{
+        reason:
+          "the agent is working; the session moves to a current pod with v#{target.version} " <>
+            "when it is done",
+        status: status,
+        raise_to: target.version
+      })
+
+    {{:error, kept}, %{}}
+  end
+
+  defp raise_by_moving(session, worker, target, user) do
+    case move_to_current(session, worker) do
+      {:error, _refused} = refused ->
+        {refused, %{}}
+
+      {_whose, moved} ->
+        to = moved_to(moved)
+
+        said = %{
+          "from" => worker.pod_name,
+          "to" => to && to.pod_name,
+          "reason" => moved_words(moved, session.profile, target.version)
+        }
+
+        answer = moved |> moved_row() |> session_json(user) |> Map.put("moved", said)
+        {{:ok, answer}, %{"moved_from" => worker.id, "moved_to" => to && to.id}}
+    end
+  end
+
+  # Put to sleep on the pod behind, then woken as an open wakes it, which for a session owed
+  # a raise takes only a current pod. `{:moved, row, worker}`, `{:waiting, row}`, or
+  # `{:asleep, row, why}` where the wake was refused (the profile at its ceiling, the team's
+  # budget spent): the raise stays owed and lands at its next wake. Tagged `:ours` where
+  # this took the wake, `:theirs` where an open or another move took it first.
+  defp move_to_current(session, worker) do
+    with {:ok, _slept} <- put_to_sleep(worker, session) do
+      case Sessions.activate(session.id) do
+        {:ok, bumped} -> tagged_move(:ours, woken_elsewhere(bumped))
+        {:error, :not_dormant} -> tagged_move(:theirs, where_now(session.id, worker))
+        {:error, reason} -> {:error, Error.new(:not_found, %{reason: inspect(reason)})}
+      end
+    end
+  end
+
+  defp tagged_move(_whose, {:error, _refused} = refused), do: refused
+  defp tagged_move(whose, moved), do: {whose, moved}
+
+  defp woken_elsewhere(bumped) do
+    case wake_on_a_pod(bumped) do
+      {:woken, restored, to} -> {:moved, restored, to}
+      {:ok, _waiting} -> where_now(bumped.id, nil)
+      {:error, %Error{data: data}} -> {:asleep, Sessions.get(bumped.id), reason_of(data)}
+    end
+  end
+
+  defp reason_of(%{reason: reason}), do: reason
+  defp reason_of(%{"reason" => reason}), do: reason
+  defp reason_of(_data), do: nil
+
+  # Somebody else's open won the wake, or the pod did not let the session go: the row says
+  # which.
+  defp where_now(session_id, from) do
+    from_id = from && from.id
+
+    case Sessions.get(session_id) do
+      %Session{state: "pending"} = row ->
+        {:waiting, row}
+
+      %Session{state: "active", worker_id: to} = row when is_binary(to) and to != from_id ->
+        {:moved, row, Fleet.get_worker(to)}
+
+      %Session{state: "active"} ->
+        {:error, Error.new(:unavailable, %{reason: "the pod did not put the session to sleep"})}
+
+      %Session{} = row ->
+        {:asleep, row, nil}
+
+      nil ->
+        {:error, gone(session_id)}
+    end
+  end
+
+  defp moved_row({:moved, row, _to}), do: row
+  defp moved_row({:waiting, row}), do: row
+  defp moved_row({:asleep, row, _why}), do: row
+
+  defp moved_to({:moved, _row, to}), do: to
+  defp moved_to(_waiting_or_asleep), do: nil
+
+  defp moved_words({:moved, _row, _to}, profile, version),
+    do:
+      "its pod ran an older revision of #{profile}, so the session moved to a current pod " <>
+        "and runs v#{version} there"
+
+  defp moved_words({:waiting, _row}, profile, version),
+    do:
+      "its pod ran an older revision of #{profile} and no current pod has room: the session " <>
+        "waits for a free place in #{profile}, and runs v#{version} when it wakes there"
+
+  defp moved_words({:asleep, _row, why}, profile, version) do
+    because = if is_binary(why), do: " (#{why})", else: ""
+
+    "its pod ran an older revision of #{profile} and the session could not wake on a current " <>
+      "pod#{because}: it is asleep, and runs v#{version} when it next wakes on one"
+  end
+
+  @doc """
+  A pod's report that a session is at rest. For one owed a raise on a pod the operator
+  reports behind its profile, whose raise was kept while its agent worked, the session is
+  moved to a current pod now, as the raise would have moved it at rest, off the caller's
+  process; one audit row `session.moved`, by who raised it, from and to by worker id.
+  Anything else is left as it is.
+  """
+  @spec at_rest(String.t(), Ecto.UUID.t()) :: :ok
+  def at_rest(session_id, worker_id) do
+    with %Session{state: "active", worker_id: ^worker_id, bundle_raise_to: to} = session
+         when is_integer(to) <- Sessions.get(session_id),
+         %Worker{upgrade_pending: true} = worker <- Fleet.get_worker(worker_id) do
+      {:ok, _pid} = Task.start(fn -> move_at_rest(session, worker) end)
+    end
+
+    :ok
+  end
+
+  defp move_at_rest(session, worker) do
+    case move_to_current(session, worker) do
+      {:error, %Error{} = refused} ->
+        Logger.warning(
+          "troupe plane: #{session.id} was not moved off #{worker.pod_name}: #{reason_of(refused.data)}"
+        )
+
+      # Woken by somebody else first, who placed it as a session owed a raise is placed.
+      {:theirs, _moved} ->
+        :ok
+
+      {:ours, moved} ->
+        to = moved_to(moved)
+
+        {:ok, _audit} =
+          Audit.record(session.bundle_raise_by || "system:plane", "session.moved", session.id, %{
+            "from" => worker.id,
+            "to" => to && to.id,
+            "raised_to" => session.bundle_raise_to
+          })
+    end
+  end
+
+  defp restart_in_place(session, worker, team, target, user) do
+    with {:ok, params} <- restart_params(session, team) do
       case Router.push(worker, "session.restart", params, @archive_ms) do
         {:ok, %{"restarted" => true}} ->
           {:ok, pinned} = Sessions.pin_bundle(session.id, target.version, target.channel)
@@ -2469,8 +2649,6 @@ defmodule Troupe.Plane.Harness do
       end
     end
   end
-
-  defp raise_now(session, _team, _target, user), do: {:ok, session_json(session, user)}
 
   # What an activation carries that a raise reads again, the pin the raise moves it to among
   # them; the epoch, the placement and the budget slice stay as they are.
@@ -3975,13 +4153,23 @@ defmodule Troupe.Plane.Harness do
   end
 
   defp start_elsewhere(session, user, role) do
-    case Placement.reserve(session.profile, session.id) do
+    case wake_on_a_pod(session) do
+      {:woken, restored, worker} -> {:ok, endpoint_for(restored, worker, user, role, mode: "activate")}
+      waiting_or_refused -> waiting_or_refused
+    end
+  end
+
+  # A session that took the epoch, restored on a pod with room: `{:woken, row, worker}`, or
+  # the answer a wake that waits or is refused gives. One owed a raise goes only to a pod on
+  # the profile's current revision, and waits for one where none has room.
+  defp wake_on_a_pod(session) do
+    case Placement.reserve(session.profile, session.id, placing(session)) do
       {:ok, %{worker: worker}} ->
         with {:ok, placed} <- place(session, worker),
              :ok <- reserve_budget_again(placed),
              {:ok, _} <- restore_on_pod(worker, placed),
              {:ok, restored} <- on_its_pod(placed, worker) do
-          {:ok, endpoint_for(restored, worker, user, role, mode: "activate")}
+          {:woken, restored, worker}
         else
           {:error, {:not_woken, row}} -> not_woken_answer(row)
           {:error, _refused} = refused -> refused
@@ -3995,6 +4183,9 @@ defmodule Troupe.Plane.Harness do
         {:error, Error.new(:unavailable, %{reason: inspect(reason)})}
     end
   end
+
+  defp placing(%Session{bundle_raise_to: to}) when is_integer(to), do: [current: true]
+  defp placing(%Session{}), do: []
 
   # No room for a wake: it waits for a place as a create does. The row is `pending`, and
   # everything its restore needs is on it already (the epoch the wake took, its terms, its
