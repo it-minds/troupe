@@ -28,12 +28,17 @@ defmodule Troupe.Plane.Reconcile do
   Reported rather than repaired. A job that silently rewrote the ledger to match the
   gateway would destroy the evidence that they disagreed, and which of them is right is
   a question about the incident rather than about the numbers.
+
+  An unpriced call is not a disagreement: the ledger recorded that nobody said what it
+  cost. `price_unpriced/4` gives such a call the gateway's figure once the gateway's
+  spend log has one, says what it would change before it writes, and records each run
+  that writes in the audit trail. A call with a cost is never touched by it.
   """
 
   import Ecto.Query
 
+  alias Troupe.Plane.{Audit, Ledger, Repo}
   alias Troupe.Plane.Ledger.UsageRecord
-  alias Troupe.Plane.Repo
 
   require Logger
 
@@ -183,6 +188,151 @@ defmodule Troupe.Plane.Reconcile do
   end
 
   @doc """
+  Give the unpriced calls of a window the gateway's figure, where its spend log has one.
+
+  `gateway_records` is what the gateway says, in `compare/4`'s shape; `fetch_requests/2`
+  asks it for the unpriced calls by request id. A dry run unless `write: true`, and the
+  answer is the same either way: the calls priced (or that would be), by team and month,
+  their total, and how many stay unpriced. A figure of zero is no price, as it is what a
+  gateway that does not know the model records. A run that writes is one audit entry,
+  `ledger.reprice` by `actor`, with the count and the total, kept or lost with the rows.
+  """
+  @spec price_unpriced([map()], DateTime.t(), DateTime.t(), keyword()) ::
+          {:ok, map()} | {:error, term()}
+  def price_unpriced(gateway_records, from, to, opts \\ []) do
+    gateway = index_by_request_id(gateway_records)
+    rows = Ledger.unpriced_records(from, to)
+    teams = Map.new(rows, &{&1.id, &1.team && &1.team.name})
+    {priceable, still} = Enum.split_with(rows, &(cost_of(gateway[&1.gateway_request_id]) > 0))
+    priced = Enum.map(priceable, &%{&1 | cost_micros: cost_of(gateway[&1.gateway_request_id])})
+
+    if Keyword.get(opts, :write, false) do
+      actor = Keyword.get(opts, :actor, "system:ledger.reconcile")
+      costs = Enum.map(priced, &{&1.id, &1.cost_micros})
+
+      witness = fn changed ->
+        audit(actor, repriced(changed, teams, length(rows) - length(changed), from, to, true))
+      end
+
+      with {:ok, changed} <- Ledger.price_unpriced(costs, DateTime.utc_now(), witness) do
+        {:ok, repriced(changed, teams, length(rows) - length(changed), from, to, true)}
+      end
+    else
+      {:ok, repriced(priced, teams, length(still), from, to, false)}
+    end
+  end
+
+  defp repriced(rows, teams, still_unpriced, from, to, written?) do
+    calls =
+      rows
+      |> Enum.map(fn row ->
+        %{
+          request_id: row.gateway_request_id,
+          session_id: row.session_id,
+          team: teams[row.id],
+          period: Calendar.strftime(row.occurred_at, "%Y-%m"),
+          cost_micros: row.cost_micros
+        }
+      end)
+      |> Enum.sort_by(& &1.request_id)
+
+    %{
+      from: from,
+      to: to,
+      written?: written?,
+      calls: calls,
+      by_team: by_team(calls),
+      total_micros: Enum.sum(Enum.map(calls, & &1.cost_micros)),
+      still_unpriced: still_unpriced
+    }
+  end
+
+  defp by_team(calls) do
+    calls
+    |> Enum.group_by(&{&1.team, &1.period})
+    |> Enum.map(fn {{team, period}, group} ->
+      %{
+        team: team,
+        period: period,
+        calls: length(group),
+        cost_micros: Enum.sum(Enum.map(group, & &1.cost_micros))
+      }
+    end)
+    |> Enum.sort_by(&{&1.team || "", &1.period})
+  end
+
+  defp audit(actor, result) do
+    detail = %{
+      calls: length(result.calls),
+      cost_micros: result.total_micros,
+      still_unpriced: result.still_unpriced,
+      from: DateTime.to_iso8601(result.from),
+      to: DateTime.to_iso8601(result.to),
+      by_team: result.by_team
+    }
+
+    case Audit.record(actor, "ledger.reprice", nil, detail, kind: "ledger") do
+      {:ok, _event} -> :ok
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  @doc """
+  Ask the gateway's spend log for the unpriced calls among `records`, one request id at a
+  time, and answer what it has for them in `compare/4`'s shape.
+
+  By request id because a window's spend log is, from LiteLLM, a summary unless asked
+  otherwise, and a call has to be matched by its id. A call whose id the plane made up
+  (`seq:`) is not asked about: no gateway has it. `:requester` stands in for the gateway,
+  `fn request_id, occurred_at -> {:ok, records} | {:error, reason} end`.
+  """
+  @spec fetch_requests([UsageRecord.t()], keyword()) :: {:ok, [map()]} | {:error, term()}
+  def fetch_requests(records, opts \\ []) do
+    case Keyword.get(opts, :requester) || configured_requester() do
+      nil ->
+        {:error, :no_gateway_configured}
+
+      requester when is_function(requester, 2) ->
+        records
+        |> Enum.reject(&unmetered?(&1.gateway_request_id))
+        |> Enum.reduce_while({:ok, []}, fn record, {:ok, found} ->
+          ask(requester, record.gateway_request_id, record.occurred_at, found)
+        end)
+    end
+  end
+
+  # Only the record asked about is kept: a gateway that ignored the filter and answered
+  # with its whole log must not price one call with another's figure.
+  defp ask(requester, request_id, occurred_at, found) do
+    case requester.(request_id, occurred_at) do
+      {:ok, answered} ->
+        {:cont, {:ok, Enum.filter(answered, &(&1["request_id"] == request_id)) ++ found}}
+
+      {:error, reason} ->
+        {:halt, {:error, reason}}
+    end
+  end
+
+  defp configured_requester do
+    case Application.get_env(:troupe_plane, :gateway) do
+      nil -> nil
+      config -> fn request_id, at -> http_request(config, request_id, at) end
+    end
+  end
+
+  # LiteLLM looks a request up by its id alone; some of its versions want a date range
+  # beside it, so the call's own day and the next are sent as well.
+  defp http_request(config, request_id, at) do
+    day = DateTime.to_date(at)
+
+    spend_get(config, %{
+      request_id: request_id,
+      start_date: Date.to_iso8601(day),
+      end_date: day |> Date.add(1) |> Date.to_iso8601()
+    })
+  end
+
+  @doc """
   Fetch the gateway's own spend records for a window.
 
   A LiteLLM-shaped endpoint by default. Injectable, because a reconcile is exactly the
@@ -205,10 +355,14 @@ defmodule Troupe.Plane.Reconcile do
   end
 
   defp http_fetch(config, from, to) do
+    spend_get(config, %{start_date: DateTime.to_iso8601(from), end_date: DateTime.to_iso8601(to)})
+  end
+
+  defp spend_get(config, params) do
     options = [
       method: :get,
       url: config[:spend_url] || (config[:base_url] && config[:base_url] <> "/spend/logs"),
-      params: %{start_date: DateTime.to_iso8601(from), end_date: DateTime.to_iso8601(to)},
+      params: params,
       headers: [{"authorization", "Bearer " <> (config[:key] || "")}],
       decode_body: true,
       retry: false

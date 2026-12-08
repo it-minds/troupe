@@ -25,6 +25,9 @@ defmodule Troupe.Plane.Ledger.UsageRecord do
     # Whether anybody said what the call cost. An unpriced call is charged zero, as a free
     # one is, and counted apart so the plane can say so.
     field :priced, :boolean, default: true
+    # When an unpriced call took the gateway's spend-log figure later; nil for a call priced
+    # when it was recorded. Written only by `Troupe.Plane.Ledger.price_unpriced/3`.
+    field :repriced_at, :utc_datetime_usec
     field :gateway_request_id, :string
     field :occurred_at, :utc_datetime_usec
 

@@ -10,7 +10,8 @@ defmodule Troupe.Plane.ReconcileTest do
 
   use Troupe.Plane.DataCase, async: false
 
-  alias Troupe.Plane.{Ledger, Reconcile, Sessions}
+  alias Troupe.Plane.{Audit, Ledger, Reconcile, Repo, Sessions}
+  alias Troupe.Plane.Ledger.UsageRecord
 
   @moduletag timeout: 60_000
 
@@ -198,7 +199,136 @@ defmodule Troupe.Plane.ReconcileTest do
     end
   end
 
+  describe "pricing unpriced calls" do
+    test "a dry run says what it would price and writes nothing", context do
+      {:ok, _} = Ledger.record(unpriced(context, "req-late"))
+
+      assert {:ok, result} =
+               Reconcile.price_unpriced([gateway("req-late", 4_000)], context.from, context.to)
+
+      refute result.written?
+      assert [%{request_id: "req-late", cost_micros: 4_000, team: "engineering"}] = result.calls
+      assert result.total_micros == 4_000
+
+      stored = Repo.get_by!(UsageRecord, gateway_request_id: "req-late")
+      refute stored.priced
+      assert stored.cost_micros == 0
+      assert Ledger.spent_micros(context.team.id) == 0
+      assert Audit.list(kind: "ledger") == []
+    end
+
+    test "an unpriced call the gateway now prices takes its figure, and what is summed follows",
+         context do
+      {:ok, _} = Ledger.record(usage(context, "req-priced", 1_000))
+      {:ok, _} = Ledger.record(unpriced(context, "req-late"))
+
+      # Read once before, so a remembered sum would be what is read after.
+      assert Ledger.spent_micros(context.team.id) == 1_000
+      assert %{calls: 1} = Ledger.unpriced({:team, context.team})
+
+      assert {:ok, result} =
+               Reconcile.price_unpriced([gateway("req-late", 4_000)], context.from, context.to,
+                 write: true
+               )
+
+      assert result.written?
+      assert [%{request_id: "req-late", cost_micros: 4_000}] = result.calls
+      period = Calendar.strftime(DateTime.utc_now(), "%Y-%m")
+
+      assert [%{team: "engineering", period: ^period, calls: 1, cost_micros: 4_000}] =
+               result.by_team
+
+      stored = Repo.get_by!(UsageRecord, gateway_request_id: "req-late")
+      assert stored.priced
+      assert stored.cost_micros == 4_000
+      assert %DateTime{} = stored.repriced_at
+      assert Repo.get_by!(UsageRecord, gateway_request_id: "req-priced").repriced_at == nil
+
+      assert Ledger.spent_micros(context.team.id) == 5_000
+      assert Ledger.spent_micros_for(context.user.subject) == 5_000
+      assert Ledger.session_cost_micros(context.session.id) == 5_000
+      assert Ledger.unpriced({:team, context.team}) == nil
+      assert Ledger.unpriced({:person, context.user.subject}) == nil
+
+      assert [event] = Audit.list(kind: "ledger")
+      assert event.action == "ledger.reprice"
+      assert event.actor == "system:ledger.reconcile"
+      assert %{"calls" => 1, "cost_micros" => 4_000, "still_unpriced" => 0} = event.detail
+    end
+
+    test "a call the gateway still has no cost for stays unpriced", context do
+      {:ok, _} = Ledger.record(unpriced(context, "req-unknown"))
+      {:ok, _} = Ledger.record(unpriced(context, "req-zero"))
+
+      assert {:ok, result} =
+               Reconcile.price_unpriced([gateway("req-zero", 0)], context.from, context.to,
+                 write: true
+               )
+
+      assert result.calls == []
+      assert result.still_unpriced == 2
+      assert %{calls: 2} = Ledger.unpriced({:team, context.team})
+      assert [%{detail: %{"calls" => 0, "still_unpriced" => 2}}] = Audit.list(kind: "ledger")
+    end
+
+    test "a priced call that disagrees is reported by the comparison and never changed",
+         context do
+      {:ok, _} = Ledger.record(usage(context, "req-1", 500))
+
+      assert {:ok, result} =
+               Reconcile.price_unpriced([gateway("req-1", 650)], context.from, context.to,
+                 write: true
+               )
+
+      assert result.calls == []
+      assert Repo.get_by!(UsageRecord, gateway_request_id: "req-1").cost_micros == 500
+
+      assert [%{request_id: "req-1", gateway_micros: 650, ledger_micros: 500}] =
+               Reconcile.compare([gateway("req-1", 650)], context.from, context.to).mismatched
+    end
+
+    test "the gateway is asked for each unpriced call by its id, and answers only for it",
+         context do
+      {:ok, _} = Ledger.record(unpriced(context, "req-late"))
+      {:ok, _} = Ledger.record(%{unpriced(context, "seq:s-old:3") | model: "unknown"})
+
+      test_pid = self()
+
+      # A gateway that ignores the filter and answers with its whole log.
+      requester = fn request_id, _occurred_at ->
+        send(test_pid, {:asked, request_id})
+        {:ok, [gateway("req-late", 4_000), gateway("req-other", 9_000)]}
+      end
+
+      rows = Ledger.unpriced_records(context.from, context.to)
+      assert {:ok, [%{"request_id" => "req-late"}]} = Reconcile.fetch_requests(rows, requester: requester)
+      assert_received {:asked, "req-late"}
+      refute_received {:asked, "seq:s-old:3"}
+
+      assert {:error, :no_gateway_configured} = Reconcile.fetch_requests(rows)
+    end
+
+    test "the task's report says a dry run is one, by team and month", context do
+      {:ok, _} = Ledger.record(unpriced(context, "req-late"))
+
+      {:ok, result} =
+        Reconcile.price_unpriced([gateway("req-late", 4_000)], context.from, context.to)
+
+      report = Mix.Tasks.Troupe.Ledger.Reconcile.priced_report(result)
+
+      assert report =~ "would price    : 1 call(s), 4000 micros"
+      assert report =~ "still unpriced : 0"
+      assert report =~ "a dry run: nothing is written without --write"
+      assert report =~ "engineering  #{Calendar.strftime(DateTime.utc_now(), "%Y-%m")}  1 call(s)"
+      assert report =~ "would price  req-late  4000"
+    end
+  end
+
   # -- helpers ----------------------------------------------------------------
+
+  defp unpriced(context, request_id) do
+    context |> usage(request_id, 0) |> Map.put(:priced, false)
+  end
 
   defp usage(context, request_id, cost_micros, opts \\ []) do
     %{

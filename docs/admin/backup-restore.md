@@ -48,7 +48,7 @@ has no Mix, so in a cluster:
 kubectl -n troupe-system exec deploy/troupe-plane -- /app/bin/troupe_plane eval 'IO.inspect(Troupe.Plane.Index.rebuild())'
 ```
 
-**`mix troupe.ledger.reconcile`** compares usage with the gateway and never repairs
+**`mix troupe.ledger.reconcile`** compares usage with the gateway and never repairs a disagreement
 ([budgets.md](budgets.md#the-reconcile)).
 
 **Erasure is ordered so a restore cannot bring a session back**: a tombstone first (the
