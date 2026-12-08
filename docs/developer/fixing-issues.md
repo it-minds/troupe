@@ -78,6 +78,9 @@ connection is checked against `docker ps` before anything is blamed on a change.
 The plane's tests run against a database of their checkout's own,
 `troupe_plane_test_<hash of the checkout's path>`, which the suite creates and migrates as
 it starts, so two worktrees' plane suites run at once without deadlocking (Decision 915).
+The object store is one bucket for every checkout, so a test deletes only the objects of
+the artifacts it made (`delete_artifact_objects_on_exit/0`), never a whole prefix such as
+`artifacts/`: that took another worktree's artifacts from under its running suite (#1460).
 
 Scratch directories may be shared between fixers. Each fixer writes only under a
 subfolder named for its issue (`fix-<N>/`), and reads its pull request body back just

@@ -12,7 +12,6 @@ defmodule Troupe.Plane.SessionSensitiveTest do
 
   use Troupe.Plane.DataCase, async: false
 
-  alias Troupe.ObjectStore
   alias Troupe.Plane.{Admin, Audit, Bundles, FakePod, Fleet, Harness, Identity, Memory, Sessions}
   alias Troupe.Plane.Control.{Connections, Listener}
   alias Troupe.Plane.Sessions.Sensitive
@@ -32,8 +31,9 @@ defmodule Troupe.Plane.SessionSensitiveTest do
     on_exit(fn ->
       Application.delete_env(:troupe_plane, :base_url)
       Application.delete_env(:troupe_plane, :artifacts)
-      ObjectStore.delete_prefix(ObjectStore.from_env(), "artifacts/")
     end)
+
+    delete_artifact_objects_on_exit()
 
     team = team_with_grant("eng", "dev", name: "eng", budget_micros: 0)
     ada = person("ada@example.test", ["eng"])

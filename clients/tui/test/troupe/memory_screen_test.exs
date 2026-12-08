@@ -231,8 +231,16 @@ defmodule Troupe.MemoryScreenTest do
     open(pid)
     press(pid, "4")
 
-    :ok = FakeRemote.save_own(remote, "## Tone\nChanged on the laptop.")
-    editor("Mine instead.")
+    # Saved on the laptop while the entry is in the editor here. Saved before the key, the
+    # page could read it again first: the daemon tells it of every change to this machine's
+    # copy, and the link's and the page's own first reads of the plane are such changes,
+    # heard whenever they arrive, so the save would be over version 2 and clash with nothing.
+    Application.put_env(:troupe, :edit_file, fn path ->
+      :ok = FakeRemote.save_own(remote, "## Tone\nChanged on the laptop.")
+      File.write!(path, "Mine instead.")
+      :ok
+    end)
+
     press(pid, "e")
 
     assert eventually(fn -> screen_text(pid, session) =~ "yours, not saved" end)

@@ -21,12 +21,8 @@ defmodule Troupe.Plane.ArtifactVersionsTest do
   setup do
     Application.put_env(:troupe_plane, :artifacts, url: "https://artifacts.example.test")
 
-    on_exit(fn ->
-      Application.delete_env(:troupe_plane, :artifacts)
-      store = ObjectStore.from_env()
-      ObjectStore.delete_prefix(store, "artifacts/")
-      ObjectStore.delete_prefix(store, "artifact-uploads/")
-    end)
+    on_exit(fn -> Application.delete_env(:troupe_plane, :artifacts) end)
+    delete_artifact_objects_on_exit()
 
     _engineering = team_with_grant("engineering", "dev", name: "engineering")
     _research = team_with_grant("research", "lab", name: "research")
