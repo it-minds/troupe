@@ -28,6 +28,11 @@ defmodule Troupe.Plane.Triggers.Own do
   refusal audited; a removal is too, except of a row the cluster has no resource for, which
   nothing in the repository holds. A removal frees one of the five a person may hold in a
   team, which counts every trigger under their own principal there, on or off.
+
+  A run now (#1490) is one ordinary run of the trigger, started by the person's hand as an
+  administrator's run from the console is, audited `trigger.own.run`; one that is off, or
+  that has a run still going, starts nothing and says why. Running a trigger changes
+  nothing it is, so a repository that holds the triggers does not refuse it.
   """
 
   import Ecto.Query
@@ -123,6 +128,68 @@ defmodule Troupe.Plane.Triggers.Own do
       {:ok, %{"team" => team.name, "name" => trigger.name, "deleted" => true}}
     end
   end
+
+  @doc """
+  Run one of the person's own triggers now, by their hand: one run of it, on its budget and
+  under its terms, recorded among its runs and told at its end as a scheduled one is. Off,
+  it is refused `forbidden`; with a run still going, `conflict` naming that run and its
+  session, since a trigger of one's own runs one at a time. The person's own click less
+  than a minute before is not refused: as an administrator's second click is, it is
+  answered with the run the first made. Answers the run, its session and state, and the
+  trigger as it now is.
+  """
+  @spec run(User.t(), term(), DateTime.t()) :: {:ok, map()} | {:error, Error.t()}
+  def run(%User{} = user, ref, now \\ DateTime.utc_now()) do
+    with {:ok, team, trigger, principal} <- own(user, ref),
+         window = Triggers.by_hand_window(trigger, user.subject),
+         :ok <- switched_on(team, trigger),
+         :ok <- not_going(team, trigger, window, now) do
+      {:ok, _} =
+        Audit.record(user.subject, "trigger.own.run", "#{team.name}/#{trigger.name}", %{
+          "window" => window,
+          "via" => "own",
+          "principal" => principal.subject
+        })
+
+      with {:ok, fired} <- Triggers.run_by_hand(trigger, user.subject, now) do
+        {:ok,
+         fired
+         |> Triggers.fired_json()
+         |> Map.take(["run", "session_id", "state"])
+         |> Map.put("trigger", json(fired.trigger, team, principal, DateTime.utc_now()))}
+      end
+    end
+  end
+
+  defp switched_on(_team, %Trigger{enabled: true}), do: :ok
+
+  defp switched_on(team, %Trigger{} = trigger),
+    do:
+      {:error,
+       Error.new(:forbidden, %{
+         trigger: "#{team.name}/#{trigger.name}",
+         reason: "it is switched off; switch it on to run it"
+       })}
+
+  defp not_going(team, trigger, window, now) do
+    case Triggers.going(trigger) do
+      nil ->
+        :ok
+
+      run ->
+        if Triggers.repeats?(run, window, now), do: :ok, else: going(team, trigger, run)
+    end
+  end
+
+  defp going(team, trigger, run),
+    do:
+      {:error,
+       Error.new(:conflict, %{
+         trigger: "#{team.name}/#{trigger.name}",
+         run: run.id,
+         session_id: run.session_id,
+         reason: "a run of it is still going, and a trigger of yours runs one at a time"
+       })}
 
   @doc """
   Make, or edit, one of the person's own triggers in `team`: `name`, `profile`, `agent`,

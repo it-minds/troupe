@@ -245,13 +245,14 @@ defmodule Troupe.Plane.Harness do
     "session.review" => :control,
     "trigger.fire" => :control,
     # The caller's own triggers, the ones under their own sponsored principal that a yes of
-    # theirs made or they put: listed, put, switched off and on, and removed, by them as by
-    # an administrator.
+    # theirs made or they put: listed, put, switched off and on, removed, and run now, by
+    # them as by an administrator.
     "trigger.own.list" => :observe,
     "trigger.own.put" => :control,
     "trigger.own.disable" => :control,
     "trigger.own.enable" => :control,
     "trigger.own.delete" => :control,
+    "trigger.own.run" => :control,
     "session.spawn" => :control,
     "session.fork" => :control,
     "session.share" => :control,
@@ -509,7 +510,8 @@ defmodule Troupe.Plane.Harness do
          # plane from before them makes every session normal, whatever it was asked.
          # `sensitive`: a row's `sensitive`, `session.sensitive.set`, `session.create`'s
          # `sensitive` and the share requests a sensitive session's profile holds.
-         # `own_triggers`: `trigger.own.list`, `.put`, `.disable`, `.enable` and `.delete`;
+         # `own_triggers`: `trigger.own.list`, `.put`, `.disable`, `.enable` and `.delete`,
+         # and `.run`, which a plane before 0.61 answers `method_not_found`;
          # a list row's `kind` says whether a put may edit it. `web_push`: `me.push`,
          # `.subscribe` and `.unsubscribe`, whether or not the plane has push on.
          # `notifications`: `me.notifications` and `.set`. `notification_events`: the plane
@@ -1682,6 +1684,9 @@ defmodule Troupe.Plane.Harness do
 
   defp handle("trigger.own.delete", params, %{user: user}),
     do: Triggers.Own.delete(user, params["trigger"])
+
+  defp handle("trigger.own.run", params, %{user: user}),
+    do: Triggers.Own.run(user, params["trigger"])
 
   defp handle("session.open", params, %{user: user}) do
     mode = Map.get(params, "mode", "read")

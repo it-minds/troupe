@@ -159,6 +159,7 @@
     "commands/trigger.own.enable.json",
     "commands/trigger.own.list.json",
     "commands/trigger.own.put.json",
+    "commands/trigger.own.run.json",
     "commands/turn.cancel.json",
     "commands/unsubscribe.json",
     "commands/view.call.json",

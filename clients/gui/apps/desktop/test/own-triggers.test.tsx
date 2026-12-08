@@ -136,6 +136,43 @@ describe("Your triggers", () => {
     await waitFor(() => says("It was not switched off: this plane is in gitops mode: a Trigger is a resource a repository holds"), "the refusal");
   });
 
+  // Run now (troupe #1490): asked once more, then one run there and then, the row saying it
+  // started; a second while it goes is refused with the run to open; off, there is none.
+  it("runs one now, asked once more, and says the run going rather than start a second", async () => {
+    await signIn();
+    harness.plane.seedOwnTrigger("ada@example.com", {
+      name: "rerun-weekly-numbers",
+      team: "core",
+      last_run: { fired_at: "2026-11-23T06:00:00Z", state: "done", session_id: "s-run-1" },
+    });
+    (await waitFor(() => nav("Your triggers"), "the rail's item")).click();
+    const row = await waitFor(() => rowOf("rerun-weekly-numbers"), "her trigger");
+
+    button("Run now", row)!.click();
+    const asked = await waitFor(() => rowOf("rerun-weekly-numbers")?.querySelector<HTMLElement>('[role="group"]'), "Run now asked once more");
+    expect(asked.textContent).toContain("Run “rerun-weekly-numbers” now? It is one run of it, as its schedule starts one, on your budget: up to $1.00 a run. Its schedule stays as it is.");
+    button("Not now", asked)!.click();
+    await waitFor(() => !rowOf("rerun-weekly-numbers")?.querySelector('[role="group"]'), "not run");
+    expect(harness.plane.ownTriggerAudit.filter((a) => a.action === "trigger.own.run")).toEqual([]);
+
+    button("Run now", rowOf("rerun-weekly-numbers"))!.click();
+    button("Run now", await waitFor(() => rowOf("rerun-weekly-numbers")?.querySelector<HTMLElement>('[role="group"]'), "asked again"))!.click();
+    await waitFor(() => rowOf("rerun-weekly-numbers")?.textContent?.includes("rerun-weekly-numbers started."), "it started");
+    await waitFor(() => rowOf("rerun-weekly-numbers")?.textContent?.match(/Last ran \w{3} \d+ \w{3}, \d\d:\d\d UTC: running/), "the row's last run is this one");
+    await seesButton("Open it", rowOf("rerun-weekly-numbers"));
+    expect(harness.plane.ownTriggerAudit.filter((a) => a.action === "trigger.own.run").map((a) => [a.actor, a.subject])).toEqual([["ada@example.com", "core/rerun-weekly-numbers"]]);
+
+    button("Run now", rowOf("rerun-weekly-numbers"))!.click();
+    button("Run now", await waitFor(() => rowOf("rerun-weekly-numbers")?.querySelector<HTMLElement>('[role="group"]'), "asked a third time"))!.click();
+    await waitFor(() => says("rerun-weekly-numbers did not start: a run of it is still going, and a trigger of yours runs one at a time."), "the run going");
+    await seesButton("Open it", rowOf("rerun-weekly-numbers"));
+    expect(harness.plane.ownTriggerAudit.filter((a) => a.action === "trigger.own.run")).toHaveLength(1);
+
+    button("Switch off", rowOf("rerun-weekly-numbers"))!.click();
+    await waitFor(() => rowOf("rerun-weekly-numbers")?.textContent?.includes("Off: it does not run until you switch it on"), "switched off");
+    expect(button("Run now", rowOf("rerun-weekly-numbers"))).toBeNull();
+  });
+
   it("on a plane from before them, says so and offers nothing", async () => {
     await signIn({ plane: { beforeOwnTriggers: true } });
     (await waitFor(() => nav("Your triggers"), "the rail's item")).click();
