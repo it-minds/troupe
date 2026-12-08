@@ -71,7 +71,7 @@ export const BUILTINS: Array<{ name: string; mode: "primary" | "subagent" | "fun
 ];
 
 /** The organisation's tool rules, which every profile runs under beside its own. */
-export const ORGANISATION_RULES = { ask: ["bash(curl *)"], deny: ["bash(sudo *)"] } as const;
+export const ORGANISATION_RULES = { ask: ["shell(curl *)"], deny: ["shell(sudo *)"] } as const;
 
 /** What the plane's teams may spend, and what a person may, in micros. */
 export const TEAM_BUDGETS: Record<string, number | null> = { core: 500_000_000, design: 250_000_000 };
@@ -127,7 +127,7 @@ export function exampleProfiles(): FakeProfileSpec[] {
           { name: "wiki", url: "https://wiki.example.com/mcp", credential_mode: "client_credentials", permission: "ask", tools: ["read_page"] },
         ],
       },
-      permissions: { ask: ["bash(git push *)"], deny: ["bash(rm -rf *)"], allow: ["webfetch"] },
+      permissions: { ask: ["shell(git push *)"], deny: ["shell(rm -rf *)"], allow: ["webfetch"] },
       llm: { model: "glm-5.2", smallModel: "qwen3.6-35b", provider: "openai", endpoint: "https://llm-gw.example.com/v1", secretRef: { name: "llm-gateway", key: "api-key" } },
       github: { permissions: { contents: "write", pull_requests: "write" }, maxPushes: 20 },
       egress: ["github.com", "llm-gw.example.com", "mcp.example.com"],
@@ -170,7 +170,7 @@ const hostOf = (url: string | undefined): string | null => {
   }
 };
 
-/** `bash(git push *)` as its tool and its pattern; a bare tool has no pattern. */
+/** `shell(git push *)` as its tool and its pattern; a bare tool has no pattern. */
 function ruleParts(rule: string): { tool: string; pattern: string | null } {
   const m = /^([^(]+)\((.*)\)$/.exec(rule);
   return m ? { tool: m[1]!, pattern: m[2]! } : { tool: rule, pattern: null };
