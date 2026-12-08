@@ -210,6 +210,12 @@ export interface AdminPod {
 
 export interface AdminProfile {
   name: string;
+  /**
+   * Where the plane read it: `row`, or `resource` for a WorkerProfile applied to the cluster
+   * directly that the plane keeps no row for, whose class, count, ceiling, channel and budget
+   * are then null. Absent from a plane before it, which listed only rows.
+   */
+  source?: "row" | "resource" | string;
   /** The one profile this one extends, or null; everything else here is the profile in effect. */
   extends?: string | null;
   size_class?: string | null;
@@ -271,6 +277,10 @@ export interface PolicyVerdict {
  * server the bundle calls as the profile that the profile names no identity for.
  */
 export interface ProfileDetail {
+  /** `row`, or `resource` for a profile composed from its WorkerProfile, as `profile.get` says; absent from a plane before it. */
+  source?: "row" | "resource" | string;
+  /** What only a row keeps, which a profile read from its resource has none of (`channel`, `room`, `budget`); empty for a row. */
+  not_kept?: string[];
   profile: AdminProfile;
   /** The spec as it was written: for a profile that extends another, only what it sets itself. */
   spec: Record<string, unknown> | null;
@@ -282,8 +292,8 @@ export interface ProfileDetail {
   bundle: { channel: string | null; published: number | null; "adopted?"?: boolean | null; pods?: number; current?: string[]; stale?: unknown[]; [k: string]: unknown } | null;
   identity_problems: string[];
   gitops: GitopsState | null;
-  /** The profile's monthly budget in effect, whose it is, and what its sessions spent and hold this month. */
-  budget?: ProfileBudget;
+  /** The profile's monthly budget in effect, whose it is, and what its sessions spent and hold this month; null for one read from its resource. */
+  budget?: ProfileBudget | null;
   /** Asked for with `effective`: the profile in effect, each field with the profile it came from. */
   effective?: EffectiveProfile;
 }
