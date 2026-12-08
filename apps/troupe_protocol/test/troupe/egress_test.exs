@@ -55,7 +55,7 @@ defmodule Troupe.EgressTest do
 
       assert uncovered == [],
              """
-             The chart's `troupePolicy.allowedEgress` does not allow: #{Enum.join(uncovered, ", ")}
+             The chart's `policy.allowedEgress` does not allow: #{Enum.join(uncovered, ", ")}
 
              Its patterns are: #{Enum.join(patterns, ", ")}
 

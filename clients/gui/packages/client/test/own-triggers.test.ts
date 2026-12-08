@@ -141,10 +141,10 @@ describe("a trigger of the person's own, the form", () => {
     assert.deepEqual(
       autoRules([
         { tool: "webfetch", pattern: null, access: "allow", from: "profile" },
-        { tool: "bash", pattern: "git push *", access: "ask", from: "profile" },
-        { tool: "bash", pattern: "ls *", access: "allow", from: "profile" },
+        { tool: "shell", pattern: "git push *", access: "ask", from: "profile" },
+        { tool: "shell", pattern: "ls *", access: "allow", from: "profile" },
       ]),
-      ["webfetch", "bash(ls *)"],
+      ["webfetch", "shell(ls *)"],
     );
     assert.equal(editableOwnTrigger(mine), true);
     assert.equal(editableOwnTrigger(own), false);
@@ -152,8 +152,8 @@ describe("a trigger of the person's own, the form", () => {
   });
 
   it("says a refusal in the plane's words, and what an older or a gitops plane means", () => {
-    const refused = new TroupeRpcError("trigger.own.put", { code: -32602, message: "invalid_params", data: { field: "allow", reason: "bash(git push x): the profile dev asks before bash(git push *)" } });
-    assert.equal(ownTriggerPutRefusal(refused, false), "It was not made: bash(git push x): the profile dev asks before bash(git push *).");
+    const refused = new TroupeRpcError("trigger.own.put", { code: -32602, message: "invalid_params", data: { field: "allow", reason: "shell(git push x): the profile dev asks before shell(git push *)" } });
+    assert.equal(ownTriggerPutRefusal(refused, false), "It was not made: shell(git push x): the profile dev asks before shell(git push *).");
     const older = new TroupeRpcError("trigger.own.put", { code: -32601, message: "method_not_found", data: { method: "trigger.own.put" } });
     assert.match(ownTriggerPutRefusal(older, true), /^It was not saved: this plane does not take a trigger of your own yet/);
     const gitops = new TroupeRpcError("trigger.own.put", { code: -32015, message: "managed_by_gitops", data: { yaml: "kind: Trigger\n", path: "triggers/core/morning.yaml" } });
@@ -220,9 +220,9 @@ describe("the fake plane's own triggers", () => {
     assert.equal(made.result?.trigger.principal, "svc:core/own-cy-example-com");
     assert.deepEqual(made.result?.trigger.allow, ["webfetch"]);
     assert.equal(put({ prompt: "Only the merged ones." }).result?.created, false);
-    const asked = put({ allow: ["bash(git push origin)"] });
+    const asked = put({ allow: ["shell(git push origin)"] });
     assert.equal(asked.error?.message, "invalid_params");
-    assert.equal(asked.error?.data["rule"], "bash(git push origin)");
+    assert.equal(asked.error?.data["rule"], "shell(git push origin)");
     assert.equal(put({ agent: "nobody" }).error?.data["field"], "agent");
     for (const n of [2, 3, 4, 5]) put({ name: `t${n}` });
     assert.equal(put({ name: "sixth" }).error?.data["limit"], 5);

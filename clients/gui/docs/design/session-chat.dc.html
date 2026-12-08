@@ -55,14 +55,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Skill load check · Troupe</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Figtree:wght@400;600;800;900&family=VT323&display=swap" rel="stylesheet">
 <style>
 :root{
-  --font-ui:'Figtree',-apple-system,BlinkMacSystemFont,sans-serif;
+  /* The font stack the app uses (tokens.css); the fonts are not fetched, so a comp opened offline draws in the first one installed. */
+  --font-ui:'Figtree','Segoe UI',system-ui,sans-serif;
   --font-mono:'DM Mono',ui-monospace,Menlo,monospace;
   --font-screen:'VT323',monospace;
+  /* Colours: the dark values of themes/afterglow.tokens.json, as afterglow.dc.html carries them. A value changed there is changed here, in this block and nowhere else in the file. */
   --void:#0b0b12; --pit:#12121c; --riser:#1c1c2b; --deepblue:#000353;
   --cream:#F4ECDB; --cream-dim:#E8DFD0; --grey:#a3a3b8; --grey-dim:#8a8aa0;
   --pink:#FF0080; --pink-text:#ff5aa8;
