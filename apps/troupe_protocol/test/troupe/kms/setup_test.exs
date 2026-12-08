@@ -99,6 +99,47 @@ defmodule Troupe.KMS.SetupTest do
     {:ok, person} = get("/v1/auth/#{names[:people][:auth_path]}/role/troupe-person")
     assert person["bound_audiences"] == ["troupe-kms"]
     assert person["token_policies"] == ["troupe-person-s#{context.run}"]
+    refute Map.has_key?(person, "bound_issuer")
+
+    # The issuer is bound where OpenBao keeps it: on the mount.
+    {:ok, config} = get("/v1/auth/#{names[:people][:auth_path]}/config")
+    assert config["bound_issuer"] == "https://plane.example.test"
+  end
+
+  test "a mount set up before the issuer was bound on it is written again, the role left", context do
+    %{plan: plan, names: names} = requires_bao(context)
+    {:ok, _} = Setup.run(plan, as_root())
+
+    jwt = names[:people][:auth_path]
+    {:ok, config} = get("/v1/auth/#{jwt}/config")
+
+    # As a release before wrote them: the mount with no issuer, the issuer on the role,
+    # where OpenBao takes it and keeps nothing of it.
+    :ok =
+      root(:post, "/v1/auth/#{jwt}/config", %{
+        "jwt_validation_pubkeys" => config["jwt_validation_pubkeys"],
+        "default_role" => "troupe-person"
+      })
+
+    :ok =
+      root(
+        :post,
+        "/v1/auth/#{jwt}/role/troupe-person",
+        plan.people.role.fields
+        |> Map.put("token_policies", plan.people.role.policies)
+        |> Map.put("bound_issuer", "https://plane.example.test")
+      )
+
+    {:ok, before} = get("/v1/auth/#{jwt}/config")
+    assert before["bound_issuer"] in [nil, ""]
+
+    assert {:ok, results} = Setup.run(plan, as_root())
+    assert {"config auth/#{jwt}/config", :wrote, nil} in results
+    assert {"role auth/#{jwt}/role/troupe-person", :unchanged, nil} in results
+    assert Enum.count(results, &match?({_, :wrote, _}, &1)) == 1
+
+    assert {:ok, %{"bound_issuer" => "https://plane.example.test"}} =
+             get("/v1/auth/#{jwt}/config")
   end
 
   test "each step is said in one line as it is done", context do

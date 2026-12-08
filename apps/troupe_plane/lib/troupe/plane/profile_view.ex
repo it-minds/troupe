@@ -282,11 +282,15 @@ defmodule Troupe.Plane.ProfileView do
     }
   end
 
-  # What only a row keeps, which a profile read from its resource has none of: the channel
-  # and the bundle it follows, the room its pods give and the ceiling on its sessions and
-  # budget. Named so a client says it is not kept and not that it is nothing.
-  defp not_kept("resource"), do: ["channel", "room", "budget"]
-  defp not_kept(_row), do: []
+  @doc """
+  What only a row keeps, which a profile read from its resource (`source` `"resource"`) has
+  none of: the channel and the bundle it follows, the room its pods give and the ceiling on
+  its sessions and budget. Named so a client says it is not kept and not that it is
+  nothing. `admin.profile.get` says the same.
+  """
+  @spec not_kept(String.t()) :: [String.t()]
+  def not_kept("resource"), do: ["channel", "room", "budget"]
+  def not_kept(_row), do: []
 
   defp team_name(%Team{name: name}), do: name
   defp team_name(nil), do: nil

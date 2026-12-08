@@ -93,6 +93,24 @@ defmodule Troupe.Plane.PersonCredentialsTest do
       assert {:error, _} = OpenBao.jwt_login(address(), @auth_path, @role, session_token)
     end
 
+    test "an assertion naming another issuer is refused, signed by the right key", context do
+      requires_bao(context)
+
+      ada = "idp|ada-#{unique()}"
+
+      # The plane's own key, the key manager's audience, the right subject: only `iss` is
+      # somebody else's, and the mount's `bound_issuer` is what refuses it.
+      assert {:ok, assertion, claims} =
+               Tokens.mint_kms_assertion(ada, issuer: "https://elsewhere.test.invalid")
+
+      assert claims["iss"] == "https://elsewhere.test.invalid"
+      assert {:error, _} = OpenBao.jwt_login(address(), @auth_path, @role, assertion)
+
+      # And the same assertion naming this plane is let in, so the refusal is the issuer's.
+      assert {:ok, assertion, _claims} = Tokens.mint_kms_assertion(ada)
+      assert {:ok, %{token: _}} = OpenBao.jwt_login(address(), @auth_path, @role, assertion)
+    end
+
     test "the plane cannot read a slot, knowing exactly where it is", context do
       requires_bao(context)
 
