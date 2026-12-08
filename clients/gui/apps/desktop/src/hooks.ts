@@ -24,6 +24,7 @@ import {
   sensitiveOf,
   waitingSentence,
   raiseKept,
+  raiseMovedText,
   RemoteSource,
   repositoriesOf,
   repositoryName,
@@ -211,9 +212,10 @@ export interface Marks {
   /**
    * Raise a pod session to its channel's current bundle version, at the plane (troupe
    * #1177). Rejects with the refusal: `conflict` with `raise_to` while its agent works, the
-   * raise kept for when it is done, which the row says from then on.
+   * raise kept for when it is done, which the row says from then on. Resolves with what a
+   * raise that moved the session off a pod behind its profile says (troupe #1482), or null.
    */
-  raise: (row: FleetRow) => Promise<void>;
+  raise: (row: FleetRow) => Promise<string | null>;
   /**
    * Move a pod session parked because its pod would not run it as its agent to one its
    * profile offers, at the plane (troupe #1267): asleep again, which the row says at once, so
@@ -314,15 +316,25 @@ export function useMarks(store: FleetStore, auth: AuthSession | null, daemon: Da
     [store, auth, daemon],
   );
   // Which configuration a pod session runs on: the plane's alone. The answer's versions go
-  // on the list's row at once, as a name does; a raise kept for the agent's rest says so too.
+  // on the list's row at once, as a name does; a raise kept for the agent's rest says so too,
+  // and one that moved the session to a current pod says where it is now.
   const raise = useCallback(
-    async (row: FleetRow) => {
+    async (row: FleetRow): Promise<string | null> => {
       if (row.kind !== "team" || !auth) throw new Error("Only a session on the platform has a configuration to update");
       const raw = (row.raw && typeof row.raw === "object" ? row.raw : {}) as Record<string, unknown>;
+      let moved: string | null;
       try {
         const answered = await auth.plane.raiseSessionBundle(await auth.token(), row.id);
+        moved = raiseMovedText(answered);
         store.patch(row.id, {
-          raw: { ...raw, bundle_version: answered.bundle_version, bundle_current: answered.bundle_current, bundle_raise_to: answered.bundle_raise_to ?? null },
+          ...(moved !== null ? { state: answered.state } : {}),
+          raw: {
+            ...raw,
+            ...(moved !== null ? { state: answered.state } : {}),
+            bundle_version: answered.bundle_version,
+            bundle_current: answered.bundle_current,
+            bundle_raise_to: answered.bundle_raise_to ?? null,
+          },
         });
       } catch (e) {
         const kept = raiseKept(e);
@@ -330,6 +342,7 @@ export function useMarks(store: FleetStore, auth: AuthSession | null, daemon: Da
         throw e;
       }
       await store.refreshAfterChange();
+      return moved;
     },
     [store, auth],
   );

@@ -118,6 +118,9 @@ defmodule Troupe.Plane.SessionBundleRaiseTest do
       assert row["bundle_version"] == v2.version
       assert row["bundle_current"] == v2.version
       assert row["bundle_raise_to"] == nil
+      refute Map.has_key?(row, "moved")
+      assert [%{detail: detail}] = audit_rows(session)
+      assert detail == %{"from" => v1.version, "to" => v2.version}
 
       assert_receive {:pushed, "session.restart", pushed}, 5_000
       assert pushed["session_id"] == session.id
@@ -170,6 +173,153 @@ defmodule Troupe.Plane.SessionBundleRaiseTest do
         taken = Sessions.get(session.id)
         taken.bundle_version == v2.version and is_nil(taken.bundle_raise_to)
       end)
+    end
+  end
+
+  # A pod the operator reports as running an older revision of the profile has not got what
+  # the profile's new revision gives, an MCP server's identity among it: a raise there moves
+  # the session to a pod on the current revision rather than starting it again in place.
+  describe "a running session on a pod behind its profile" do
+    test "at rest moves to a current pod and wakes there on the new version",
+         %{team: team, ada: ada, v1: v1} do
+      behind = FakePod.enrol(Listener.port(), "dev-token", "troupe-w-dev-0", notify: tagged(:behind))
+      current = FakePod.enrol(Listener.port(), "dev-token", "troupe-w-dev-1", notify: tagged(:current))
+      :ok = Fleet.mark_upgrade_pending("dev", [behind.worker_id])
+
+      session = running(ada, team, behind, v1.version)
+      {:ok, v2} = Bundles.publish("stable", bundle(["pr-reviewer"]), announce: false)
+
+      assert {:ok, row} = raise_it(session, ada)
+      assert_receive {:behind, "session.dormant", %{"session_id" => id}}, 5_000
+      assert id == session.id
+      assert_receive {:current, "session.activate", woken}, 5_000
+      assert woken["bundle_version"] == v2.version
+      assert woken["bundle_upgrade_reason"] == "raised"
+      refute_received {:behind, "session.restart", _}
+
+      assert row["state"] == "active"
+      assert row["bundle_version"] == v2.version
+      assert row["moved"]["from"] == "troupe-w-dev-0"
+      assert row["moved"]["to"] == "troupe-w-dev-1"
+      assert row["moved"]["reason"] =~ "older revision of dev"
+
+      moved = Sessions.get(session.id)
+      assert moved.worker_id == current.worker_id
+      assert moved.bundle_version == v2.version
+      assert moved.bundle_raise_to == nil
+
+      assert [audit] = audit_rows(session)
+
+      assert audit.detail == %{
+               "from" => v1.version,
+               "to" => v2.version,
+               "moved_from" => behind.worker_id,
+               "moved_to" => current.worker_id
+             }
+    end
+
+    test "with no current pod free waits for one, says so, and is placed only on a current one",
+         %{team: team, ada: ada, v1: v1} do
+      behind = FakePod.enrol(Listener.port(), "dev-token", "troupe-w-dev-0", notify: tagged(:behind))
+      :ok = Fleet.mark_upgrade_pending("dev", [behind.worker_id])
+
+      session = running(ada, team, behind, v1.version)
+      {:ok, v2} = Bundles.publish("stable", bundle(["pr-reviewer"]), announce: false)
+
+      assert {:ok, row} = raise_it(session, ada)
+      assert_receive {:behind, "session.dormant", _}, 5_000
+      refute_receive {:behind, "session.activate", _}, 300
+
+      assert row["state"] == "pending"
+      assert row["moved"]["from"] == "troupe-w-dev-0"
+      assert row["moved"]["to"] == nil
+      assert row["moved"]["reason"] =~ "waits for a free place in dev"
+      assert row["moved"]["reason"] =~ "v#{v2.version}"
+
+      waiting = Sessions.get(session.id)
+      assert waiting.state == "pending"
+      assert waiting.bundle_raise_to == v2.version
+
+      assert [audit] = audit_rows(session)
+      assert audit.detail["moved_from"] == behind.worker_id
+      assert audit.detail["moved_to"] == nil
+
+      # The pod behind has room, and is not where it goes.
+      assert {:error, :at_capacity} = Harness.admit(waiting)
+      refute_receive {:behind, "session.activate", _}, 300
+
+      current = FakePod.enrol(Listener.port(), "dev-token", "troupe-w-dev-1", notify: tagged(:current))
+      assert {:ok, %{worker: worker}} = Harness.admit(Sessions.get(session.id))
+      assert worker == current.worker_id
+      assert_receive {:current, "session.activate", %{"bundle_version" => version}}, 5_000
+      assert version == v2.version
+    end
+
+    test "while its agent works is kept, and moves once the pod says it is at rest",
+         %{team: team, ada: ada, v1: v1} do
+      behind = FakePod.enrol(Listener.port(), "dev-token", "troupe-w-dev-0", notify: tagged(:behind))
+      current = FakePod.enrol(Listener.port(), "dev-token", "troupe-w-dev-1", notify: tagged(:current))
+      :ok = Fleet.mark_upgrade_pending("dev", [behind.worker_id])
+
+      session = running(ada, team, behind, v1.version)
+      {:ok, _} = Sessions.put_status(session.id, %{"epoch" => session.epoch, "status" => "acting"})
+      {:ok, v2} = Bundles.publish("stable", bundle(["pr-reviewer"]), announce: false)
+
+      assert {:error, %Error{message: "conflict", data: data}} = raise_it(session, ada)
+      assert data.status == "acting"
+      assert data.raise_to == v2.version
+      assert data.reason =~ "current pod"
+      refute_receive {:behind, "session.restart", _}, 300
+      assert Sessions.get(session.id).worker_id == behind.worker_id
+
+      :ok =
+        FakePod.say(behind, "session.status", %{
+          "session_id" => session.id,
+          "epoch" => session.epoch,
+          "status" => "idle"
+        })
+
+      assert_receive {:behind, "session.dormant", _}, 5_000
+      assert_receive {:current, "session.activate", %{"bundle_version" => version}}, 5_000
+      assert version == v2.version
+
+      eventually(fn ->
+        moved = Sessions.get(session.id)
+        moved.worker_id == current.worker_id and moved.bundle_version == v2.version
+      end)
+
+      assert [moved] =
+               Repo.all(
+                 from(a in Audit.Event, where: a.action == "session.moved" and a.subject_id == ^session.id)
+               )
+
+      assert moved.actor == ada.subject
+
+      assert moved.detail == %{
+               "from" => behind.worker_id,
+               "to" => current.worker_id,
+               "raised_to" => v2.version
+             }
+    end
+
+    test "a dormant session owed a raise wakes only on a current pod",
+         %{team: team, ada: ada, v1: v1} do
+      behind = FakePod.enrol(Listener.port(), "dev-token", "troupe-w-dev-0", notify: tagged(:behind))
+      :ok = Fleet.mark_upgrade_pending("dev", [behind.worker_id])
+
+      session = session(ada, team, "dormant", v1.version)
+      {:ok, _v2} = Bundles.publish("stable", bundle(["pr-reviewer"]), announce: false)
+      {:ok, _} = raise_it(session, ada)
+
+      assert {:ok, %{"step" => "waiting_for_a_pod"}} = wake(session, ada)
+      refute_receive {:behind, "session.activate", _}, 300
+      assert Sessions.get(session.id).state == "pending"
+
+      # One owing nothing still goes where there is room, as before.
+      plain = session(ada, team, "dormant", v1.version)
+      assert {:ok, %{"mode" => "activate"}} = wake(plain, ada)
+      assert_receive {:behind, "session.activate", %{"session_id" => id}}, 5_000
+      assert id == plain.id
     end
   end
 
@@ -281,6 +431,20 @@ defmodule Troupe.Plane.SessionBundleRaiseTest do
   end
 
   defp as(user), do: %{user: user, platform_admin?: false}
+
+  # A pod's pushes, tagged with which pod it is, so a test with two tells them apart.
+  defp tagged(tag) do
+    test = self()
+    spawn_link(fn -> forward(test, tag) end)
+  end
+
+  defp forward(test, tag) do
+    receive do
+      {:pushed, method, params} ->
+        send(test, {tag, method, params})
+        forward(test, tag)
+    end
+  end
 
   defp bundle(agents) do
     %{

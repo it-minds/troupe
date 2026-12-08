@@ -39,8 +39,14 @@ defmodule Troupe.Client.Bundle do
     end
   end
 
-  @doc "The sentence for a session just raised."
+  @doc """
+  The sentence for a session just raised. One whose pod ran an older revision of its profile
+  was moved to a current pod, or waits for a place on one (root #1482): the plane's words.
+  """
   @spec raised(map()) :: String.t()
+  def raised(%{"moved" => %{"reason" => reason}}) when is_binary(reason) and reason != "",
+    do: String.upcase(String.first(reason)) <> String.slice(reason, 1..-1//1) <> "."
+
   def raised(row),
     do:
       "Configuration v#{version(row["bundle_version"])} now: its tools, skills and servers are the new version's."
