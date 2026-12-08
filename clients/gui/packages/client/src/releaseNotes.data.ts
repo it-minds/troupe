@@ -8,6 +8,94 @@ import type { ReleaseNotes } from "./releaseNotes.js";
 
 export const RELEASES: readonly ReleaseNotes[] = [
   {
+    "version": "0.61.0-beta",
+    "date": "2026-12-08",
+    "title": "A raise moves the session, a trigger runs now, and unpriced calls get priced",
+    "summary": "A chunk of bugs and older requests. Raising a session's configuration on a pod that runs an older revision of its profile moves the session to a current pod instead of saying it worked and leaving the new servers missing; a trigger's owner runs it now instead of waiting for its time; calls the gateway could not price are priced from its spend log once it can; a person's assertion's issuer is checked where OpenBao keeps the binding; the console shows a profile applied to the cluster directly; and the release run marks each tested release as Latest itself. Three test flakes are fixed at their causes, one of them a shared object-store bucket that every checkout on a machine emptied under the others.",
+    "entries": [
+      {
+        "tag": "new",
+        "headline": "Run a trigger now",
+        "detail": "A trigger's owner runs it from the triggers list in the desktop app or the console, asked once more, or with `/trigger run NAME` in the TUI, without waiting for its time; it is one ordinary run of the trigger, on the same budget and in the same record. A run still going is named rather than queued behind; a trigger switched off is refused.",
+        "refs": [
+          1490
+        ]
+      },
+      {
+        "tag": "improved",
+        "headline": "Unpriced calls take the gateway's price later",
+        "detail": "`mix troupe.ledger.reconcile --price-unpriced` asks the gateway's spend log for each call recorded unpriced and, with `--write`, prices only those rows, one audit entry a run; without `--write` it reports what it would change, by team and month. A call that was priced and disagrees is still only reported.",
+        "refs": [
+          1466
+        ]
+      },
+      {
+        "tag": "changed",
+        "headline": "A release is Latest when it goes live",
+        "detail": "The release run marks every tested release as GitHub's Latest itself and marks only untested `-pre.` builds as pre-releases, so a deployment can ask GitHub for the newest release instead of sorting the tags. From this release on, a beta is a full GitHub release.",
+        "refs": [
+          1488
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A raise moves the session",
+        "detail": "Raising a session's configuration on a pod that runs an older profile revision moves it to a current pod, or leaves it pending for one and says so; before, the raise said it worked and left the new configuration's servers missing. A session that is working is moved at its next rest.",
+        "refs": [
+          1482
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A person's assertion's issuer is checked",
+        "detail": "The plane binds the issuer of a person's assertion on the JWT mount, where OpenBao keeps it; a role carried it before and OpenBao dropped it, so only the signature and the audience were checked.",
+        "refs": [
+          1493
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "The console shows a profile applied to the cluster directly",
+        "detail": "`admin.profile.get` and the profile list compose a profile the plane has no row for, marked as read from the cluster, with the fields the plane does not keep said so.",
+        "refs": [
+          1497
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A server card says what the rules refuse",
+        "detail": "A profile's server card no longer says \"Every tool it has\" when the profile's rules refuse some of them.",
+        "refs": [
+          1436
+        ]
+      },
+      {
+        "tag": "admin",
+        "headline": "One migration",
+        "detail": "`usage_records` gains `repriced_at`, set when the reconcile prices a row later. Nothing reads it until then.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "The OpenBao setup Job rewrites the JWT mount",
+        "detail": "Where the chart runs the setup Job, its next run, the upgrade's own hook, writes the plane's issuer onto `auth/jwt/config` and leaves the person role as it is. Where OpenBao was set up by hand, write `bound_issuer` onto `auth/jwt/config` yourself; until then assertions are checked as before.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "One protocol method",
+        "detail": "`trigger.own.run`; a plane before this release answers `method_not_found`, and the clients ask only when the plane's handshake says it is there.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "No CRD change, no new grant",
+        "detail": "",
+        "refs": []
+      }
+    ]
+  },
+  {
     "version": "0.60.1-beta",
     "date": "2026-12-07",
     "title": "The critical and high code-scanning findings on the clients are closed",
