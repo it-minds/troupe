@@ -136,9 +136,7 @@ defmodule Troupe.OwnTriggersCommandTest do
       )
     end)
 
-    assert {"trigger.own.run", %{"trigger" => "rerun-weekly-numbers"}} in FakeRemote.calls(
-             remote
-           )
+    assert {"trigger.own.run", %{"trigger" => "rerun-weekly-numbers"}} in FakeRemote.calls(remote)
 
     say(pid, "/triggers")
     eventually(fn -> noticed?(pid, "last ran Tue 8 Dec 09:00 UTC: running") end)
@@ -164,7 +162,10 @@ defmodule Troupe.OwnTriggersCommandTest do
     end)
 
     say(pid, "/trigger run nightly")
-    eventually(fn -> noticed?(pid, "nightly did not start: eng/nightly runs as svc:eng/nightly") end)
+
+    eventually(fn ->
+      noticed?(pid, "nightly did not start: eng/nightly runs as svc:eng/nightly")
+    end)
   end
 
   test "a plane from before run now says so" do
@@ -359,6 +360,7 @@ defmodule Troupe.OwnTriggersCommandTest do
            }) ==
              {:error,
               "rerun did not start: rerun allows 1 run at once (concurrency), and one is going"}
+
     assert OwnTriggers.parse("edit morning-prs") == {:ok, {:edit, "morning-prs"}}
     assert {:error, _} = OwnTriggers.parse("off")
     assert OwnTriggers.not_here() =~ "a session on the platform"

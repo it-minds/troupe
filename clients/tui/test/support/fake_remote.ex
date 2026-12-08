@@ -2206,8 +2206,8 @@ defmodule Troupe.FakeRemote do
       %{"last_run" => %{"state" => "running"} = going} ->
         reason = "a run of it is still going, and a trigger of yours runs one at a time"
 
-        {{:error, -32_006, "conflict",
-          %{"reason" => reason, "session_id" => going["session_id"]}}, state}
+        {{:error, -32_006, "conflict", %{"reason" => reason, "session_id" => going["session_id"]}},
+         state}
 
       mine ->
         session = "s-ran-" <> mine["name"]
