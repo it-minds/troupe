@@ -270,9 +270,17 @@ export function actsAsWords(servers: readonly Pick<ProfileViewServer, "access" |
   return seen.map(actorWords).join("; ");
 }
 
-/** A tool rule as it is written: `bash(git push *)`, or the bare tool. */
+/** A tool rule as it is written: `shell(git push *)`, or the bare tool. */
 export function ruleText(rule: Pick<ProfileViewRule, "tool" | "pattern">): string {
   return rule.pattern === null ? rule.tool : `${rule.tool}(${rule.pattern})`;
+}
+
+/**
+ * Whether a rule of the profile's or the organisation's that refuses or asks about a call
+ * names this MCP server: `mcp(github.delete_*)`, or `mcp(github)` for the server alone.
+ */
+export function rulesNameServer(rules: Pick<ProfileViewRule, "tool" | "pattern" | "access">[], server: string): boolean {
+  return rules.some((r) => r.tool === "mcp" && r.access !== "allow" && r.pattern !== null && (r.pattern === server || r.pattern.startsWith(`${server}.`)));
 }
 
 /** The hosts, two named and the rest counted. */

@@ -66,7 +66,7 @@ function leanSpec(): FakeProfileSpec {
     name: "lean",
     bundle: { agents: [{ name: "checker", mode: "subagent", description: "Checks a change" }], skills: ["notes"], mcp_servers: [] },
     agentRule: { allow: ["checker"] },
-    permissions: { deny: ["webfetch", "bash(curl *)"] },
+    permissions: { deny: ["webfetch", "shell(curl *)"] },
     egress: [],
     grants: { core: {} },
   };
@@ -111,7 +111,7 @@ describe("profiles", () => {
     // github is called as the person, jira as the profile; the withheld wiki is not counted.
     expect(rail.textContent).toContain("you, once you connect it; the profile");
     expect(rail.textContent).not.toContain("own identity");
-    expect(rail.textContent).toContain("github's tools and bash(git push *)");
+    expect(rail.textContent).toContain("github's tools and shell(git push *)");
     expect(rail.textContent).toContain("Who can use itcore");
     // The limits a session is held to, a sentence each: Troupe's defaults, the team's rest, the push cap.
     const limits = [...rail.querySelectorAll(".profile-limits li")].map((li) => li.textContent);
@@ -282,7 +282,7 @@ describe("profiles", () => {
     // The refusals are rows of the tools' table under the hood, and the reach its own part:
     // the model's and a server's hosts are reach too; this one has neither, nor egress.
     const hood = document.querySelector<HTMLElement>(".profile-view details.under-hood")!;
-    expect([...hood.querySelectorAll("tr")].filter((r) => r.textContent?.includes("refused")).map((r) => r.querySelector("td")?.textContent)).toEqual(["webfetch", "bash"]);
+    expect([...hood.querySelectorAll("tr")].filter((r) => r.textContent?.includes("refused")).map((r) => r.querySelector("td")?.textContent)).toEqual(["webfetch", "shell"]);
     expect(hood.querySelector(".reach p")?.textContent).toBe("Reaches no host outside the plane.");
 
     // No primary agent: no sentence and no placeholder; a subagent alone still has Start.
@@ -310,6 +310,30 @@ describe("profiles", () => {
     // A server whose author wrote nothing: each tool's name is its line, with no tail.
     expect([...plain!.querySelectorAll(".tool-lines li")].map((li) => li.textContent)).toEqual(["a", "b"]);
     expect(plain!.querySelector(".tool-name")).toBeNull();
+  });
+
+  it("says a server's every tool is less what the rules refuse only where a rule names that server", async () => {
+    const lines = async (deny: string[], ask: string[] = []) => {
+      const spec = leanSpec();
+      spec.bundle.mcp_servers = [
+        { name: "docs", url: "https://docs.example.com/mcp", credential_mode: "profile", permission: "auto", tools: "all" },
+        { name: "wiki", url: "https://wiki.example.com/mcp", credential_mode: "profile", permission: "auto", tools: "all" },
+      ];
+      spec.permissions = { deny, ask };
+      pageOn(composeProfile(spec, { teams: ["core"] }, { capacity: 4, active_sessions: 0 })!);
+      const can = await section("What it can do");
+      const [docs, wiki] = [...can.querySelectorAll<HTMLElement>(".profile-card")];
+      return [docs!, wiki!].map((c) => [...c.querySelectorAll(".tool-lines li")].map((li) => li.textContent));
+    };
+    // No rule of an MCP server: both as they were. A rule on another server, or on a tool that is not MCP, changes nothing.
+    expect(await lines(["shell(curl *)", "mcp(other.delete_*)", "mcp(docsy.x)"])).toEqual([["Every tool it has"], ["Every tool it has"]]);
+    unmount?.();
+    // A deny naming docs's tools, or docs alone, or an ask naming them: docs says so, wiki does not.
+    expect(await lines(["mcp(docs.delete_*)"])).toEqual([["Every tool it has, less what the rules below refuse"], ["Every tool it has"]]);
+    unmount?.();
+    expect(await lines(["mcp(docs)"])).toEqual([["Every tool it has, less what the rules below refuse"], ["Every tool it has"]]);
+    unmount?.();
+    expect(await lines([], ["mcp(wiki.create_*)"])).toEqual([["Every tool it has"], ["Every tool it has, less what the rules below refuse"]]);
   });
 
   it("strikes the shell and web fetch where both are refused, and makes no promise of its own about the rest", async () => {

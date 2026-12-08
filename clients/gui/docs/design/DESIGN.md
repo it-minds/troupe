@@ -366,4 +366,4 @@ Things that were genuinely arguable, and the call made. Where a section above al
 
 16. **The output choice is phrased as an audience, not a path** (§6a), and a destination whose tool is off is disabled with a reason rather than gone.
 
-17. **Delivered as `example.dc.html` rather than `example.html`.** This project builds designs as single self-contained Design Component files: one file, no build step, no dependency beyond webfonts, as the brief asked, under that extension. Tokens are CSS custom properties generated from a theme file at the top of the file; every value in the stylesheet references a token.
+17. **Delivered as `example.dc.html` rather than `example.html`.** This project builds designs as single self-contained Design Component files: one file, no build step, and no request to another host (the fonts are the app's own stack, drawn from what is installed), as the brief asked, under that extension. Tokens are CSS custom properties generated from a theme file at the top of the file; every value in the stylesheet references a token.
