@@ -146,7 +146,7 @@ describe("a profile applied to the cluster directly", () => {
     await open("#/profiles");
     await waitFor(() => row("fixing read from the cluster"), "the profile read from the cluster");
     await sees("0 / —", () => row("fixing read from the cluster"));
-    expect(row("dev")).not.toBeNull();
+    await sees("draining", () => row("dev"));
   });
 
   it("is read from its resource, saying what only a row keeps, and offers no change", async () => {
