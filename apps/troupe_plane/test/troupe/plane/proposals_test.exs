@@ -9,8 +9,6 @@ defmodule Troupe.Plane.ProposalsTest do
 
   import Troupe.Eventually
 
-  alias Troupe.ObjectStore
-
   alias Troupe.Plane.{
     Admin,
     Artifacts,
@@ -71,8 +69,7 @@ defmodule Troupe.Plane.ProposalsTest do
     ada = person("ada@example.test", ["eng"])
     bea = person("bea@example.test", ["eng"])
 
-    store = ObjectStore.from_env()
-    on_exit(fn -> ObjectStore.delete_prefix(store, "artifacts/") end)
+    delete_artifact_objects_on_exit()
 
     {:ok, artifact} =
       Harness.call(

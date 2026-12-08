@@ -12,7 +12,7 @@ import type { ProposalResult } from "./proposals.js";
 import type { RemoteListRow } from "./remote.js";
 import type { ShareRequest, ShareWaiting } from "./sensitive.js";
 import type { ActivationError } from "./wake.js";
-import type { OwnTrigger, OwnTriggerPut, OwnTriggers } from "./ownTriggers.js";
+import type { OwnTrigger, OwnTriggerPut, OwnTriggerRan, OwnTriggers } from "./ownTriggers.js";
 import type { PushAbout, PushDevice, PushSubscriptionWire } from "./push.js";
 import type { JsonRpcError, JsonRpcResponse } from "./types.js";
 import { trimEnd } from "./text.js";
@@ -204,11 +204,24 @@ export interface SessionRow {
   bundle_current?: number | null;
   bundle_raise_to?: number | null;
   /**
+   * On `session.bundle.raise`'s answer only, where the session's pod ran an older revision
+   * of its profile (troupe #1482): the raise moved it to a current pod (`to`), or it waits for
+   * a place on one (`to` null), and `reason` says which in the plane's words.
+   */
+  moved?: RaiseMoved;
+  /**
    * Every GitHub repository it holds, the one it was created on first (troupe #1207); absent
    * from an older plane, which says the one in `repository`.
    */
   repositories?: SessionRepository[];
   [k: string]: unknown;
+}
+
+/** A raise that moved its session off a pod behind its profile: the pods by name, and why. */
+export interface RaiseMoved {
+  from: string;
+  to: string | null;
+  reason: string;
 }
 
 /** What a session did on one repository, as its pod reported it: metadata only. */
@@ -680,6 +693,16 @@ export class PlaneClient {
   }
 
   /**
+   * Run one of the person's own triggers now (troupe #1490): one ordinary run of it, the
+   * answer the run, its session and the trigger as it now is. One switched off is refused
+   * `forbidden`; one with a run going `conflict`, naming that run's `session_id`. A plane
+   * before it answers `method_not_found`.
+   */
+  runOwnTrigger(planeToken: string, trigger: string): Promise<OwnTriggerRan> {
+    return this.rpc<OwnTriggerRan>(planeToken, "trigger.own.run", { trigger });
+  }
+
+  /**
    * Whether the plane sends Web Push, and the key a browser subscribes with (troupe #1315).
    * Only where its `initialize` says `web_push`.
    */
@@ -715,7 +738,8 @@ export class PlaneClient {
   /**
    * Raise a pod session to its channel's current bundle version (troupe #1177); the answer
    * is its row. Its owner's alone. A session whose agent is working is refused `conflict`
-   * with `raise_to`: the raise is kept, and lands when the agent is done (`raiseKept`).
+   * with `raise_to`: the raise is kept, and lands when the agent is done (`raiseKept`). One
+   * on a pod behind its profile is moved to a current pod, and the answer's `moved` says so.
    */
   raiseSessionBundle(planeToken: string, sessionId: string): Promise<SessionRow> {
     return this.rpc<SessionRow>(planeToken, "session.bundle.raise", { session_id: sessionId });

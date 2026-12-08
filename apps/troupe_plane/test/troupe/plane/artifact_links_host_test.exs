@@ -14,7 +14,6 @@ defmodule Troupe.Plane.ArtifactLinksHostTest do
 
   use Troupe.Plane.DataCase, async: false
 
-  alias Troupe.ObjectStore
   alias Troupe.Plane.{Harness, Settings}
   alias Troupe.Plane.Web.Artifacts
 
@@ -27,8 +26,9 @@ defmodule Troupe.Plane.ArtifactLinksHostTest do
     on_exit(fn ->
       Application.delete_env(:troupe_plane, :base_url)
       Application.delete_env(:troupe_plane, :artifacts)
-      ObjectStore.delete_prefix(ObjectStore.from_env(), "artifacts/")
     end)
+
+    delete_artifact_objects_on_exit()
 
     _dev = team_with_grant("engineering", "dev", name: "engineering")
     _lab = team_with_grant("research", "lab", name: "research")

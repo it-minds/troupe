@@ -17,6 +17,40 @@ the API, then the steps below and nothing else, and every seeded thing asked for
 never upgrades across two releases, so **a skipped release is tested nowhere**: 0.23 to
 0.25 directly may work, and nobody has seen it do so.
 
+## Finding the newest release
+
+A release is marked Latest on GitHub by the run that publishes it, and only an untested
+`-pre.<run>` build is a GitHub pre-release. A pipeline that follows the newest release has
+two ways to ask:
+
+- **The latest-release endpoint**: `gh release view --repo <owner>/troupe --json tagName`,
+  or `https://github.com/<owner>/troupe/releases/latest`, which redirects to the tag.
+- **An image tag filter** that leaves out `-pre.` builds, with Flux's image automation:
+
+  ```yaml
+  apiVersion: image.toolkit.fluxcd.io/v1beta2
+  kind: ImagePolicy
+  metadata:
+    name: troupe-plane
+  spec:
+    imageRepositoryRef:
+      name: troupe-plane
+    filterTags:
+      pattern: '^(?P<version>[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc\.[0-9]+))?)$'
+      extract: '$version'
+    policy:
+      semver:
+        range: '>=0.0.0-0'
+  ```
+
+  The range names pre-release versions on purpose: a beta such as `0.61.0-beta` is a
+  SemVer pre-release, and a range without a pre-release part skips it. A release's image
+  tag is its version with no `v`; the `sha-` tags and the `-pre.` builds never match the
+  pattern.
+
+Either way, read the notes of every release between yours and the newest, and go one at a
+time (above): the newest is not where you go next unless it is the next.
+
 ## 1. Back up
 
 Before anything changes, so that a migration that goes wrong has somewhere to go back to:

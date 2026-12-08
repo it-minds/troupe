@@ -736,8 +736,8 @@ defmodule Troupe.Commands do
             "budget, so they are yours to switch off and remove: /trigger does it.",
         example: "/triggers"
       ),
-      entry("trigger", "workspace", "Make or change a trigger of yours",
-        usage: "/trigger new | edit|off|on|remove NAME",
+      entry("trigger", "workspace", "Make, change or run a trigger of yours",
+        usage: "/trigger new | edit|run|off|on|remove NAME",
         args: [arg("verb", true, "text"), arg("name", false, "text")],
         availability: "tui",
         detail:
@@ -747,6 +747,8 @@ defmodule Troupe.Commands do
             "allows, and under a line of dashes what each run is asked; save and close and it " <>
             "is made, under the rules a proposed rerun runs by: as you, on your budget, each " <>
             "run asking you to review it. /trigger edit NAME opens one you put the same way. " <>
+            "/trigger run NAME runs one now, without waiting for its time: one ordinary run " <>
+            "of it, not while it is off or a run of it is still going. " <>
             "/trigger off stops one running until /trigger on; /trigger remove takes it away " <>
             "for good, its runs' sessions staying, and frees one of the five you may hold in " <>
             "a team. NAME is its name, or TEAM/NAME where two teams have one. Anybody else's " <>

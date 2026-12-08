@@ -37,6 +37,7 @@ import {
   giveLine,
   owedLine,
   raiseKept,
+  raiseMovedText,
   raiseRefusal,
   sessionWhose,
   teamWords,
@@ -242,8 +243,10 @@ function Configuration({ session, onChanged }: { session: SessionRow; onChanged:
     setBusy(true);
     setRefused(null);
     try {
-      await auth.withToken((plane, token) => plane.raiseSessionBundle(token, session.id));
-      notify(`${session.title ?? session.id} runs on v${current} now.`);
+      const answered = await auth.withToken((plane, token) => plane.raiseSessionBundle(token, session.id));
+      // Moved off a pod behind its profile, it may still be waiting for a place: the plane says.
+      const moved = raiseMovedText(answered);
+      notify(moved !== null ? `${session.title ?? session.id}: ${moved}` : `${session.title ?? session.id} runs on v${current} now.`);
     } catch (e) {
       const kept = raiseKept(e);
       if (kept !== null) notify(`${session.title ?? session.id}: ${owedLine(kept).toLowerCase()}.`);

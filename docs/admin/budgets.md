@@ -88,7 +88,8 @@ A call's cost is the gateway's (LiteLLM's, in a streamed call's usage or its cos
 else the catalog's price or `models.prices`, and on a pod the profile's `llm.prices`. A
 model priced nowhere counts as free: its call costs nothing on the ledger and no money
 budget applies to it. Troupe keeps no price table of its own, and with no price from any
-source the pod's log says so once a session. A call with no gateway request id is recorded
+source the pod's log says so once a session. Once the gateway has the price, the reconcile
+can [price them later](#pricing-unpriced-calls-later). A call with no gateway request id is recorded
 as `seq:<session>:<n>`, which [the reconcile](#the-reconcile) counts as unmetered. How the
 gateway names a cost, and what `llm.prices` takes, is in
 [integrations.md §5](integrations.md#5-llm-gateway) and
@@ -98,12 +99,25 @@ gateway names a cost, and what `llm.prices` takes, is in
 
 `mix troupe.ledger.reconcile [--days N] [--database-url URL]` compares a window of recorded
 usage with the gateway's `GET /spend/logs` by request id, exits non-zero over 1 000 000
-micros of drift, and never repairs. It reads `:troupe_plane, :gateway` (`base_url` or
-`spend_url`, and `key`), which no configuration here sets, so it answers
+micros of drift, and never repairs a disagreement. It reads `:troupe_plane, :gateway`
+(`base_url` or `spend_url`, and `key`), which no configuration here sets, so it answers
 `:no_gateway_configured` until someone does. Nothing runs it on a schedule
 ([backup-restore.md](backup-restore.md#3-what-it-does-not-provide)). A plane's log carries
 `ledger drift of N micros` where a reconcile found disagreement
 ([monitoring.md](monitoring.md#5-logs)).
+
+### Pricing unpriced calls later
+
+When the gateway is given a model's price after its calls were recorded unpriced, and has
+re-priced its own spend log, `mix troupe.ledger.reconcile --price-unpriced --days N` asks
+the spend log for each unpriced call of the window by its request id and says how many it
+would price and for how much, by team and month, and how many stay unpriced. It writes
+nothing until it is run again with `--write`. Then each such call takes the gateway's
+figure and reads as priced, and the run is one `ledger.reprice` entry in the audit trail
+with the count and the total. A call recorded with a cost is never changed, and one the
+gateway has no cost above zero for stays unpriced. A team's, a person's, a profile's and
+the platform's spend for the period rise by the total, and the unpriced counts fall; a
+session's own figure in a session list is the pod's running total and does not move.
 
 ## What budgets do not cover
 

@@ -1120,6 +1120,12 @@ export class FakePlane {
    */
   readonly bundleCurrent = new Map<string, number>();
 
+  /**
+   * Sessions whose pod the operator reports behind their profile, by id (troupe #1482): a
+   * raise there moves the session to a current pod, and its answer's `moved` says so.
+   */
+  readonly podBehind = new Set<string>();
+
   /** Whether this plays a plane whose triggers are a repository's, for a yes to a proposal (troupe #1208). */
   proposalsGitops = false;
 
@@ -2802,13 +2808,14 @@ export class FakePlane {
         return { result: { ...result, edited } };
       }
 
-      // A person's own triggers (troupe #1235, #1281): listed, put, switched off and on, and
-      // removed by them, every other trigger refused as not theirs.
+      // A person's own triggers (troupe #1235, #1281, #1490): listed, put, switched off and on,
+      // removed and run now by them, every other trigger refused as not theirs.
       case "trigger.own.list":
       case "trigger.own.put":
       case "trigger.own.disable":
       case "trigger.own.enable":
-      case "trigger.own.delete": {
+      case "trigger.own.delete":
+      case "trigger.own.run": {
         if (this.opts.beforeOwnTriggers) return { error: { code: -32601, message: "method_not_found", data: { method } } };
         const admin = this.opts.admin;
         return ownTriggerRpc(
@@ -2858,6 +2865,11 @@ export class FakePlane {
           };
         }
         this.raise(row, subject, current);
+        if (this.podBehind.has(row.id)) {
+          this.podBehind.delete(row.id);
+          const reason = `its pod ran an older revision of ${row.profile}, so the session moved to a current pod and runs v${current} there`;
+          return { result: { ...(this.sessionJson(row, subject) as Record<string, unknown>), moved: { from: "troupe-w-dev-0", to: "troupe-w-dev-1", reason } } };
+        }
         return { result: this.sessionJson(row, subject) };
       }
 

@@ -35,6 +35,19 @@ export function owedLine(to: number): string {
 }
 
 /**
+ * What a raise that moved the session says (troupe #1482): its pod ran an older revision of
+ * the profile, and it moved to a current pod or waits for a place on one. The plane's words
+ * as a sentence; null for a raise that did not move it.
+ */
+export function raiseMovedText(answer: { moved?: unknown } | null | undefined): string | null {
+  const moved = answer?.moved;
+  if (!moved || typeof moved !== "object") return null;
+  const reason = (moved as Record<string, unknown>)["reason"];
+  if (typeof reason !== "string" || reason === "") return null;
+  return `${reason.charAt(0).toUpperCase()}${reason.slice(1)}.`;
+}
+
+/**
  * A refusal the plane answers a raise with that is not a refusal: the agent was working,
  * and the raise is kept for when it is done. The version it moves to, or null.
  */

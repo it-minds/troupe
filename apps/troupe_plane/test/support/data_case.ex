@@ -143,4 +143,69 @@ defmodule Troupe.Plane.DataCase do
     |> Ecto.Changeset.change(fired_at: at, idempotency_key: prefix <> DateTime.to_iso8601(minute))
     |> Repo.update!()
   end
+
+  @doc """
+  At the test's end, delete the objects of the artifacts and upload handles the test made,
+  and nothing else (`track_artifact_objects/0`, `delete_artifact_objects/1`).
+  """
+  @spec delete_artifact_objects_on_exit() :: :ok
+  def delete_artifact_objects_on_exit do
+    tracker = track_artifact_objects()
+    ExUnit.Callbacks.on_exit(fn -> delete_artifact_objects(tracker) end)
+  end
+
+  @doc """
+  Note every artifact id and upload handle the plane's queries carry from now on, from any
+  process. The development object store is one bucket for every checkout on the machine,
+  where the database is one per checkout: a test that emptied the whole `artifacts/` prefix
+  took the objects of another checkout's suite running beside it, whose artifacts then
+  answered 404. The ids are noted as the queries run rather than read back at the end,
+  since by then a supervised process stopped mid-query may have taken the sandbox's
+  connection, and the rows, with it.
+  """
+  @spec track_artifact_objects() :: {term(), pid()}
+  def track_artifact_objects do
+    {:ok, seen} = Agent.start(fn -> MapSet.new() end)
+    handler = {__MODULE__, make_ref()}
+
+    :ok =
+      :telemetry.attach(
+        handler,
+        [:troupe, :plane, :repo, :query],
+        &__MODULE__.note_artifact_objects/4,
+        seen
+      )
+
+    {handler, seen}
+  end
+
+  @doc false
+  def note_artifact_objects(_event, _measurements, %{params: params}, seen) do
+    case Enum.flat_map(params, &object_prefix/1) do
+      [] -> :ok
+      prefixes -> Agent.update(seen, &Enum.into(prefixes, &1))
+    end
+  end
+
+  def note_artifact_objects(_event, _measurements, _metadata, _seen), do: :ok
+
+  defp object_prefix(<<"art-", id::binary-size(16)>> = artifact),
+    do: if(base32?(id), do: ["artifacts/#{artifact}/"], else: [])
+
+  defp object_prefix(<<"up-", id::binary-size(24)>> = handle),
+    do: if(base32?(id), do: ["artifact-uploads/#{handle}/"], else: [])
+
+  defp object_prefix(_param), do: []
+
+  defp base32?(id),
+    do: for(<<c <- id>>, reduce: true, do: (ok -> ok and (c in ?a..?z or c in ?2..?7)))
+
+  @doc "Stop noting, and delete the objects under every artifact and upload handle noted."
+  @spec delete_artifact_objects({term(), pid()}) :: :ok
+  def delete_artifact_objects({handler, seen}) do
+    :telemetry.detach(handler)
+    store = Troupe.ObjectStore.from_env()
+    for prefix <- Agent.get(seen, & &1), do: _ = Troupe.ObjectStore.delete_prefix(store, prefix)
+    Agent.stop(seen)
+  end
 end

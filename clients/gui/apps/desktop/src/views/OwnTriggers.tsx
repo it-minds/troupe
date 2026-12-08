@@ -3,7 +3,8 @@
 // spend their budget. Listed on Your triggers, under On the platform in the rail, where the
 // plane's other things of theirs are; each with whether it is on and when it runs next, how
 // its last run went and what a run may spend, and Switch off or Switch on and Remove, asked
-// once more inline since a removal cannot be undone. New opens a form above the list, Edit
+// once more inline since a removal cannot be undone, and Run now (#1490), asked once more
+// since a run spends, which starts one run there and then. New opens a form above the list, Edit
 // the same form on a row the person put: the profile and its agent, when, what each run is
 // asked, a run's budget and what it may do unasked, ticked from the profile's own allow
 // rules; a refusal in the plane's words under it. The same controls stand on the proposal's
@@ -13,6 +14,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { JSX } from "react";
 import {
   OWN_TRIGGER_ACTIONS,
+  OWN_TRIGGER_RUN,
   autoRules,
   blankOwnTrigger,
   countWords,
@@ -20,6 +22,9 @@ import {
   errorText,
   lastRunWords,
   ownBudgetWords,
+  ownRunGoing,
+  ownRunRefusal,
+  ownRunWords,
   ownTriggerFields,
   ownTriggerProblem,
   ownTriggerPut,
@@ -28,8 +33,9 @@ import {
   ownTriggerState,
   ownTriggerYaml,
   removeConfirm,
+  runNowConfirm,
 } from "@troupe/client";
-import type { AuthSession, OwnTrigger, OwnTriggerAction, OwnTriggerFields, OwnTriggerPut } from "@troupe/client";
+import type { AuthSession, OwnTrigger, OwnTriggerAction, OwnTriggerFields, OwnTriggerPut, OwnTriggerRan } from "@troupe/client";
 import { Loading } from "./bits";
 import { ScheduleChooser } from "./Schedule";
 
@@ -49,6 +55,8 @@ export interface OwnTriggerSource {
   /** What a run on the profile may do unasked: its own allow rules. */
   rules: (profile: string) => Promise<string[]>;
   put: (put: OwnTriggerPut) => Promise<OwnTrigger>;
+  /** Run one now: one ordinary run of it. */
+  run: (t: OwnTrigger) => Promise<OwnTriggerRan>;
 }
 
 /** The person's own triggers through their sign-in. */
@@ -63,6 +71,7 @@ export function ownTriggerSource(auth: AuthSession): OwnTriggerSource {
     profiles: async () => (await auth.plane.listProfiles(await auth.token())).profiles.map((p) => ({ name: p.name, teams: p.teams ?? [], agents: p.agents })),
     rules: async (profile) => autoRules((await auth.plane.profile(await auth.token(), profile)).tools.rules),
     put: async (put) => (await auth.plane.putOwnTrigger(await auth.token(), put)).trigger,
+    run: async (t) => auth.plane.runOwnTrigger(await auth.token(), t.id),
   };
 }
 
@@ -85,21 +94,41 @@ export function useOwnTriggers(source: OwnTriggerSource | undefined): { triggers
   return { triggers, error, reload };
 }
 
-/** Switch off or on, and Remove asked once more; a refusal under them until the next try. Edit too, on one the person put. */
-export function OwnTriggerControls({ trigger, source, onChanged, onEdit }: { trigger: OwnTrigger; source: OwnTriggerSource; onChanged: () => Promise<void>; onEdit?: () => void }): JSX.Element {
-  const [busy, setBusy] = useState<OwnTriggerAction | null>(null);
-  const [confirming, setConfirming] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+/**
+ * Switch off or on, Run now and Remove, each of the last two asked once more; what a run now
+ * answered, or a refusal, under them until the next try, with the run's session to open.
+ * Edit too, on one the person put.
+ */
+export function OwnTriggerControls({ trigger, source, onChanged, onEdit, onOpen }: { trigger: OwnTrigger; source: OwnTriggerSource; onChanged: () => Promise<void>; onEdit?: () => void; onOpen?: (sessionId: string) => void }): JSX.Element {
+  const [busy, setBusy] = useState<OwnTriggerAction | "run" | null>(null);
+  const [asking, setAsking] = useState<"remove" | "run" | null>(null);
+  const [said, setSaid] = useState<{ text: string; error: boolean; session?: string | null } | null>(null);
   const act = async (action: OwnTriggerAction): Promise<void> => {
     if (busy) return;
     setBusy(action);
-    setError(null);
+    setSaid(null);
     try {
       await source.change(trigger, action);
-      setConfirming(false);
+      setAsking(null);
       await onChanged();
     } catch (e) {
-      setError(ownTriggerRefusal(e, action));
+      setSaid({ text: ownTriggerRefusal(e, action), error: true });
+    } finally {
+      setBusy(null);
+    }
+  };
+  const runNow = async (): Promise<void> => {
+    if (busy) return;
+    setBusy("run");
+    setSaid(null);
+    try {
+      const ran = await source.run(trigger);
+      setAsking(null);
+      setSaid({ text: ownRunWords(trigger.name, ran), error: ran.state === "skipped", session: ran.session_id });
+      await onChanged();
+    } catch (e) {
+      setAsking(null);
+      setSaid({ text: ownRunRefusal(e, trigger.name), error: true, session: ownRunGoing(e) });
     } finally {
       setBusy(null);
     }
@@ -107,14 +136,24 @@ export function OwnTriggerControls({ trigger, source, onChanged, onEdit }: { tri
   const flip: OwnTriggerAction = trigger.enabled ? "off" : "on";
   return (
     <>
-      {confirming ? (
+      {asking === "remove" ? (
         <p className="micro" role="group" aria-label={`Remove ${trigger.name}?`}>
           {removeConfirm(trigger)}{" "}
           <button type="button" className="danger" disabled={busy !== null} onClick={() => void act("remove")}>
             {busy === "remove" ? OWN_TRIGGER_ACTIONS.remove.busy : OWN_TRIGGER_ACTIONS.remove.label}
           </button>{" "}
-          <button type="button" className="link" disabled={busy !== null} onClick={() => setConfirming(false)}>
+          <button type="button" className="link" disabled={busy !== null} onClick={() => setAsking(null)}>
             Keep it
+          </button>
+        </p>
+      ) : asking === "run" ? (
+        <p className="micro" role="group" aria-label={`Run ${trigger.name} now?`}>
+          {runNowConfirm(trigger)}{" "}
+          <button type="button" disabled={busy !== null} onClick={() => void runNow()}>
+            {busy === "run" ? OWN_TRIGGER_RUN.busy : OWN_TRIGGER_RUN.label}
+          </button>{" "}
+          <button type="button" className="link" disabled={busy !== null} onClick={() => setAsking(null)}>
+            Not now
           </button>
         </p>
       ) : (
@@ -122,6 +161,13 @@ export function OwnTriggerControls({ trigger, source, onChanged, onEdit }: { tri
           <button type="button" disabled={busy !== null} onClick={() => void act(flip)}>
             {busy === flip ? OWN_TRIGGER_ACTIONS[flip].busy : OWN_TRIGGER_ACTIONS[flip].label}
           </button>{" "}
+          {trigger.enabled && (
+            <>
+              <button type="button" disabled={busy !== null} onClick={() => setAsking("run")}>
+                {OWN_TRIGGER_RUN.label}
+              </button>{" "}
+            </>
+          )}
           {onEdit && (
             <>
               <button type="button" className="link" disabled={busy !== null} onClick={onEdit}>
@@ -129,14 +175,22 @@ export function OwnTriggerControls({ trigger, source, onChanged, onEdit }: { tri
               </button>{" "}
             </>
           )}
-          <button type="button" className="link" disabled={busy !== null} onClick={() => setConfirming(true)}>
+          <button type="button" className="link" disabled={busy !== null} onClick={() => setAsking("remove")}>
             {OWN_TRIGGER_ACTIONS.remove.label}
           </button>
         </p>
       )}
-      {error && (
-        <p className="also error" role="alert">
-          {error}
+      {said && (
+        <p className={said.error ? "also error" : "also"} role={said.error ? "alert" : "status"}>
+          {said.text}
+          {said.session && onOpen && (
+            <>
+              {" "}
+              <button type="button" className="link" onClick={() => onOpen(said.session!)}>
+                Open it
+              </button>
+            </>
+          )}
         </p>
       )}
     </>
@@ -366,7 +420,7 @@ export function OwnTriggers({ source, known, onOpen }: { source: OwnTriggerSourc
                     </>
                   )}
                 </p>
-                <OwnTriggerControls trigger={t} source={source} onChanged={reload} {...(editableOwnTrigger(t) ? { onEdit: () => setForm(t) } : {})} />
+                <OwnTriggerControls trigger={t} source={source} onChanged={reload} onOpen={onOpen} {...(editableOwnTrigger(t) ? { onEdit: () => setForm(t) } : {})} />
               </li>
             ))}
           </ul>

@@ -14,6 +14,7 @@ export type {
   Me,
   OwnClient,
   Team,
+  RaiseMoved,
   SessionRow,
   SessionsFilter,
   CreateSessionParams,
@@ -36,7 +37,7 @@ export {
   repositoryWhere,
   repositoryWork,
 } from "./repositories.js";
-export { FUNCTIONS_HEADING, UNPRICED_SENTENCE, accessWords, actsAsWords, askWords, budgetWords, capacityWords, keyWords, limitSentences, missingWords, profileSentence, profileSummary, roomWords, ruleAccessWords, ruleText, teamBudgetWords, toolLines, unpricedWords, whoseWords } from "./profile.js";
+export { FUNCTIONS_HEADING, UNPRICED_SENTENCE, accessWords, actsAsWords, askWords, budgetWords, capacityWords, keyWords, limitSentences, missingWords, profileSentence, profileSummary, roomWords, ruleAccessWords, ruleText, rulesNameServer, teamBudgetWords, toolLines, unpricedWords, whoseWords } from "./profile.js";
 export type { ProfileView, ProfileViewAgent, ProfileViewAllowance, ProfileViewFunction, ProfileViewGitHub, ProfileViewHarnessTool, ProfileViewLimits, ProfileViewMissing, ProfileViewModel, ProfileViewRule, ProfileViewServer, ProfileViewServerAbout, ProfileViewSkill, RuleAccess, ServerAccess, UnpricedCalls } from "./profile.js";
 export {
   LOCAL_DOWN_SENTENCE,
@@ -190,6 +191,11 @@ export {
   lastRunWords,
   ownBudgetWords,
   ownTriggerRefusal,
+  OWN_TRIGGER_RUN,
+  ownRunGoing,
+  ownRunRefusal,
+  ownRunWords,
+  runNowConfirm,
   ownTriggerState,
   planeKnowsOwnTriggers,
   proposalTriggerLine,
@@ -197,7 +203,7 @@ export {
   triggerOfProposal,
   utcWords,
 } from "./ownTriggers.js";
-export type { OwnTrigger, OwnTriggerAction, OwnTriggerFields, OwnTriggerPut, OwnTriggerRun, OwnTriggers } from "./ownTriggers.js";
+export type { OwnTrigger, OwnTriggerAction, OwnTriggerFields, OwnTriggerPut, OwnTriggerRan, OwnTriggerRun, OwnTriggers } from "./ownTriggers.js";
 export {
   DAEMON_UP_MARK,
   blankLocalSchedule,
@@ -270,7 +276,7 @@ export {
 } from "./releaseNotes.js";
 export type { InlinePart, ReleaseEntry, ReleaseNotes, ReleaseTag } from "./releaseNotes.js";
 export { RELEASES } from "./releaseNotes.data.js";
-export { behind, configurationLine, owedLine, raiseKept, raiseRefusal, updateLine, upgradedText, versionOf } from "./bundle.js";
+export { behind, configurationLine, owedLine, raiseKept, raiseMovedText, raiseRefusal, updateLine, upgradedText, versionOf } from "./bundle.js";
 export { AGENT_NOT_HERE, moveAsk, movedSentence, moveRefusal, parkedFor, parkedRefusal, parkedSentence } from "./agentMove.js";
 export type { Parked } from "./agentMove.js";
 export type {

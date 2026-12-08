@@ -128,7 +128,9 @@ which pods are `current`, `ahead` or `stale`. `admin.bundle.validate`,
 A publish moves **no running or sleeping session**: each keeps its pinned version until its
 owner raises it to the channel's current one (`session.bundle.raise`: *Update* in the session
 panel, `/bundle update`) or `admin.bundle.retire` retires it, at its next start, with a durable
-`config_upgraded`. A channel with nothing published offers the built-in agents, unless the
+`config_upgraded`. A raise on a pod that runs an older revision of the profile, as one does
+until its sessions have left after a `WorkerProfile` change, moves the session to a pod on the
+current revision, or leaves it waiting for a place on one, and says so. A channel with nothing published offers the built-in agents, unless the
 profile's `spec.agents` rule leaves some out ([profile options](profile-options.md#which-agents-a-profile-has)).
 
 **Renaming or removing an agent strands the sessions that run as it.** A session keeps the
@@ -337,6 +339,10 @@ their teams); `initialize` says `own_triggers` where the plane has them:
   team no longer lets members schedule.
 - `trigger.own.delete` — audited `trigger.delete` with `via: own`; its runs go, their
   sessions stay, and the slot is freed: the five count every own trigger, on or off.
+- `trigger.own.run` — one run now, `manual`, as `admin.trigger.run` fires it, audited
+  `trigger.own.run` with `via: own`; refused while it is off, or while a run of it is going
+  (`conflict` naming the run). It changes nothing the trigger is, so it works on a gitops
+  plane too.
 
 Any other trigger of their teams is refused `forbidden` naming the principal it runs as; one
 outside them is `not_found`. Where a repository holds the triggers a switch is refused

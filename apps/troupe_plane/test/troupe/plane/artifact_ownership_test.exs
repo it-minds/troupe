@@ -13,7 +13,6 @@ defmodule Troupe.Plane.ArtifactOwnershipTest do
 
   use Troupe.Plane.DataCase, async: false
 
-  alias Troupe.ObjectStore
   alias Troupe.Plane.{Admin, Artifacts, Audit, Harness, Identity}
   alias Troupe.Plane.Admin.API
   alias Troupe.Plane.Web.Artifacts, as: Host
@@ -29,8 +28,9 @@ defmodule Troupe.Plane.ArtifactOwnershipTest do
       Application.delete_env(:troupe_plane, :platform_admin_group)
       Application.delete_env(:troupe_plane, :base_url)
       Application.delete_env(:troupe_plane, :artifacts)
-      ObjectStore.delete_prefix(ObjectStore.from_env(), "artifacts/")
     end)
+
+    delete_artifact_objects_on_exit()
 
     {:ok, group} = Identity.upsert_group(%{external_id: "platform", display_name: "platform"})
     {:ok, _team} = Identity.enable_team(group, %{name: "platform"})

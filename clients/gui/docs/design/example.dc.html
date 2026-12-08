@@ -9,14 +9,13 @@
 <x-dc>
 <helmet>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="crossorigin" />
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet" />
 <style>
 :root{
-  --font-sans:'IBM Plex Sans','Segoe UI',system-ui,sans-serif;
-  --font-mono:'IBM Plex Mono',ui-monospace,'SFMono-Regular',Menlo,monospace;
+  /* The font stack the app uses (tokens.css); the fonts are not fetched, so a comp opened offline draws in the first one installed. */
+  --font-sans:'Figtree','Segoe UI',system-ui,sans-serif;
+  --font-mono:'DM Mono',ui-monospace,Menlo,monospace;
 
+  /* Colours: the dark values of themes/footlight.tokens.json, and the light values in the block below it. A value changed there is changed here, in these two blocks and nowhere else in the file. */
   --bg-stage:#080C12; --bg-canvas:#0E141D; --bg-panel:#141C27; --bg-raised:#1B2532;
   --bg-sunken:#0A0F16; --bg-hover:#223040; --bg-selected:#1E2C3C; --scrim:rgba(4,7,11,0.68);
   --text-primary:#E9EEF4; --text-secondary:#AEBCCA; --text-muted:#7E8FA2; --text-inverse:#080C12;

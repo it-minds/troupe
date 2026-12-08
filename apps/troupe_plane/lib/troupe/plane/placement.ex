@@ -35,10 +35,16 @@ defmodule Troupe.Plane.Placement do
   `{:error, :at_capacity}` when every pod of the profile is full, draining, unhealthy,
   or above its disk high watermark. That is not a failure to retry blindly: it means
   the profile needs more replicas, and the caller should say so.
+
+  `current: true` is a session that must run on what the profile is now, one owed a raise:
+  only a pod on the current revision takes it, and with none that has room the answer is
+  `:at_capacity` however much room a pod behind has.
   """
-  @spec reserve(String.t(), String.t()) :: {:ok, reservation()} | {:error, term()}
-  def reserve(profile, session_id) do
-    Singleton.call(__MODULE__, profile, {:reserve, session_id})
+  @spec reserve(String.t(), String.t(), keyword()) :: {:ok, reservation()} | {:error, term()}
+  def reserve(profile, session_id, opts \\ []) do
+    if Keyword.get(opts, :current, false),
+      do: Singleton.call(__MODULE__, profile, {:reserve, session_id, :current}),
+      else: Singleton.call(__MODULE__, profile, {:reserve, session_id})
   end
 
   @doc """
@@ -79,10 +85,13 @@ defmodule Troupe.Plane.Placement do
   def handle_continue(:load, state), do: {:noreply, load(state)}
 
   @impl GenServer
-  def handle_call({:reserve, session_id}, _from, state) do
+  def handle_call({:reserve, session_id}, from, state),
+    do: handle_call({:reserve, session_id, :any}, from, state)
+
+  def handle_call({:reserve, session_id, which}, _from, state) do
     {state, workers} = refresh(state)
 
-    case choose(state, workers) do
+    case choose(state, workers, which) do
       # A profile with no placeable pod at all is not full, it is absent, and the two
       # want opposite things done about them: one needs replicas, the other needs
       # somebody to look at why the pods are not there. Both used to answer "every pod
@@ -99,15 +108,15 @@ defmodule Troupe.Plane.Placement do
         # never comes down, and the profile is then full for ever while the database says
         # it is empty. It is not hypothetical — `release/2` used to give a slot back only
         # when it found a `worker_id` to clear, and a pod's own dormancy report, an erasure
-        # and an unrestorable session had each cleared it first (Decision 690). A grant
-        # taken away took sessions off their pods without a release at all (Decision 694).
+        # and an unrestorable session had each cleared it first. A grant taken away took
+        # sessions off their pods without a release at all.
         #
         # So of a reserve's paths, the refusal and only the refusal pays for a group-by.
         # It is the one moment where being wrong is expensive and the one moment where the
         # cost does not matter, because the alternative is a request that fails.
         reloaded = load(state)
 
-        case choose(reloaded, workers) do
+        case choose(reloaded, workers, which) do
           nil -> {:reply, {:error, :at_capacity}, reloaded}
           worker -> grant(worker, session_id, reloaded)
         end
@@ -181,10 +190,16 @@ defmodule Troupe.Plane.Placement do
   # A pod on the current revision first, while one has room. A pod the operator reports
   # behind is replaced once it holds nothing, and every session put on it is one more it
   # has to wait for to go dormant; with no current pod that has room it still takes one,
-  # because a session waiting for a pod that is not there yet is worse (Decision 726).
-  defp choose(state, workers) do
+  # because a session waiting for a pod that is not there yet is worse. Not a session owed
+  # a raise: on a pod behind it would run without what the profile's new revision gives,
+  # so it waits for a current one.
+  defp choose(state, workers, which) do
     {behind, current} = Enum.split_with(workers, & &1.upgrade_pending)
-    roomiest(state, current) || roomiest(state, behind)
+
+    case which do
+      :current -> roomiest(state, current)
+      :any -> roomiest(state, current) || roomiest(state, behind)
+    end
   end
 
   defp roomiest(state, workers) do

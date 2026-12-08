@@ -113,6 +113,31 @@ describe("Your triggers", () => {
     button("Switch off", await waitFor(() => rowOf("rerun-icons-report"), "her trigger"))!.click();
     await sees("It was not switched off: this plane is in gitops mode: a Trigger is a resource a repository holds", () => rowOf("rerun-icons-report"));
   });
+
+  // Run now (troupe #1490): asked once more, then one run, as the person; a second while it
+  // goes is refused in the plane's words beside the row.
+  it("runs one now, asked once more, and says why a second does not start", async () => {
+    fake.plane.seedOwnTrigger(PEOPLE.carol.subject, { name: "rerun-icons-report", team: "core" });
+    const recorded = recordCalls();
+    restore = recorded.restore;
+    await open("#/sessions/mine", PEOPLE.carol);
+
+    button("Run now", await waitFor(() => rowOf("rerun-icons-report"), "her trigger"))!.click();
+    const asked = await waitFor(() => rowOf("rerun-icons-report")?.querySelector<HTMLElement>('[role="group"]'), "Run now asked once more");
+    expect(asked.textContent).toContain("Run “rerun-icons-report” now? It is one run of it, as its schedule starts one, on your budget: up to $1.00 a run.");
+    button("Run now", asked)!.click();
+    await sees("rerun-icons-report started.");
+    await waitFor(() => /Last ran \w{3} \d+ \w{3}, \d\d:\d\d UTC: running/.test(rowOf("rerun-icons-report")?.textContent ?? ""), "the row's last run is this one");
+
+    button("Run now", rowOf("rerun-icons-report")!)!.click();
+    button("Run now", await waitFor(() => rowOf("rerun-icons-report")?.querySelector<HTMLElement>('[role="group"]'), "asked again"))!.click();
+    await sees("rerun-icons-report did not start: a run of it is still going, and a trigger of yours runs one at a time.", () => rowOf("rerun-icons-report"));
+
+    expect(fake.admin.audit.filter((a) => a.action === "trigger.own.run").map((a) => [a.actor, a.subject_id])).toEqual([[PEOPLE.carol.subject, "core/rerun-icons-report"]]);
+    const methods = recorded.calls.filter((c) => c.url.startsWith(fake.plane.baseUrl)).map((c) => c.method);
+    expect(methods.filter((m) => m === "trigger.own.run")).toHaveLength(2);
+    expect(methods.filter((m) => m?.startsWith("admin.") && m !== "admin.teams.list")).toEqual([]);
+  });
 });
 
 describe("an administrator's Triggers page", () => {

@@ -123,6 +123,64 @@ defmodule Troupe.OwnTriggersCommandTest do
     end)
   end
 
+  # Run now (root #1490): the person does not wait for its time.
+  test "/trigger run NAME runs one now, and says why where it does not start" do
+    {remote, pid} = on_a_pod(own_triggers: [@mine, @theirs])
+
+    say(pid, "/trigger run rerun-weekly-numbers")
+
+    eventually(fn ->
+      noticed?(
+        pid,
+        "rerun-weekly-numbers started, in session s-ran-rerun-weekly-numbers; /triggers shows how its run goes"
+      )
+    end)
+
+    assert {"trigger.own.run", %{"trigger" => "rerun-weekly-numbers"}} in FakeRemote.calls(remote)
+
+    say(pid, "/triggers")
+    eventually(fn -> noticed?(pid, "last ran Tue 8 Dec 09:00 UTC: running") end)
+
+    say(pid, "/trigger run eng/rerun-weekly-numbers")
+
+    eventually(fn ->
+      noticed?(
+        pid,
+        "eng/rerun-weekly-numbers did not start: a run of it is still going, and a trigger of yours runs one at a time"
+      )
+    end)
+
+    say(pid, "/trigger off rerun-weekly-numbers")
+    eventually(fn -> noticed?(pid, "rerun-weekly-numbers in eng: off") end)
+    say(pid, "/trigger run rerun-weekly-numbers")
+
+    eventually(fn ->
+      noticed?(
+        pid,
+        "rerun-weekly-numbers did not start: it is switched off; switch it on to run it"
+      )
+    end)
+
+    say(pid, "/trigger run nightly")
+
+    eventually(fn ->
+      noticed?(pid, "nightly did not start: eng/nightly runs as svc:eng/nightly")
+    end)
+  end
+
+  test "a plane from before run now says so" do
+    {_remote, pid} = on_a_pod([])
+
+    say(pid, "/trigger run rerun-weekly-numbers")
+
+    eventually(fn ->
+      noticed?(
+        pid,
+        "rerun-weekly-numbers did not start: this plane does not run a trigger of yours by hand yet"
+      )
+    end)
+  end
+
   describe "a prompt of the person's own on a schedule" do
     setup do
       on_exit(fn -> Application.delete_env(:troupe, :edit_file) end)
@@ -294,6 +352,15 @@ defmodule Troupe.OwnTriggersCommandTest do
 
     assert OwnTriggers.parse("remove eng/rerun") == {:ok, {:remove, "eng/rerun"}}
     assert OwnTriggers.parse("new") == {:ok, :new}
+    assert OwnTriggers.parse("run eng/rerun") == {:ok, {:run, "eng/rerun"}}
+
+    assert OwnTriggers.ran("rerun", %{
+             "state" => "skipped",
+             "run" => %{"reason" => "rerun allows 1 run at once (concurrency), and one is going"}
+           }) ==
+             {:error,
+              "rerun did not start: rerun allows 1 run at once (concurrency), and one is going"}
+
     assert OwnTriggers.parse("edit morning-prs") == {:ok, {:edit, "morning-prs"}}
     assert {:error, _} = OwnTriggers.parse("off")
     assert OwnTriggers.not_here() =~ "a session on the platform"

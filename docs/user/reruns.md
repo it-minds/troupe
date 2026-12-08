@@ -119,6 +119,16 @@ finished and a loop that stopped. What you choose there for your platform is kep
 account, so it is the same in every app you sign in to, and it changes nothing for the
 others the trigger names. The rows for the sessions on this computer are kept on it.
 
+## Running one now
+
+A trigger of yours need not wait for its time. **Run now** on its row in **Your triggers**
+(the desktop app, the web app and the console), asked once more, or `/trigger run NAME` in
+the terminal, starts one run of it there and then: an ordinary run, on its budget and under
+what it may do unasked, listed as its last run, asking you to review it and telling you when
+it ends as a scheduled run does. Its schedule is unchanged. One that is switched off does
+not run; switch it on first. One with a run still going does not start a second: it says so,
+and the desktop app and the web app offer to open the run that is going.
+
 ## Stopping what you turned on
 
 It runs as you and spends your budget, so it is yours to stop without asking anybody:

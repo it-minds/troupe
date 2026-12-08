@@ -26,7 +26,7 @@ test("the plane answers a granted profile with what a session gets, and what is 
   assert.deepEqual([wiki.access, wiki.offered, wiki.why], ["system", false, "grant"]);
   assert.deepEqual(dev.tools.mcp.find((s) => s.name === "github")!.tools, "all");
   assert.deepEqual(dev.model, { model: "glm-5.2", small_model: "qwen3.6-35b", provider: "openai", host: "llm-gw.example.com", key: "profile" });
-  assert.deepEqual(dev.tools.rules.find((r) => r.tool === "bash" && r.pattern === "git push *"), { tool: "bash", pattern: "git push *", access: "ask", from: "profile" });
+  assert.deepEqual(dev.tools.rules.find((r) => r.tool === "shell" && r.pattern === "git push *"), { tool: "shell", pattern: "git push *", access: "ask", from: "profile" });
   assert.ok(dev.tools.rules.every((r) => r.from === "profile"), "a pod reads no organisation layer");
   assert.deepEqual(dev.limits.budgets, { profile: 200_000_000, team: 500_000_000, you: 150_000_000, team_period: "monthly" });
   // The limits a session is held to: the output cap, Troupe's allowance, the team's rest, GitHub's caps.
@@ -99,7 +99,7 @@ test("the profile page's rail words: room and ceiling, whose credentials, a rule
   ];
   assert.equal(actsAsWords(servers), "you, once you connect it; the profile");
   assert.equal(actsAsWords([{ access: "system", offered: false }]), "No server to call.");
-  assert.equal(ruleText({ tool: "bash", pattern: "git push *" }), "bash(git push *)");
+  assert.equal(ruleText({ tool: "shell", pattern: "git push *" }), "shell(git push *)");
   assert.equal(ruleText({ tool: "webfetch", pattern: null }), "webfetch");
 });
 

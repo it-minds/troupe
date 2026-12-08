@@ -1042,8 +1042,8 @@ defmodule Troupe.Protocol.Schema do
         "decision" => required(:string)
       },
       # The caller's own triggers, the ones under their own sponsored principal that a yes of
-      # theirs made or they put, listed, put, switched off or on, and removed: the plane's,
-      # which the clients ask directly. `trigger` is an id, a name or `team/name`, as
+      # theirs made or they put, listed, put, switched off or on, removed, and run now: the
+      # plane's, which the clients ask directly. `trigger` is an id, a name or `team/name`, as
       # `trigger.fire` takes it. A put of a name they hold edits it, sending what changes.
       "trigger.own.list" => %{},
       "trigger.own.put" => %{
@@ -1060,6 +1060,7 @@ defmodule Troupe.Protocol.Schema do
       "trigger.own.disable" => %{"trigger" => required(:string)},
       "trigger.own.enable" => %{"trigger" => required(:string)},
       "trigger.own.delete" => %{"trigger" => required(:string)},
+      "trigger.own.run" => %{"trigger" => required(:string)},
       # The person's browsers that take Web Push (#1315): whether the plane sends it and the
       # key a browser subscribes with, a browser's `PushSubscription` kept (`endpoint` and
       # `keys: {p256dh, auth}`, and a `name` the person gives it), one named (#1347), and one

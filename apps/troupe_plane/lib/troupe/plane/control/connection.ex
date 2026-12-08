@@ -57,6 +57,7 @@ defmodule Troupe.Plane.Control.Connection do
     Erasure,
     Fleet,
     GitHub,
+    Harness,
     Identity,
     Memory,
     Notifications,
@@ -492,6 +493,7 @@ defmodule Troupe.Plane.Control.Connection do
         # Sensitive from now on, where the pod says so: written once and audited.
         :ok = Sessions.Sensitive.reported(params["session_id"], params)
         announce(params)
+        at_rest(params, state)
         {:ok, %{"ok" => true}, state}
 
       {:error, :stale_epoch} ->
@@ -1107,6 +1109,14 @@ defmodule Troupe.Plane.Control.Connection do
   end
 
   defp announce(_params), do: :ok
+
+  # At rest, a session owed a raise on a pod behind its profile moves to a current pod: the
+  # harness's to decide, off this process.
+  defp at_rest(%{"session_id" => session_id, "status" => status}, %{worker: %{id: worker_id}})
+       when is_binary(session_id) and status in ["idle", "done", "interrupted"],
+       do: Harness.at_rest(session_id, worker_id)
+
+  defp at_rest(_params, _state), do: :ok
 
   # A person the identity provider has deactivated stops being able to lend their
   # credentials to a pod, and this is where that takes effect. It matters more here than

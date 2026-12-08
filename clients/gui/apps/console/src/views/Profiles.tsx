@@ -50,6 +50,12 @@
 //
 // Under its pods, how they were used over the last day, week or thirty days, from the
 // plane's record of a row a minute (`FleetUse`).
+//
+// A profile applied to the cluster directly has no row on the plane, and its sessions run
+// on it all the same. The plane lists it and reads it from its resource (`source:
+// "resource"`): its page says so, reads its spec as any other's, says "not kept" where a
+// row alone would say something (its class, its count, its ceiling, its channel, its
+// budget), and offers no change, since it is changed where it was applied.
 
 import { useState } from "react";
 import type { JSX } from "react";
@@ -78,6 +84,14 @@ function grantedTo(teams: AdminTeam[]): Map<string, string[]> {
 function gitopsOf(p: AdminProfile): ProfileDetail["gitops"] {
   return (p["gitops"] ?? null) as ProfileDetail["gitops"];
 }
+
+/** Whether the plane read it from its WorkerProfile, having no row for it. */
+function fromCluster(p: { source?: string }): boolean {
+  return p.source === "resource";
+}
+
+/** Said where a row alone would say something, of a profile read from its resource. */
+const NOT_KEPT = "not kept: the plane has no row for it";
 
 // -- the list ----------------------------------------------------------------------------
 
@@ -131,6 +145,7 @@ export function Profiles(): JSX.Element {
                             <td>
                               {platform ? <a href={href({ page: "profiles", path: [p.name] })}>{p.name}</a> : p.name}
                               {typeof p.extends === "string" && <span className="hint"> extends {p.extends}</span>}
+                              {fromCluster(p) && <span className="hint"> read from the cluster</span>}
                             </td>
                             <td>
                               <Status kind={s.kind} glyph={s.glyph}>
@@ -214,7 +229,8 @@ export function Profile({ name }: { name: string }): JSX.Element {
           const locked = modeOf(mode) === "gitops";
           const granted = grantedTo(teams).get(name) ?? [];
           const s = STATES[profileState(p)];
-          const deletable = !locked || detail.gitops?.problem === "missing";
+          const resource = fromCluster(detail);
+          const deletable = !resource && (!locked || detail.gitops?.problem === "missing");
           const busy = editing || deleting;
           const unpriced = unpricedWords(detail.budget?.unpriced);
           return (
@@ -223,7 +239,7 @@ export function Profile({ name }: { name: string }): JSX.Element {
                 <Status kind={s.kind} glyph={s.glyph}>
                   {s.word}
                 </Status>{" "}
-                · {p.pods.length} of {count(p.replicas ?? 0, "pod")} · {granted.length ? `granted to ${granted.join(", ")}` : "granted to no team"} ·{" "}
+                · {resource ? `${count(p.pods.length, "pod")} reporting` : `${p.pods.length} of ${count(p.replicas ?? 0, "pod")}`} · {granted.length ? `granted to ${granted.join(", ")}` : "granted to no team"} ·{" "}
                 <a href={href({ page: "profiles" })}>All profiles</a>
               </p>
               {locked && (
@@ -231,6 +247,11 @@ export function Profile({ name }: { name: string }): JSX.Element {
                   {detail.gitops?.generation !== null && detail.gitops?.generation !== undefined && <p className="note">What is below is what the plane read, at generation {detail.gitops.generation}.</p>}
                   <GitopsProblem gitops={detail.gitops} />
                 </Locked>
+              )}
+              {resource && (
+                <p className="note">
+                  {name} is read from the cluster: it was applied there directly and the plane keeps no row for it. Its spec is its resource's; its channel, its room and its budget ceiling are not kept, and it is changed where it was applied.
+                </p>
               )}
               {unpriced && (
                 <p className="note">
@@ -243,9 +264,9 @@ export function Profile({ name }: { name: string }): JSX.Element {
               {done && <AuditNote action={done.action} subject={done.subject} detail={done.detail} />}
               {!editing && <ProfileReading detail={detail} granted={granted} />}
               {!busy && <FleetUse name={name} />}
-              {!busy && <ProfileAgentsList name={name} />}
+              {!busy && !resource && <ProfileAgentsList name={name} />}
               {!busy && <MemberView name={name} />}
-              {!busy && !locked && (
+              {!busy && !locked && !resource && (
                 <div className="actions">
                   <button type="button" onClick={() => setEditing(true)}>
                     Change {name}
@@ -297,7 +318,7 @@ export function Profile({ name }: { name: string }): JSX.Element {
                   }}
                 />
               )}
-              {!busy && platform && (
+              {!busy && platform && !resource && (
                 <>
                   <Region>Call a tool</Region>
                   <ToolCall profile={name} servers={(detail.effective?.bundle?.entries ?? []).filter((e) => e.kind === "mcp_servers").map((e) => e.name)} />
@@ -486,6 +507,8 @@ function ProfileReading({ detail, granted }: { detail: ProfileDetail; granted: s
   const verdict = detail.policy;
   const missing = (p["missing_guarantees"] ?? []) as string[];
   const bundle = detail.bundle;
+  const notKept = new Set(detail.not_kept ?? []);
+  const room = (said: JSX.Element | string): JSX.Element | string => (notKept.has("room") ? NOT_KEPT : said);
   return (
     <>
       <Region>What runs</Region>
@@ -508,12 +531,12 @@ function ProfileReading({ detail, granted }: { detail: ProfileDetail; granted: s
                 ],
               ] as Array<[string, JSX.Element]>)
             : []),
-          ["Image", <span className="mono">{show(p.image)}</span>],
-          ["How demanding", <>{show(p["size_class"])}{typeof p["size_class_summary"] === "string" && <span className="hint"> {p["size_class_summary"]}</span>}</>],
-          ["Most sessions at once", p["max_sessions"] === null || p["max_sessions"] === undefined ? "no ceiling" : show(p["max_sessions"])],
-          ["Monthly budget", <BudgetLine name={p.name} budget={detail.budget} />],
-          ["Workers kept warm", show(p["warm_workers"] ?? 0)],
-          ["Pods, as the plane runs them", `${show(p.replicas)} × ${show(p.sessions_per_pod)} sessions`],
+          ["Image", fromCluster(detail) ? NOT_KEPT : <span className="mono">{show(p.image)}</span>],
+          ["How demanding", room(<>{show(p["size_class"])}{typeof p["size_class_summary"] === "string" && <span className="hint"> {p["size_class_summary"]}</span>}</>)],
+          ["Most sessions at once", room(p["max_sessions"] === null || p["max_sessions"] === undefined ? "no ceiling" : show(p["max_sessions"]))],
+          ["Monthly budget", notKept.has("budget") ? NOT_KEPT : <BudgetLine name={p.name} budget={detail.budget ?? undefined} />],
+          ["Workers kept warm", room(show(p["warm_workers"] ?? 0))],
+          ["Pods, as the plane runs them", room(`${show(p.replicas)} × ${show(p.sessions_per_pod)} sessions`)],
           ["Made by", <>{show(p["provisioner"])}{missing.length > 0 && <span className="hint"> without {missing.join(", ")}</span>}</>],
           ["Teams granted", granted.length ? granted.join(", ") : "none"],
         ]}
@@ -669,12 +692,14 @@ function ProfileReading({ detail, granted }: { detail: ProfileDetail; granted: s
       <Region>Configuration</Region>
       <Fields
         rows={[
-          ["Bundle channel", <a href={href({ page: "bundles", path: [String(spec["configBundleChannel"] ?? bundle?.channel ?? "stable")] })}>{show(spec["configBundleChannel"] ?? bundle?.channel ?? "stable")}</a>],
+          ["Bundle channel", notKept.has("channel") ? NOT_KEPT : <a href={href({ page: "bundles", path: [String(spec["configBundleChannel"] ?? bundle?.channel ?? "stable")] })}>{show(spec["configBundleChannel"] ?? bundle?.channel ?? "stable")}</a>],
           [
             "Its pods have",
-            bundle?.published === null || bundle?.published === undefined
-              ? "nothing published on that channel"
-              : `v${bundle.published}${bundle["adopted?"] ? ", on every pod" : bundle["adopted?"] === false ? `, not on ${count(Array.isArray(bundle.stale) ? bundle.stale.length : 0, "pod")} yet` : ""}`,
+            notKept.has("channel")
+              ? NOT_KEPT
+              : bundle?.published === null || bundle?.published === undefined
+                ? "nothing published on that channel"
+                : `v${bundle.published}${bundle["adopted?"] ? ", on every pod" : bundle["adopted?"] === false ? `, not on ${count(Array.isArray(bundle.stale) ? bundle.stale.length : 0, "pod")} yet` : ""}`,
           ],
           ["Org volume", spec["orgMount"] ? "mounted, read-only" : "not mounted"],
           ["A repository's agents and skills", spec["repositoryOverridesBundle"] ? "replace the bundle's" : "lose to the bundle's"],
@@ -700,7 +725,9 @@ function ProfileReading({ detail, granted }: { detail: ProfileDetail; granted: s
       )}
 
       <Region>What the cluster policy makes of it</Region>
-      {verdict === null || verdict["allowed?"] ? (
+      {verdict === null && fromCluster(detail) ? (
+        <p className="hint">Not judged here: the plane judges what it writes, and writes nothing of this profile. Admission judged its resource when it was applied.</p>
+      ) : verdict === null || verdict["allowed?"] ? (
         <p>
           <Status kind="running" glyph="●">
             allowed
@@ -726,7 +753,13 @@ function ProfileReading({ detail, granted }: { detail: ProfileDetail; granted: s
 
       <Region>Pods</Region>
       {p.pods.length === 0 ? (
-        <Empty title="No pod">{p["warm_workers"] ? "One starts as the plane brings the profile up." : "None kept warm: the next session starts one."}</Empty>
+        <Empty title="No pod">
+          {notKept.has("room")
+            ? "None has reported: its resource's own count says how many run, and the plane does not scale it."
+            : p["warm_workers"]
+              ? "One starts as the plane brings the profile up."
+              : "None kept warm: the next session starts one."}
+        </Empty>
       ) : (
         <div className="scroll">
           <table>

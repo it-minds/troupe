@@ -1,7 +1,7 @@
-// A person's own triggers (troupe #1235, #1281): the words both apps say them in, the
+// A person's own triggers (troupe #1235, #1281, #1490): the words both apps say them in, the
 // methods the client asks by name, whether a plane has them, the form a person puts one of
 // their own with, and the fake plane answering as the real one does: the owner's own put,
-// switched off, on and removed, anybody else's refused.
+// switched off, on, run now and removed, anybody else's refused.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -14,6 +14,9 @@ import {
   knowsOwnTriggers,
   lastRunWords,
   ownTriggerFields,
+  ownRunGoing,
+  ownRunRefusal,
+  ownRunWords,
   ownTriggerProblem,
   ownTriggerPut,
   ownTriggerPutRefusal,
@@ -23,10 +26,11 @@ import {
   planeKnowsOwnTriggers,
   proposalTriggerLine,
   removeConfirm,
+  runNowConfirm,
   triggerOfProposal,
   utcWords,
 } from "../src/index.js";
-import type { OwnTrigger } from "../src/index.js";
+import type { OwnTrigger, OwnTriggerRan } from "../src/index.js";
 import { FakeIdp } from "./support/idp.js";
 import { nextCronRun } from "./support/ownTriggers.js";
 import { FakePlane } from "./support/plane.js";
@@ -76,6 +80,23 @@ describe("a person's own triggers, in words", () => {
     assert.equal(ownTriggerRefusal(theirs, "remove"), "It was not removed: core/nightly runs as svc:core/nightly, not as your own principal svc:core/own-ada.");
   });
 
+  it("ask once more before a run now, and say what it answered", () => {
+    assert.equal(runNowConfirm(own), "Run “rerun-weekly-numbers” now? It is one run of it, as its schedule starts one, on your budget: up to $1.00 a run. Its schedule stays as it is.");
+    assert.equal(ownRunWords("weekly", { state: "created", run: { id: "r-1", source: "manual", fired_at: "2026-12-08T09:00:00Z", state: "created", session_id: "s-1" } }), "weekly started.");
+    assert.equal(
+      ownRunWords("weekly", { state: "skipped", run: { id: "r-1", source: "manual", fired_at: "2026-12-08T09:00:00Z", state: "skipped", session_id: null, reason: "weekly allows 1 run at once (concurrency), and one is going" } }),
+      "weekly did not start: weekly allows 1 run at once (concurrency), and one is going.",
+    );
+    const going = new TroupeRpcError("trigger.own.run", { code: -32006, message: "conflict", data: { run: "r-1", session_id: "s-going", reason: "a run of it is still going, and a trigger of yours runs one at a time" } });
+    assert.equal(ownRunRefusal(going, "weekly"), "weekly did not start: a run of it is still going, and a trigger of yours runs one at a time.");
+    assert.equal(ownRunGoing(going), "s-going");
+    const off = new TroupeRpcError("trigger.own.run", { code: -32004, message: "forbidden", data: { reason: "it is switched off; switch it on to run it" } });
+    assert.equal(ownRunRefusal(off, "weekly"), "weekly did not start: it is switched off; switch it on to run it.");
+    assert.equal(ownRunGoing(off), null);
+    const older = new TroupeRpcError("trigger.own.run", { code: -32601, message: "method_not_found", data: { method: "trigger.own.run" } });
+    assert.match(ownRunRefusal(older, "weekly"), /^weekly did not start: this plane does not run a trigger of yours by hand yet; a team admin can/);
+  });
+
   it("are offered only where the plane's initialize says own_triggers", async () => {
     assert.equal(knowsOwnTriggers({ own_triggers: true }), true);
     assert.equal(knowsOwnTriggers({ lifespans: true }), false);
@@ -96,12 +117,14 @@ describe("a person's own triggers, in words", () => {
     await plane.switchOwnTrigger("t", "trg-1", true);
     await plane.removeOwnTrigger("t", "trg-1");
     await plane.putOwnTrigger("t", { team: "core", name: "morning", cron: "0 7 * * 1-5" });
+    await plane.runOwnTrigger("t", "core/morning");
     assert.deepEqual(asked, [
       ["trigger.own.list", {}],
       ["trigger.own.disable", { trigger: "trg-1" }],
       ["trigger.own.enable", { trigger: "trg-1" }],
       ["trigger.own.delete", { trigger: "trg-1" }],
       ["trigger.own.put", { team: "core", name: "morning", cron: "0 7 * * 1-5" }],
+      ["trigger.own.run", { trigger: "core/morning" }],
     ]);
   });
 });
@@ -141,10 +164,10 @@ describe("a trigger of the person's own, the form", () => {
     assert.deepEqual(
       autoRules([
         { tool: "webfetch", pattern: null, access: "allow", from: "profile" },
-        { tool: "bash", pattern: "git push *", access: "ask", from: "profile" },
-        { tool: "bash", pattern: "ls *", access: "allow", from: "profile" },
+        { tool: "shell", pattern: "git push *", access: "ask", from: "profile" },
+        { tool: "shell", pattern: "ls *", access: "allow", from: "profile" },
       ]),
-      ["webfetch", "bash(ls *)"],
+      ["webfetch", "shell(ls *)"],
     );
     assert.equal(editableOwnTrigger(mine), true);
     assert.equal(editableOwnTrigger(own), false);
@@ -152,8 +175,8 @@ describe("a trigger of the person's own, the form", () => {
   });
 
   it("says a refusal in the plane's words, and what an older or a gitops plane means", () => {
-    const refused = new TroupeRpcError("trigger.own.put", { code: -32602, message: "invalid_params", data: { field: "allow", reason: "bash(git push x): the profile dev asks before bash(git push *)" } });
-    assert.equal(ownTriggerPutRefusal(refused, false), "It was not made: bash(git push x): the profile dev asks before bash(git push *).");
+    const refused = new TroupeRpcError("trigger.own.put", { code: -32602, message: "invalid_params", data: { field: "allow", reason: "shell(git push x): the profile dev asks before shell(git push *)" } });
+    assert.equal(ownTriggerPutRefusal(refused, false), "It was not made: shell(git push x): the profile dev asks before shell(git push *).");
     const older = new TroupeRpcError("trigger.own.put", { code: -32601, message: "method_not_found", data: { method: "trigger.own.put" } });
     assert.match(ownTriggerPutRefusal(older, true), /^It was not saved: this plane does not take a trigger of your own yet/);
     const gitops = new TroupeRpcError("trigger.own.put", { code: -32015, message: "managed_by_gitops", data: { yaml: "kind: Trigger\n", path: "triggers/core/morning.yaml" } });
@@ -220,15 +243,43 @@ describe("the fake plane's own triggers", () => {
     assert.equal(made.result?.trigger.principal, "svc:core/own-cy-example-com");
     assert.deepEqual(made.result?.trigger.allow, ["webfetch"]);
     assert.equal(put({ prompt: "Only the merged ones." }).result?.created, false);
-    const asked = put({ allow: ["bash(git push origin)"] });
+    const asked = put({ allow: ["shell(git push origin)"] });
     assert.equal(asked.error?.message, "invalid_params");
-    assert.equal(asked.error?.data["rule"], "bash(git push origin)");
+    assert.equal(asked.error?.data["rule"], "shell(git push origin)");
     assert.equal(put({ agent: "nobody" }).error?.data["field"], "agent");
     for (const n of [2, 3, 4, 5]) put({ name: `t${n}` });
     assert.equal(put({ name: "sixth" }).error?.data["limit"], 5);
     plane.ownTriggersNoScheduling.add("core");
     assert.match(String(put({ name: "morning" }).error?.data["reason"]), /^core does not let members schedule/);
     plane.ownTriggersNoScheduling.delete("core");
+  });
+
+  it("runs the owner's own now, once while one is going, never while it is off or anybody else's", () => {
+    plane.seedOwnTrigger("dee@example.com", { name: "nightly", team: "core" });
+    plane.seedOwnTrigger("eve@example.com", { name: "eves", team: "core" });
+
+    const ran = plane.rpcAs("dee@example.com", "trigger.own.run", { trigger: "nightly" }) as { result: OwnTriggerRan };
+    assert.equal(ran.result.run.source, "manual");
+    assert.equal(ran.result.trigger.last_run?.state, "running");
+    assert.equal(ran.result.trigger.last_run?.session_id, ran.result.session_id);
+
+    const again = plane.rpcAs("dee@example.com", "trigger.own.run", { trigger: "core/nightly" }) as { error: { message: string; data: { session_id: string; run: string } } };
+    assert.equal(again.error.message, "conflict");
+    assert.equal(again.error.data.session_id, ran.result.session_id);
+    assert.equal(again.error.data.run, ran.result.run.id);
+
+    const theirs = plane.rpcAs("dee@example.com", "trigger.own.run", { trigger: "eves" }) as { error: { message: string } };
+    assert.equal(theirs.error.message, "forbidden");
+
+    plane.rpcAs("eve@example.com", "trigger.own.disable", { trigger: "eves" });
+    const off = plane.rpcAs("eve@example.com", "trigger.own.run", { trigger: "eves" }) as { error: { message: string; data: { reason: string } } };
+    assert.equal(off.error.message, "forbidden");
+    assert.equal(off.error.data.reason, "it is switched off; switch it on to run it");
+
+    assert.deepEqual(
+      plane.ownTriggerAudit.filter((a) => a.action === "trigger.own.run").map((a) => [a.actor, a.subject, a.detail["via"]]),
+      [["dee@example.com", "core/nightly", "own"]],
+    );
   });
 
   it("is a method the older plane does not have", () => {

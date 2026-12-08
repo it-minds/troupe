@@ -469,6 +469,16 @@ defmodule Troupe.Client.Remote do
     end
   end
 
+  # Run now (root #1490): one ordinary run of it; a run still going, or one switched off,
+  # is the plane's refusal in its words.
+  defp own_triggers_on(plane, {:run, name}) do
+    case call(plane, "trigger.own.run", %{trigger: name}) do
+      {:ok, %{} = answer} -> OwnTriggers.ran(name, answer)
+      {:error, %{code: -32_601}} -> {:error, OwnTriggers.not_run(name, OwnTriggers.run_not_known())}
+      {:error, reason} -> {:error, OwnTriggers.not_run(name, refusal(reason))}
+    end
+  end
+
   defp own_triggers_on(plane, {change, name}) do
     case call(plane, OwnTriggers.method(change), %{trigger: name}) do
       {:ok, %{} = answer} -> {:ok, OwnTriggers.changed(change, answer)}

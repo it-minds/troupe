@@ -416,6 +416,8 @@ export interface FakeProfile {
   gitops?: { generation: number | null; problem: string | null; reasons: string[] };
   /** The WorkerProfile's status conditions, as the operator wrote them. */
   conditions?: Array<{ type: string; status: string; reason?: string; message?: string }>;
+  /** A WorkerProfile applied to the cluster directly, which the plane keeps no row for: read from it, with what only a row keeps as null. */
+  resource?: boolean;
 }
 
 /** One published version of a configuration channel. */
@@ -480,7 +482,7 @@ export interface FakeTrigger {
   /** The session and artifact a yes made it from. */
   made?: { session_id: string; artifact_id: string | null };
   /** Its last run, as the person's own list says it. */
-  last_run?: { fired_at: string; state: string; session_id: string | null; reason?: string | null };
+  last_run?: { id?: string; fired_at: string; state: string; session_id: string | null; reason?: string | null };
 }
 
 /**
@@ -1734,9 +1736,30 @@ export class FakeAdmin {
         if (role !== "platform_admin") return notPlatform;
         const p = this.profiles.find((x) => x.name === params["name"]);
         if (!p) return refuse(NOT_FOUND, "not_found", { profile: params["name"] });
+        // Composed from the resource, as the plane composes one it has no row for: its spec
+        // and its parent, and nothing a row alone keeps.
+        if (p.resource) {
+          const result: Record<string, unknown> = {
+            source: "resource",
+            not_kept: ["channel", "room", "budget"],
+            profile: this.profileJson(p),
+            spec: p.spec ?? {},
+            written: { extends: p.extends ?? null, spec: p.spec ?? {} },
+            extended_by: this.childrenOf(p.name),
+            policy: null,
+            bundle: null,
+            budget: null,
+            identity_problems: this.identityProblems(p.spec ?? {}),
+            gitops: this.gitopsOf(p.gitops),
+          };
+          if (params["effective"] === true) result["effective"] = { extends: p.extends ?? null, chain: [p.name], profile: null, fields: [], problems: [], bundle: null };
+          return { result };
+        }
         // As written, for an editor to send back; the summary is the profile in effect.
         const written = this.writtenOf(p);
         const result: Record<string, unknown> = {
+          source: "row",
+          not_kept: [],
           profile: this.profileJson(p),
           spec: written["spec"] ?? {},
           written: { ...written, extends: p.extends ?? null },
@@ -3610,6 +3633,18 @@ export class FakeAdmin {
   }
 
   private profileJson(p: FakeProfile): Record<string, unknown> {
+    // What only a row keeps is null in one read from its resource.
+    const kept = p.resource
+      ? { size_class: null, size_class_summary: null, max_sessions: null, budget_micros: null, warm_workers: null, replicas: null, sessions_per_pod: null, capacity_sessions: null, at_once: null, channel: null }
+      : {};
+    return {
+      ...this.rowJson(p),
+      ...kept,
+      source: p.resource ? "resource" : "row",
+    };
+  }
+
+  private rowJson(p: FakeProfile): Record<string, unknown> {
     return {
       name: p.name,
       extends: p.extends ?? null,

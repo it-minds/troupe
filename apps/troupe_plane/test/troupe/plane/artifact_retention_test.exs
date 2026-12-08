@@ -29,8 +29,9 @@ defmodule Troupe.Plane.ArtifactRetentionTest do
 
     on_exit(fn ->
       Application.delete_env(:troupe_plane, :artifacts)
-      ObjectStore.delete_prefix(ObjectStore.from_env(), "artifacts/")
     end)
+
+    delete_artifact_objects_on_exit()
 
     _engineering = team_with_grant("engineering", "dev", name: "engineering")
     ada = person("ada@example.test", ["engineering"])

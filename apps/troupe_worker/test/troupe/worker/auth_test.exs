@@ -93,7 +93,8 @@ defmodule Troupe.Worker.AuthTest do
     "trigger.own.put",
     "trigger.own.disable",
     "trigger.own.enable",
-    "trigger.own.delete"
+    "trigger.own.delete",
+    "trigger.own.run"
   ]
 
   # Every method the clients send a worker today, read from their sources: the TUI's

@@ -99,7 +99,9 @@ and says one line per step, `wrote`, `unchanged` or `failed`:
   `bao.workerRolePerProfile` is on), each widened to the policies the release names and
   keeping any other policy it carries;
 - with `bao.people.enabled`, the `jwt` auth method, the `troupe-person` policy and role,
-  and the session-token key's public halves the mount checks a person's assertion with
+  and the mount's configuration: the session-token key's public halves it checks a
+  person's assertion with, and the plane's address as the issuer the assertion must
+  name, which OpenBao keeps on the mount and not on the role
   ([roles-and-permissions.md §8](roles-and-permissions.md#8-openbao-policies)).
 
 It never deletes, never reads a session key and never writes under `secret/`. A step

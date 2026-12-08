@@ -618,19 +618,20 @@ defmodule Troupe.KMS.Policy do
   Rendered here for the same reason the policies are: what the tests prove and what a
   cluster installs should be one string rather than two that drift.
 
-  Every field is a narrowing. `bound_audiences` and `bound_issuer` say the assertion has
-  to be one the plane minted for the key manager — a session token, whose audience is a
-  pod, is refused here. `user_claim: "sub"` is what makes the alias name the person, by
-  the name the plane keeps for them there (Decision 755), and the alias name is what the
-  policy templates on, so a caller cannot name somebody else's subtree by asking.
+  Every field is a narrowing. `bound_audiences` says the assertion has to be one the
+  plane minted for the key manager — a session token, whose audience is a pod, is refused
+  here. The issuer is bound on the mount (`person_auth_config/2`), because OpenBao keeps
+  `bound_issuer` there and drops it from a role. `user_claim: "sub"` is what makes the
+  alias name the person, by the name the plane keeps for them at the key manager, and the
+  alias name is what the policy templates on, so a caller cannot name somebody else's
+  subtree by asking.
   """
-  @spec person_role(String.t(), String.t()) :: map()
-  def person_role(issuer, audience) do
+  @spec person_role(String.t()) :: map()
+  def person_role(audience) do
     %{
       "role_type" => "jwt",
       "user_claim" => "sub",
       "bound_audiences" => [audience],
-      "bound_issuer" => issuer,
       "token_policies" => [person_policy_name()],
       "token_ttl" => "20m",
       "token_max_ttl" => "1h",
@@ -641,19 +642,27 @@ defmodule Troupe.KMS.Policy do
   end
 
   @doc """
-  The JWT auth mount's own configuration: which keys a signature is checked against.
+  The JWT auth mount's own configuration: which keys a signature is checked against, and
+  which issuer an assertion must name.
 
   The transit key's public half, in PEM, every version of it — a token minted moments
   before a rotation is signed by the old one and stays good until it expires, which is
-  the same reason `Tokens.jwks/1` answers with every version.
+  the same reason `Tokens.jwks/1` answers with every version. `bound_issuer` is the
+  plane's own address: an assertion that names another issuer is refused, even signed by
+  the right key.
 
   Separate from the role because OpenBao keeps them apart: the mount decides what a valid
-  signature is, the role decides what a valid *claim set* is, and a mount with no keys
-  answers every login with "could not load configuration" rather than a refusal anybody
-  could read.
+  signature is and whose it must say it is, the role decides the rest of a valid *claim
+  set*, and a mount with no keys answers every login with "could not load configuration"
+  rather than a refusal anybody could read. OpenBao takes `bound_issuer` on a role too,
+  and keeps nothing of it there.
   """
-  @spec person_auth_config([String.t()]) :: map()
-  def person_auth_config(public_keys) do
-    %{"jwt_validation_pubkeys" => public_keys, "default_role" => person_policy_name()}
+  @spec person_auth_config([String.t()], String.t()) :: map()
+  def person_auth_config(public_keys, issuer) do
+    %{
+      "jwt_validation_pubkeys" => public_keys,
+      "bound_issuer" => issuer,
+      "default_role" => person_policy_name()
+    }
   end
 end
