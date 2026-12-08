@@ -283,16 +283,13 @@ defmodule Troupe.Plane.SessionBundleRaiseTest do
       assert_receive {:current, "session.activate", %{"bundle_version" => version}}, 5_000
       assert version == v2.version
 
-      eventually(fn ->
-        moved = Sessions.get(session.id)
-        moved.worker_id == current.worker_id and moved.bundle_version == v2.version
-      end)
+      # The move's audit row is written once the session is on its new pod: waited for itself.
+      eventually(fn -> moved_rows(session) != [] end)
+      assert [moved] = moved_rows(session)
 
-      assert [moved] =
-               Repo.all(
-                 from(a in Audit.Event, where: a.action == "session.moved" and a.subject_id == ^session.id)
-               )
-
+      on_it = Sessions.get(session.id)
+      assert on_it.worker_id == current.worker_id
+      assert on_it.bundle_version == v2.version
       assert moved.actor == ada.subject
 
       assert moved.detail == %{
@@ -431,6 +428,10 @@ defmodule Troupe.Plane.SessionBundleRaiseTest do
   end
 
   defp as(user), do: %{user: user, platform_admin?: false}
+
+  defp moved_rows(session) do
+    Repo.all(from(a in Audit.Event, where: a.action == "session.moved" and a.subject_id == ^session.id))
+  end
 
   # A pod's pushes, tagged with which pod it is, so a test with two tells them apart.
   defp tagged(tag) do
