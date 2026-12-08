@@ -72,6 +72,9 @@ One optional paragraph saying what the release is about.
    `packages/client/src/releaseNotes.data.ts`, and commit both.
 3. Add the release to the table above.
 
+Nothing is set on the release page by hand: the run that publishes the release marks it
+Latest.
+
 `pnpm release-notes:check` is what CI runs, and the client's own suite runs it too: it
 fails, naming the file and the line, on a file that does not parse, an entry under no tag,
 a generated file that is not what the notes say, and a `VERSION` that has no notes.
