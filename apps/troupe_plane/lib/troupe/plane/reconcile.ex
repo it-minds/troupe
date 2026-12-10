@@ -37,8 +37,8 @@ defmodule Troupe.Plane.Reconcile do
 
   import Ecto.Query
 
-  alias Troupe.Plane.{Audit, Ledger, Repo}
   alias Troupe.Plane.Assistant.Client
+  alias Troupe.Plane.{Audit, Ledger, Repo}
   alias Troupe.Plane.Ledger.UsageRecord
 
   require Logger
