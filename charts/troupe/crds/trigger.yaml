@@ -162,6 +162,13 @@ spec:
                   maximum: 100
                   default: 1
                   description: The cap on live runs; a firing over it is recorded as skipped.
+                lifespan:
+                  type: string
+                  enum: [throwaway, normal, persistent]
+                  description: >-
+                    How long its runs' sessions last. Absent, a new trigger's are throwaway
+                    (erased a while after they go quiet, the run's record kept) and an
+                    existing trigger keeps its own; no default here, so that holds.
       additionalPrinterColumns:
         - name: Principal
           type: string

@@ -948,6 +948,8 @@ export interface Trigger {
   /** Whether the people in `notify` are told on their own clients when a run ends; absent from a plane before it. */
   notify_on_end?: boolean;
   concurrency: number | null;
+  /** How long its runs' sessions last (troupe #1536): throwaway for a trigger made since; absent from an older plane, whose runs were normal. */
+  lifespan?: string | null;
   last_fired_at: string | null;
   created_by: string | null;
   updated_at: string | null;
@@ -1138,8 +1140,16 @@ export interface TriggerRun {
   issue?: { number: number; url: string | null; title: string | null } | null;
   /** What its session did on GitHub: its branch, its draft pull request and the CI rounds on it. */
   github?: SessionGitHub | null;
-  /** Why a skipped run started nothing: the cap that said no. Absent from a plane older than the field. */
+  /** Why a skipped run started nothing: the cap that said no; for one that ended, why it ended as it did. Absent from a plane older than the field. */
   reason?: string | null;
+  /** How it ended, from its record (troupe #1536): `done`, `failed`, `stopped` or `interrupted`; null while it runs, absent from an older plane. */
+  outcome?: string | null;
+  ended_at?: string | null;
+  /** The artifact its session last published, and the version. */
+  artifact_id?: string | null;
+  artifact_version?: number | null;
+  /** Whether its session has been erased: the record stays, and a link to the session opens nothing. */
+  session_erased?: boolean;
   reviewed_by: string | null;
   reviewed_at: string | null;
 }

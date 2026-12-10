@@ -29,6 +29,10 @@ import {
   runNowConfirm,
   triggerOfProposal,
   utcWords,
+  runFinishParts,
+  runOutcomeWords,
+  runPublishedWords,
+  runSessionLink,
 } from "../src/index.js";
 import type { OwnTrigger, OwnTriggerRan } from "../src/index.js";
 import { FakeIdp } from "./support/idp.js";
@@ -138,6 +142,16 @@ describe("a trigger of the person's own, the form", () => {
     const edit = { ...ownTriggerFields(mine), prompt: "Only the merged ones." };
     assert.deepEqual(ownTriggerPut(edit, mine), { team: "core", name: "morning", prompt: "Only the merged ones." });
     assert.deepEqual(ownTriggerPut(ownTriggerFields(mine), mine), { team: "core", name: "morning" });
+  });
+
+  it("sends a lifespan only where it is not throwaway, the default, and an edit only where it changed (troupe #1536)", () => {
+    const fields = { ...blankOwnTrigger("dev", "core"), name: "morning", prompt: "Go." };
+    assert.equal(fields.lifespan, "throwaway");
+    assert.equal("lifespan" in ownTriggerPut(fields), false);
+    assert.equal(ownTriggerPut({ ...fields, lifespan: "normal" }).lifespan, "normal");
+    // One from before the field, whose runs were normal, stays normal unless changed.
+    assert.equal(ownTriggerFields(mine).lifespan, "normal");
+    assert.deepEqual(ownTriggerPut({ ...ownTriggerFields(mine), lifespan: "persistent" }, mine), { team: "core", name: "morning", lifespan: "persistent" });
   });
 
   it("asks to be told when a run ends only when ticked, so a plane from before it takes the rest", () => {
@@ -290,5 +304,28 @@ describe("the fake plane's own triggers", () => {
     assert.equal(nextCronRun("0 6 * * 1", new Date("2026-11-28T10:15:30Z")), "2026-11-30T06:00:00Z");
     assert.equal(nextCronRun("*/15 * * * *", new Date("2026-11-28T23:59:00Z")), "2026-11-29T00:00:00Z");
     assert.equal(nextCronRun("0 6 * * 1-5", new Date("2026-11-28T10:00:00Z")), "2026-11-30T06:00:00Z");
+  });
+});
+
+describe("a run's record (troupe #1536)", () => {
+  it("says how a run ended from its record, and how it stands while it runs", () => {
+    assert.equal(runOutcomeWords({ state: "done", outcome: "done", reason: null }), "finished");
+    assert.equal(runOutcomeWords({ state: "failed", outcome: "interrupted", reason: "the pod lost it" }), "interrupted: the pod lost it");
+    assert.equal(runOutcomeWords({ state: "running", outcome: null, reason: null }), "running");
+    assert.equal(runOutcomeWords({ state: "skipped", reason: "a run is going" }), "skipped: a run is going");
+    assert.equal(lastRunWords({ last_run: { fired_at: "2026-11-23T06:00:00Z", state: "done", outcome: "stopped", reason: "its loop was stopped: requested", session_id: null } }), "Last ran Mon 23 Nov, 06:00 UTC: stopped: its loop was stopped: requested");
+  });
+
+  it("greys a link to an erased session, and says what a run published and its finish in order", () => {
+    assert.deepEqual(runSessionLink({ session_id: "s-1", session_erased: true }), { id: "s-1", erased: true });
+    assert.deepEqual(runSessionLink({ session_id: "s-1" }), { id: "s-1", erased: false });
+    assert.equal(runSessionLink({ session_id: null }), null);
+    assert.equal(runPublishedWords({ artifact_id: "art-1", artifact_version: 2 }), "Published art-1, version 2");
+    assert.equal(runPublishedWords({ artifact_id: null }), null);
+    assert.deepEqual(runFinishParts({ finish: { needs: "none", summary: "done", cut: "x" } }), [
+      { part: "summary", text: "done" },
+      { part: "needs", text: "none" },
+    ]);
+    assert.deepEqual(runFinishParts({ finish: null }), []);
   });
 });

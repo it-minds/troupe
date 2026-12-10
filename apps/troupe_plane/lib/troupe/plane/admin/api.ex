@@ -209,6 +209,11 @@ defmodule Troupe.Plane.Admin.API do
     %Argument{name: "subject_id", type: :string, description: "Narrow to one changed thing."},
     %Argument{name: "channel", type: :string, description: "Narrow to one bundle channel."},
     %Argument{name: "trigger", type: :string, description: "Narrow to one trigger's runs."},
+    %Argument{
+      name: "from_session",
+      type: :string,
+      description: "Narrow to the runs of the triggers a yes in one session made, by its id."
+    },
     %Argument{name: "status", type: :string, description: "Narrow to runs of one status."},
     %Argument{name: "origin", type: :string, description: "Narrow to one origin."},
     %Argument{
@@ -515,7 +520,7 @@ defmodule Troupe.Plane.Admin.API do
       type: :string,
       values: ~w(throwaway normal persistent),
       description:
-        "How long its sessions last. normal where absent. throwaway erases a run's session a set time after it goes quiet (the setting throwaway_erase_after_hours), never before somebody has reviewed it; persistent keeps it until it is erased by hand."
+        "How long its runs' sessions last. throwaway where absent on a new trigger, and an existing one keeps its own: throwaway erases a run's session a set time after it goes quiet (the setting throwaway_erase_after_hours), never before somebody has reviewed it, and the run's record stays; normal keeps it as any session; persistent keeps it until it is erased by hand."
     },
     %Argument{
       name: "review",

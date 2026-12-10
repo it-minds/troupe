@@ -2850,6 +2850,7 @@ export class FakePlane {
       case "trigger.own.disable":
       case "trigger.own.enable":
       case "trigger.own.delete":
+      case "trigger.own.runs":
       case "trigger.own.run": {
         if (this.opts.beforeOwnTriggers) return { error: { code: -32601, message: "method_not_found", data: { method } } };
         const admin = this.opts.admin;

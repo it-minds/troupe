@@ -1065,7 +1065,9 @@ defmodule Troupe.Protocol.Schema do
       # theirs made or they put, listed, put, switched off or on, removed, and run now: the
       # plane's, which the clients ask directly. `trigger` is an id, a name or `team/name`, as
       # `trigger.fire` takes it. A put of a name they hold edits it, sending what changes.
-      "trigger.own.list" => %{},
+      # `session_id` narrows the list to the triggers a yes in that session made, and
+      # `trigger.own.runs` lists one trigger's runs from their records, newest first.
+      "trigger.own.list" => %{"session_id" => optional(:string)},
       "trigger.own.put" => %{
         "team" => required(:string),
         "name" => required(:string),
@@ -1075,8 +1077,10 @@ defmodule Troupe.Protocol.Schema do
         "prompt" => optional(:string),
         "budget_micros" => optional(:integer),
         "allow" => optional({:array, :string}),
-        "notify_on_end" => optional(:boolean)
+        "notify_on_end" => optional(:boolean),
+        "lifespan" => optional(:string)
       },
+      "trigger.own.runs" => %{"trigger" => required(:string), "limit" => optional(:integer)},
       "trigger.own.disable" => %{"trigger" => required(:string)},
       "trigger.own.enable" => %{"trigger" => required(:string)},
       "trigger.own.delete" => %{"trigger" => required(:string)},

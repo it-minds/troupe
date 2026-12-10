@@ -12,7 +12,9 @@
 import { useEffect, useState } from "react";
 import type { JSX } from "react";
 import {
+  LIFESPAN_CHOICES,
   OWN_TRIGGER_ACTIONS,
+  RUN_LIFESPAN_WORDS,
   OWN_TRIGGER_RUN,
   autoRules,
   blankOwnTrigger,
@@ -33,7 +35,7 @@ import {
   removeConfirm,
   runNowConfirm,
 } from "@troupe/client";
-import type { OwnTrigger, OwnTriggerAction, OwnTriggerFields, ProfileOffering } from "@troupe/client";
+import type { Lifespan, OwnTrigger, OwnTriggerAction, OwnTriggerFields, ProfileOffering } from "@troupe/client";
 import { useConsole, useLoad } from "../console";
 import type { Load } from "../console";
 import { Empty, Field, Loaded, Region } from "./bits";
@@ -280,6 +282,17 @@ function FormFields({ profiles, editing, put, onCancel }: { profiles: ProfileOff
       <label className="inline">
         <input type="checkbox" checked={fields.tell} onChange={(e) => set({ tell: e.target.checked })} /> Tell me when a run ends: a notification in the desktop app that opens its session
       </label>
+      <Field label="How long a run's session lasts" hint={`${RUN_LIFESPAN_WORDS[fields.lifespan]}.`}>
+        {(p) => (
+          <select {...p} value={fields.lifespan} onChange={(e) => set({ lifespan: e.target.value as Lifespan })}>
+            {LIFESPAN_CHOICES.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
       {problem && <p className="field-error">{problem}</p>}
       {refused && (
         <p className="field-error" role="alert">
@@ -351,7 +364,10 @@ export function YourTriggers(): JSX.Element {
                       <td className="mono">{t.name}</td>
                       <td>{t.team}</td>
                       <td>{ownTriggerState(t)}</td>
-                      <td>{lastRunWords(t)}</td>
+                      <td>
+                        {lastRunWords(t)}
+                        {t.last_run?.session_erased && <span className="muted"> · its session erased, its record kept</span>}
+                      </td>
                       <td>{ownBudgetWords(t)}, as you</td>
                       <td>
                         <OwnTriggerControls trigger={t} onChanged={reload} onEdit={editableOwnTrigger(t) ? () => setForm(t) : null} />
