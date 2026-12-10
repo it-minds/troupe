@@ -32,9 +32,9 @@ defmodule Troupe.Plane.ReleasesTest do
     {:ok, current} =
       Minisign.parse_public_key(File.read!(Path.join(@fixtures, "keys/current.pub")))
 
-    store = ObjectStore.from_env()
-    clear = fn -> ObjectStore.delete_prefix(store, "releases/v#{@version}/") end
-    clear.()
+    # The version is the signed manifest's, so its keys cannot be made unique to the run:
+    # the bucket is, and nothing here clears a prefix another checkout's run holds.
+    store = own_object_bucket_on_exit()
 
     before = Application.get_env(:troupe_plane, :releases, [])
     Application.put_env(:troupe_plane, :releases, keys: [current], req: [plug: &github/1])
@@ -42,10 +42,7 @@ defmodule Troupe.Plane.ReleasesTest do
     start_supervised!({Task.Supervisor, name: Troupe.Plane.Releases.Tasks})
     start_supervised!({Registry, keys: :unique, name: Troupe.Plane.Releases.Copies})
 
-    on_exit(fn ->
-      Application.put_env(:troupe_plane, :releases, before)
-      clear.()
-    end)
+    on_exit(fn -> Application.put_env(:troupe_plane, :releases, before) end)
 
     %{store: store, key: current}
   end
@@ -75,6 +72,24 @@ defmodule Troupe.Plane.ReleasesTest do
 
   defp file(conn, path),
     do: Plug.Conn.send_resp(conn, 200, File.read!(Path.join(@fixtures, path)))
+
+  describe "the run's own store" do
+    test "is a bucket of its own: what another run holds under the release's keys is not seen, nor cleared",
+         context do
+      shared = Application.get_env(:troupe_protocol, :object_store) |> Keyword.put(:bucket, "troupe-sessions")
+      refute context.store.bucket == shared[:bucket]
+      assert ObjectStore.from_env() == context.store
+
+      other = struct!(ObjectStore, shared)
+      key = "releases/v#{@version}/held-by-another-run-#{System.unique_integer([:positive])}"
+      {:ok, _put} = ObjectStore.put(other, key, "theirs")
+      on_exit(fn -> ObjectStore.delete_prefix(other, key) end)
+
+      assert {:ok, []} = ObjectStore.list(context.store, "releases/v#{@version}/")
+      ObjectStore.delete_prefix(context.store, "releases/")
+      assert ObjectStore.exists?(other, key)
+    end
+  end
 
   describe "check" do
     test "takes a manifest the release keys signed, for the version asked for", context do
@@ -125,7 +140,7 @@ defmodule Troupe.Plane.ReleasesTest do
         assert bytes == File.read!(Path.join(@fixtures, release(file)))
       end
 
-      ObjectStore.delete_prefix(context.store, "releases/v#{@version}/")
+      ObjectStore.delete_prefix(context.store, "releases/")
 
       tampered = fn conn ->
         if String.ends_with?(conn.request_path, @artifact),

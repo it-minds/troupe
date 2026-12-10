@@ -952,6 +952,14 @@ defmodule Troupe.Client.Remote do
   def scratch_read(sid, _window, path), do: fs_read(sid, path)
 
   @impl true
+  def scratch_lost(sid, _window) do
+    case Worker.rpc(sid, "scratch.list", %{}) do
+      {:ok, answer} -> {:ok, Troupe.Remote.Translate.lost_documents(answer)}
+      {:error, reason} -> {:error, message(reason)}
+    end
+  end
+
+  @impl true
   def fs_upload(sid, path, content), do: describe(Worker.fs_upload(sid, path, content))
 
   # The pod fetches the artifact's files over its control link, for the person here.

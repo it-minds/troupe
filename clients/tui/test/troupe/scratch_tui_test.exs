@@ -153,9 +153,75 @@ defmodule Troupe.ScratchTUITest do
 
       GenServer.stop(pid, :normal)
     end
+
+    @tag :remote
+    test "marks a document a sleep lost, says so in the pane, and does not read it" do
+      asked = %{"type" => "llm_response", "data" => FakeRemote.said("on it")}
+
+      {remote, url} =
+        start_remote!(
+          sessions: [FakeRemote.session(id: "s-lost", profile: "code", events: [asked])],
+          scratch_lost: ["plan.md"]
+        )
+
+      origin = connect!(remote, url)
+      sid = attach!(origin, "s-lost")
+      eventually(fn -> Client.capability(sid).up? end)
+
+      {pid, screen} = start_tui(sid)
+      eventually(fn -> user_state(pid).model.windows["code-1"] != nil end)
+
+      FakeRemote.emit(remote, "s-lost", "scratch_updated", updated_data(nil, 1, 120))
+
+      FakeRemote.emit(
+        remote,
+        "s-lost",
+        "scratch_updated",
+        updated_data(nil, 1, 90, "table.csv", "csv")
+      )
+
+      eventually(fn -> length(Model.scratch_documents(user_state(pid).model)) == 2 end)
+
+      type(pid, "/scratch")
+      press(pid, "enter")
+      text = screen_text(pid, screen)
+      assert text =~ "Migration plan · plan.md · lost"
+      assert text =~ "Migration plan · table.csv · 90 B · new"
+      assert text =~ "plan.md was lost while the session slept"
+
+      # Enter on the lost one says it and opens nothing; no word of it is asked for.
+      press(pid, "enter")
+      assert user_state(pid).scratch.open == nil
+      assert user_state(pid).scratch.error =~ "plan.md was lost while the session slept"
+      refute read?(remote, "plan.md")
+
+      # The other opens as ever.
+      press(pid, "down")
+      press(pid, "enter")
+      eventually(fn -> user_state(pid).scratch.open != nil end)
+      assert user_state(pid).scratch.open.name == "table.csv"
+      press(pid, "esc")
+      press(pid, "esc")
+
+      # By name, the same.
+      type(pid, "/scratch plan.md")
+      press(pid, "enter")
+      assert user_state(pid).scratch.open == nil
+      assert user_state(pid).scratch.error =~ "plan.md was lost while the session slept"
+      refute read?(remote, "plan.md")
+
+      GenServer.stop(pid, :normal)
+    end
   end
 
   # -- helpers ----------------------------------------------------------------
+
+  defp read?(remote, name),
+    do:
+      Enum.any?(
+        FakeRemote.calls(remote),
+        &match?({"fs.read", %{"path" => "scratch:/" <> ^name}}, &1)
+      )
 
   defp args(content),
     do: %{
