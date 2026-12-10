@@ -5,10 +5,18 @@ defmodule Troupe.Plane.Triggers.Run do
   The stored `state` is only what the plane decided at the moment of firing — `created`
   when a session was made, `skipped` when a cap said no, `failed` when the create itself
   failed. A skipped run says which cap in `reason`, so "why did my label do nothing" is
-  answered on the row and not only in the plane's log. Everything after that is read from the session's status columns
-  rather than written here, because a run that had to be told its session finished would
-  be a second copy of a fact the index already holds; `Triggers.state_of/2` is where the
-  two are combined.
+  answered on the row and not only in the plane's log. While its session lives, what it is
+  doing is read from the session's status columns; `Triggers.state_of/2` is where the two
+  are combined.
+
+  How it ended is the run's own (#1536), because its session is throwaway by default and
+  the sweep erases it: `outcome` in a word (`done`, `failed`, `stopped`, `interrupted`),
+  `reason` where it did not end well, `ended_at`, the artifact it published last and that
+  version (`artifact_id`, `artifact_version`, `published_at`), and `finish`, the parts of
+  the finish its root reported (summary, ran, passed, unverified, needs) where it reported
+  one. Written each time the run's session comes to rest, so a run resumed after a review
+  says how it ended last; every card and row reads them, which is what keeps a run legible
+  once its session is gone.
 
   `event` is what the provider filter let through and is capped at 16 KiB: the issue key
   and its title, never the whole webhook body, so the run is a record and not a channel.
@@ -32,6 +40,14 @@ defmodule Troupe.Plane.Triggers.Run do
   @foreign_key_type :binary_id
 
   @stored_states ~w(created failed skipped)
+
+  # How a run ended: as its root's turn did, `done` or `failed`; `stopped` where its
+  # session was erased or put away before it ended; `interrupted` where the turn was cut
+  # off, by a pod restarting it or by no pod holding its session any more.
+  @outcomes ~w(done failed stopped interrupted)
+
+  # The parts of a delegation's finish, the shape a run's ending is handed back in.
+  @finish_parts ~w(summary ran passed unverified needs)
 
   # How the firing arrived. Seven, closed, and the same seven the durable `trigger_fired`
   # event carries — a run whose source were a free string would be a column nobody could
@@ -64,6 +80,12 @@ defmodule Troupe.Plane.Triggers.Run do
     field(:reason, :string)
     field(:reviewed_by, :string)
     field(:reviewed_at, :utc_datetime_usec)
+    field(:outcome, :string)
+    field(:ended_at, :utc_datetime_usec)
+    field(:artifact_id, :string)
+    field(:artifact_version, :integer)
+    field(:published_at, :utc_datetime_usec)
+    field(:finish, :map)
 
     timestamps(type: :utc_datetime_usec)
   end
@@ -73,6 +95,14 @@ defmodule Troupe.Plane.Triggers.Run do
   @doc "Every way a firing can arrive."
   @spec sources() :: [String.t()]
   def sources, do: @sources
+
+  @doc "Every word a run's outcome may be."
+  @spec outcomes() :: [String.t()]
+  def outcomes, do: @outcomes
+
+  @doc "The parts of a finish a run keeps, in the order they are read."
+  @spec finish_parts() :: [String.t()]
+  def finish_parts, do: @finish_parts
 
   @doc "The sources a caller holding a credential may name for itself at `/rpc`."
   @spec claimable_sources() :: [String.t()]
@@ -94,7 +124,13 @@ defmodule Troupe.Plane.Triggers.Run do
       :state,
       :reason,
       :reviewed_by,
-      :reviewed_at
+      :reviewed_at,
+      :outcome,
+      :ended_at,
+      :artifact_id,
+      :artifact_version,
+      :published_at,
+      :finish
     ])
     |> validate_required([
       :trigger_id,
@@ -106,6 +142,7 @@ defmodule Troupe.Plane.Triggers.Run do
     ])
     |> validate_inclusion(:state, @stored_states)
     |> validate_inclusion(:source, @sources)
+    |> validate_inclusion(:outcome, @outcomes)
     |> unique_constraint(:idempotency_key)
   end
 end

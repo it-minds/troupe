@@ -18,6 +18,9 @@
     "cron": {
       "type": "string"
     },
+    "lifespan": {
+      "type": "string"
+    },
     "name": {
       "type": "string"
     },

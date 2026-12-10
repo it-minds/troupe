@@ -8,6 +8,9 @@
 // session. Metadata only: no administrative method returns what a session said. A run a
 // person is expected to read is marked read from its page, which is what Review is for: a
 // run that ended badly and nobody has read is the state this screen exists to empty.
+// How a run ended, why and what it published come from its record, which outlives its
+// session (#1536): a run's session is throwaway by default, and a link to one the sweep
+// erased is greyed and says so.
 
 import { useState } from "react";
 import type { JSX } from "react";
@@ -16,7 +19,7 @@ import { show, useConsole, useLoad } from "../console";
 import { href } from "../route";
 import { AuditNote, Empty, Field, Fields, Loaded, Preview, Region, Status, count, useChange, when } from "./bits";
 import type { StatusKind } from "./bits";
-import { moneyWords } from "@troupe/client";
+import { moneyWords, runOutcomeWords, runPublishedWords } from "@troupe/client";
 
 const STATE: Record<string, { kind: StatusKind; glyph: string; word: string }> = {
   created: { kind: "waiting", glyph: "◌", word: "starting" },
@@ -37,6 +40,19 @@ function RunState({ run }: { run: TriggerRun }): JSX.Element {
       {st.word}
     </Status>
   );
+}
+
+/** A run's session: a link, greyed and saying erased where the sweep erased it, its record kept. */
+function SessionCell({ run }: { run: TriggerRun }): JSX.Element {
+  if (!run.session_id) return <>none: it did not start one</>;
+  if (run.session_erased) {
+    return (
+      <span className="muted" aria-disabled="true" title="Its session was erased; the run's record stays">
+        <span className="mono">{run.session_id}</span> · erased
+      </span>
+    );
+  }
+  return <a href={href({ page: "sessions", path: [run.session_id] })}>{run.session_id}</a>;
 }
 
 /** Whether a person still has to read it: it ended and nobody has. */
@@ -228,11 +244,13 @@ export function RunPage({ id }: { id: string }): JSX.Element {
                   ["Fired", `${when(r.fired_at)}${r.source ? `, by ${r.source}` : ""}${r.fired_by ? ` (${r.fired_by})` : ""}`],
                   ["Revision", r.revision ? `${r.revision}${r.revision_hash ? ` · ${r.revision_hash}` : ""}` : "—"],
                   // A skipped run says which cap said no; one that ran, why it ended.
-                  [r.state === "skipped" ? "Why it was skipped" : "Why it ended", show(r.state === "skipped" ? (r.reason ?? null) : (r.failed_reason ?? r.done_reason))],
+                  [r.state === "skipped" ? "Why it was skipped" : "Why it ended", show(r.state === "skipped" || r.outcome ? (r.reason ?? null) : (r.failed_reason ?? r.done_reason))],
+                  ...(r.outcome ? ([["How it ended", `${runOutcomeWords(r)}${r.ended_at ? `, ${when(r.ended_at)}` : ""}`]] as Array<[string, string]>) : []),
+                  ["Published", runPublishedWords(r) ?? "nothing"],
                   ["Waiting on", r.pending_approvals || r.pending_questions ? `${count(r.pending_approvals ?? 0, "approval")}, ${count(r.pending_questions ?? 0, "question")}` : "nothing"],
                   ["Repository", <span className="mono">{show(r.repository)}</span>],
                   ["Issue", r.issue ? <span><Issue run={r} /> {r.issue.title ?? ""}</span> : "—"],
-                  ["Session", r.session_id ? <a href={href({ page: "sessions", path: [r.session_id] })}>{r.session_id}</a> : "none: it did not start one"],
+                  ["Session", <SessionCell run={r} />],
                   ["Spent", moneyWords(r.cost_micros)],
                   ["Read", r.reviewed_by ? `by ${r.reviewed_by}, ${when(r.reviewed_at)}` : unread(r) ? "not yet" : "—"],
                 ]}

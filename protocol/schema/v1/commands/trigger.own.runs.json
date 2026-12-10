@@ -1,0 +1,18 @@
+{
+  "$id": "https://troupe.dev/schema/v1/commands/trigger.own.runs.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "limit": {
+      "type": "integer"
+    },
+    "trigger": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "trigger"
+  ],
+  "title": "trigger.own.runs",
+  "type": "object"
+}

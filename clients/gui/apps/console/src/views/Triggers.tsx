@@ -41,8 +41,8 @@
 
 import { useState } from "react";
 import type { JSX } from "react";
-import { ownByLine } from "@troupe/client";
-import type { AdminTeam, SignatureSet, Trigger, TriggerCopied, TriggerCopyState, TriggerFired, TriggerKey, TriggerPut, TriggerRepository, TriggerResource, TriggerSignature } from "@troupe/client";
+import { LIFESPAN_CHOICES, RUN_LIFESPAN_WORDS, lifespanOf, ownByLine } from "@troupe/client";
+import type { AdminTeam, Lifespan, SignatureSet, Trigger, TriggerCopied, TriggerCopyState, TriggerFired, TriggerKey, TriggerPut, TriggerRepository, TriggerResource, TriggerSignature } from "@troupe/client";
 import { go, href } from "../route";
 import { recorded, show, useConsole, useLoad } from "../console";
 import { AuditNote, DetailList, Empty, Field, Fields, GitopsProblem, Loaded, Locked, Preview, Region, SecretOnce, Status, linesOf, triggersHeld, useChange, when } from "./bits";
@@ -601,6 +601,7 @@ export function TriggerPage({ team, name }: { team: string; name: string }): JSX
                   ["Its sessions are seen by", t.visibility === "private" ? "the principal alone" : `${team}`],
                   ["A person reads each run", t.review === "none" || t.review === false ? "not expected" : "expected"],
                   ["Runs at once, at most", show(t.concurrency ?? 1)],
+                  ["A run's session lasts", RUN_LIFESPAN_WORDS[lifespanOf(t.lifespan)]],
                   ["Spends, per run", Object.keys(terms).length ? Object.entries(terms).map(([k, v]) => `${k}: ${show(v)}`).join(", ") : "the defaults"],
                   ["Collaborators on each run", notifyList.length ? notifyList.join(", ") : "none"],
                   ["Its outcome is posted to", <span className="mono">{show(t.notify_url)}</span>],
@@ -863,6 +864,8 @@ interface TriggerFields {
   visibility: string;
   review: string;
   concurrency: string;
+  /** How long each run's session lasts: throwaway for a new trigger. */
+  lifespan: Lifespan;
   notifyUrl: string;
   /** Whether the collaborators on each run are told on their own clients when it ends. */
   tell: boolean;
@@ -892,6 +895,7 @@ function fieldsOf(t: Trigger | null): TriggerFields {
     visibility: t?.visibility ?? "team",
     review: t?.review === "none" || t?.review === false ? "none" : "required",
     concurrency: String(t?.concurrency ?? 1),
+    lifespan: t ? lifespanOf(t.lifespan) : "throwaway",
     notifyUrl: t?.notify_url ?? "",
     tell: t?.notify_on_end ?? false,
     scheme: t?.signature?.scheme ?? "",
@@ -932,6 +936,7 @@ function valuesOf(f: TriggerFields): Record<string, unknown> {
     visibility: f.visibility,
     review: f.review,
     concurrency: /^\d+$/.test(f.concurrency.trim()) ? Number(f.concurrency.trim()) : f.concurrency,
+    lifespan: f.lifespan,
     notify_url: f.notifyUrl.trim() || null,
     notify_on_end: f.tell,
     // A signature is a plain webhook's; on any other the plane drops one with the source.
@@ -1173,6 +1178,17 @@ function TriggerForm({
       </Field>
       <Field label="Runs at once, at most" hint="1 to 100. A firing over it is recorded as skipped.">
         {(p) => <input {...p} value={f.concurrency} onChange={(e) => set({ concurrency: e.target.value })} inputMode="numeric" />}
+      </Field>
+      <Field label="How long a run's session lasts" hint={`${RUN_LIFESPAN_WORDS[f.lifespan]}.`}>
+        {(p) => (
+          <select {...p} value={f.lifespan} onChange={(e) => set({ lifespan: e.target.value as Lifespan })}>
+            {LIFESPAN_CHOICES.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label.toLowerCase()}
+              </option>
+            ))}
+          </select>
+        )}
       </Field>
       <Field label="Its outcome is posted to" hint="An absolute http or https address told when a run ends, on a host the egress policy allows. Optional.">
         {(p) => <input {...p} value={f.notifyUrl} onChange={(e) => set({ notifyUrl: e.target.value })} autoComplete="off" spellCheck={false} />}

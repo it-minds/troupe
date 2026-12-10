@@ -492,6 +492,9 @@ defmodule Troupe.Plane.Control.Connection do
       {:ok, _count} ->
         # Sensitive from now on, where the pod says so: written once and audited.
         :ok = Sessions.Sensitive.reported(params["session_id"], params)
+        # A run's root's finish, which a pod reports only for a trigger's run: kept on the
+        # run's record, which outlives the session.
+        :ok = Triggers.record_finish(params["session_id"], params["finish"])
         announce(params)
         at_rest(params, state)
         {:ok, %{"ok" => true}, state}
@@ -504,10 +507,14 @@ defmodule Troupe.Plane.Control.Connection do
   # Lifecycle, not content: a session waited for its person, ended a turn or stopped a
   # loop, as the pod saw it logged. The plane records a delivery for its person here and
   # tries it off this process (`Notifications.Events`); a report from a fenced pod is
-  # dropped.
+  # dropped. A turn or a loop that ended is a trigger's run ending, which its record says.
   defp dispatch("session.lifecycle", params, state) do
     case Notifications.Events.session(params) do
-      :ok -> {:ok, %{"ok" => true}, state}
+      :ok ->
+        :ok = run_ended(params)
+
+        {:ok, %{"ok" => true}, state}
+
       {:error, :stale_epoch} -> {:error, Error.new(:conflict, %{reason: "stale epoch"}), state}
       {:error, reason} -> {:error, Error.new(:invalid_params, %{reason: inspect(reason)}), state}
     end
@@ -1093,6 +1100,15 @@ defmodule Troupe.Plane.Control.Connection do
   defp dispatch(method, _params, state) do
     {:error, Error.new(:method_not_found, %{method: method}), state}
   end
+
+  # A turn or a loop the root ended is the end of a trigger's run, where the session is one.
+  defp run_ended(%{"event" => "turn_ended", "session_id" => id} = params),
+    do: Triggers.turn_ended(id, params["reason"])
+
+  defp run_ended(%{"event" => "loop_stopped", "session_id" => id} = params),
+    do: Triggers.loop_stopped(id, params["reason"])
+
+  defp run_ended(_params), do: :ok
 
   # A trigger's run has ended, so whoever asked to be told is told. Off this process and
   # unsupervised on purpose: a pod reporting that a session finished must not wait on

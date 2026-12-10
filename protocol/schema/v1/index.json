@@ -160,6 +160,7 @@
     "commands/trigger.own.list.json",
     "commands/trigger.own.put.json",
     "commands/trigger.own.run.json",
+    "commands/trigger.own.runs.json",
     "commands/turn.cancel.json",
     "commands/unsubscribe.json",
     "commands/view.call.json",

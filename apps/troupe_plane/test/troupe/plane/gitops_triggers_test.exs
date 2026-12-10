@@ -208,6 +208,33 @@ defmodule Troupe.Plane.GitopsTriggersTest do
       assert trigger.agent == nil
     end
 
+    test "a lifespan the manifest leaves out is throwaway for a new trigger and leaves an existing one's",
+         context do
+      flux(manifest("engineering.nightly-digest"))
+      pass()
+      assert Triggers.get(context.team, "nightly-digest").lifespan == "throwaway"
+
+      # A trigger from before the field was read, whose runs were normal.
+      {1, _} =
+        Repo.update_all(
+          from(t in Troupe.Plane.Triggers.Trigger, where: t.name == "nightly-digest"),
+          set: [lifespan: "normal"]
+        )
+
+      flux(manifest("engineering.nightly-digest", %{"enabled" => false}))
+      assert %{"engineering.nightly-digest" => %{state: :changed}} = pass()
+      assert Triggers.get(context.team, "nightly-digest").lifespan == "normal"
+
+      flux(manifest("engineering.nightly-digest", %{"lifespan" => "persistent"}))
+      assert %{"engineering.nightly-digest" => %{state: :changed}} = pass()
+      trigger = Triggers.get(context.team, "nightly-digest")
+      assert trigger.lifespan == "persistent"
+      assert GitopsTriggers.manifest(Repo.preload(trigger, :team))["spec"]["lifespan"] == "persistent"
+
+      flux(manifest("engineering.nightly-digest", %{"lifespan" => "forever"}))
+      assert %{"engineering.nightly-digest" => %{state: :refused, problem: "refused"}} = pass()
+    end
+
     test "a pass over nothing new changes nothing and records nothing" do
       flux(manifest("engineering.nightly-digest"))
       pass()
@@ -601,7 +628,9 @@ defmodule Troupe.Plane.GitopsTriggersTest do
                  "visibility" => "team",
                  "review" => "required",
                  "notifyUrl" => "https://hooks.example.test/troupe",
-                 "concurrency" => 1
+                 "concurrency" => 1,
+                 # Always named, so a repository says how long its runs last.
+                 "lifespan" => "throwaway"
                }
              }
 

@@ -62,7 +62,7 @@ defmodule Troupe.Plane.Artifacts do
   import Ecto.Query
 
   alias Troupe.ObjectStore
-  alias Troupe.Plane.{Admin, Audit, Identity, Repo, Settings}
+  alias Troupe.Plane.{Admin, Audit, Identity, Repo, Settings, Triggers}
   alias Troupe.Plane.Artifacts.{Artifact, Blocked, Comments, Keeps, Markdown, People, Previews}
   alias Troupe.Plane.Artifacts.{Retention, Shares, States, Teams, Uploads, Version}
   alias Troupe.Plane.Identity.User
@@ -192,6 +192,7 @@ defmodule Troupe.Plane.Artifacts do
         admin?: admin?
       })
       |> uploaded(params)
+      |> run_published(opts[:session])
     end
   end
 
@@ -237,6 +238,7 @@ defmodule Troupe.Plane.Artifacts do
         admin?: admin?
       })
       |> uploaded(params)
+      |> run_published(opts[:session])
     end
   end
 
@@ -247,6 +249,15 @@ defmodule Troupe.Plane.Artifacts do
   end
 
   defp uploaded(result, _params), do: result
+
+  # A version a trigger's run published is what its run's record says it published, which
+  # a card shows after the run's session is gone.
+  defp run_published({:ok, %{"id" => id, "version" => n}} = done, %Session{id: session_id}) do
+    :ok = Triggers.published(session_id, id, n)
+    done
+  end
+
+  defp run_published(result, _session), do: result
 
   @doc """
   Republish version `n`'s files as the next version, with the note "rolled back to v<n>":

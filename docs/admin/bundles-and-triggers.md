@@ -233,7 +233,7 @@ repository holds the triggers' definitions as well ([triggers-from-a-repository.
 | `prompt_template` | ≤ 64 KiB, with `{{event.issue.key}}`, `{{trigger.name}}`, `{{run.fired_at}}` placeholders; a missing path renders empty, nothing is escaped | `""` |
 | `terms` | §3 | `{}` |
 | `visibility` | `private` or `team` | `team` |
-| `lifespan` | how long each run's session lasts: `throwaway` (erased a set time after it goes quiet, never before it is reviewed), `normal` or `persistent` ([How long a session lasts](../user/sessions.md#how-long-a-session-lasts)); a trigger from a repository has no such field yet, and its runs are normal | `normal` |
+| `lifespan` | how long each run's session lasts: `throwaway` (erased a set time after it goes quiet, never before it is reviewed; the run's record, its audit and its spend stay), `normal` or `persistent` ([How long a session lasts](../user/sessions.md#how-long-a-session-lasts)); a trigger made before 0.62 keeps the lifespan it had, `normal` | `throwaway` |
 | `review` | `required`: each run waits in the review queue (`admin.runs.list`, `sessions.list` with `needs_review`, the console's count) until somebody reviews it, and a throwaway run is not erased before then. `none`: its runs are never in the queue and a throwaway one is erased when its window has passed; the notification to `notify` is unchanged. Written into each run's origin when it starts, so a run that began before the setting was carried stays queued | `required` |
 | `notify` | subjects granted `collaborator` on every run's session; with `notify_on_end: true` (default `false`) each person among them is also told on their own clients when a run ends, done or failed (`trigger.run_ended` on their watch, PROTOCOL.md §7): a desktop notification that opens the session, never its content. Each of them may turn that off for themselves (Notifications in the desktop app, `me.notifications.set`), which changes nothing for the others | `[]` |
 | `notify_url` | an absolute `http` or `https` URL posted the run's outcome when it ends, never its content, held to [the address and egress rules](security.md#what-it-never-does) | none |
@@ -366,5 +366,16 @@ A session whose origin is a trigger or A2A and that nobody has marked reviewed i
 review queue (`needs_review` on `sessions.list` and `admin.sessions.list`);
 `session.review` clears it, audited. A person's own sessions are never in it. A throwaway run (a
 trigger's `lifespan`) is not erased while it is in the queue: the plane's sweep takes it only
-once somebody has reviewed it. What a budget does to a run, its ceilings, periods, reservation
+once somebody has reviewed it.
+
+A run keeps a record of its own, which outlives its session: how it ended in a word
+(`done`, `failed`, `stopped`, `interrupted`), the reason in a sentence where it did not end
+well, when, and the artifact it published last with its version. The console's Runs screen
+and a person's own triggers read it, so a run reads the same after the sweep has erased its
+session, and a link to that session says *erased*. A run whose session no pod holds while it
+was working is ended by the plane, `interrupted`, within a couple of minutes. The finish its
+agent reported, where it reported one, is kept for the trigger's owner alone and handed to
+the session the trigger came from when they continue there; never for a sensitive session.
+
+What a budget does to a run, its ceilings, periods, reservation
 and what happens at a cap, is in [budgets.md](budgets.md).

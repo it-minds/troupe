@@ -184,6 +184,23 @@ plane.seedOwnTrigger("alice@example.com", {
   name: "rerun-licence-audit",
   team: "core",
   last_run: { fired_at: new Date(Date.now() - 2 * 86_400_000).toISOString().replace(/\.\d+Z$/, "Z"), state: "done", session_id: stopped.id },
+  // Its runs from their records (#1536): one whose session the sweep erased, read the same, and
+  // one a lost pod interrupted.
+  runs: [
+    {
+      id: "run-licence-2",
+      fired_at: new Date(Date.now() - 2 * 86_400_000).toISOString().replace(/\.\d+Z$/, "Z"),
+      state: "done",
+      outcome: "done",
+      session_id: "s-erased-run",
+      session_erased: true,
+      artifact_id: "art-licence-audit",
+      artifact_version: 3,
+      finish: { summary: "the licence audit is rebuilt", ran: "licences.exs over the lockfiles", passed: "every package has a licence", unverified: "the vendored fonts", needs: "none" },
+      note: "A run of the trigger rerun-licence-audit ended done.\nIt published the artifact art-licence-audit, version 3.\n\nsummary: the licence audit is rebuilt",
+    },
+    { id: "run-licence-1", fired_at: new Date(Date.now() - 9 * 86_400_000).toISOString().replace(/\.\d+Z$/, "Z"), state: "failed", outcome: "interrupted", reason: "no pod held its session before the run ended: the pod lost it", session_id: stopped.id, session_erased: false, finish: null, note: "A run of the trigger rerun-licence-audit ended interrupted." },
+  ],
 });
 plane.ownTriggersGitops = Boolean(process.env["OWN_TRIGGERS_GITOPS"]);
 // RUNS=10: every ten seconds a run of a trigger that names Alice ends, done and failed by

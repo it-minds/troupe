@@ -96,6 +96,96 @@ defmodule Troupe.Plane.OwnTriggersTest do
     end
   end
 
+  describe "a trigger's runs and the session it came from (#1536)" do
+    test "the session lists the triggers a yes in it made, and only those", %{ada: ada, team: team} do
+      other = own_trigger(team, ada, "daily")
+
+      assert {:ok, %{"triggers" => [row]}} =
+               call("trigger.own.list", %{"session_id" => "s-weekly"}, ada)
+
+      assert row["name"] == "weekly"
+      assert row["session_id"] == "s-weekly"
+      assert row["lifespan"] == "throwaway"
+
+      assert {:ok, %{"triggers" => [%{"name" => "daily"}]}} =
+               call("trigger.own.list", %{"session_id" => "s-#{other.name}"}, ada)
+
+      assert {:ok, %{"triggers" => []}} = call("trigger.own.list", %{"session_id" => "s-none"}, ada)
+      assert {:ok, %{"triggers" => [_, _]}} = call("trigger.own.list", %{}, ada)
+    end
+
+    test "lists a trigger's runs newest first from their records, an erased session's as it ended",
+         %{ada: ada, bea: bea, team: team, own: own} do
+      {:ok, revision} = Triggers.revise(own)
+      erased = session_row!(team, "s-run-1", "erased")
+      _awake = session_row!(team, "s-run-2", "dormant")
+
+      first =
+        Repo.insert!(%Run{
+          trigger_id: own.id,
+          revision_id: revision.id,
+          idempotency_key: "k-1",
+          source: "schedule",
+          state: "created",
+          session_id: erased.id,
+          fired_by: "scheduler",
+          fired_at: ~U[2026-12-01 06:00:00.000000Z],
+          outcome: "failed",
+          reason: "the harness stopped its turn after its tools failed too often in a row",
+          ended_at: ~U[2026-12-01 06:04:00.000000Z]
+        })
+
+      Repo.insert!(%Run{
+        trigger_id: own.id,
+        revision_id: revision.id,
+        idempotency_key: "k-2",
+        source: "manual",
+        state: "created",
+        session_id: "s-run-2",
+        fired_by: ada.subject,
+        fired_at: ~U[2026-12-08 06:00:00.000000Z],
+        outcome: "done",
+        ended_at: ~U[2026-12-08 06:03:00.000000Z],
+        artifact_id: "art-weekly",
+        artifact_version: 4,
+        published_at: ~U[2026-12-08 06:02:00.000000Z],
+        finish: %{
+          "summary" => "the report is rebuilt",
+          "ran" => "the build",
+          "passed" => "the page renders",
+          "unverified" => "none",
+          "needs" => "none"
+        }
+      })
+
+      assert {:ok, %{"runs" => [newest, oldest], "made_from_session" => "s-weekly"}} =
+               call("trigger.own.runs", %{"trigger" => "eng/weekly"}, ada)
+
+      assert newest["state"] == "done"
+      assert newest["outcome"] == "done"
+      assert newest["artifact_id"] == "art-weekly"
+      assert newest["artifact_version"] == 4
+      assert newest["session_erased"] == false
+      assert newest["finish"]["summary"] == "the report is rebuilt"
+      assert newest["note"] =~ "It published the artifact art-weekly, version 4."
+      assert newest["note"] =~ "summary: the report is rebuilt"
+
+      # The session is gone, and the run reads as it ended, from its record.
+      assert oldest["id"] == first.id
+      assert oldest["state"] == "failed"
+      assert oldest["outcome"] == "failed"
+      assert oldest["session_erased"] == true
+      assert oldest["reason"] =~ "tools failed too often"
+      assert oldest["note"] =~ "ended failed: the harness stopped its turn"
+      assert oldest["note"] =~ "needs: none"
+
+      assert {:ok, %{"runs" => [_]}} =
+               call("trigger.own.runs", %{"trigger" => "eng/weekly", "limit" => 1}, ada)
+
+      assert {:error, %{message: "forbidden"}} = call("trigger.own.runs", %{"trigger" => "eng/weekly"}, bea)
+    end
+  end
+
   describe "trigger.own.put" do
     test "makes the person's own principal and the trigger under a yes's rules", %{team: team} do
       cy = person("cy@example.test", ["eng"])
@@ -121,7 +211,9 @@ defmodule Troupe.Plane.OwnTriggersTest do
       assert trigger.notify == [cy.subject]
       assert trigger.concurrency == 1
       assert trigger.visibility == "team"
-      assert trigger.lifespan == "normal"
+      # A run's session is temporary unless the person keeps it (#1536).
+      assert trigger.lifespan == "throwaway"
+      assert row["lifespan"] == "throwaway"
       assert trigger.enabled
 
       assert trigger.terms == %{
@@ -142,6 +234,38 @@ defmodule Troupe.Plane.OwnTriggersTest do
       assert {:ok, %{"triggers" => [listed]}} = call("trigger.own.list", %{}, cy)
       assert listed["kind"] == "own"
       assert listed["prompt"] == "Summarise yesterday's pull requests."
+    end
+
+    test "keeps its runs' sessions where the person asks, on a put and on a rerun a yes made", %{
+      ada: ada,
+      bea: bea,
+      team: team,
+      own: own
+    } do
+      assert {:ok, %{"trigger" => %{"lifespan" => "normal"}}} =
+               call("trigger.own.put", put_params(%{"lifespan" => "normal"}), bea)
+
+      assert Triggers.get(team, "morning-prs").lifespan == "normal"
+
+      assert {:error, %{message: "invalid_params", data: %{field: "lifespan"}}} =
+               call("trigger.own.put", put_params(%{"name" => "other", "lifespan" => "forever"}), bea)
+
+      # A rerun is not edited by a put, but how long its runs last is the person's to say.
+      assert {:ok, %{"created" => false, "trigger" => row}} =
+               call("trigger.own.put", %{"team" => "eng", "name" => "weekly", "lifespan" => "persistent"}, ada)
+
+      assert row["kind"] == "rerun"
+      assert row["lifespan"] == "persistent"
+      kept = Triggers.get(team, "weekly")
+      assert kept.lifespan == "persistent"
+      assert kept.prompt_template == own.prompt_template
+      assert [put] = audited("trigger.put", "eng/weekly")
+      assert put.actor == ada.subject
+      assert put.detail["lifespan"]
+
+      # Nobody else's.
+      assert {:error, %{message: "forbidden"}} =
+               call("trigger.own.put", %{"team" => "eng", "name" => "weekly", "lifespan" => "normal"}, bea)
     end
 
     test "a rerun a yes made lists as one, without the put's fields", %{ada: ada} do
@@ -717,6 +841,19 @@ defmodule Troupe.Plane.OwnTriggersTest do
     ])
 
     trigger
+  end
+
+  # A session's row as the plane keeps it, in `state`, with nothing else of it here.
+  defp session_row!(team, id, state) do
+    Repo.insert!(%Sessions.Session{
+      id: id,
+      owner_subject: "svc:eng/own-ada-example-test",
+      team_id: team.id,
+      profile: "dev",
+      kind: "team",
+      state: state,
+      origin: %{"kind" => "trigger"}
+    })
   end
 
   defp put_params(overrides \\ %{}) do
