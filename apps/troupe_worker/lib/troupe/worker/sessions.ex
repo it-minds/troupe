@@ -66,6 +66,11 @@ defmodule Troupe.Worker.Sessions do
   # a process that is on its way out. And a manager that was already dying when this
   # caller found it in the registry is not an error — it is a race with a session going
   # dormant, and the right answer is to start a new one.
+  #
+  # A manager that went after it put the tree back leaves that tree running, and the second
+  # attempt's manager takes it up again, as an activation takes up a tree it finds. Where that
+  # one went too, nobody will: the tree is stopped, so no agent runs on with nothing to
+  # seal what it writes.
   defp await(pid, opts, retry?) do
     reference = Process.monitor(pid)
 
@@ -83,10 +88,18 @@ defmodule Troupe.Worker.Sessions do
       :exit, reason ->
         Process.demonitor(reference, [:flush])
 
-        if retry? do
-          do_activate(opts, false)
-        else
-          {:error, {:activation_failed, reason}}
+        session_id = Keyword.fetch!(opts, :session_id)
+
+        cond do
+          retry? ->
+            do_activate(opts, false)
+
+          whereis(session_id) == nil ->
+            Manager.stop_tree(session_id)
+            {:error, {:activation_failed, reason}}
+
+          true ->
+            {:error, {:activation_failed, reason}}
         end
     end
   end
