@@ -29,9 +29,9 @@ defmodule Troupe.Plane.Feedback do
   import Ecto.Query
 
   alias Troupe.Plane.Feedback.Entry
+  alias Troupe.Plane.{Identity, Repo, Sessions, Settings}
   alias Troupe.Plane.Identity.{Team, User}
   alias Troupe.Plane.Notifications.Deliveries
-  alias Troupe.Plane.{Identity, Repo, Sessions, Settings}
   alias Troupe.Plane.Sessions.Session
   alias Troupe.Protocol.{Error, Text}
 
