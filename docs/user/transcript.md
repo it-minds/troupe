@@ -154,7 +154,10 @@ ask it to "answer here" to keep a long answer in the chat.
 - **Where it is.** A document is the session's own, beside its log in the state directory,
   never in your working directory: there is nothing to commit or clean up. Erasing the
   session erases its documents, a private session's stay on your machine with its log, and
-  a fork has the ones its history shows. Your own program reads one as `scratch:/<name>`
+  a fork has the ones its history shows. A session that sleeps and wakes, on the same pod or
+  another, has its documents back as they were last written; one that cannot be
+  brought back is listed as lost, and the agent shows it again when you ask. Your own
+  program reads one as `scratch:/<name>`
   (`scratch.list` and `fs.read` in [PROTOCOL.md](../../PROTOCOL.md)).
 - **Limits.** 256 KiB a document (`scratch_max_bytes`) and 50 documents a session
   (`scratch_max_documents`). Past either, `show` and `patch` refuse and say so, and the
