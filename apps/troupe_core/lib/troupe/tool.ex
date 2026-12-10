@@ -205,6 +205,8 @@ defmodule Troupe.Tool.Result do
   def describe({:not_allowed, tool}),
     do: "The tool #{tool} is not available in the current profile."
 
+  def describe({:not_in_agent, agent, tool}), do: "The agent #{agent} has no tool #{tool}."
+
   def describe({:denied, tool}), do: "Permission to run #{tool} was denied by the user."
 
   # A publication's no with the person's word back, as a delegation's reaches its agent.

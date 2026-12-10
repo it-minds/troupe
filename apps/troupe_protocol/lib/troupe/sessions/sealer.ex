@@ -237,6 +237,25 @@ defmodule Troupe.Sessions.Sealer do
     :ok
   end
 
+  # A crash report prints the state and the last message, and both can hold a session's
+  # data key: the context's, and a re-key's new one. Neither is printed, here for a
+  # formatter that does not inspect, and by the context's own `Inspect` where one does.
+  @impl GenServer
+  def format_status(status) do
+    status
+    |> Map.replace_lazy(:state, fn
+      %__MODULE__{context: %Context{} = context} = state ->
+        %{state | context: Context.redacted(context)}
+
+      state ->
+        state
+    end)
+    |> Map.replace_lazy(:message, fn
+      {:rekey, _key, version} -> {:rekey, :redacted, version}
+      message -> message
+    end)
+  end
+
   # The durable events after `sealed_through`, oldest first from the host, held newest
   # first like everything else pending.
   defp backfill(read, sealed_through) do

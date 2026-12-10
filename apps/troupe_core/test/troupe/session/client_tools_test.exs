@@ -188,7 +188,7 @@ defmodule Troupe.Session.ClientToolsTest do
       ctx = ctx(session.id)
 
       assert {:reject, rejected} = Tools.authorize("client.notes.search", narrow, ctx)
-      assert rejected.content =~ "not available"
+      assert rejected.content == "The agent narrow has no tool client.notes.search."
 
       open = %Definition{name: "open", mode: :primary, prompt: "", tools: :all}
       assert {:run, tool, :task} = Tools.authorize("client.notes.search", open, ctx)
