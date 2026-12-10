@@ -1,0 +1,31 @@
+{
+  "$id": "https://troupe.dev/schema/v1/commands/me.feedback.send.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "facts": {
+      "type": "object"
+    },
+    "kind": {
+      "type": "string"
+    },
+    "seq": {
+      "type": "integer"
+    },
+    "session_id": {
+      "type": "string"
+    },
+    "team": {
+      "type": "string"
+    },
+    "text": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "kind",
+    "text"
+  ],
+  "title": "me.feedback.send",
+  "type": "object"
+}

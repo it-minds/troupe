@@ -19,7 +19,7 @@ defmodule Troupe.Plane.NotificationsTest do
 
   @endpoint Troupe.Plane.Web.Endpoint
 
-  @events ~w(waiting turn_ended loop_stopped run_ended run_failed)
+  @events ~w(waiting turn_ended loop_stopped run_ended run_failed feedback)
 
   setup do
     team_with_grant("engineering", "dev", name: "engineering")

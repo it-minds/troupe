@@ -173,28 +173,28 @@ export function notificationWanted(event: NotifyEvent, origin: NotifyOrigin): bo
   return wantsNotification(origin !== "local" && planeChoices ? planeChoices : localChoices(), event);
 }
 
-function say(sessionId: string, key: string, body: string, event: NotifyEvent, origin: NotifyOrigin): void {
+function say(sessionId: string, key: string, body: string, event: NotifyEvent, origin: NotifyOrigin, title?: string): void {
   if (said.has(key)) return;
   said.add(key);
   if (!notificationsOn() || !notificationWanted(event, origin) || permission !== "granted") return;
   const b = backend();
   if (!b) return;
-  b.send(titles.get(sessionId) ?? sessionId, body, sessionId);
+  b.send(title ?? titles.get(sessionId) ?? sessionId, body, sessionId);
   if (!focused()) unanswered = { sessionId, at: Date.now() };
 }
 
-/** A notification was clicked: the window to the front, and its session open. */
+/** A notification was clicked: the window to the front, and its session open, where it names one. */
 function answered(sessionId: string): void {
   unanswered = null;
   globalThis.focus?.();
-  opener?.(sessionId);
+  if (sessionId) opener?.(sessionId);
 }
 
 /** The window came to the front: soon enough after a notification, that is its answer. */
 function cameBack(): void {
   const last = unanswered;
   unanswered = null;
-  if (last && Date.now() - last.at <= ANSWER_MS) opener?.(last.sessionId);
+  if (last && last.sessionId && Date.now() - last.at <= ANSWER_MS) opener?.(last.sessionId);
 }
 
 // -- the ways news arrives ------------------------------------------------------------
@@ -285,9 +285,15 @@ export function noticeRunEnded(e: RunEnded): void {
 /**
  * One of the plane's own sessions waited for the person, ended a turn or stopped a loop, as
  * the plane tells it on their watch. Said once per occurrence, as the plane keys it, and not
- * while that session is on screen and the window in front, where it is seen.
+ * while that session is on screen and the window in front, where it is seen. Feedback the
+ * person sent, raised or closed, is titled as such, never as a session's, and said whatever
+ * is on screen, since no session shows it.
  */
 export function noticePlaneEvent(e: PlaneEvent): void {
+  if (e.event === "feedback") {
+    say(e.session_id, e.id, planeEventWords(e), e.event, "pod", planeEventTitle(e));
+    return;
+  }
   if (e.session_id === onScreenNow && focused()) return;
   // Titled as the list titles the session; one not listed here yet, by its team.
   if (!titles.has(e.session_id)) titles.set(e.session_id, planeEventTitle(e));

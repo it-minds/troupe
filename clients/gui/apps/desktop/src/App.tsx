@@ -14,7 +14,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { JSX } from "react";
 import { PlaneOwn, appLink, awaitingYou, onThisComputer, planeAddress } from "@troupe/client";
 import type { AuthSession, FleetRow, OwnPlane, SessionKind } from "@troupe/client";
-import { useAdmin, useArchived, useDaemon, useFleet, useLifespans, useMarks, useOwnTriggerSource } from "./hooks";
+import { useAdmin, useArchived, useDaemon, useFeedback, useFleet, useLifespans, useMarks, useOwnTriggerSource } from "./hooks";
 import { useUpdates } from "./updates";
 import { DraftContext } from "./draft";
 import { UpdateBanner } from "./views/Update";
@@ -50,6 +50,7 @@ import { OwnTriggers } from "./views/OwnTriggers";
 import { Sessions } from "./views/Sessions";
 import { Session } from "./views/Session";
 import { Opened } from "./views/Invites";
+import { SendFeedback } from "./views/SendFeedback";
 import { ProfilePage, Profiles } from "./views/Profiles";
 import { newSession, SignIn } from "./views/SignIn";
 import { StartSession } from "./views/StartSession";
@@ -278,6 +279,8 @@ export function App(): JSX.Element {
   const archived = useArchived(store, planeAuth, daemon.client);
   const marks = useMarks(store, planeAuth, daemon.client);
   const lifespans = useLifespans(planeAuth, daemon.client);
+  const feedback = useFeedback(planeAuth);
+  const [sendingFeedback, setSendingFeedback] = useState(false);
   const { source: ownTriggers, known: knowsOwnTriggers } = useOwnTriggerSource(planeAuth);
   // Not known while the daemon is still being found, or has not answered its first list.
   const daemonUnheard = daemon.status === "searching" || (daemon.client !== null && !snapshot.sources["daemon"]);
@@ -721,6 +724,11 @@ export function App(): JSX.Element {
             <div className="host muted micro" title={`Your sign-in is kept in: ${caps.secrets.replace("-", " ")}`}>
               {caps.shellName ?? "browser"}
             </div>
+            {feedback && (
+              <button className="link" title="Send feedback to your administrators" onClick={() => setSendingFeedback(true)}>
+                Feedback…
+              </button>
+            )}
             <button className="link" onClick={() => void signOut()}>
               Sign out
             </button>
@@ -782,6 +790,7 @@ export function App(): JSX.Element {
           </div>
         </NavSheet>
       )}
+      {sendingFeedback && planeAuth && <SendFeedback auth={planeAuth} onClose={() => setSendingFeedback(false)} />}
       {connection === "local" && localState && (
         <LocalConnection side={localState} daemon={daemon} onOpenLocal={() => setWhere({ screen: "local" })} onClose={closeConnection} />
       )}

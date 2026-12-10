@@ -5,7 +5,8 @@ defmodule Troupe.Plane.Notifications do
   **The events are a fixed list**, the five a client told of before there was a choice:
   `waiting` (an approval or a question waits for the person), `turn_ended` (a turn finished
   or failed), `loop_stopped`, `run_ended` (a run of a trigger that names the person ended
-  well) and `run_failed` (one that failed). **A choice names a channel instance** (#1345):
+  well) and `run_failed` (one that failed), and since #1542 `feedback` (feedback the person
+  sent was raised as an issue, or closed). **A choice names a channel instance** (#1345):
   the channels the plane delivers on, each by its name. The two built in are `app`, a
   client the person has open, told over their watch, and `push`, a browser of theirs told
   with the app closed (`Troupe.Plane.Push`); they are the two kinds of channel a choice
@@ -29,7 +30,7 @@ defmodule Troupe.Plane.Notifications do
   **A handle** is what a person puts in a webhook instance's `{{handle}}`: how the chat
   tool behind it names them, so a team's channel can mention them. Theirs, per instance.
 
-  The plane sends all five itself (`Troupe.Plane.Notifications.Events`), records each
+  The plane sends every one itself (`Troupe.Plane.Notifications.Events`), records each
   delivery (`Troupe.Plane.Notifications.Deliveries`) and asks `wanting/4` first. A client
   still says the three session events of the sessions on its own computer, by the
   computer's own choices. A change is told to the person's open clients on their watch
@@ -43,7 +44,7 @@ defmodule Troupe.Plane.Notifications do
   alias Troupe.Plane.{Repo, Settings}
   alias Troupe.Protocol.Error
 
-  @events ~w(waiting turn_ended loop_stopped run_ended run_failed)
+  @events ~w(waiting turn_ended loop_stopped run_ended run_failed feedback)
   @topic "notifications"
 
   @doc """

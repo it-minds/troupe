@@ -65,6 +65,7 @@
     "commands/mcp.sign_out.json",
     "commands/mcp.status.json",
     "commands/mcp.tools.json",
+    "commands/me.feedback.send.json",
     "commands/me.memory.history.json",
     "commands/me.memory.json",
     "commands/me.memory.put.json",

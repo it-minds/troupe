@@ -18,7 +18,7 @@ import type { PlaneAsker } from "./lifespan.js";
 import type { RunEnded } from "./remote.js";
 
 /** What a person may be told of. */
-export type NotifyEvent = "waiting" | "turn_ended" | "loop_stopped" | "run_ended" | "run_failed";
+export type NotifyEvent = "waiting" | "turn_ended" | "loop_stopped" | "run_ended" | "run_failed" | "feedback";
 
 /**
  * Whether a computer shows notifications at all before the person has chosen
@@ -27,10 +27,10 @@ export type NotifyEvent = "waiting" | "turn_ended" | "loop_stopped" | "run_ended
  */
 export const NOTIFICATIONS_DEFAULT = false;
 
-/** The five, in the order a page lists them. */
-export const NOTIFY_EVENTS: readonly NotifyEvent[] = ["waiting", "turn_ended", "loop_stopped", "run_ended", "run_failed"];
+/** Every one, in the order a page lists them; the last only a plane that takes feedback sends. */
+export const NOTIFY_EVENTS: readonly NotifyEvent[] = ["waiting", "turn_ended", "loop_stopped", "run_ended", "run_failed", "feedback"];
 
-/** Those a session produces wherever it runs; the other two are a trigger's run, which only a plane has. */
+/** Those a session produces wherever it runs; the others are a trigger's run and feedback, which only a plane has. */
 export const SESSION_EVENTS: readonly NotifyEvent[] = ["waiting", "turn_ended", "loop_stopped"];
 
 /** Where a person is told: an app they have open, or a browser of theirs with the app closed. */
@@ -46,6 +46,7 @@ export const NOTIFY_EVENT_WORDS: Record<NotifyEvent, { label: string; says: stri
   loop_stopped: { label: "A loop stopped", says: "A loop met its goal, or stopped before it." },
   run_ended: { label: "A trigger's run ended", says: "A run finished, of a trigger that names you and asks for you to hear." },
   run_failed: { label: "A trigger's run failed", says: "A run failed, of a trigger that names you and asks for you to hear." },
+  feedback: { label: "Your feedback", says: "Feedback you sent was raised as an issue, or closed." },
 };
 
 function isEvent(value: unknown): value is NotifyEvent {
@@ -112,10 +113,11 @@ export interface PlaneEvent {
   /** The occurrence: the same however often the plane is told it, and each notification's key. */
   id: string;
   event: NotifyEvent;
+  /** The session it is about; `""` for feedback about none. */
   session_id: string;
   team: string | null;
   trigger: string | null;
-  /** The session's status after it: `waiting`, `idle`, `done`, … */
+  /** The session's status after it: `waiting`, `idle`, `done`, …; for feedback, `raised` or `closed`. */
   state: string | null;
   /** Why, as the harness or the loop says it: `approval`, `question`, `agent_failed`, `goal_complete`, … */
   reason: string | null;
@@ -127,11 +129,14 @@ export interface PlaneEvent {
 /** The event a watch's `notifications.event` carries, or null for one this client cannot read. */
 export function planeEventFrom(params: unknown): PlaneEvent | null {
   const e = params as Partial<PlaneEvent> | null;
-  if (!e || typeof e.id !== "string" || typeof e.session_id !== "string" || !isEvent(e.event)) return null;
+  if (!e || typeof e.id !== "string" || !isEvent(e.event)) return null;
+  // Feedback may be about no session; every other event is about one.
+  const session = typeof e.session_id === "string" ? e.session_id : e.event === "feedback" && e.session_id === null ? "" : null;
+  if (session === null) return null;
   return {
     id: e.id,
     event: e.event,
-    session_id: e.session_id,
+    session_id: session,
     team: typeof e.team === "string" ? e.team : null,
     trigger: typeof e.trigger === "string" ? e.trigger : null,
     state: typeof e.state === "string" ? e.state : null,
@@ -146,7 +151,7 @@ export function planeEventFrom(params: unknown): PlaneEvent | null {
  * own sessions' in; titled by the caller with the session's title. A turn that failed is the
  * news whatever else came with it; a reason is the harness's word, never the session's.
  */
-export function planeEventWords(e: Pick<PlaneEvent, "event" | "reason">): string {
+export function planeEventWords(e: Pick<PlaneEvent, "event" | "reason"> & Partial<Pick<PlaneEvent, "state">>): string {
   switch (e.event) {
     case "waiting":
       return e.reason === "question" ? "Waiting for you: a question" : "Waiting for you: an approval";
@@ -157,13 +162,16 @@ export function planeEventWords(e: Pick<PlaneEvent, "event" | "reason">): string
       return "1 turn finished";
     case "loop_stopped":
       return e.reason === "goal_complete" ? "The loop is done: the goal is met" : "The loop stopped";
+    case "feedback":
+      return e.state === "raised" ? "Raised as an issue" : "Closed";
     default:
       return e.event === "run_failed" ? "The run failed" : "The run is done";
   }
 }
 
 /** What a notification of a plane session's event is titled where the session's own title is not at hand (a pushed one carries none). */
-export function planeEventTitle(e: Pick<PlaneEvent, "team">): string {
+export function planeEventTitle(e: Pick<PlaneEvent, "team"> & Partial<Pick<PlaneEvent, "event">>): string {
+  if (e.event === "feedback") return "Your feedback";
   return e.team ? `A session in ${e.team}` : "A session";
 }
 

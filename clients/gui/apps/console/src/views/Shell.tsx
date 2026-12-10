@@ -37,6 +37,7 @@ import { Policy } from "./Policy";
 import { Profile, Profiles } from "./Profiles";
 import { TriggerPage, Triggers } from "./Triggers";
 import { News } from "./News";
+import { Feedback, FeedbackPage } from "./Feedback";
 import { Organisation } from "./Organisation";
 import { VersionLine, WhatsNew } from "./ReleaseNotes";
 import { Memory, PersonMemoryPage } from "./Memory";
@@ -266,6 +267,8 @@ function Screen({ route }: { route: Route }): JSX.Element {
   if (route.page === "sessions") return role === "member" || first === "mine" ? <SessionsMine /> : <Sessions query={first ?? ""} key={first ?? ""} />;
   if (route.page === "runs" && first) return <RunPage id={first} key={first} />;
   if (route.page === "runs") return <Runs />;
+  if (route.page === "feedback" && first) return <FeedbackPage id={first} key={first} />;
+  if (route.page === "feedback") return <Feedback />;
   if (route.page === "audit") return <Audit />;
   if (route.page === "clients") return <ClientVersions />;
   if (route.page === "organisation") return <Organisation />;

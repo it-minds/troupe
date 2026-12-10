@@ -17,6 +17,7 @@ import {
   onThisComputer,
   PlaneSource,
   isWaiting,
+  planeKnowsFeedback,
   planeKnowsLifespans,
   planeKnowsOwnTriggers,
   planeKnowsSensitive,
@@ -429,6 +430,23 @@ export function useSensitive(auth: AuthSession | null): boolean {
     let alive = true;
     setPlane(false);
     if (auth) void planeKnowsSensitive(auth).then((yes) => alive && setPlane(yes));
+    return () => {
+      alive = false;
+    };
+  }, [auth]);
+  return plane;
+}
+
+/**
+ * Whether the plane takes feedback (`me.feedback.send`), as its `initialize` says it; asked
+ * once a sign-in. Nothing offers Send feedback or Report this session where it does not.
+ */
+export function useFeedback(auth: AuthSession | null): boolean {
+  const [plane, setPlane] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    setPlane(false);
+    if (auth) void planeKnowsFeedback(auth).then((yes) => alive && setPlane(yes));
     return () => {
       alive = false;
     };

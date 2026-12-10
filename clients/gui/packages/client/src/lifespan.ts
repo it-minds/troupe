@@ -84,7 +84,25 @@ export interface PlaneAsker {
   rpc<T>(method: string, params?: unknown): Promise<T>;
 }
 
-const asked = new WeakMap<PlaneAsker, Promise<Record<string, unknown>>>();
+interface Hello {
+  capabilities?: Record<string, unknown>;
+  server_info?: { version?: unknown };
+}
+
+const asked = new WeakMap<PlaneAsker, Promise<Hello>>();
+
+/** The plane's `initialize`, asked once for each sign-in; an empty answer where it could not be asked. */
+function hello(auth: PlaneAsker): Promise<Hello> {
+  let answer = asked.get(auth);
+  if (!answer) {
+    answer = auth
+      .rpc<Hello | null>("initialize", { protocol_version: "1" })
+      .then((h) => h ?? {})
+      .catch(() => ({}));
+    asked.set(auth, answer);
+  }
+  return answer;
+}
 
 /**
  * What the plane's `initialize` says it takes, asked once for each sign-in and shared by
@@ -92,15 +110,12 @@ const asked = new WeakMap<PlaneAsker, Promise<Record<string, unknown>>>();
  * records or judges; a plane that could not be asked says nothing, and nothing is offered.
  */
 export function planeCapabilities(auth: PlaneAsker): Promise<Record<string, unknown>> {
-  let answer = asked.get(auth);
-  if (!answer) {
-    answer = auth
-      .rpc<{ capabilities?: Record<string, unknown> }>("initialize", { protocol_version: "1" })
-      .then((hello) => hello?.capabilities ?? {})
-      .catch(() => ({}));
-    asked.set(auth, answer);
-  }
-  return answer;
+  return hello(auth).then((h) => h.capabilities ?? {});
+}
+
+/** The plane's version, as the same `initialize` says it; null where it said none. */
+export function planeVersion(auth: PlaneAsker): Promise<string | null> {
+  return hello(auth).then((h) => (typeof h.server_info?.version === "string" ? h.server_info.version : null));
 }
 
 /** Whether the plane takes `lifespan`, from its `initialize`; one from before lifespans answers false. */

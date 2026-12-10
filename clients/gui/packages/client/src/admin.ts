@@ -18,6 +18,7 @@ import type { ArtifactComment, ArtifactDetail } from "./artifacts.js";
 import type { MemoryEntry } from "./entries.js";
 import type { MemoryProposal } from "./instructions.js";
 import type { NewsFields, NewsListing, NewsRow } from "./news.js";
+import type { FeedbackFilters, FeedbackListing, FeedbackRow } from "./feedback.js";
 import type { SessionRepository } from "./plane.js";
 import type { UnpricedCalls } from "./profile.js";
 import type { ActivationError } from "./wake.js";
@@ -2134,6 +2135,26 @@ export class AdminApi {
   /** Retire a message now: nobody is shown it from here on. */
   retireNews(id: string): Promise<{ news: NewsRow; changes: Record<string, unknown> }> {
     return this.rpc<{ news: NewsRow; changes: Record<string, unknown> }>("admin.news.retire", { id });
+  }
+
+  /** The feedback people sent: a team admin their teams', a platform admin every row, new first. */
+  feedback(filters: FeedbackFilters = {}): Promise<FeedbackListing> {
+    return this.rpc<FeedbackListing>("admin.feedback.list", { ...filters });
+  }
+
+  /** One row of feedback. */
+  feedbackRow(id: string): Promise<{ feedback: FeedbackRow }> {
+    return this.rpc<{ feedback: FeedbackRow }>("admin.feedback.get", { id });
+  }
+
+  /** Mark a row read or closed; closing it tells the person who sent it. */
+  markFeedback(id: string, state: "read" | "closed"): Promise<{ feedback: FeedbackRow; changes: Record<string, unknown> }> {
+    return this.rpc<{ feedback: FeedbackRow; changes: Record<string, unknown> }>("admin.feedback.mark", { id, state });
+  }
+
+  /** A row raised: the issue you opened yourself, by its address. The person is told, with it. */
+  feedbackRaised(id: string, issueUrl: string): Promise<{ feedback: FeedbackRow; changes: Record<string, unknown> }> {
+    return this.rpc<{ feedback: FeedbackRow; changes: Record<string, unknown> }>("admin.feedback.raised", { id, issue_url: issueUrl });
   }
 
   /** Every memory document you may read: the organisation's, your teams', and for a platform admin each profile's. */
