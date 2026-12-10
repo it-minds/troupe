@@ -249,6 +249,11 @@ export interface ScratchDocument {
   updated_at: string;
   /** The `show` call that wrote the latest version, where its event named one. */
   call_id?: string;
+  /**
+   * `scratch.list` only: set on a document whose words could not be brought back after a
+   * sleep, which `fs.read` answers `not_found`. Absent on one that is fine, and in a fold.
+   */
+  lost?: true;
   [k: string]: unknown;
 }
 

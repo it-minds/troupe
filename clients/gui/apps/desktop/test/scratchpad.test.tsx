@@ -92,3 +92,45 @@ describe("the scratchpad", () => {
     await waitFor(() => panel()?.querySelector('[role="tab"][aria-selected="true"]')?.textContent === "rows.csv", "the panel open again");
   });
 });
+
+describe("a document the session's sleep lost", () => {
+  it("is marked in the list in the app's words, is not read, and is read again once written whole", async () => {
+    startOnTheList();
+    const session = daemon.seed("/home/ada/plans");
+    unmount = render(<App />).unmount;
+    const row = await waitFor(
+      () => [...document.querySelectorAll<HTMLButtonElement>("button.row")].find((b) => b.textContent?.includes("/home/ada/plans")),
+      "the session in the list",
+    );
+    row.click();
+    await waitFor(() => daemon.calls.some((c) => c.method === "session.loop.get"), "the screen attached");
+
+    session.scratch.show(session.log, { name: "plan.md", title: "Migration plan", content: PLAN }, "c1");
+    session.scratch.show(session.log, { name: "notes.txt", title: "Notes", content: "kept\n" }, "c2");
+    session.scratch.lose("plan.md");
+    await waitFor(() => cards().length === 2, "both cards");
+
+    cards()[0]!.click();
+    const tabs = (): string[] => [...(panel()?.querySelectorAll('[role="tab"]') ?? [])].map((t) => t.textContent ?? "");
+    await waitFor(() => tabs().includes("plan.md · lost") || null, "the lost document marked in the list");
+    expect(tabs()).toEqual(["plan.md · lost", "notes.txt"]);
+    await waitFor(
+      () => panel()?.querySelector(".doc .note.error")?.textContent === "plan.md was lost while the session slept, and its words could not be brought back. Ask the agent to show it again.",
+      "the sentence in the panel",
+    );
+    expect(panel()?.querySelector(".doc pre.payload")).toBeNull();
+    expect(daemon.calls.some((c) => c.method === "scratch.list")).toBe(true);
+
+    // The one that is fine opens as ever, and the lost one was never asked for.
+    [...panel()!.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) => t.textContent === "notes.txt")!.click();
+    await waitFor(() => panel()?.querySelector(".doc pre.payload")?.textContent === "kept\n", "the other document");
+    expect(reads()).toEqual(["scratch:/notes.txt"]);
+
+    // Written whole again, it is not lost, and it is read.
+    session.scratch.show(session.log, { name: "plan.md", title: "Migration plan", content: PLAN }, "c3");
+    await waitFor(() => (tabs().includes("plan.md") && !tabs().some((t) => t.includes("lost"))) || null, "the mark gone");
+    [...panel()!.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) => t.textContent === "plan.md")!.click();
+    await waitFor(() => [...document.querySelectorAll(".scratchpad .doc li")].some((li) => li.textContent === "drop the old index"), "the document read");
+    expect(reads()).toContain("scratch:/plan.md");
+  });
+});

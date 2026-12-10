@@ -1055,10 +1055,19 @@ defmodule Troupe.UI.TUI.View do
 
   ## Scratchpad
 
-  @doc "`/scratch`'s documents, from the model's cards, and the clamped cursor (TUI Decision 159)."
+  @doc """
+  `/scratch`'s documents, from the model's cards, and the clamped cursor; a document
+  `scratch.list` marks lost carries `lost: true`.
+  """
   @spec scratch_view(map()) :: {[map()], non_neg_integer()}
-  def scratch_view(%{scratch: %{cursor: cursor}} = state) do
-    docs = Model.scratch_documents(state.model)
+  def scratch_view(%{scratch: %{cursor: cursor, lost: lost}} = state) do
+    docs =
+      state.model
+      |> Model.scratch_documents()
+      |> Enum.map(fn doc ->
+        if MapSet.member?(lost, {doc.window, doc.name}), do: Map.put(doc, :lost, true), else: doc
+      end)
+
     {docs, min(cursor, max(length(docs) - 1, 0))}
   end
 
@@ -1072,7 +1081,7 @@ defmodule Troupe.UI.TUI.View do
     width = max(list_rect.width - 4, 12)
 
     list = %ExRatatui.Widgets.List{
-      items: Enum.map(docs, &clip("#{&1.title} · #{&1.name} · #{Model.scratch_note(&1)}", width)),
+      items: Enum.map(docs, &clip("#{&1.title} · #{&1.name} · #{scratch_facts(&1)}", width)),
       selected: if(docs == [], do: nil, else: cursor),
       highlight_symbol: "▸ ",
       highlight_style: selected(),
@@ -1113,6 +1122,14 @@ defmodule Troupe.UI.TUI.View do
     }
   end
 
+  defp scratch_detail(_state, %{lost: true} = doc, _rect) do
+    %Paragraph{
+      text: lost_sentence(doc),
+      wrap: true,
+      block: %Block{title: " lost · Esc closes ", borders: [:all]}
+    }
+  end
+
   defp scratch_detail(_state, doc, _rect) do
     %Paragraph{
       text:
@@ -1131,6 +1148,17 @@ defmodule Troupe.UI.TUI.View do
       block: %Block{title: " Enter opens · Esc closes ", borders: [:all]}
     }
   end
+
+  # A lost document is not offered to open: its row says what happened instead of its size.
+  defp scratch_facts(%{lost: true}), do: "lost"
+  defp scratch_facts(doc), do: Model.scratch_note(doc)
+
+  @doc "What `/scratch` says of a document whose words a sleep took and could not bring back."
+  @spec lost_sentence(%{name: String.t()}) :: String.t()
+  def lost_sentence(%{name: name}),
+    do:
+      "#{name} was lost while the session slept, and its words could not be brought back. " <>
+        "Ask the agent to show it again."
 
   defp scratch_footer(%{scratch: %{open: %{}}}),
     do: " scratchpad — ↑↓ PgUp PgDn scroll · Esc back to the list "

@@ -38,6 +38,7 @@ defmodule Troupe.Plane.Reconcile do
   import Ecto.Query
 
   alias Troupe.Plane.{Audit, Ledger, Repo}
+  alias Troupe.Plane.Assistant.Client
   alias Troupe.Plane.Ledger.UsageRecord
 
   require Logger
@@ -354,8 +355,33 @@ defmodule Troupe.Plane.Reconcile do
     end
   end
 
+  # The window is asked for by day, as LiteLLM documents it, and for one row per request:
+  # its `summarize` defaults to true, which answers aggregated spend with no request id to
+  # compare by. The days are whole, so rows outside the window itself are dropped by their
+  # start time, and an answer with a row that has no request id is refused, not compared.
   defp http_fetch(config, from, to) do
-    spend_get(config, %{start_date: DateTime.to_iso8601(from), end_date: DateTime.to_iso8601(to)})
+    params = %{
+      start_date: from |> DateTime.to_date() |> Date.to_iso8601(),
+      end_date: to |> DateTime.to_date() |> Date.to_iso8601(),
+      summarize: "false"
+    }
+
+    with {:ok, records} <- spend_get(config, params) do
+      if Enum.any?(records, &is_nil(&1["request_id"])) do
+        {:error, :summarised_spend_log}
+      else
+        {:ok, Enum.filter(records, &within?(&1["occurred_at"], from, to))}
+      end
+    end
+  end
+
+  defp within?(nil, _from, _to), do: true
+
+  defp within?(text, from, to) do
+    case DateTime.from_iso8601(text) do
+      {:ok, at, _offset} -> DateTime.compare(at, from) != :lt and DateTime.compare(at, to) == :lt
+      {:error, _reason} -> true
+    end
   end
 
   defp spend_get(config, params) do
@@ -387,15 +413,25 @@ defmodule Troupe.Plane.Reconcile do
       "request_id" => record["request_id"] || record["id"] || record["gateway_request_id"],
       "cost_micros" => micros_of(record),
       "session_id" => get_in(record, ["metadata", "troupe_session_id"]) || record["session_id"],
-      "model" => record["model"]
+      "model" => record["model"],
+      "occurred_at" => occurred_at(record)
     }
   end
 
-  # Gateways report money in whole currency units as a float. Micros are integers here
-  # for the reason money is always integers: a budget compared with floats is a budget
-  # that is occasionally off by a fraction of a cent for no reason anyone can find.
+  # LiteLLM writes a start time without a zone; it is UTC.
+  defp occurred_at(%{"startTime" => text}) when is_binary(text) do
+    if String.match?(text, ~r/(Z|[+-]\d\d:?\d\d)\z/), do: text, else: text <> "Z"
+  end
+
+  defp occurred_at(_record), do: nil
+
+  # Gateways report money in whole currency units, as a number or a decimal string. Micros
+  # are integers here for the reason money is always integers: a budget compared with
+  # floats is a budget that is occasionally off by a fraction of a cent for no reason
+  # anyone can find. The units are read as digits, as the assistant's stream cost is.
   defp micros_of(%{"cost_micros" => micros}) when is_integer(micros), do: micros
-  defp micros_of(%{"spend" => spend}) when is_number(spend), do: round(spend * 1_000_000)
-  defp micros_of(%{"cost" => cost}) when is_number(cost), do: round(cost * 1_000_000)
-  defp micros_of(_record), do: 0
+
+  defp micros_of(record) do
+    Client.micros(record["spend"]) || Client.micros(record["cost"]) || 0
+  end
 end

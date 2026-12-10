@@ -23,6 +23,8 @@ interface Held {
   version: number;
   updated_at: string;
   content: string;
+  /** The words could not be brought back after a sleep (`lose`): listed `lost`, not read. */
+  lost?: true;
 }
 
 const NAME = /^[a-z0-9._-]+$/;
@@ -72,9 +74,15 @@ export class FakeScratch {
     return { documents: [...this.docs.values()].map(({ content: _content, ...doc }) => doc) };
   }
 
-  /** What `fs.read` answers for a `scratch:/` path, or null for a name never written. */
+  /** What `fs.read` answers for a `scratch:/` path, or null for a name never written or lost. */
   read(path: string): { path: string; content: string; size: number; hash: string } | null {
     const held = this.docs.get(path.replace(/^scratch:\//, ""));
-    return held ? { path: held.path, content: held.content, size: held.size, hash: held.hash } : null;
+    return held && !held.lost ? { path: held.path, content: held.content, size: held.size, hash: held.hash } : null;
+  }
+
+  /** A sleep that took the document's words and could not bring them back: until `show` writes it again. */
+  lose(name: string): void {
+    const held = this.docs.get(name);
+    if (held) held.lost = true;
   }
 }

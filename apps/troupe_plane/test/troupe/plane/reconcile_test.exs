@@ -199,6 +199,100 @@ defmodule Troupe.Plane.ReconcileTest do
     end
   end
 
+  defmodule FakeGateway do
+    @moduledoc false
+    @behaviour Plug
+
+    import Plug.Conn
+
+    @impl Plug
+    def init(state), do: state
+
+    @impl Plug
+    def call(conn, {test, store}) do
+      conn = fetch_query_params(conn)
+      send(test, {:query, conn.query_params})
+
+      conn
+      |> put_resp_content_type("application/json")
+      |> send_resp(200, Jason.encode!(Agent.get(store, & &1)))
+    end
+  end
+
+  describe "the window request to a gateway" do
+    setup context do
+      {:ok, store} = Agent.start_link(fn -> [] end)
+
+      server =
+        start_supervised!(
+          {Bandit,
+           plug: {FakeGateway, {self(), store}},
+           port: 0,
+           ip: {127, 0, 0, 1},
+           startup_log: false}
+        )
+
+      {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
+
+      previous = Application.get_env(:troupe_plane, :gateway)
+      Application.put_env(:troupe_plane, :gateway, base_url: "http://127.0.0.1:#{port}", key: "k")
+
+      on_exit(fn ->
+        if previous,
+          do: Application.put_env(:troupe_plane, :gateway, previous),
+          else: Application.delete_env(:troupe_plane, :gateway)
+      end)
+
+      Map.put(context, :answer, fn body -> Agent.update(store, fn _old -> body end) end)
+    end
+
+    test "asks by day for one row per request", context do
+      context.answer.([])
+
+      assert {:ok, []} = Reconcile.fetch(context.from, context.to)
+
+      assert_receive {:query, query}
+      assert query["start_date"] == context.from |> DateTime.to_date() |> Date.to_iso8601()
+      assert query["end_date"] == context.to |> DateTime.to_date() |> Date.to_iso8601()
+      assert query["summarize"] == "false"
+    end
+
+    test "a summarised answer, a row with no request id, is refused", context do
+      context.answer.([%{"startTime" => "2026-12-10", "spend" => 1.5, "models" => %{"m" => 1.5}}])
+
+      assert {:error, :summarised_spend_log} = Reconcile.fetch(context.from, context.to)
+    end
+
+    test "a cost is read to micros without a float, the way the stream cost is", context do
+      at = context.from |> DateTime.add(1, :minute) |> DateTime.to_iso8601()
+
+      context.answer.([
+        %{"request_id" => "a", "spend" => "0.0000125", "startTime" => at},
+        %{"request_id" => "b", "spend" => "0.12345678", "startTime" => at},
+        %{"request_id" => "c", "spend" => 1.05e-5, "startTime" => at},
+        %{"request_id" => "d", "spend" => nil, "cost" => "2", "startTime" => at}
+      ])
+
+      assert {:ok, records} = Reconcile.fetch(context.from, context.to)
+
+      assert Map.new(records, &{&1["request_id"], &1["cost_micros"]}) ==
+               %{"a" => 12, "b" => 123_456, "c" => 10, "d" => 2_000_000}
+    end
+
+    test "rows outside the window, on its whole days, are left out", context do
+      inside = context.from |> DateTime.add(10, :minute) |> DateTime.to_iso8601()
+      before = context.from |> DateTime.add(-1, :minute) |> DateTime.to_iso8601()
+
+      context.answer.([
+        %{"request_id" => "in", "spend" => 1, "startTime" => inside},
+        %{"request_id" => "before", "spend" => 1, "startTime" => before},
+        %{"request_id" => "after", "spend" => 1, "startTime" => DateTime.to_iso8601(context.to)}
+      ])
+
+      assert {:ok, [%{"request_id" => "in"}]} = Reconcile.fetch(context.from, context.to)
+    end
+  end
+
   describe "pricing unpriced calls" do
     test "a dry run says what it would price and writes nothing", context do
       {:ok, _} = Ledger.record(unpriced(context, "req-late"))

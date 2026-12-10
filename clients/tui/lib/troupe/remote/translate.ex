@@ -1455,6 +1455,17 @@ defmodule Troupe.Remote.Translate do
     data |> Map.get("paths", List.wrap(data["path"])) |> List.wrap() |> Enum.filter(&is_binary/1)
   end
 
+  @doc """
+  The names `scratch.list` marks `lost`: documents whose words could not be brought back
+  after a sleep. The events never say it, so a card and a row learn it from the list.
+  """
+  @spec lost_documents(term()) :: [String.t()]
+  def lost_documents(%{"documents" => documents}) when is_list(documents) do
+    for %{"name" => name, "lost" => true} <- documents, is_binary(name), do: name
+  end
+
+  def lost_documents(_answer), do: []
+
   # Everything a card and a row show of a document; its words are read when it is opened.
   defp scratch(data) do
     name = if is_binary(data["name"]), do: data["name"], else: ""

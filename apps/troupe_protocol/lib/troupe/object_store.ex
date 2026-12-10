@@ -243,6 +243,33 @@ defmodule Troupe.ObjectStore do
     end
   end
 
+  @doc """
+  Make the store's bucket, where it is not already there. Nothing in a running plane or
+  worker needs it, the bucket being the operator's to make; a test that wants a bucket of
+  its own does, so that what it writes and deletes cannot be another run's.
+  """
+  @spec create_bucket(t()) :: :ok | {:error, term()}
+  def create_bucket(%__MODULE__{} = store) do
+    case request(store, :put, nil, [], "", []) do
+      {:ok, %{status: status}} when status in 200..299 or status == 409 -> :ok
+      {:ok, response} -> {:error, {:unexpected_status, response.status, response.body}}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  @doc """
+  Remove the store's bucket, which has to be empty. Not what erasure uses: an object in a
+  versioned bucket outlives its delete, and a bucket that holds one is not removed.
+  """
+  @spec delete_bucket(t()) :: :ok | {:error, term()}
+  def delete_bucket(%__MODULE__{} = store) do
+    case request(store, :delete, nil, [], "", []) do
+      {:ok, %{status: status}} when status in 200..299 or status == 404 -> :ok
+      {:ok, response} -> {:error, {:unexpected_status, response.status, response.body}}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
   # The most S3's `DeleteObjects` takes in one request.
   @batch 1_000
 
