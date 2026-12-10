@@ -95,6 +95,17 @@ defmodule Troupe.CrashReportTest do
     assert redacted == %{"command" => "notes", "env" => ["TOKEN"], "headers" => ["X-Api-Key"]}
   end
 
+  test "the setup flow prints the key typed into it as redacted, and an unset one as nil" do
+    setup = %Troupe.Setup{step: "key", key: @model_key}
+    printed = inspect(setup, limit: :infinity, printable_limit: :infinity)
+
+    refute_secrets(printed)
+    assert printed =~ "key: :redacted"
+    assert printed =~ ~s(step: "key")
+    assert inspect(%Troupe.Setup{}) =~ "key: nil"
+    assert setup.key == @model_key
+  end
+
   describe "a session's crash reports" do
     # Set as a person sets them, in a config file: the scratch workspace is trusted.
     setup context do

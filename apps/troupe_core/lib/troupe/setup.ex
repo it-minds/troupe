@@ -766,3 +766,10 @@ defmodule Troupe.Setup do
 
   defp present?(value), do: is_binary(value) and String.trim(value) != ""
 end
+
+# The flow is printed wherever the process walking it is reported, and the key typed into
+# it never is: a set one prints as `:redacted`, so a report still says whether there was one.
+defimpl Inspect, for: Troupe.Setup do
+  def inspect(%{key: nil} = setup, opts), do: Inspect.Any.inspect(setup, opts)
+  def inspect(setup, opts), do: Inspect.Any.inspect(%{setup | key: :redacted}, opts)
+end

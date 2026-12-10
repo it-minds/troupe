@@ -80,6 +80,14 @@ defmodule Troupe.LLM.Request do
     # `Identify.clients/0`.
     identify: true,
     client: nil,
+    # This system's own name for the call, sent with it as `x-request-id` so a gateway's
+    # log can be searched for it, and written on its `llm_request`: a call nothing came
+    # back from has no name of the gateway's. Random, and new for every call
+    # (`identified/1`); an adapter names a request that has none.
+    request_id: nil,
+    # Where the call's task keeps how far the answer had come (`Troupe.LLM.Progress`),
+    # for the agent to read once the call has ended. `nil` keeps nothing.
+    progress: nil,
     extra: %{}
   ]
 
@@ -109,8 +117,29 @@ defmodule Troupe.LLM.Request do
           attribution: map(),
           identify: boolean(),
           client: String.t() | nil,
+          request_id: String.t() | nil,
+          progress: Troupe.LLM.Progress.t() | nil,
           extra: map()
         }
+
+  @doc "The request with a name of its own (`new_id/0`), where it has none yet."
+  @spec identified(t()) :: t()
+  def identified(%__MODULE__{request_id: nil} = request), do: %{request | request_id: new_id()}
+  def identified(%__MODULE__{} = request), do: request
+
+  @doc """
+  A new name for a call: a random UUID, which says nothing of the session, the person or
+  what was asked, in the form a gateway's `x-request-id` takes.
+  """
+  @spec new_id() :: String.t()
+  def new_id do
+    <<a::48, _version::4, b::12, _variant::2, c::62>> = :crypto.strong_rand_bytes(16)
+    hex = Base.encode16(<<a::48, 4::4, b::12, 2::2, c::62>>, case: :lower)
+
+    Enum.map_join([{0, 8}, {8, 4}, {12, 4}, {16, 4}, {20, 12}], "-", fn {at, size} ->
+      binary_part(hex, at, size)
+    end)
+  end
 
   @doc "The output cap the call asks for: `max_tokens`, held to `ceiling` where there is one."
   @spec output_cap(t()) :: pos_integer()

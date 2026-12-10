@@ -151,15 +151,23 @@ defmodule Troupe.Worker.Plane.Link do
   @impl GenServer
   def format_status(status) do
     status
-    |> Map.replace_lazy(:state, fn
-      %__MODULE__{} = state -> %{state | token: :redacted, buffer: byte_size(state.buffer)}
-      state -> state
-    end)
+    |> Map.replace_lazy(:state, &redacted/1)
     |> Map.replace_lazy(:message, fn
       {tag, socket, _data} when tag in [:tcp, :ssl] -> {tag, socket, :redacted}
       message -> message
     end)
   end
+
+  # The same for the state printed anywhere else: the arguments of a call that failed,
+  # which no `format_status/1` reaches, through the `Inspect` below the module.
+  @doc false
+  @spec redacted(term()) :: term()
+  # Twice is once: a state `format_status/1` redacted is printed through the `Inspect` too.
+  def redacted(%__MODULE__{buffer: buffer} = state) when is_binary(buffer),
+    do: %{state | token: :redacted, buffer: byte_size(buffer)}
+
+  def redacted(%__MODULE__{} = state), do: %{state | token: :redacted}
+  def redacted(state), do: state
 
   @impl GenServer
   def init(opts) do
@@ -672,4 +680,8 @@ defmodule Troupe.Worker.Plane.Link do
       {from, pending} -> GenServer.reply(from, response) && %{state | pending: pending}
     end
   end
+end
+
+defimpl Inspect, for: Troupe.Worker.Plane.Link do
+  def inspect(state, opts), do: Inspect.Any.inspect(Troupe.Worker.Plane.Link.redacted(state), opts)
 end

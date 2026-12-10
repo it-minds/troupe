@@ -484,6 +484,7 @@ defmodule Troupe.Doctor do
     receive do
       {:llm_stream_started, ^ref, pid} -> await_answer(ref, pid, started, timeout_ms, first_byte)
       {:llm_first_byte, ^ref} -> await_answer(ref, pid, started, timeout_ms, first_byte || elapsed)
+      {:llm_headers, ^ref, _gateway} -> await_answer(ref, pid, started, timeout_ms, first_byte || elapsed)
       {:llm_delta, ^ref, _delta} -> await_answer(ref, pid, started, timeout_ms, first_byte || elapsed)
       {:llm_usage, ^ref, _usage} -> await_answer(ref, pid, started, timeout_ms, first_byte || elapsed)
       {:llm_done, ^ref, _response} -> {{:ok, elapsed}, pid}

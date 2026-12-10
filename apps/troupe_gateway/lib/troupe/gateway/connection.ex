@@ -1141,4 +1141,37 @@ defmodule Troupe.Gateway.Connection do
       state
     end
   end
+
+  # A crash report prints the state and the last message. A caller's token can be in the
+  # state, as the bearer a WebSocket sent or in a line half-read into the buffer, and in
+  # the bytes of the last message: the bearer prints as `:redacted`, the buffer as its size
+  # and the bytes not at all.
+  @impl GenServer
+  def format_status(status) do
+    status
+    |> Map.replace_lazy(:state, &redacted/1)
+    |> Map.replace_lazy(:message, fn
+      {:tcp, socket, _data} -> {:tcp, socket, :redacted}
+      {:transport_data, _data} -> {:transport_data, :redacted}
+      message -> message
+    end)
+  end
+
+  @doc false
+  @spec redacted(term()) :: term()
+  # Twice is once: a state `format_status/1` redacted is printed through the `Inspect` too.
+  def redacted(%__MODULE__{} = state) do
+    bearer = if is_nil(state.bearer), do: nil, else: :redacted
+    buffer = if is_binary(state.buffer), do: byte_size(state.buffer), else: state.buffer
+    %{state | bearer: bearer, buffer: buffer}
+  end
+
+  def redacted(state), do: state
+end
+
+# A connection is printed wherever its process is reported, its state in the arguments of a
+# call that failed among them, which no `format_status/1` reaches.
+defimpl Inspect, for: Troupe.Gateway.Connection do
+  def inspect(state, opts),
+    do: Inspect.Any.inspect(Troupe.Gateway.Connection.redacted(state), opts)
 end

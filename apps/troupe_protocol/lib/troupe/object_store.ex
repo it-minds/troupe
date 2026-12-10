@@ -43,6 +43,15 @@ defmodule Troupe.ObjectStore do
     }
   end
 
+  @doc """
+  A store as a report may print it: the secret half of its credential `:redacted`, the
+  endpoint, bucket and key id as they are. A store that borrows signatures holds no
+  credential and is returned as it is. For printing only.
+  """
+  @spec redacted(term()) :: term()
+  def redacted(%__MODULE__{} = store), do: %{store | secret_access_key: :redacted}
+  def redacted(store), do: store
+
   @doc "Write an object. The body is already encrypted by the time it gets here."
   @spec put(store(), String.t(), binary(), keyword()) :: {:ok, map()} | {:error, term()}
   def put(store, key, body, opts \\ [])
@@ -237,6 +246,33 @@ defmodule Troupe.ObjectStore do
   @spec delete(t(), String.t(), keyword()) :: :ok | {:error, term()}
   def delete(%__MODULE__{} = store, key, opts \\ []) do
     case request(store, :delete, key, version_query(opts), "", []) do
+      {:ok, %{status: status}} when status in 200..299 or status == 404 -> :ok
+      {:ok, response} -> {:error, {:unexpected_status, response.status, response.body}}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  @doc """
+  Make the store's bucket, where it is not already there. Nothing in a running plane or
+  worker needs it, the bucket being the operator's to make; a test that wants a bucket of
+  its own does, so that what it writes and deletes cannot be another run's.
+  """
+  @spec create_bucket(t()) :: :ok | {:error, term()}
+  def create_bucket(%__MODULE__{} = store) do
+    case request(store, :put, nil, [], "", []) do
+      {:ok, %{status: status}} when status in 200..299 or status == 409 -> :ok
+      {:ok, response} -> {:error, {:unexpected_status, response.status, response.body}}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  @doc """
+  Remove the store's bucket, which has to be empty. Not what erasure uses: an object in a
+  versioned bucket outlives its delete, and a bucket that holds one is not removed.
+  """
+  @spec delete_bucket(t()) :: :ok | {:error, term()}
+  def delete_bucket(%__MODULE__{} = store) do
+    case request(store, :delete, nil, [], "", []) do
       {:ok, %{status: status}} when status in 200..299 or status == 404 -> :ok
       {:ok, response} -> {:error, {:unexpected_status, response.status, response.body}}
       {:error, reason} -> {:error, reason}
@@ -548,4 +584,10 @@ defmodule Troupe.ObjectStore do
       end
     end)
   end
+end
+
+# A store is printed wherever a session context or a process holding one is reported, and
+# its secret access key never is.
+defimpl Inspect, for: Troupe.ObjectStore do
+  def inspect(store, opts), do: Inspect.Any.inspect(Troupe.ObjectStore.redacted(store), opts)
 end

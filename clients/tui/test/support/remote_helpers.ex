@@ -48,6 +48,20 @@ defmodule Troupe.RemoteHelpers do
     :exit, _gone -> :ok
   end
 
+  @doc """
+  The plane token the embedded daemon holds, or nil. It is in the daemon's memory and in no
+  answer: `identity.get`'s `linked` reads the label in `identity.json`, which outlives the
+  token and the plane that minted it, so a test that must know the daemon can call a plane
+  waits on this being one of that plane's (`FakeRemote.plane_tokens/1`).
+  """
+  @spec daemon_token() :: String.t() | nil
+  def daemon_token do
+    case Process.whereis(Troupe.Gateway.Plane) do
+      nil -> nil
+      pid -> :sys.get_state(pid).token
+    end
+  end
+
   @doc "Runs the device flow against a FakeRemote, as `troupe login` does."
   @spec login!(pid(), String.t()) :: [String.t()]
   def login!(remote, url) do

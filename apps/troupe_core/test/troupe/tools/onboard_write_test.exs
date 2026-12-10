@@ -235,11 +235,15 @@ defmodule Troupe.Tools.OnboardWriteTest do
     named = Definitions.fetch!(onboarder(), "onboarder")
     ctx = ctx(context)
 
-    # The librarian writes the brief only (Decision 835): onboarding is the start's.
-    for definition <- [build, librarian] do
+    # The librarian writes the brief only: onboarding is the start's. An agent with every
+    # tool is refused as the profile's; one whose own list leaves the tool out, by name.
+    for {definition, sentence} <- [
+          {build, "The tool onboard_write is not available in the current profile."},
+          {librarian, "The agent librarian has no tool onboard_write."}
+        ] do
       refute "onboard_write" in Enum.map(Tools.for_definition(definition), &Troupe.Tool.name/1)
       assert {:reject, %{content: refusal}} = Tools.authorize("onboard_write", definition, ctx)
-      assert refusal == "The tool onboard_write is not available in the current profile."
+      assert refusal == sentence
     end
 
     assert "onboard_write" in Enum.map(Tools.for_definition(named), &Troupe.Tool.name/1)

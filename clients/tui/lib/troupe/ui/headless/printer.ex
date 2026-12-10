@@ -486,9 +486,12 @@ defmodule Troupe.UI.Headless.Printer do
   end
 
   # A failed model request ends the turn, so it is the reason a run exits 1 and has to be
-  # on screen, with the next step where there is an obvious one.
+  # on screen, with what the call can be looked up by at its gateway, and the next step
+  # where there is an obvious one.
   defp print(%{type: :llm_error, agent_path: p, data: d}, state) do
     line(state, p, "model error: #{d.message}")
+
+    if lookup = ModelError.lookup(d), do: say(state, p, lookup)
 
     case ModelError.next_step(d) do
       nil -> state
