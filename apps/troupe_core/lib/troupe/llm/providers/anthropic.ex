@@ -75,11 +75,11 @@ defmodule Troupe.LLM.Providers.Anthropic do
       # Req threads streaming state through `{req, resp}`; keeping the accumulator in
       # the response's private map means it lives and dies with this one request.
       into: fn {:data, chunk}, {req, resp} ->
-        {:cont, {req, handle_chunk(resp, chunk, reply_to, ref)}}
+        {:cont, {req, read_chunk(resp, chunk, reply_to, ref)}}
       end
     ]
 
-    case options |> Req.new() |> with_transport(request) |> Req.request() do
+    case options |> Req.new() |> with_transport(request) |> Provider.request(request, reply_to, ref) do
       {:ok, %Req.Response{status: 200} = response} ->
         finish(response, key)
 
@@ -121,11 +121,8 @@ defmodule Troupe.LLM.Providers.Anthropic do
 
   # Req hands `into` the body of every response, whatever its status. Only a 200's is the
   # event stream; any other's is the provider's error, kept for `post/4` to read rather
-  # than fed to the parser, where it was lost (Decision 791). Either way the first chunk
-  # says to the agent that the host answered, before anything is read from it.
-  defp handle_chunk(resp, chunk, reply_to, ref),
-    do: resp |> Provider.first_byte(reply_to, ref) |> read_chunk(chunk, reply_to, ref)
-
+  # than fed to the parser, where it was lost. That the host answered was said as the
+  # response's headers came (`Provider.request/4`).
   defp read_chunk(%Req.Response{status: status} = resp, chunk, _reply_to, _ref)
        when status != 200,
        do: Provider.collect_error(resp, chunk)

@@ -18,6 +18,9 @@
     "prompt_bytes": {
       "type": "object"
     },
+    "request_id": {
+      "type": "string"
+    },
     "system_changed": {
       "type": "boolean"
     },

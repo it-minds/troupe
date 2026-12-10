@@ -406,6 +406,16 @@ defmodule Troupe.Remote.Translate do
 
   defp llm_error(message, _isolation), do: %{message: message}
 
+  # What a failed call can be looked up by at its gateway: the id it was sent with, and the
+  # gateway's where the answer's headers gave one. Absent from an error that is not one
+  # call's, and from a log written before them.
+  defp call_ids(data) do
+    gateway = if is_map(data["gateway"]), do: data["gateway"]["request_id"]
+
+    %{request_id: data["request_id"], gateway_request_id: gateway}
+    |> Map.filter(fn {_key, id} -> is_binary(id) and id != "" end)
+  end
+
   # The session's own agent is `root` on the wire whatever it is, and is named for the
   # profile it was started with, as `Troupe.Remote.Worker` names the window it opens
   # before any event. `code-3` is the third branch of the `code` profile, the same
@@ -494,7 +504,13 @@ defmodule Troupe.Remote.Translate do
       # instead of spinning on "starting" — which is all an idle agent looked like.
       "llm_error" ->
         {[
-           emit.(:llm_error, llm_error(data["reason"] || "the model call failed", memory.isolation))
+           emit.(
+             :llm_error,
+             data["reason"]
+             |> Kernel.||("the model call failed")
+             |> llm_error(memory.isolation)
+             |> Map.merge(call_ids(data))
+           )
          ], memory}
 
       "tool_call_started" ->

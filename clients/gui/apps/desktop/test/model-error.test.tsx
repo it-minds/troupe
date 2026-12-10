@@ -34,14 +34,14 @@ afterEach(async () => {
 });
 
 // Its own open, not support's: the list's one row, open once the view says it is here, then the error.
-async function open(reason: string): Promise<void> {
+async function open(reason: string, call: Record<string, unknown> = {}): Promise<void> {
   const session = daemon.seed("/home/ada/project");
   unmount = render(<App />).unmount;
   const row = await waitFor(() => document.querySelector<HTMLButtonElement>("button.row"), "the session in the list");
   row.click();
   // The view says it is here once it listens; the error is the first request's, after that.
   await waitFor(() => daemon.calls.some((c) => c.method === "presence.set"), "the session to be open");
-  session.log.append("llm_error", { reason });
+  session.log.append("llm_error", { reason, ...call });
   await waitFor(() => says(`model error: ${reason}`), "the model error");
 }
 
@@ -59,5 +59,29 @@ describe("a model error in a session on this computer", () => {
   it("of any other kind, adds nothing", async () => {
     await open("the model did not answer in time");
     expect(says("This computer, under Models")).toBe(false);
+    expect(says("request id")).toBe(false);
+  });
+});
+
+// What the gateway's operator looks a failed call up by (troupe #1540), under the error.
+describe("a failed model call's request id", () => {
+  it("is the gateway's where its headers gave one", async () => {
+    await open("the model did not answer in time", {
+      request_id: "0b9f6c1e-0000-4000-8000-000000000001",
+      gateway: { request_id: "gw-call-1" },
+      limit: "total",
+      received: "headers",
+    });
+    await sees("Gateway request id gw-call-1");
+    expect(says("0b9f6c1e")).toBe(false);
+  });
+
+  it("is the one the call was sent with where the gateway gave none, said so", async () => {
+    await open("the model did not answer in time", {
+      request_id: "0b9f6c1e-0000-4000-8000-000000000002",
+      limit: "first_byte",
+      received: "none",
+    });
+    await sees("Request id 0b9f6c1e-0000-4000-8000-000000000002, sent with the call (the gateway gave none)");
   });
 });

@@ -35,6 +35,12 @@ defmodule Troupe.Agent.StoppedCallTest do
              }
 
       assert %{"calls" => 1, "input_tokens" => 100, "output_tokens" => 1} = ended.data["turn"]
+
+      # The stand-in sends no HTTP request, so nothing is said of what arrived: its limit
+      # and the call's own name are.
+      assert %{"limit" => "total", "request_id" => id} = error.data
+      assert is_binary(id)
+      refute Map.has_key?(error.data, "received")
     end
 
     test "in a compaction is stopped, and what it reported is counted for the turn", context do
@@ -215,6 +221,14 @@ defmodule Troupe.Agent.StoppedCallTest do
 
       assert error.data["stopped"] == %{"model" => "gpt-test"}
       assert %{"calls" => 1, "input_tokens" => 0, "unpriced" => 1} = ended.data["turn"]
+
+      # Ended part-way by the whole call's limit, with how far it had come; its headers named
+      # no gateway, so the name it was sent with is the one to look it up by.
+      assert %{"limit" => "total", "received" => "body", "bytes" => bytes, "request_id" => id} =
+               error.data
+
+      assert bytes > 0 and is_binary(id)
+      refute Map.has_key?(error.data, "gateway")
     end
   end
 

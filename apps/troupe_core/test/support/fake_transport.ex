@@ -3,8 +3,8 @@ defmodule Troupe.Test.FakeTransport do
   A Req adapter that replays a canned SSE stream.
 
   It replaces the socket, not the client: the request goes through Req's full
-  pipeline, the adapter feeds chunks to the caller's `:into` callback exactly as the
-  real transport does, and the assertions run against the `Req.Request` struct the
+  pipeline, the adapter hands the caller its chunks, one at a time, exactly as the real
+  transport does, and the assertions run against the `Req.Request` struct the
   adapter receives — which is a sharper check on method, URL, headers and body than
   parsing HTTP by hand would be.
 
@@ -96,14 +96,33 @@ defmodule Troupe.Test.FakeTransport do
     feed(request, response, [Jason.encode!(%{"error" => %{"message" => message}})])
   end
 
-  # Exactly what the real transport does with `into: fun`: hand it one chunk at a time
-  # and thread the returned {request, response} pair forward.
-  defp feed(request, response, chunks) do
-    Enum.reduce_while(chunks, {request, response}, fn chunk, {req, resp} ->
-      case request.into.({:data, chunk}, {req, resp}) do
-        {:cont, pair} -> {:cont, pair}
-        {:halt, pair} -> {:halt, pair}
-      end
-    end)
+  # Exactly what the real transport does with `into: :self`, which is how the adapters ask
+  # (`Troupe.LLM.Provider.request/4`): the response returned as its headers arrive, its
+  # body a `Req.Response.Async` read from this process's mailbox, every chunk already in
+  # it and then the end.
+  defp feed(%Req.Request{into: :self} = request, response, chunks) do
+    ref = make_ref()
+    Enum.each(chunks, &send(self(), {ref, {:data, &1}}))
+    send(self(), {ref, :done})
+
+    async = %Req.Response.Async{
+      pid: self(),
+      ref: ref,
+      stream_fun: &async_message/2,
+      cancel_fun: &cancel/1
+    }
+
+    {request, %{response | body: async}}
+  end
+
+  defp async_message(ref, {ref, {:data, chunk}}), do: {:ok, [data: chunk]}
+  defp async_message(ref, {ref, :done}), do: {:ok, [:done]}
+
+  defp cancel(ref) do
+    receive do
+      {^ref, _rest} -> cancel(ref)
+    after
+      0 -> :ok
+    end
   end
 end

@@ -7,10 +7,11 @@ defmodule Troupe.LLM.Provider do
   `{:llm_done, ref, response}` or `{:llm_error, ref, reason}`. Retries on 429 and 5xx
   happen inside the task; the agent only ever sees a final outcome. Along the way it
   sends `{:llm_usage, ref, usage}` whenever the provider has reported usage, the running
-  total so far, which is what a call the agent stops before it answers is counted as
-  (Decision 788). An HTTP adapter also sends `{:llm_first_byte, ref}` as the first byte of
-  a response arrives, whatever its status (`first_byte/3`): the agent's first-byte limit
-  is about a host that says nothing, and a 429 being retried is a host that answered.
+  total so far, which is what a call the agent stops before it answers is counted as.
+  An HTTP adapter also sends `{:llm_first_byte, ref}` and
+  `{:llm_headers, ref, gateway}` as a response's status and headers arrive, whatever its
+  status (`request/4`): the agent's first-byte limit is about a host that says nothing,
+  and a 429 being retried is a host that answered.
 
   Because the task is supervised by the agent, an agent that dies takes its in-flight
   request with it — cancellation needs no cooperation from the adapter. An agent that
@@ -19,7 +20,7 @@ defmodule Troupe.LLM.Provider do
   """
 
   alias Troupe.Config
-  alias Troupe.LLM.{ProviderType, Request}
+  alias Troupe.LLM.{Gateway, Progress, ProviderType, Request}
   alias Troupe.Protocol.Words
 
   @callback stream(Request.t(), reply_to :: pid(), ref :: reference()) :: :ok
@@ -179,20 +180,82 @@ defmodule Troupe.LLM.Provider do
   end
 
   @doc """
-  Tell the agent the first byte of a response has arrived, once per response. Called by an
-  HTTP adapter's `into` function before it reads the chunk, so the message precedes any
-  delta or usage report made from it. The mark is kept in the response's private map, as
-  the adapters keep their stream state, so a retried request says so again and the agent,
-  whose timer is already cancelled, ignores the repeat.
+  Send an HTTP adapter's request and read its answer as `Req.request/1` would with the
+  request's `into: fun`: every chunk of the body, whatever the status, handed to the
+  function in turn, and the response it leaves returned. A transport that fails part-way
+  is `{:error, %Req.TransportError{}}`, as Req says it.
+
+  Two things besides. The request goes with this system's name for the call, as
+  `x-request-id` (`Request.request_id`, or a new one where it has none), which a gateway
+  can be searched by when nothing came back. And the answer is read from the moment its
+  status and headers arrive, not its first chunk: the agent is told then (`first_byte/3`),
+  with what the headers said of the gateway, and how far the body got is kept in the
+  request's `Troupe.LLM.Progress`, so a call that stalls after its headers, or part-way,
+  still has the gateway's id and says how far it came when the agent gives it up.
   """
-  @spec first_byte(Req.Response.t(), pid(), reference()) :: Req.Response.t()
-  def first_byte(%Req.Response{} = response, reply_to, ref) do
-    if response.private[:troupe_first_byte] do
-      response
-    else
-      send(reply_to, {:llm_first_byte, ref})
-      Req.Response.put_private(response, :troupe_first_byte, true)
+  @spec request(Req.Request.t(), Request.t(), pid(), reference()) ::
+          {:ok, Req.Response.t()} | {:error, Exception.t()}
+  def request(%Req.Request{into: into} = req, %Request{} = request, reply_to, ref)
+      when is_function(into, 2) do
+    Progress.attempt(request.progress)
+
+    req =
+      req
+      |> Req.Request.put_header("x-request-id", request.request_id || Request.new_id())
+      |> Map.put(:into, :self)
+
+    case Req.request(req) do
+      {:ok, %Req.Response{} = response} ->
+        Progress.headers(request.progress)
+        first_byte(response, reply_to, ref)
+        read_body(response, req, into, request.progress)
+
+      {:error, _exception} = failed ->
+        failed
     end
+  end
+
+  # The body as Req's `into: fun` reads it: the chunks in order, `{req, resp}` threaded
+  # through, the response starting with an empty body. An exception the transport raised
+  # is the error Req would have returned; one the adapter's own function raised is not
+  # the transport's, and goes on.
+  defp read_body(%Req.Response{body: %Req.Response.Async{} = async} = response, req, into, progress) do
+    {_req, response} =
+      Enum.reduce_while(async, {req, %{response | body: ""}}, fn chunk, acc ->
+        Progress.body(progress, byte_size(chunk))
+        into.({:data, chunk}, acc)
+      end)
+
+    {:ok, response}
+  rescue
+    exception -> transport_failed(exception, __STACKTRACE__)
+  end
+
+  defp read_body(%Req.Response{} = response, _req, _into, _progress), do: {:ok, response}
+
+  defp transport_failed(%module{reason: reason}, _stacktrace)
+       when module in [Mint.TransportError, Req.TransportError, Finch.TransportError],
+       do: {:error, %Req.TransportError{reason: reason}}
+
+  defp transport_failed(%module{reason: reason}, _stacktrace)
+       when module in [Mint.HTTPError, Req.HTTPError, Finch.HTTPError],
+       do: {:error, %Req.HTTPError{protocol: :http1, reason: reason}}
+
+  defp transport_failed(exception, stacktrace), do: reraise(exception, stacktrace)
+
+  @doc """
+  Tell the agent a response has begun, once per response, as its status and headers
+  arrive and before any chunk of its body is read, so the message precedes any delta or
+  usage report made from it: `{:llm_first_byte, ref}`, whatever the status, and
+  `{:llm_headers, ref, gateway}`, what the headers said of the gateway in front of the
+  provider (`Troupe.LLM.Gateway`). A retried request says both again; the agent, whose
+  first-byte timer is already cancelled, keeps the later gateway.
+  """
+  @spec first_byte(Req.Response.t(), pid(), reference()) :: :ok
+  def first_byte(%Req.Response{} = response, reply_to, ref) do
+    send(reply_to, {:llm_first_byte, ref})
+    send(reply_to, {:llm_headers, ref, Gateway.from_headers(response.headers)})
+    :ok
   end
 
   # More than any provider's error, and a bound on a proxy's page.
