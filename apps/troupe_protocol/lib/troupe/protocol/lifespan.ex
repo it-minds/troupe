@@ -5,8 +5,9 @@ defmodule Troupe.Protocol.Lifespan do
   - `throwaway`: erased a set time after it last worked, once asleep with nothing waiting
     for anybody, by the plane for a session it holds the key of and by the daemon for one
     kept only on its computer. `erases_at/2` is when.
-  - `normal`: today's, the default for every create, fork, spawn and trigger run, and what a
-    session from before lifespans is. Cleared away only by its owner or an administrator.
+  - `normal`: today's, the default for every create, fork and spawn, and what a session from
+    before lifespans is. Cleared away only by its owner or an administrator. A trigger made
+    since its runs became temporary asks for `throwaway` unless its owner keeps them.
   - `persistent`: never cleared away by any sweep; it still sleeps, and costs nothing asleep.
 
   Orthogonal to a session's kind (team, private, local) and to its visibility.

@@ -29,9 +29,10 @@ defmodule Troupe.Plane.Triggers do
   alias Troupe.Plane.GitHub.Policy, as: GitHubPolicy
   alias Troupe.Plane.{Harness, Identity, Principals, Proposals, Repo, Sessions}
   alias Troupe.Plane.Identity.{Team, User}
+  alias Troupe.Plane.Proposals.Made
   alias Troupe.Plane.Sessions.Session
   alias Troupe.Plane.Triggers.{Notify, Revision, Run, Signature, Template, Trigger}
-  alias Troupe.Protocol.{Canonical, Digest, Error, Origin, PermissionRule, Principal}
+  alias Troupe.Protocol.{Canonical, Digest, Error, Origin, PermissionRule, Principal, Text}
 
   require Logger
 
@@ -39,6 +40,13 @@ defmodule Troupe.Plane.Triggers do
   # this is the most of one a run will keep. A whole webhook body is not a record; it is
   # a place to hide instructions.
   @max_event_bytes 16_384
+
+  # The most of each part of a run's finish its record keeps: a note handed back, not the
+  # transcript, which stays in the session's log.
+  @finish_part_bytes 4_096
+
+  # Who ends a run whose session no pod holds: the fleet's sweep, not a person.
+  @sweeper "system:sweeper"
 
   @term_keys ~w(budget_micros max_turns wall_clock_seconds approvals allow)
 
@@ -1066,6 +1074,11 @@ defmodule Troupe.Plane.Triggers do
       {:ok, run} =
         run |> Run.changeset(%{session_id: session_id, state: "created"}) |> Repo.update()
 
+      # The session says whose run it is as fields a client reads, not only as its origin.
+      Repo.update_all(from(s in Session, where: s.id == ^session_id),
+        set: [trigger_id: trigger.id, run_id: run.id]
+      )
+
       {:ok, fired(trigger, revision, run, Sessions.get(session_id), endpoint)}
     else
       {:error, %Error{} = error} ->
@@ -1340,23 +1353,75 @@ defmodule Troupe.Plane.Triggers do
         name -> from([r, t] in query, where: t.name == ^name)
       end
 
+    # The runs of the triggers a yes in one session made: what that session shows of them.
+    query =
+      case Keyword.get(opts, :from_session) do
+        nil ->
+          query
+
+        session_id ->
+          from([r, t] in query,
+            join: m in Made,
+            on: m.trigger_id == t.id,
+            where: m.session_id == ^session_id
+          )
+      end
+
     Repo.all(query)
   end
 
   @doc """
-  What a run is doing now, from its session.
+  One trigger's runs, newest first, each with its session or `nil`: what its owner's card
+  lists, from the runs' records.
+  """
+  @spec runs_of(Trigger.t(), pos_integer()) :: [{Run.t(), Session.t() | nil}]
+  def runs_of(%Trigger{id: id}, limit) do
+    Repo.all(
+      from(r in Run,
+        left_join: s in Session,
+        on: s.id == r.session_id,
+        where: r.trigger_id == ^id,
+        order_by: [desc: r.fired_at],
+        limit: ^limit,
+        preload: [:revision],
+        select: {r, s}
+      )
+    )
+  end
 
-  The row records only what the plane decided at firing; everything after is the
-  session's status, which the worker keeps current. A session that finished by budget is
-  `done` — a trigger with `max_turns: 3` is *meant* to end that way — and `failed` is
-  the session interrupted or ended for any other reason, or a turn the harness stopped:
-  the failure guard's (Decision 687) or a root that kept crashing (727), whose root is at
-  rest and would otherwise read as running, or as never started once it is asleep.
+  @doc "The session a yes in which made a trigger, or `nil` for one made elsewhere."
+  @spec made_from(Trigger.t()) :: String.t() | nil
+  def made_from(%Trigger{id: id}) do
+    Repo.one(from(m in Made, where: m.trigger_id == ^id, select: m.session_id))
+  end
+
+  @doc """
+  What a run is doing now, from its session while it is awake, and from its own record once
+  it is not.
+
+  The row records what the plane decided at firing, and how the run ended each time its
+  session came to rest. While the session is awake its status says what the run is doing,
+  which the worker keeps current: a run resumed after it ended is running again. Once the
+  session is asleep, erased or put away, the record's outcome says how it ended, `done`
+  for a run that did and `failed` for any other, so a run reads the same after the sweep
+  erased its session. A run with no outcome recorded, from before the record kept one,
+  reads its session as it always did.
+
+  From the session: one that finished by budget is `done` — a trigger with `max_turns: 3`
+  is *meant* to end that way — and `failed` is the session interrupted or ended for any
+  other reason, or a turn the harness stopped: the failure guard's or a root that kept
+  crashing, whose root is at rest and would otherwise read as running, or as never started
+  once it is asleep.
   """
   @spec state_of(Run.t(), Session.t() | nil) :: String.t()
   def state_of(%Run{state: "skipped"}, _session), do: "skipped"
   def state_of(%Run{state: "failed"}, _session), do: "failed"
   def state_of(%Run{session_id: nil}, _session), do: "created"
+
+  def state_of(%Run{outcome: outcome}, session)
+      when is_binary(outcome) and (is_nil(session) or session.state not in ["active", "pending"]),
+      do: if(outcome == "done", do: "done", else: "failed")
+
   def state_of(%Run{}, nil), do: "failed"
   def state_of(%Run{}, %Session{failed_reason: reason}) when is_binary(reason), do: "failed"
 
@@ -1397,6 +1462,7 @@ defmodule Troupe.Plane.Triggers do
   How it ended is read from the session's row, which the report that ended it has just
   written: the run's state as a listing gives it (`done` or `failed`), and the reasons
   the worker gave — why the session finished, or why the harness stopped its last turn.
+  The run's own record is written from the same row first (`record_end/2`).
 
   Where the trigger asks for it (`notify_on_end`, read now as the target is), the people
   the run let in are told as well, on their own clients: those its revision named in
@@ -1407,6 +1473,8 @@ defmodule Troupe.Plane.Triggers do
     with %Run{} = run <- Repo.get_by(Run, session_id: session_id),
          %Trigger{} = trigger <- Repo.get(Trigger, run.trigger_id) do
       session = Sessions.get(session_id)
+      # The run's record first, so it says how the run ended before anybody is told.
+      run = record_end(run, session)
 
       outcome = %{
         "state" => state_of(run, session),
@@ -1453,6 +1521,264 @@ defmodule Troupe.Plane.Triggers do
        do: url
 
   defp pull_request_url(_session), do: nil
+
+  # -- the run's record --------------------------------------------------------
+
+  @doc """
+  Write how a run ended on its record, from its session's row as the pod's report left it:
+  `done`, `failed` or `interrupted`, the reason in a sentence where it did not end well,
+  and when. A row that says the session has not ended leaves the record as it is.
+  """
+  @spec record_end(Run.t(), Session.t() | nil) :: Run.t()
+  def record_end(%Run{} = run, %Session{} = session) do
+    case ending(session) do
+      nil -> run
+      {outcome, reason} -> put_end(run, outcome, reason)
+    end
+  end
+
+  def record_end(%Run{} = run, nil), do: run
+
+  @doc """
+  Write how a run ended when its session's root ended a turn, as the pod's `turn_ended`
+  report says: `done` where the turn ended by itself, `failed` with the reason where the
+  harness ended it. A subagent's rest (`waiting`) is no ending. A session that is no run's
+  is left alone.
+  """
+  @spec turn_ended(String.t(), String.t() | nil) :: :ok
+  def turn_ended(session_id, "waiting") when is_binary(session_id), do: :ok
+
+  def turn_ended(session_id, reason) when is_binary(session_id) do
+    case Repo.get_by(Run, session_id: session_id) do
+      nil ->
+        :ok
+
+      %Run{} = run ->
+        if is_binary(reason),
+          do: put_end(run, "failed", stopped_turn(reason)),
+          else: put_end(run, "done", nil)
+
+        :ok
+    end
+  end
+
+  @doc """
+  Write how a run ended when a loop its root ran stopped, by the loop's reason: its goal
+  met, its agent done, its rounds or its budget spent are `done`; its failures `failed`;
+  stopped by somebody or its goal cleared `stopped`; cut off `interrupted`.
+  """
+  @spec loop_stopped(String.t(), String.t() | nil) :: :ok
+  def loop_stopped(session_id, reason) when is_binary(session_id) do
+    with %Run{} = run <- Repo.get_by(Run, session_id: session_id) do
+      {outcome, why} = loop_ending(reason)
+      put_end(run, outcome, why)
+    end
+
+    :ok
+  end
+
+  defp loop_ending(reason) when reason in ["goal_complete", "agent_done"], do: {"done", nil}
+
+  defp loop_ending("max_iterations"),
+    do: {"done", "its loop ran as many rounds as it may without meeting its goal"}
+
+  defp loop_ending("budget"), do: {"done", "its loop spent the budget its trigger gives a run"}
+  defp loop_ending("failures"), do: {"failed", "its loop stopped after its rounds failed too often"}
+  defp loop_ending("interrupted"), do: {"interrupted", "its loop was cut off before it ended"}
+  defp loop_ending(reason), do: {"stopped", "its loop was stopped: #{reason}"}
+
+  defp ending(%Session{failed_reason: reason}) when is_binary(reason),
+    do: {"failed", stopped_turn(reason)}
+
+  defp ending(%Session{status: "interrupted"}),
+    do: {"interrupted", "its turn was cut off before it ended, and nothing started it again"}
+
+  defp ending(%Session{status: "done", done_reason: reason}) when reason in [nil, "finished"],
+    do: {"done", nil}
+
+  defp ending(%Session{status: "done", done_reason: "budget_exhausted"}),
+    do: {"done", "it spent the budget its trigger gives a run"}
+
+  defp ending(%Session{status: "done", done_reason: reason}), do: {"failed", "it ended: #{reason}"}
+  defp ending(%Session{}), do: nil
+
+  # Why the harness stopped the root's turn, in a sentence the first session can show.
+  defp stopped_turn("tool_failures"),
+    do: "the harness stopped its turn after its tools failed too often in a row"
+
+  defp stopped_turn("agent_failed"),
+    do: "its agent crashed as often as it may be restarted, and its session stopped"
+
+  defp stopped_turn(reason), do: "its turn was stopped: #{reason}"
+
+  defp put_end(%Run{id: id} = run, outcome, reason) do
+    now = DateTime.utc_now()
+
+    Repo.update_all(from(r in Run, where: r.id == ^id),
+      set: [outcome: outcome, reason: reason, ended_at: now, updated_at: now]
+    )
+
+    %{run | outcome: outcome, reason: reason, ended_at: now}
+  end
+
+  @doc """
+  Keep the finish a run's root reported on the run's record: the parts of a delegation's
+  finish (summary, ran, passed, unverified, needs), each at most #{@finish_part_bytes} bytes,
+  the parts cut named in `cut`. What the first session is handed when the person continues
+  there, which works after the run's session is erased.
+
+  Only a run's, and never a sensitive session's: its words stay in its log, whose key the
+  plane cannot read. Anything else, or a report with no part in it, is ignored.
+  """
+  @spec record_finish(term(), term()) :: :ok
+  def record_finish(session_id, %{} = finish) when is_binary(session_id) do
+    with %Run{id: id} <- Repo.get_by(Run, session_id: session_id),
+         %Session{sensitive_at: nil} <- Sessions.get(session_id),
+         %{} = parts <- finish_parts(finish) do
+      Repo.update_all(from(r in Run, where: r.id == ^id),
+        set: [finish: parts, updated_at: DateTime.utc_now()]
+      )
+    end
+
+    :ok
+  end
+
+  def record_finish(_session_id, _finish), do: :ok
+
+  defp finish_parts(finish) do
+    kept =
+      for part <- Run.finish_parts(), is_binary(finish[part]), into: %{} do
+        {part, finish[part]}
+      end
+
+    cut = for {part, text} <- kept, byte_size(text) > @finish_part_bytes, do: part
+
+    case kept do
+      empty when map_size(empty) == 0 ->
+        nil
+
+      kept ->
+        kept
+        |> Map.new(fn {part, text} -> {part, Text.cut(text, @finish_part_bytes)} end)
+        |> then(&if(cut == [], do: &1, else: Map.put(&1, "cut", Enum.sort(cut))))
+    end
+  end
+
+  @doc """
+  Keep on a run's record the artifact its session published, and the version, when the
+  session publishes one: what a card shows a run published after the session is gone. A
+  session that is no run's, or no session, is left alone.
+  """
+  @spec published(String.t() | nil, String.t(), pos_integer()) :: :ok
+  def published(session_id, artifact_id, version)
+      when is_binary(session_id) and is_binary(artifact_id) and is_integer(version) do
+    now = DateTime.utc_now()
+
+    Repo.update_all(from(r in Run, where: r.session_id == ^session_id),
+      set: [artifact_id: artifact_id, artifact_version: version, published_at: now, updated_at: now]
+    )
+
+    :ok
+  end
+
+  def published(_session_id, _artifact_id, _version), do: :ok
+
+  @doc """
+  End every run whose session no pod holds while it was working: a run with no outcome
+  whose session is asleep, erased or put away with its root still thinking or acting, and
+  nothing having written the session for `quiet_ms`. Nothing else would end it: its pod
+  lost the session mid-turn, nobody reports back, and every card would show it running for
+  good, and a trigger allowing one run at a time would fire no other.
+
+  Asleep is `interrupted` ("the pod lost it"); erased or put away is `stopped`. Audited
+  `trigger.run.end` and logged, as a run with no session ended by the scheduler is. A run
+  waiting on a person, or one whose root came to rest, is not one of these. The fleet's
+  sweep runs this, after the pass that puts to sleep a session counted as running on no
+  pod. Answers the runs it ended.
+  """
+  @spec end_unheld(non_neg_integer(), DateTime.t()) :: [Run.t()]
+  def end_unheld(quiet_ms, now \\ DateTime.utc_now()) do
+    cutoff = DateTime.add(now, -quiet_ms, :millisecond)
+
+    from(r in Run,
+      join: s in Session,
+      on: s.id == r.session_id,
+      where:
+        is_nil(r.outcome) and r.state == "created" and s.state not in ["active", "pending"] and
+          s.status in ["thinking", "acting"] and s.updated_at < ^cutoff,
+      preload: [trigger: :team],
+      select: {r, s}
+    )
+    |> Repo.all()
+    |> Enum.flat_map(fn {run, session} ->
+      {outcome, reason} = unheld(session)
+
+      {ended, _} =
+        Repo.update_all(from(r in Run, where: r.id == ^run.id and is_nil(r.outcome)),
+          set: [outcome: outcome, reason: reason, ended_at: now, updated_at: now]
+        )
+
+      if ended == 1, do: [said_unheld(%{run | outcome: outcome, reason: reason, ended_at: now})], else: []
+    end)
+  end
+
+  defp unheld(%Session{state: state}) when state in ["erased", "erasure_pending"],
+    do: {"stopped", "its session was erased before the run ended"}
+
+  defp unheld(%Session{state: "read_only"}),
+    do: {"stopped", "its session was put away before the run ended"}
+
+  defp unheld(%Session{}),
+    do: {"interrupted", "no pod held its session before the run ended: the pod lost it"}
+
+  defp said_unheld(%Run{trigger: trigger} = run) do
+    {:ok, _} =
+      Audit.record(@sweeper, "trigger.run.end", "#{trigger.team.name}/#{trigger.name}", %{
+        "run" => run.id,
+        "outcome" => run.outcome,
+        "reason" => run.reason
+      })
+
+    Logger.warning(
+      "troupe plane: trigger #{trigger.name}'s run #{run.id} ended #{run.outcome}: #{run.reason}"
+    )
+
+    run
+  end
+
+  @doc """
+  What the first session is handed about a run, when its person continues there: a note in
+  the shape a delegation's finish has, written from the run's record alone so it reads the
+  same after the run's session is erased. Which trigger and when it fired, how it ended and
+  why, what it published, and the parts of its finish where its root reported one, each
+  part `none` where it said nothing.
+  """
+  @spec note(Run.t(), Trigger.t()) :: String.t()
+  def note(%Run{} = run, %Trigger{} = trigger) do
+    head = [
+      "A run of the trigger #{trigger.name}, fired #{DateTime.to_iso8601(run.fired_at)}" <>
+        "#{if run.source, do: " by #{run.source}", else: ""}, " <>
+        "#{ended_words(run)}.",
+      published_words(run)
+    ]
+
+    parts =
+      for part <- Run.finish_parts() do
+        "#{part}: #{(run.finish || %{})[part] || "none"}"
+      end
+
+    (Enum.reject(head, &is_nil/1) ++ [""] ++ parts)
+    |> Enum.join("\n")
+  end
+
+  defp ended_words(%Run{outcome: nil}), do: "and it has not ended"
+  defp ended_words(%Run{outcome: outcome, reason: nil}), do: "ended #{outcome}"
+  defp ended_words(%Run{outcome: outcome, reason: reason}), do: "ended #{outcome}: #{reason}"
+
+  defp published_words(%Run{artifact_id: nil}), do: nil
+
+  defp published_words(%Run{artifact_id: id, artifact_version: version}),
+    do: "It published the artifact #{id}, version #{version}."
 
   @doc """
   Every enabled trigger on a GitHub repository, named `owner/name` as GitHub does, in any
@@ -1542,7 +1868,8 @@ defmodule Troupe.Plane.Triggers do
       "event" => run.event,
       "payload_digest" => run.payload_digest,
       "state" => state_of(run, session),
-      # Why a skipped run started nothing: the cap that said no.
+      # Why a skipped run started nothing, the cap that said no; or why one that ran did not
+      # end well, in a sentence.
       "reason" => run.reason,
       "status" => session && session.status,
       "done_reason" => session && session.done_reason,
@@ -1557,9 +1884,31 @@ defmodule Troupe.Plane.Triggers do
       # The branch, last commit and draft pull request the run's session left on GitHub.
       "github" => session && session.github,
       "reviewed_by" => run.reviewed_by,
-      "reviewed_at" => run.reviewed_at && DateTime.to_iso8601(run.reviewed_at)
+      "reviewed_at" => run.reviewed_at && DateTime.to_iso8601(run.reviewed_at),
+      # Whether its session is gone, which a link to it says rather than leading nowhere.
+      "session_erased" => erased?(run, session)
+    }
+    |> Map.merge(record_json(run))
+  end
+
+  # How it ended, from the run's own record, which outlives its session: the outcome in a
+  # word, when, and what it published last.
+  defp record_json(%Run{} = run) do
+    %{
+      "outcome" => run.outcome,
+      "ended_at" => iso(run.ended_at),
+      "artifact_id" => run.artifact_id,
+      "artifact_version" => run.artifact_version,
+      "published_at" => iso(run.published_at)
     }
   end
+
+  defp iso(nil), do: nil
+  defp iso(%DateTime{} = at), do: DateTime.to_iso8601(at)
+
+  defp erased?(%Run{session_id: nil}, _session), do: false
+  defp erased?(%Run{}, nil), do: true
+  defp erased?(%Run{}, %Session{state: state}), do: state in ["erased", "erasure_pending"]
 
   defp run_repository(%Run{event: %{"github" => %{}, "repository" => repository}})
        when is_binary(repository),
@@ -1613,6 +1962,9 @@ defmodule Troupe.Plane.Triggers do
       "terms" => trigger.terms,
       "visibility" => trigger.visibility,
       "lifespan" => trigger.lifespan,
+      # The session a yes in which made it, or null for one made elsewhere: where its runs
+      # are shown and a follow-up on one is continued.
+      "made_from_session" => made_from(trigger),
       "review" => trigger.review,
       "notify" => trigger.notify,
       "notify_url" => trigger.notify_url,

@@ -5695,7 +5695,11 @@ defmodule Troupe.Plane.Admin do
          })}
   end
 
-  @doc "A team's runs, newest first; `trigger:` narrows to one, `limit:` caps the list."
+  @doc """
+  A team's runs, newest first; `trigger:` narrows to one, `from_session:` to the runs of the
+  triggers a yes in that session made, `limit:` caps the list. Each from its record: how it
+  ended, why, and what it published, never what its session said.
+  """
   @spec runs_list(actor(), keyword()) :: result()
   def runs_list(actor, opts \\ []) do
     case Keyword.get(opts, :team) do
@@ -5715,7 +5719,7 @@ defmodule Troupe.Plane.Admin do
 
   defp runs_of(team, opts) do
     team
-    |> Triggers.runs(Keyword.take(opts, [:trigger, :limit]))
+    |> Triggers.runs(Keyword.take(opts, [:trigger, :limit, :from_session]))
     |> Enum.map(fn {run, trigger, session} ->
       run
       |> Triggers.run_json(session)

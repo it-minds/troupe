@@ -123,6 +123,9 @@ function put(plane: OwnTriggerPlane, subject: string, params: Record<string, unk
   row.source = { kind: "schedule", cron: cron.trim(), tz: "UTC" };
   row.prompt_template = prompt;
   row.terms = { budget_micros: budget, approvals: "deny", allow: [...new Set(allow as string[])] };
+  const lifespan = pick("lifespan", existing?.lifespan ?? "throwaway");
+  if (typeof lifespan !== "string" || !["throwaway", "normal", "persistent"].includes(lifespan)) return invalid("lifespan", "a lifespan is throwaway, normal or persistent");
+  row.lifespan = lifespan;
   row.updated_at = at;
   if (!existing) plane.rows.push(row);
   plane.record(subject, "trigger.put", full, { via: "own", principal: row.principal });
@@ -207,6 +210,7 @@ function json(row: FakeTrigger, now: Date): Record<string, unknown> {
     last_run: row.last_run ?? null,
     budget_micros: typeof row.terms?.["budget_micros"] === "number" ? row.terms["budget_micros"] : null,
     profile: row.profile,
+    lifespan: row.lifespan ?? "throwaway",
     session_id: row.made?.session_id ?? null,
     artifact_id: row.made?.artifact_id ?? null,
   };
@@ -236,6 +240,10 @@ export function ownTriggerRpc(plane: OwnTriggerPlane, subject: string, method: s
     };
   }
   const name = `${row.team}/${row.name}`;
+  // Its runs from their records (troupe #1536), with the session a yes made it from.
+  if (method === "trigger.own.runs") {
+    return { result: { runs: (row.runs ?? []).map((r) => ({ trigger: row.name, team: row.team, ...r })), made_from_session: row.made?.session_id ?? null } };
+  }
   // Run now (troupe #1490), as `Troupe.Plane.Triggers.Own.run/3` answers: one run, which
   // goes until a test or the fake says it ended; refused while it is off or a run is going.
   if (method === "trigger.own.run") {

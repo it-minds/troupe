@@ -252,6 +252,7 @@ defmodule Troupe.Plane.Harness do
     # theirs made or they put: listed, put, switched off and on, removed, and run now, by
     # them as by an administrator.
     "trigger.own.list" => :observe,
+    "trigger.own.runs" => :observe,
     "trigger.own.put" => :control,
     "trigger.own.disable" => :control,
     "trigger.own.enable" => :control,
@@ -1676,7 +1677,16 @@ defmodule Troupe.Plane.Harness do
 
   # A person's own triggers, named as `trigger.fire` names one (`trigger`: an id, `name` or
   # `team/name`), within the teams they are in; any other trigger is refused as not theirs.
-  defp handle("trigger.own.list", _params, %{user: user}), do: {:ok, Triggers.Own.list(user)}
+  defp handle("trigger.own.list", params, %{user: user}) do
+    case params["session_id"] do
+      nil -> {:ok, Triggers.Own.list(user)}
+      id when is_binary(id) -> {:ok, Triggers.Own.list(user, session_id: id)}
+      _other -> invalid("session_id is a session's id", field: "session_id")
+    end
+  end
+
+  defp handle("trigger.own.runs", params, %{user: user}),
+    do: Triggers.Own.runs(user, params["trigger"], params["limit"])
 
   defp handle("trigger.own.put", params, %{user: user}), do: Triggers.Own.put(user, params)
 
@@ -5711,6 +5721,10 @@ defmodule Troupe.Plane.Harness do
       "pending_questions" => session.pending_questions,
       "cost_micros" => session.cost_micros,
       "origin" => session.origin,
+      # The trigger and the run that made it, where one did: what a client follows to the
+      # trigger's runs and to the session the trigger came from.
+      "trigger_id" => session.trigger_id,
+      "run_id" => session.run_id,
       "terms" => session.terms,
       "repository" => session.repository,
       # What it did there, as its pod reported it: the branch, the last commit, the draft

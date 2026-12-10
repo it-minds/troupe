@@ -12,7 +12,7 @@ import type { ProposalResult } from "./proposals.js";
 import type { RemoteListRow } from "./remote.js";
 import type { ShareRequest, ShareWaiting } from "./sensitive.js";
 import type { ActivationError } from "./wake.js";
-import type { OwnTrigger, OwnTriggerPut, OwnTriggerRan, OwnTriggers } from "./ownTriggers.js";
+import type { OwnTrigger, OwnTriggerPut, OwnTriggerRan, OwnTriggerRuns, OwnTriggers } from "./ownTriggers.js";
 import type { PushAbout, PushDevice, PushSubscriptionWire } from "./push.js";
 import type { JsonRpcError, JsonRpcResponse } from "./types.js";
 import { trimEnd } from "./text.js";
@@ -700,6 +700,16 @@ export class PlaneClient {
    */
   runOwnTrigger(planeToken: string, trigger: string): Promise<OwnTriggerRan> {
     return this.rpc<OwnTriggerRan>(planeToken, "trigger.own.run", { trigger });
+  }
+
+  /**
+   * The runs of one of the person's own triggers, newest first, each from its record (troupe
+   * #1536): how it ended, what it published, the finish its root reported and the note to
+   * continue from, read the same after its session was erased; with the session whose yes made
+   * the trigger. A plane before it answers `method_not_found`.
+   */
+  ownTriggerRuns(planeToken: string, trigger: string, limit?: number): Promise<OwnTriggerRuns> {
+    return this.rpc<OwnTriggerRuns>(planeToken, "trigger.own.runs", { trigger, ...(limit ? { limit } : {}) });
   }
 
   /**

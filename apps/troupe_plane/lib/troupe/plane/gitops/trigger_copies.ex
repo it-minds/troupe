@@ -180,7 +180,11 @@ defmodule Troupe.Plane.Gitops.TriggerCopies do
   resource says. The principal by subject, as a person reads it.
   """
   @spec diff(Trigger.t() | nil, map()) :: map()
-  def diff(row, attrs), do: Audit.diff(shown(row), shown(attrs))
+  def diff(row, attrs), do: Audit.diff(row |> shown() |> said(attrs), shown(attrs))
+
+  # A resource that says no lifespan leaves the row's as it is, so a copy changes none.
+  defp said(shown, attrs) when is_map_key(attrs, :lifespan), do: shown
+  defp said(shown, _attrs), do: Map.delete(shown, :lifespan)
 
   defp shown(nil), do: %{}
 

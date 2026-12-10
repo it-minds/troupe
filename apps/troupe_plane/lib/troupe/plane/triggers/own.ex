@@ -54,26 +54,68 @@ defmodule Troupe.Plane.Triggers.Own do
   alias Troupe.Plane.Proposals.Made
   alias Troupe.Plane.Settings.Ladder
   alias Troupe.Plane.Triggers.{Cron, Run, Trigger}
-  alias Troupe.Protocol.Error
+  alias Troupe.Protocol.{Error, Lifespan}
 
   @max_prompt_bytes 65_536
   @default_budget_micros 1_000_000
+  # How many of a trigger's runs its card lists, and the most it may ask for.
+  @runs_listed 20
+  @runs_most 100
   @name ~r/^[a-z0-9][a-z0-9-]{0,62}$/
 
   @doc """
   The person's own triggers across their teams, by team and name, each with its schedule,
   the next time it fires, its last run and how that went, and a run's budget.
+
+  `session_id:` narrows it to the triggers a yes in that session made: what the session
+  shows of the work it set going.
   """
-  @spec list(User.t(), DateTime.t()) :: map()
-  def list(%User{} = user, now \\ DateTime.utc_now()) do
+  @spec list(User.t(), keyword()) :: map()
+  def list(%User{} = user, opts \\ []) do
+    now = Keyword.get(opts, :now, DateTime.utc_now())
+    from_session = Keyword.get(opts, :session_id)
+
     rows =
       for team <- teams(user),
           %ServicePrincipal{} = principal <- [own_principal(team, user)],
           trigger <- under(principal),
-          do: json(trigger, team, principal, now)
+          made <- [Repo.get_by(Made, trigger_id: trigger.id)],
+          is_nil(from_session) or (made && made.session_id == from_session),
+          do: json(trigger, made, team, principal, now)
 
     %{"triggers" => rows, "most_per_team" => Proposals.max_per_person()}
   end
+
+  @doc """
+  One of the person's own triggers' runs, newest first, at most `limit` (20 unless asked,
+  100 at most), each from its record: how it ended and why, what it published, its
+  session and whether that is erased, and the note the first session is handed when the
+  person continues there, in the shape a delegation's finish has. Theirs alone: the
+  finish's parts are the run's words, which an administrator's listing leaves out.
+  """
+  @spec runs(User.t(), term(), term()) :: {:ok, map()} | {:error, Error.t()}
+  def runs(%User{} = user, ref, limit \\ nil) do
+    with {:ok, team, trigger, _principal} <- own(user, ref),
+         {:ok, limit} <- limit_param(limit) do
+      rows =
+        for {run, session} <- Triggers.runs_of(trigger, limit) do
+          run
+          |> Triggers.run_json(session)
+          |> Map.merge(%{
+            "trigger" => trigger.name,
+            "team" => team.name,
+            "finish" => run.finish,
+            "note" => Triggers.note(run, trigger)
+          })
+        end
+
+      {:ok, %{"runs" => rows, "made_from_session" => Triggers.made_from(trigger)}}
+    end
+  end
+
+  defp limit_param(nil), do: {:ok, @runs_listed}
+  defp limit_param(n) when is_integer(n) and n > 0, do: {:ok, min(n, @runs_most)}
+  defp limit_param(_n), do: invalid("limit", "limit is a whole number above 0")
 
   @doc "Switch one of the person's own triggers off (`false`) or on (`true`)."
   @spec switch(User.t(), term(), boolean()) :: {:ok, map()} | {:error, Error.t()}
@@ -193,11 +235,20 @@ defmodule Troupe.Plane.Triggers.Own do
 
   @doc """
   Make, or edit, one of the person's own triggers in `team`: `name`, `profile`, `agent`,
-  `cron` (five fields, UTC), `prompt`, `budget_micros`, `allow` and `notify_on_end`, whether
-  the person is told on their own clients when a run ends. An edit sends what changes and
-  keeps the rest.
+  `cron` (five fields, UTC), `prompt`, `budget_micros`, `allow`, `notify_on_end`, whether
+  the person is told on their own clients when a run ends, and `lifespan`, how long its
+  runs' sessions last (`throwaway` unless the person keeps them, `normal` or `persistent`).
+  An edit sends what changes and keeps the rest.
+
+  A put of `lifespan` alone changes only that, on a rerun a yes made as on one the person
+  put: keeping a run's sessions is the person's choice either way, and nothing else of a
+  rerun is theirs to edit.
   """
   @spec put(User.t(), map()) :: {:ok, map()} | {:error, Error.t()}
+  def put(%User{} = user, %{"team" => _, "name" => _, "lifespan" => _} = params)
+      when map_size(params) == 3,
+      do: keep(user, params)
+
   def put(%User{} = user, params) when is_map(params) do
     with {:ok, team} <- team_param(user, params["team"]),
          {:ok, name} <- name_param(params["name"]),
@@ -207,6 +258,33 @@ defmodule Troupe.Plane.Triggers.Own do
          {:ok, fields} <- fields(user, team, params, existing),
          :ok <- not_held_put(user, team, name, fields) do
       write(user, team, name, existing, fields)
+    end
+  end
+
+  # How long a trigger's runs' sessions last, alone: audited as a put of it, as a switch is.
+  defp keep(_user, %{"team" => team, "name" => name}) when not is_binary(team) or not is_binary(name),
+    do: invalid("name", "a trigger is named by its team's name and its own")
+
+  defp keep(user, %{"team" => team, "name" => name, "lifespan" => lifespan}) do
+    with {:ok, team, trigger, principal} <- own(user, "#{team}/#{name}"),
+         {:ok, lifespan} <- lifespan_param(lifespan),
+         :ok <- not_held(user, "trigger.put", team, trigger),
+         {:ok, kept} <-
+           Triggers.put(team, %{"name" => trigger.name, "lifespan" => lifespan}, user.subject) do
+      {:ok, revision} = Triggers.revise(kept)
+
+      detail =
+        %{"lifespan" => trigger.lifespan}
+        |> Audit.diff(%{"lifespan" => kept.lifespan})
+        |> Map.merge(%{
+          "via" => "own",
+          "principal" => principal.subject,
+          "__revision__" => revision.revision,
+          "__revision_hash__" => revision.hash
+        })
+
+      {:ok, _} = Audit.record(user.subject, "trigger.put", "#{team.name}/#{trigger.name}", detail)
+      {:ok, %{"trigger" => json(kept, team, principal, DateTime.utc_now()), "created" => false}}
     end
   end
 
@@ -312,7 +390,8 @@ defmodule Troupe.Plane.Triggers.Own do
          {:ok, prompt} <- prompt_param(pick(params, kept, "prompt")),
          {:ok, budget} <- budget_param(user, pick(params, kept, "budget_micros")),
          {:ok, allow} <- allow_param(profile, pick(params, kept, "allow")),
-         {:ok, told} <- told_param(pick(params, kept, "notify_on_end")) do
+         {:ok, told} <- told_param(pick(params, kept, "notify_on_end")),
+         {:ok, lifespan} <- lifespan_param(pick(params, kept, "lifespan")) do
       {:ok,
        %{
          "profile" => profile,
@@ -321,7 +400,7 @@ defmodule Troupe.Plane.Triggers.Own do
          "prompt_template" => prompt,
          "terms" => %{"budget_micros" => budget, "approvals" => "deny", "allow" => allow},
          "visibility" => "team",
-         "lifespan" => "normal",
+         "lifespan" => lifespan,
          "review" => "required",
          "notify" => [user.subject],
          "notify_on_end" => told,
@@ -342,7 +421,8 @@ defmodule Troupe.Plane.Triggers.Own do
       "prompt" => trigger.prompt_template,
       "budget_micros" => terms["budget_micros"],
       "allow" => terms["allow"],
-      "notify_on_end" => trigger.notify_on_end
+      "notify_on_end" => trigger.notify_on_end,
+      "lifespan" => trigger.lifespan
     }
   end
 
@@ -453,6 +533,15 @@ defmodule Troupe.Plane.Triggers.Own do
   defp told_param(told) when is_boolean(told), do: {:ok, told}
   defp told_param(_told), do: invalid("notify_on_end", "notify_on_end is true or false")
 
+  # How long its runs' sessions last: throwaway unless the person keeps them.
+  defp lifespan_param(nil), do: {:ok, %Trigger{}.lifespan}
+
+  defp lifespan_param(lifespan) do
+    if lifespan in Lifespan.words(),
+      do: {:ok, lifespan},
+      else: invalid("lifespan", "lifespan is throwaway, normal or persistent")
+  end
+
   defp invalid(field, reason),
     do: {:error, Error.new(:invalid_params, %{field: field, reason: reason})}
 
@@ -558,7 +647,8 @@ defmodule Troupe.Plane.Triggers.Own do
       "source" => trigger.source,
       "prompt_template" => trigger.prompt_template,
       "terms" => trigger.terms,
-      "notify_on_end" => trigger.notify_on_end
+      "notify_on_end" => trigger.notify_on_end,
+      "lifespan" => trigger.lifespan
     }
   end
 
@@ -659,9 +749,10 @@ defmodule Troupe.Plane.Triggers.Own do
 
   # -- rendering ----------------------------------------------------------------------
 
-  defp json(%Trigger{} = trigger, %Team{} = team, principal, now) do
-    made = Repo.get_by(Made, trigger_id: trigger.id)
+  defp json(%Trigger{} = trigger, %Team{} = team, principal, now),
+    do: json(trigger, Repo.get_by(Made, trigger_id: trigger.id), team, principal, now)
 
+  defp json(%Trigger{} = trigger, made, %Team{} = team, principal, now) do
     %{
       # `rerun` where a yes made it, `own` where the person put it; an own one carries what
       # a put takes, so a screen can edit it.
@@ -678,6 +769,8 @@ defmodule Troupe.Plane.Triggers.Own do
       "budget_micros" => get_in(trigger.terms || %{}, ["budget_micros"]),
       "profile" => trigger.profile,
       "notify_on_end" => trigger.notify_on_end,
+      # How long its runs' sessions last, which the person may change on either kind.
+      "lifespan" => trigger.lifespan,
       # The session whose yes made it and the artifact it reruns, where a yes made it.
       "session_id" => made && made.session_id,
       "artifact_id" => made && made.artifact_id
@@ -719,12 +812,12 @@ defmodule Troupe.Plane.Triggers.Own do
       run ->
         session = run.session_id && Sessions.get(run.session_id)
 
-        %{
-          "fired_at" => DateTime.to_iso8601(run.fired_at),
-          "state" => Triggers.state_of(run, session),
-          "session_id" => run.session_id,
-          "reason" => run.reason
-        }
+        # How it went from its record, which outlives its session.
+        run
+        |> Triggers.run_json(session)
+        |> Map.take(
+          ~w(fired_at state session_id reason outcome ended_at artifact_id artifact_version session_erased)
+        )
     end
   end
 end

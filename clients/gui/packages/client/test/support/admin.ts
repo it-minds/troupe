@@ -48,8 +48,8 @@ const SIZE_CLASSES: Record<string, string> = {
 };
 
 /** A trigger's fields `admin.trigger.put` writes, and what an absent one is on a new trigger. */
-const TRIGGER_KEYS = ["principal", "profile", "agent", "enabled", "source", "prompt_template", "terms", "visibility", "review", "notify", "notify_url", "concurrency"] as const;
-const TRIGGER_DEFAULTS: Record<string, unknown> = { enabled: true, visibility: "team", review: "required", notify: [], concurrency: 1 };
+const TRIGGER_KEYS = ["principal", "profile", "agent", "enabled", "source", "prompt_template", "terms", "visibility", "review", "notify", "notify_url", "concurrency", "lifespan"] as const;
+const TRIGGER_DEFAULTS: Record<string, unknown> = { enabled: true, visibility: "team", review: "required", notify: [], concurrency: 1, lifespan: "throwaway" };
 
 /** The `llm` fields a profile may set only beside `llm.endpoint`. */
 const LLM_FIELDS = ["provider", "model", "smallModel", "secretRef", "prices", "maxTokens"];
@@ -482,7 +482,11 @@ export interface FakeTrigger {
   /** The session and artifact a yes made it from. */
   made?: { session_id: string; artifact_id: string | null };
   /** Its last run, as the person's own list says it. */
-  last_run?: { id?: string; fired_at: string; state: string; session_id: string | null; reason?: string | null };
+  last_run?: { id?: string; fired_at: string; state: string; session_id: string | null; reason?: string | null; outcome?: string | null; session_erased?: boolean };
+  /** How long its runs' sessions last (troupe #1536); throwaway where a test says nothing. */
+  lifespan?: string;
+  /** Its runs' records, newest first, as `trigger.own.runs` answers them. */
+  runs?: Array<Record<string, unknown>>;
 }
 
 /**
@@ -522,8 +526,14 @@ export interface FakeRun {
   repository: string | null;
   issue: { number: number; url: string | null; title: string | null } | null;
   github: Record<string, unknown> | null;
-  /** Why a skipped run started nothing: the cap that said no. */
+  /** Why a skipped run started nothing: the cap that said no; for one that ended, why. */
   reason?: string | null;
+  /** From its record (troupe #1536): how it ended, what it published, and whether its session was erased. */
+  outcome?: string | null;
+  ended_at?: string | null;
+  artifact_id?: string | null;
+  artifact_version?: number | null;
+  session_erased?: boolean;
   reviewed_by: string | null;
   reviewed_at: string | null;
 }
@@ -4150,6 +4160,7 @@ export class FakeAdmin {
       notify: row.notify,
       notify_url: row.notify_url,
       concurrency: row.concurrency,
+      ...(row.lifespan ? { lifespan: row.lifespan } : {}),
       has_key: hasKey,
       key_rotated_at: hasKey ? (row.key_rotated_at ?? row.updated_at) : null,
       key_rotated_by: hasKey ? (row.key_rotated_by ?? row.created_by) : null,

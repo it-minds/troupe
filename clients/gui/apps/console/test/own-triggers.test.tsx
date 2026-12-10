@@ -93,17 +93,34 @@ describe("Your triggers", () => {
     const made = fake.admin.triggerRows.find((t) => t.name === "weekly-icons")!;
     expect(made.prompt_template).toBe("List the icons that changed this week.");
     expect(made.terms?.["approvals"]).toBe("deny");
+    // Its runs are temporary sessions unless she says otherwise (troupe #1536).
+    expect(made.lifespan).toBe("throwaway");
 
     button("Edit", row)!.click();
     const edit = await waitFor(() => theForm(), "the form on it");
+    expect(fieldOf<HTMLSelectElement>(edit, "How long a run's session lasts").value).toBe("throwaway");
     type(fieldOf<HTMLTextAreaElement>(edit, "What each run is asked"), "Only the new icons.");
+    type(fieldOf<HTMLSelectElement>(edit, "How long a run's session lasts"), "persistent");
     button("Save", edit)!.click();
     await waitFor(() => !theForm(), "the form closed");
     expect(fake.admin.triggerRows.find((t) => t.name === "weekly-icons")?.prompt_template).toBe("Only the new icons.");
+    expect(fake.admin.triggerRows.find((t) => t.name === "weekly-icons")?.lifespan).toBe("persistent");
 
     const methods = recorded.calls.filter((c) => c.url.startsWith(fake.plane.baseUrl)).map((c) => c.method).filter((m): m is string => m !== null);
     expect(methods).toEqual(expect.arrayContaining(["trigger.own.put", "profiles.list", "profile.get"]));
     expect(methods.filter((m) => m.startsWith("admin.") && m !== "admin.teams.list")).toEqual([]);
+  });
+
+  it("reads the last run from its record once its session is erased (troupe #1536)", async () => {
+    fake.plane.seedOwnTrigger(PEOPLE.carol.subject, {
+      name: "rerun-icons-report",
+      team: "core",
+      last_run: { fired_at: "2026-11-23T06:00:00Z", state: "failed", outcome: "interrupted", reason: "no pod held its session before the run ended: the pod lost it", session_id: "s-run", session_erased: true },
+    });
+    await open("#/sessions/mine", PEOPLE.carol);
+    const row = await waitFor(() => rowOf("rerun-icons-report"), "her trigger");
+    expect(row.textContent).toContain("Last ran Mon 23 Nov, 06:00 UTC: interrupted: no pod held its session before the run ended: the pod lost it");
+    expect(row.textContent).toContain("its session erased, its record kept");
   });
 
   it("on a gitops plane, says what the refusal said beside the row", async () => {

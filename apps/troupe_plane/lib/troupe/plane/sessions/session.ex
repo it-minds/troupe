@@ -150,6 +150,10 @@ defmodule Troupe.Plane.Sessions.Session do
     # Fixed at creation: what started this session, and what it was allowed.
     field(:origin, :map)
     field(:terms, :map)
+    # The trigger and the run that made it, where a run did: written once by the run, never
+    # by a create's parameters, and null again once the trigger is deleted.
+    field(:trigger_id, :binary_id)
+    field(:run_id, :binary_id)
     # Held only while a session waits for a worker, and cleared when it gets one.
     field(:pending_prompt, :string)
 

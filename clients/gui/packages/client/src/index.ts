@@ -202,8 +202,14 @@ export {
   removeConfirm,
   triggerOfProposal,
   utcWords,
+  CONTINUE_IN_FIRST,
+  RUN_LIFESPAN_WORDS,
+  runFinishParts,
+  runOutcomeWords,
+  runPublishedWords,
+  runSessionLink,
 } from "./ownTriggers.js";
-export type { OwnTrigger, OwnTriggerAction, OwnTriggerFields, OwnTriggerPut, OwnTriggerRan, OwnTriggerRun, OwnTriggers } from "./ownTriggers.js";
+export type { OwnTrigger, OwnTriggerAction, OwnTriggerFields, OwnTriggerPut, OwnTriggerRan, OwnTriggerRun, OwnTriggerRunRecord, OwnTriggerRuns, OwnTriggers } from "./ownTriggers.js";
 export {
   DAEMON_UP_MARK,
   blankLocalSchedule,

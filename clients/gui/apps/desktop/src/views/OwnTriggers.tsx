@@ -8,12 +8,18 @@
 // the same form on a row the person put: the profile and its agent, when, what each run is
 // asked, a run's budget and what it may do unasked, ticked from the profile's own allow
 // rules; a refusal in the plane's words under it. The same controls stand on the proposal's
-// record line in the session whose yes made it.
+// record line in the session whose yes made it. A run is a temporary session unless the form
+// says otherwise (#1536); Runs lists each run from its record, how it ended, what it published
+// and the finish its root reported, a link to an erased session greyed and saying so, and on a
+// trigger a yes made, Continue in the first session, which copies the run's record as a note.
 
 import { useCallback, useEffect, useState } from "react";
 import type { JSX } from "react";
 import {
+  CONTINUE_IN_FIRST,
+  LIFESPAN_CHOICES,
   OWN_TRIGGER_ACTIONS,
+  RUN_LIFESPAN_WORDS,
   OWN_TRIGGER_RUN,
   autoRules,
   blankOwnTrigger,
@@ -33,9 +39,14 @@ import {
   ownTriggerState,
   ownTriggerYaml,
   removeConfirm,
+  runFinishParts,
   runNowConfirm,
+  runOutcomeWords,
+  runPublishedWords,
+  runSessionLink,
+  utcWords,
 } from "@troupe/client";
-import type { AuthSession, OwnTrigger, OwnTriggerAction, OwnTriggerFields, OwnTriggerPut, OwnTriggerRan } from "@troupe/client";
+import type { AuthSession, Lifespan, OwnTrigger, OwnTriggerAction, OwnTriggerFields, OwnTriggerPut, OwnTriggerRan, OwnTriggerRun, OwnTriggerRuns } from "@troupe/client";
 import { Loading } from "./bits";
 import { ScheduleChooser } from "./Schedule";
 
@@ -57,6 +68,10 @@ export interface OwnTriggerSource {
   put: (put: OwnTriggerPut) => Promise<OwnTrigger>;
   /** Run one now: one ordinary run of it. */
   run: (t: OwnTrigger) => Promise<OwnTriggerRan>;
+  /** Its runs, newest first, each from its record. */
+  runs: (t: OwnTrigger) => Promise<OwnTriggerRuns>;
+  /** Put a note where the person pastes it from. */
+  copy: (text: string) => Promise<void>;
 }
 
 /** The person's own triggers through their sign-in. */
@@ -72,6 +87,8 @@ export function ownTriggerSource(auth: AuthSession): OwnTriggerSource {
     rules: async (profile) => autoRules((await auth.plane.profile(await auth.token(), profile)).tools.rules),
     put: async (put) => (await auth.plane.putOwnTrigger(await auth.token(), put)).trigger,
     run: async (t) => auth.plane.runOwnTrigger(await auth.token(), t.id),
+    runs: async (t) => auth.plane.ownTriggerRuns(await auth.token(), t.id),
+    copy: (text) => navigator.clipboard.writeText(text),
   };
 }
 
@@ -341,6 +358,17 @@ function OwnTriggerForm({ source, editing, onDone, onCancel }: { source: OwnTrig
         <input type="checkbox" checked={fields.tell} onChange={(e) => set({ tell: e.target.checked })} />
         Tell me when a run ends: a notification that opens its session
       </label>
+      <label className="field">
+        <span className="micro">How long a run's session lasts</span>
+        <select value={fields.lifespan} onChange={(e) => set({ lifespan: e.target.value as Lifespan })}>
+          {LIFESPAN_CHOICES.map((c) => (
+            <option key={c.value} value={c.value}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+        <span className="micro muted">{RUN_LIFESPAN_WORDS[fields.lifespan]}.</span>
+      </label>
       {problem && <p className="also error">{problem}</p>}
       {refused && (
         <p className="also error" role="alert">
@@ -411,21 +439,112 @@ export function OwnTriggers({ source, known, onOpen }: { source: OwnTriggerSourc
                 <p className="note">{ownTriggerState(t)}.</p>
                 <p className="note">
                   {lastRunWords(t)}. It runs as you, {ownBudgetWords(t)}.
-                  {t.last_run?.session_id && (
+                  {t.last_run && (
                     <>
                       {" "}
-                      <button type="button" className="link" onClick={() => onOpen(t.last_run!.session_id!)}>
-                        Open the last run
-                      </button>
+                      <RunSessionLink run={t.last_run} label="Open the last run" onOpen={onOpen} />
                     </>
                   )}
                 </p>
                 <OwnTriggerControls trigger={t} source={source} onChanged={reload} onOpen={onOpen} {...(editableOwnTrigger(t) ? { onEdit: () => setForm(t) } : {})} />
+                <OwnTriggerRunList trigger={t} source={source} onOpen={onOpen} />
               </li>
             ))}
           </ul>
         )}
       </div>
     </>
+  );
+}
+
+/** A link to a run's session, or, where the sweep erased it, the same words greyed and saying so. */
+export function RunSessionLink({ run, label, onOpen }: { run: Pick<OwnTriggerRun, "session_id" | "session_erased">; label: string; onOpen: (sessionId: string) => void }): JSX.Element | null {
+  const link = runSessionLink(run);
+  if (!link) return null;
+  if (link.erased) {
+    return (
+      <span className="muted" aria-disabled="true" title="Its session was erased; the run's record stays">
+        {label} (erased)
+      </span>
+    );
+  }
+  return (
+    <button type="button" className="link" onClick={() => onOpen(link.id)}>
+      {label}
+    </button>
+  );
+}
+
+/** Runs: shown on asking, each from its record, newest first, and Continue in the first session where a yes made the trigger. */
+export function OwnTriggerRunList({ trigger, source, onOpen }: { trigger: OwnTrigger; source: OwnTriggerSource; onOpen: (sessionId: string) => void }): JSX.Element {
+  const [shown, setShown] = useState(false);
+  const [runs, setRuns] = useState<OwnTriggerRuns | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+  useEffect(() => {
+    if (!shown) return;
+    let alive = true;
+    source.runs(trigger).then(
+      (answer) => alive && setRuns(answer),
+      (e) => alive && setError(errorText(e)),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [shown, source, trigger]);
+  if (!shown) {
+    return (
+      <p className="micro">
+        <button type="button" className="link" onClick={() => setShown(true)}>
+          Runs
+        </button>
+      </p>
+    );
+  }
+  if (error) return <p className="also error">Its runs could not be listed: {error}.</p>;
+  if (!runs) return <Loading what={`the runs of ${trigger.name}`} />;
+  if (runs.runs.length === 0) return <p className="note">It has not run yet.</p>;
+  const first = runs.made_from_session;
+  const go = async (note: string, id: string): Promise<void> => {
+    try {
+      await source.copy(note);
+      setCopied(id);
+    } catch (e) {
+      setError(errorText(e));
+    }
+    if (first) onOpen(first);
+  };
+  return (
+    <ul className="own-trigger-runs" aria-label={`Runs of ${trigger.name}`}>
+      {runs.runs.map((r) => {
+        const published = runPublishedWords(r);
+        const parts = runFinishParts(r);
+        return (
+          <li key={r.id}>
+            <p className="note">
+              {utcWords(r.fired_at)}: {runOutcomeWords(r)}.{published ? ` ${published}.` : ""} <RunSessionLink run={r} label="Open its session" onOpen={onOpen} />
+            </p>
+            {parts.length > 0 && (
+              <dl className="micro">
+                {parts.map((p) => (
+                  <div key={p.part}>
+                    <dt>{p.part}</dt>
+                    <dd>{p.text}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            {first && r.note && (
+              <p className="micro">
+                <button type="button" className="link" onClick={() => void go(r.note!, r.id)}>
+                  {CONTINUE_IN_FIRST.label}
+                </button>
+                {copied === r.id && <span role="status"> {CONTINUE_IN_FIRST.copied}</span>}
+              </p>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
