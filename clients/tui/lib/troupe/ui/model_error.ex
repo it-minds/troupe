@@ -26,4 +26,19 @@ defmodule Troupe.UI.ModelError do
     do: "check the provider's key: `troupe config` shows what is set"
 
   def next_step(_message), do: nil
+
+  @doc """
+  What a failed model call can be looked up by at the gateway in front of the provider,
+  from the `:llm_error` event's data: the gateway's request id where the answer's headers
+  gave one, else the id the call was sent with, said to be that; `nil` for an error that
+  is not one call's, or one written before either. The desktop app says it in the same
+  words.
+  """
+  @spec lookup(map()) :: String.t() | nil
+  def lookup(%{gateway_request_id: id}), do: "gateway request id #{id}"
+
+  def lookup(%{request_id: id}),
+    do: "request id #{id}, sent with the call (the gateway gave none)"
+
+  def lookup(_data), do: nil
 end

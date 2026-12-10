@@ -63,6 +63,7 @@ defmodule Troupe.Agent.Server do
     Delta,
     Gateway,
     Message,
+    Progress,
     Provider,
     ProviderType,
     Reasoning,
@@ -1078,6 +1079,9 @@ defmodule Troupe.Agent.Server do
   def thinking(:info, {:llm_first_byte, ref}, %State{llm_ref: ref} = state),
     do: {:keep_state, first_byte(state)}
 
+  def thinking(:info, {:llm_headers, ref, %Gateway{} = gateway}, %State{llm_ref: ref} = state),
+    do: {:keep_state, %{state | llm_gateway_id: gateway.request_id}}
+
   def thinking(:info, {:llm_delta, ref, delta}, %State{llm_ref: ref} = state) do
     state = first_byte(state)
     publish(state, %{type: :llm_delta, data: Delta.to_json(delta)})
@@ -1097,23 +1101,24 @@ defmodule Troupe.Agent.Server do
   def thinking(:info, {:llm_error, ref, reason}, %State{llm_ref: ref} = state) do
     classified = Provider.classify(reason)
     described = Provider.describe_error(classified)
+    call = failed_call(state, nil)
     state = state |> stream_ended("failed", described) |> clear_llm()
 
     case classified do
       {:context_overflow, _detail} = overflow -> context_overflow(state, overflow)
-      _other -> llm_failed(state, described)
+      _other -> llm_failed(state, described, nil, call)
     end
   end
 
   def thinking(:info, {:llm_timeout, ref}, %State{llm_ref: ref} = state),
-    do: given_up(state, Provider.describe_error({:timeout, state.config.llm_timeout_ms}))
+    do: given_up(state, Provider.describe_error({:timeout, state.config.llm_timeout_ms}), "total")
 
   # Not a byte came in `llm_first_byte_ms`: the call is stopped as one that outlasts
   # `llm_timeout_ms` is, and the turn fails with a sentence naming the host. A reply that
   # has begun is not held to this; it may pause for as long as the whole call is given.
   def thinking(:info, {:llm_first_byte_timeout, ref}, %State{llm_ref: ref, llm_first_byte_timer: timer} = state)
       when timer != nil,
-      do: given_up(state, first_byte_sentence(state))
+      do: given_up(state, first_byte_sentence(state), "first_byte")
 
   def thinking(:info, :cancel, state), do: cancel_everything(state)
 
@@ -1228,6 +1233,9 @@ defmodule Troupe.Agent.Server do
 
   def compacting(:info, {:llm_first_byte, ref}, %State{llm_ref: ref} = state),
     do: {:keep_state, first_byte(state)}
+
+  def compacting(:info, {:llm_headers, ref, %Gateway{} = gateway}, %State{llm_ref: ref} = state),
+    do: {:keep_state, %{state | llm_gateway_id: gateway.request_id}}
 
   def compacting(:info, {:llm_delta, ref, _delta}, %State{llm_ref: ref} = state),
     do: {:keep_state, first_byte(state)}
@@ -1730,7 +1738,7 @@ defmodule Troupe.Agent.Server do
 
         {state, attached} = attach_turn_context(state)
         definition = effective_definition(state)
-        request = build_request(state, definition)
+        request = state |> build_request(definition) |> Request.identified()
         {prefix, changed} = prefix_changes(state.prefix, request)
         :ok = note_held(state, request)
         state = announce_context(state)
@@ -1748,7 +1756,9 @@ defmodule Troupe.Agent.Server do
             "profile" => definition.name,
             # What the prompt was made of, in bytes: which part is the large
             # one is the question a long turn's bill raises.
-            "prompt_bytes" => prompt_bytes(state, request)
+            "prompt_bytes" => prompt_bytes(state, request),
+            # The name the call goes with, which a gateway's log can be searched by.
+            "request_id" => request.request_id
           }
           |> Map.merge(changed)
           |> put_attached(attached)
@@ -2950,22 +2960,28 @@ defmodule Troupe.Agent.Server do
 
   # A subagent ends `llm_error` and hands its parent what it has: resting, as a root does,
   # waits for a person to say try again, and nobody talks to a subagent but its parent,
-  # which was left waiting on the delegation for ever (Decision 688).
+  # which was left waiting on the delegation for ever.
   #
   # A call the agent gave up on goes with the error as `stopped`, what that call had
-  # reported (Decision 788).
-  defp llm_failed(state, message, stopped \\ nil) do
+  # reported. `call` is what the failed call was, for its gateway's operator to find it by
+  # (`failed_call/2`), empty where the error is not one call's.
+  defp llm_failed(state, message, stopped \\ nil, call \\ %{}) do
     if State.subagent?(state) do
-      log(state, :llm_error, put_stopped(%{"reason" => message}, stopped))
+      log(state, :llm_error, %{"reason" => message} |> Map.merge(call) |> put_stopped(stopped))
       finish_short(state, :llm_error, failed_summary(state, message))
     else
       # The failure goes into the conversation so the next turn can react to it, rather
       # than vanishing into a log the model cannot read, and into the log with the error,
-      # so the conversation a restart rebuilds has it too (Decision 693). Not a `user_input`
-      # from the harness: a client reads one of those as the turn going on, and this one
-      # ends it.
+      # so the conversation a restart rebuilds has it too. Not a `user_input` from the
+      # harness: a client reads one of those as the turn going on, and this one ends it.
       note = "The previous model request failed: #{message}. Try a different approach."
-      log(state, :llm_error, put_stopped(%{"reason" => message, "note" => note}, stopped))
+
+      log(
+        state,
+        :llm_error,
+        %{"reason" => message, "note" => note} |> Map.merge(call) |> put_stopped(stopped)
+      )
+
       to_idle_or_done(%{state | conversation: state.conversation ++ [Message.user(note)]})
     end
   end
@@ -4877,8 +4893,10 @@ defmodule Troupe.Agent.Server do
 
   # The request goes out with two timers: the whole call's, and the first byte's, which a
   # reply that has begun is not held to. Where it went is kept for the sentence a call
-  # nothing came from ends with.
+  # nothing came from ends with; its name, and where its task keeps how far the answer came,
+  # for what a failed call says of itself.
   defp send_request(state, %Request{} = request) do
+    request = %{Request.identified(request) | progress: Progress.new()}
     ref = Provider.start_stream(tasks(state), request.provider || state.provider, request, self())
     timer = Process.send_after(self(), {:llm_timeout, ref}, request.timeout_ms)
     first_byte = Process.send_after(self(), {:llm_first_byte_timeout, ref}, request.first_byte_ms)
@@ -4890,7 +4908,10 @@ defmodule Troupe.Agent.Server do
         llm_first_byte_timer: first_byte,
         llm_sent_at: System.monotonic_time(:millisecond),
         llm_host: Request.host(request),
-        llm_model: request.model
+        llm_model: request.model,
+        llm_request_id: request.request_id,
+        llm_gateway_id: nil,
+        llm_progress: request.progress
     }
   end
 
@@ -4905,19 +4926,59 @@ defmodule Troupe.Agent.Server do
   end
 
   # A call the agent gave up on, at either limit: stopped, counted, and the turn failed
-  # with the sentence.
-  defp given_up(state, described) do
+  # with the sentence and the limit that ended it. How far the answer came is read once
+  # the task is ended, when nothing more can come.
+  defp given_up(state, described, limit) do
     state = stream_ended(state, "failed", described)
     {state, stopped} = stop_llm(state)
-    llm_failed(state, described, stopped)
+    llm_failed(state, described, stopped, failed_call(state, limit))
   end
 
   defp first_byte_sentence(state),
     do: Provider.describe_error({:first_byte, state.llm_host, state.config.llm_first_byte_ms})
 
+  # What a failed call was, as its `llm_error` says it and nothing of its content: the
+  # name it was sent with, the gateway's where the answer's headers gave one, the limit
+  # that ended it, and how far its answer had come (`Troupe.LLM.Progress.read/1`). The
+  # limits are the agent's two timers: the transport's gap between packets is the whole
+  # call's `timeout_ms` too, so the agent's timer, started first, always ends it first.
+  defp failed_call(state, limit) do
+    received = Progress.read(state.llm_progress)
+
+    received
+    |> Map.put("request_id", state.llm_request_id)
+    |> Map.put("limit", limit)
+    |> Map.put("gateway", gateway_named(state, received))
+    |> Map.reject(fn {_key, value} -> is_nil(value) end)
+  end
+
+  # The gateway's id, from the headers of the attempt that got furthest: one whose answer
+  # sent nothing had no headers to give one, whatever an earlier attempt's said.
+  defp gateway_named(%State{llm_gateway_id: id}, %{"received" => received})
+       when is_binary(id) and received != "none",
+       do: %{"request_id" => id}
+
+  defp gateway_named(_state, _received), do: nil
+
+  # A failed call's line names it as its gateway's operator would look it up: the
+  # gateway's id where its headers gave one, else the name it was sent with, said to be
+  # this system's own.
+  defp stream_ended(state, "failed" = how, why) do
+    info(state, "#{call_label(state)} #{how} after #{elapsed_ms(state)} ms: #{why}#{lookup(state)}")
+    state
+  end
+
   defp stream_ended(state, how, why) do
     info(state, "#{call_label(state)} #{how} after #{elapsed_ms(state)} ms: #{why}")
     state
+  end
+
+  defp lookup(state) do
+    case failed_call(state, nil) do
+      %{"gateway" => %{"request_id" => id}} -> "; gateway request id #{id}"
+      %{"request_id" => id} -> "; our request id #{id}"
+      _none -> ""
+    end
   end
 
   defp elapsed_ms(%State{llm_sent_at: nil}), do: 0

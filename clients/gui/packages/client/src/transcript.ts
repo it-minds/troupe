@@ -253,8 +253,18 @@ export type Entry =
    * Lifecycle: started, switched, compacted, done, cancelled, dormant, resumed, errors.
    * `mark` on the line that says it became sensitive, for a view that says whose rules hold
    * it where the session runs (`sensitiveLine` with `here`); `text` says the profile's.
+   * `lookup` on a failed model call's line, what its gateway's operator can find it by.
    */
-  | { kind: "system"; seq: number; agent: string[]; type: string; text: string; mark?: SensitiveMark; compaction?: Compaction }
+  | {
+      kind: "system";
+      seq: number;
+      agent: string[];
+      type: string;
+      text: string;
+      mark?: SensitiveMark;
+      compaction?: Compaction;
+      lookup?: CallLookup;
+    }
   /**
    * Something the harness offers the session's owner (troupe #1208): a card while it is
    * open, which only the owner answers, and its answer's line once it is not. Nothing waits
@@ -277,6 +287,31 @@ export interface Compaction {
   summary: string;
   through: number | undefined;
   model: string | undefined;
+}
+
+/**
+ * What a failed model call can be looked up by at the gateway in front of the provider
+ * (troupe #1540): the gateway's own request id where the answer's headers gave one
+ * (`by: "gateway"`), else the id the call was sent with (`by: "us"`), which a gateway that
+ * logs its requests' headers has as `x-request-id`. Absent from an `llm_error` that is not
+ * one call's, and from one written before either.
+ */
+export interface CallLookup {
+  id: string;
+  by: "gateway" | "us";
+}
+
+function callLookupOf(data: Record<string, unknown>): CallLookup | undefined {
+  const gateway = data["gateway"];
+  const theirs = gateway && typeof gateway === "object" ? str((gateway as Record<string, unknown>)["request_id"]) : "";
+  if (theirs) return { id: theirs, by: "gateway" };
+  const ours = str(data["request_id"]);
+  return ours ? { id: ours, by: "us" } : undefined;
+}
+
+/** The lookup as a line says it, labelled by whose id it is. */
+export function callLookupText(lookup: CallLookup): string {
+  return lookup.by === "gateway" ? `Gateway request id ${lookup.id}` : `Request id ${lookup.id}, sent with the call (the gateway gave none)`;
 }
 
 function compactionOf(data: Record<string, unknown>): Compaction {
@@ -2293,13 +2328,15 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
         entries: added(state.entries, { kind: "system", ...base, type: d.type, text: notTakenText(next) }),
       };
 
-    case "llm_error":
+    case "llm_error": {
+      const lookup = callLookupOf(d.data);
       return {
         ...next,
         curtain: isRoot(d.agent) ? heard(next.curtain, now) : next.curtain,
         error: str(d.data["reason"], "model error"),
-        entries: added(state.entries, { kind: "system", ...base, type: d.type, text: systemText(d) }),
+        entries: added(state.entries, { kind: "system", ...base, type: d.type, text: systemText(d), ...(lookup && { lookup }) }),
       };
+    }
 
     // A summary that never came, and what its call had used (troupe #1050). One /compact
     // asked for is said by the `llm_error` after it; the harness's own is said here, since

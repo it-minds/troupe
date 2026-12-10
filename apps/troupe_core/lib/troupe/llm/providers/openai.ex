@@ -59,11 +59,11 @@ defmodule Troupe.LLM.Providers.OpenAI do
       # An error's body is read here, JSON or not (Decision 791).
       decode_body: false,
       into: fn {:data, chunk}, {req, resp} ->
-        {:cont, {req, handle_chunk(resp, chunk, %{reply_to: reply_to, ref: ref, type: type})}}
+        {:cont, {req, read_chunk(resp, chunk, %{reply_to: reply_to, ref: ref, type: type})}}
       end
     ]
 
-    case options |> Req.new() |> with_transport(request) |> Req.request() do
+    case options |> Req.new() |> with_transport(request) |> Provider.request(request, reply_to, ref) do
       {:ok, %Req.Response{status: 200} = response} ->
         finish(response)
 
@@ -159,12 +159,8 @@ defmodule Troupe.LLM.Providers.OpenAI do
 
   # Req hands `into` the body of every response, whatever its status. Only a 200's is the
   # event stream; any other's is the provider's error, kept for `post/5` to read rather
-  # than fed to the parser, where it was lost (Decision 791).
-  # The first chunk of any response, the stream's or an error's, says to the agent that the
-  # host answered, before anything is read from it; the rest is read by status.
-  defp handle_chunk(resp, chunk, sink),
-    do: resp |> Provider.first_byte(sink.reply_to, sink.ref) |> read_chunk(chunk, sink)
-
+  # than fed to the parser, where it was lost. That the host answered was said as the
+  # response's headers came (`Provider.request/4`).
   defp read_chunk(%Req.Response{status: status} = resp, chunk, _sink)
        when status != 200,
        do: Provider.collect_error(resp, chunk)

@@ -47,6 +47,7 @@ import {
   sessionWhose,
   settleLoop,
   stoppedSentence,
+  callLookupText,
   teamWords,
   unseenSummary,
   visibilityRefusal,
@@ -2534,6 +2535,8 @@ const StreamEntry = memo(function StreamEntry({
                 : entry.text}
           </p>
           {entry.compaction?.summary && <SummaryFrame text={entry.compaction.summary} open={level === "everything"} />}
+          {/* What the gateway's operator finds the failed call by, selectable to copy. */}
+          {entry.lookup && <p className="note">{callLookupText(entry.lookup)}</p>}
           {step && (
             <p className="note">
               {step}
