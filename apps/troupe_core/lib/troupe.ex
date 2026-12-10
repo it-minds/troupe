@@ -483,14 +483,24 @@ defmodule Troupe do
   @doc """
   The GitHub repositories the session last said it holds, each `{repository, path, ref}`,
   or `nil` where it never said: asked of its root agent, which folded them from the log,
-  or read from the events where the tree is not up, as `goal/1` is.
+  or read from the events where the tree is not up, as `goal/1` is, and where the root
+  does not answer in time: one preparing a turn answers no call until it is done.
   """
   @spec repositories(String.t()) :: [map()] | nil
   def repositories(session_id) do
-    case with_root(session_id, &Agent.repositories/1) do
-      {:error, :no_session} -> repositories_in_log(session_id)
+    case with_root(session_id, &asked_repositories/1) do
+      {:error, reason} when reason in [:no_session, :no_answer] -> repositories_in_log(session_id)
       said -> said
     end
+  end
+
+  # The call's exit stays here: a session's manager asks as it activates, and a root slower
+  # than the call's limit, or gone between the lookup and the call, must not take the
+  # manager down with it.
+  defp asked_repositories(pid) do
+    Agent.repositories(pid)
+  catch
+    :exit, _no_answer -> {:error, :no_answer}
   end
 
   defp repositories_in_log(session_id) do
