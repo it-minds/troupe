@@ -1132,6 +1132,16 @@ defmodule Troupe.Protocol.Schema do
       # not put away, and one put away: the plane's, which the clients ask directly.
       "me.news" => %{},
       "me.news.dismiss" => %{"id" => required(:string)},
+      # Feedback a person sends, general or about a session they may read, with the turn
+      # and the facts their client filled in: the plane's, which the clients ask directly.
+      "me.feedback.send" => %{
+        "kind" => required(:string),
+        "text" => required(:string),
+        "facts" => optional(:object),
+        "session_id" => optional(:string),
+        "seq" => optional(:integer),
+        "team" => optional(:string)
+      },
       # A pod session raised to its channel's current bundle version by its owner: the
       # plane's, which the clients ask directly.
       "session.bundle.raise" => %{"session_id" => required(:string)},

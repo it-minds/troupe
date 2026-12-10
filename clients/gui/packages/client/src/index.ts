@@ -148,6 +148,7 @@ export {
   lifespanOf,
   lifespanRefusal,
   planeCapabilities,
+  planeVersion,
   planeKnowsLifespans,
   throwawaySentence,
   untilWords,
@@ -268,6 +269,8 @@ export {
 export type { Delivery, DeliveryState, NotifyChoices, NotifyEvent, NotifyKind, OwnWebhookPut, OwnWebhookPutAnswer, PlaneEvent, PlaneWebhook } from "./notifications.js";
 export { dismissNews, knowsNews, newsFrom, newsState, nextNewsChange, planeKnowsNews, planeNews, showingNews } from "./news.js";
 export type { NewsFields, NewsItem, NewsListing, NewsNow, NewsRow, NewsState, NewsTone } from "./news.js";
+export { FEEDBACK_TEXT_LIMIT, ISSUE_LINK_LIMIT, factLines, feedbackFacts, issueDraft, issueLink, knowsFeedback, planeKnowsFeedback, sendFeedback } from "./feedback.js";
+export type { FeedbackFacts, FeedbackFilters, FeedbackKind, FeedbackListing, FeedbackRow, FeedbackSent, FeedbackState, IssueDraft } from "./feedback.js";
 export {
   RELEASE_TAGS,
   RELEASE_TAG_WORDS,

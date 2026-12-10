@@ -69,7 +69,7 @@ defmodule Troupe.Worker.Auth do
   # is a new row, key and placement too, so it is the plane's `session.fork`.
   # A person's own triggers are the plane's rows, about no session, and so are the browsers
   # they take Web Push in, what they chose to be told of and what became of it, and the
-  # organisation's news.
+  # organisation's news, and the feedback a person sends.
   @plane_methods ~w(session.archive session.unarchive session.pin session.unpin session.erase session.fork
                     session.title.set session.lifespan.set session.sensitive.set session.share_requests
                     session.share_request.decide session.retry trigger.own.list trigger.own.put
@@ -80,7 +80,7 @@ defmodule Troupe.Worker.Auth do
                     me.notifications.handle.set me.notifications.test
                     me.notifications.channel.put me.notifications.channel.delete
                     me.notifications.channel.test
-                    me.news me.news.dismiss view.open editor.open artifact.state.get artifact.state.put)
+                    me.news me.news.dismiss me.feedback.send view.open editor.open artifact.state.get artifact.state.put)
 
   @enforce_keys [:worker_id]
   defstruct [:worker_id, :issuer, jwks: %{"keys" => []}, acl: %{}, revoked: MapSet.new()]

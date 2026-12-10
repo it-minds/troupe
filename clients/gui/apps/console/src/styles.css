@@ -623,6 +623,10 @@ tr:hover td {
 .toolbar.filters {
   align-items: flex-end;
 }
+/* A person's feedback as they wrote it, its lines kept. */
+.feedback-text {
+  white-space: pre-wrap;
+}
 .toolbar.filters .actions {
   margin-top: 0;
 }

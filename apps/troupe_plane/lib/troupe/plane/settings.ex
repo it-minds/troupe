@@ -761,6 +761,22 @@ defmodule Troupe.Plane.Settings do
           "so a longer period is more of the plane's database. From 1 to 366 days.",
       effect: :immediate
     },
+    # How long what people sent as feedback is kept (#1542): off, until somebody chooses a
+    # period. The organisation's alone, as the artifacts' periods are.
+    %Setting{
+      key: "feedback_keep_days",
+      label: "Feedback kept",
+      unit: :days_or_off,
+      group: :feedback,
+      type: :integer,
+      fallback: 0,
+      summary:
+        "How many days feedback is kept after it was sent, whatever became of it, before it is removed. 0 is off: it is kept.",
+      consequence:
+        "Checked every hour. A removed row cannot be had back, and an issue raised from it stays where it was opened. " <>
+          "The whole organisation's: a team cannot change it.",
+      effect: :immediate
+    },
     # Web Push (#1315): a browser told a trigger's run ended with the app closed. Off until
     # somebody decides the plane may talk to the browsers' push services, which are hosts
     # outside the deployment.
@@ -910,6 +926,8 @@ defmodule Troupe.Plane.Settings do
      "Pages and files people and agents publish for the organisation or a profile's people, served from a host of their own that can reach nothing else. Each team's storage quota is on its Limits tab."},
     {:fleet, "What the plane remembers of its pods",
      "A record of each profile's pods and sessions, a row a minute, that its page draws: how many ran at once, how full the pods were and how long people waited. No person, session or team is in it."},
+    {:feedback, "What people tell you",
+     "Feedback a person sends from the app, general or about a session they were in, which the console's Feedback page lists for their team's administrators and the platform's."},
     {:notifications, "What people are told away from the app",
      "Whether the plane reaches a person's browser while the app is closed, through the push service that browser uses, and whether it posts to chat channels. Both reach hosts outside the deployment."},
     {:assistant, "What the plane may ask a model",

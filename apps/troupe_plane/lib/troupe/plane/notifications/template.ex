@@ -329,5 +329,12 @@ defmodule Troupe.Plane.Notifications.Template do
 
   def words(%{"event" => "run_failed"}), do: {"A trigger's run failed", "the run failed"}
   def words(%{"event" => "run_ended"}), do: {"A trigger's run ended", "the run is done"}
+
+  def words(%{"event" => "feedback", "state" => "raised"}),
+    do: {"Your feedback was raised", "an administrator opened an issue for it"}
+
+  def words(%{"event" => "feedback"}),
+    do: {"Your feedback was closed", "an administrator closed it"}
+
   def words(_event), do: {"Troupe", "something happened in a session"}
 end

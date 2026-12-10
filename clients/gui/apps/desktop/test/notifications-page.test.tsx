@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { JSX } from "react";
 import { NOTIFY_EVENTS, NOTIFY_EVENT_WORDS } from "@troupe/client";
 import type { AuthSession, Delivery, DurableEvent, FleetRow, NotifyEvent } from "@troupe/client";
-import { askPermission, noticeEvent, noticePlaneChoices, noticeRows, noticeRunEnded, resetNotifications, usePlaneNotifications } from "../src/notify";
+import { askPermission, noticeEvent, noticePlaneChoices, noticePlaneEvent, noticeRows, noticeRunEnded, resetNotifications, usePlaneNotifications } from "../src/notify";
 import type { NotifyOrigin } from "../src/notify";
 import { NotificationSettings } from "../src/views/Notifications";
 import { render, sees, sleep, waitFor } from "./support";
@@ -90,11 +90,13 @@ function news(origin: NotifyOrigin): Record<NotifyEvent, boolean> {
     loop_stopped: said(() => noticeEvent(id, durable("loop_stopped", { reason: "max_iterations" }), true, origin)),
     run_ended: said(() => noticeRunEnded({ run_id: `r-${run++}`, session_id: "s-run", team: "eng", trigger: "morning-prs", state: "done" })),
     run_failed: said(() => noticeRunEnded({ run_id: `r-${run++}`, session_id: "s-run", team: "eng", trigger: "morning-prs", state: "failed" })),
+    // Feedback raised is the platform's alone to say, wherever it was sent from.
+    feedback: said(() => noticePlaneEvent({ id: `feedback:f-${run++}:raised`, event: "feedback", session_id: "", team: "eng", trigger: null, state: "raised", reason: null, link: "https://github.com/example/repo/issues/1", at: "" })),
   };
 }
 
 const all = (on: boolean, but: Partial<Record<NotifyEvent, boolean>> = {}): Record<NotifyEvent, boolean> =>
-  ({ waiting: on, turn_ended: on, loop_stopped: on, run_ended: on, run_failed: on, ...but }) as Record<NotifyEvent, boolean>;
+  ({ waiting: on, turn_ended: on, loop_stopped: on, run_ended: on, run_failed: on, feedback: on, ...but }) as Record<NotifyEvent, boolean>;
 
 beforeEach(async () => {
   localStorage.clear();

@@ -35,6 +35,7 @@ defmodule Troupe.Plane.Harness do
     Connections,
     Drain,
     Erasure,
+    Feedback,
     Fleet,
     GitHub,
     Identity,
@@ -185,6 +186,8 @@ defmodule Troupe.Plane.Harness do
     # Platform news: what shows now that the person has not put away, and one put away.
     "me.news" => :observe,
     "me.news.dismiss" => :control,
+    # Feedback the person sends, general or about a session they may read (#1542).
+    "me.feedback.send" => :control,
     "me.connections.list" => :observe,
     "me.connections.grant" => :control,
     "teams.list" => :observe,
@@ -528,7 +531,7 @@ defmodule Troupe.Plane.Harness do
          # `.test`, and `me.notifications`'s `own_most`; neither of these two while the
          # administrator has chat channels off. `push_devices`: `me.push`'s `devices`,
          # `me.push.device.set`, and `me.push.unsubscribe` by `id`. `news`: `me.news` and
-         # `.dismiss`.
+         # `.dismiss`. `feedback`: `me.feedback.send`, and the `feedback` notification event.
          "capabilities" =>
            Map.merge(
              %{
@@ -539,7 +542,8 @@ defmodule Troupe.Plane.Harness do
                "notifications" => true,
                "notification_events" => true,
                "push_devices" => true,
-               "news" => true
+               "news" => true,
+               "feedback" => true
              },
              chat_capabilities()
            )
@@ -922,6 +926,8 @@ defmodule Troupe.Plane.Harness do
   defp handle("me.news", _params, %{user: user}), do: {:ok, News.of(user)}
 
   defp handle("me.news.dismiss", params, %{user: user}), do: News.dismiss(user, params["id"])
+
+  defp handle("me.feedback.send", params, %{user: user}), do: Feedback.submit(user, params)
 
   defp handle("teams.list", _params, %{user: user}) do
     {:ok, %{"teams" => Enum.map(Identity.teams_for(user), &team_json/1)}}

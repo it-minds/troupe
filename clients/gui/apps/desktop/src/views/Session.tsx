@@ -97,7 +97,8 @@ import type {
   SessionView,
   TranscriptState,
 } from "@troupe/client";
-import { useLifespans, useOwnTriggerSource, useSensitive, useSessionView, useStartQuestions, useTeams } from "../hooks";
+import { useLifespans, useOwnTriggerSource, useFeedback, useSensitive, useSessionView, useStartQuestions, useTeams } from "../hooks";
+import { SendFeedback } from "./SendFeedback";
 import { useNarrow } from "../narrow";
 import type { Marks, SessionHandle } from "../hooks";
 import { chosenDetail, curtainLine, curtainUp, DEFAULT_DETAIL, isDetail, keepDetail, layout, waitingOn, waitingWords } from "../frames";
@@ -393,6 +394,8 @@ export function Session({
   // from the backstage, asked once more, where the plane knows sensitive sessions; a session on this
   // computer, where its daemon does.
   const knowsSensitive = useSensitive(auth);
+  const knowsFeedback = useFeedback(auth);
+  const [reporting, setReporting] = useState<{ model: string | null } | null>(null);
   const marksHere = (daemon?.supportsSensitive ?? false) && (marking?.row.kind === "local" || marking?.row.kind === "private");
   const [sensitiveError, setSensitiveError] = useState<string | null>(null);
   const [askSensitive, setAskSensitive] = useState(false);
@@ -711,6 +714,7 @@ export function Session({
     living: relive ? { lifespan, onRelive: (to) => void relive(to) } : undefined,
     onSensitive: makeSensitive ? () => setAskSensitive(true) : undefined,
     onErase: erase ? () => setAskErase(true) : undefined,
+    onReport: knowsFeedback && auth && kind === "team" ? (model) => setReporting({ model }) : undefined,
     sensitive: sensitiveTag,
     whose,
     invited: invited.invites.length,
@@ -723,6 +727,13 @@ export function Session({
   return (
     <section className="session">
       {palette === "screen" && commands}
+      {reporting && auth && (
+        <SendFeedback
+          auth={auth}
+          about={{ sessionId, seq: view.state.lastSeq, profile: row?.profile ?? null, model: reporting.model, sensitive: sensitive !== null && sensitive !== undefined }}
+          onClose={() => setReporting(null)}
+        />
+      )}
       {publishing && daemon && (
         <Publish daemon={daemon} sessionId={here ? sessionId : undefined} reply={publishing.text} onClose={() => setPublishing(null)} />
       )}
@@ -1444,6 +1455,8 @@ interface SessionControls {
   onSensitive?: (() => void) | undefined;
   /** Ask to erase it, which cannot be undone: its owner's alone. */
   onErase?: (() => void) | undefined;
+  /** Report it to the team's administrators, with the model the card shows: where the plane takes feedback. */
+  onReport?: ((model: string | null) => void) | undefined;
   /** Its sensitive mark as the head's tag says it; null for a session that is not. */
   sensitive: { word: string; title: string } | null;
   /** Whose a pod session is, as the head marks it. */
@@ -1617,7 +1630,21 @@ function sessionRows(c: SessionControls, more: MoreFacts): ControlGroup[] {
     { key: "runs", heading: "Runs on", rows: runs },
     { key: "access", heading: "Access and lifetime", rows: access },
     { key: "final", heading: "Cannot be undone", rows: final },
-    { key: "support", heading: "For support", rows: [{ key: "id", term: "Session", value: c.sessionId, mono: true, actions: [] }] },
+    {
+      key: "support",
+      heading: "For support",
+      rows: [
+        {
+          key: "id",
+          term: "Session",
+          value: c.sessionId,
+          mono: true,
+          actions: c.onReport
+            ? [{ key: "report", word: "Report this session", line: "Tell your team's administrators what went wrong in it", run: () => c.onReport?.(more.model) }]
+            : [],
+        },
+      ],
+    },
   ];
   return groups.filter((g) => g.rows.length > 0);
 }
