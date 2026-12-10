@@ -322,7 +322,12 @@ defmodule Troupe.Tools do
 
       {:ok, tool} ->
         cond do
-          not (Definition.allows_tool?(definition, name) and named?(definition, name)) ->
+          # The agent's own list leaves it out: the sentence names the agent, not the
+          # profile, which may well allow it.
+          not Definition.allows_tool?(definition, name) ->
+            {:reject, Result.error(ctx.call_id, name, {:not_in_agent, definition.name, name})}
+
+          not named?(definition, name) ->
             {:reject, Result.error(ctx.call_id, name, {:not_allowed, name})}
 
           Definition.permission(definition, name, Tool.default_permission(tool)) == :deny ->

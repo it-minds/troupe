@@ -355,3 +355,10 @@ defmodule Troupe.Protocol.Endpoint do
   def connect_args(%__MODULE__{kind: :tcp, port: port}), do: {{127, 0, 0, 1}, port}
   def connect_args(%__MODULE__{kind: :remote, port: port}), do: {{127, 0, 0, 1}, port}
 end
+
+# An endpoint is printed wherever a connection or a client holding one is reported, and the
+# token that lets a caller on loopback in never is: a set one prints as `:redacted`.
+defimpl Inspect, for: Troupe.Protocol.Endpoint do
+  def inspect(%{token: nil} = endpoint, opts), do: Inspect.Any.inspect(endpoint, opts)
+  def inspect(endpoint, opts), do: Inspect.Any.inspect(%{endpoint | token: :redacted}, opts)
+end

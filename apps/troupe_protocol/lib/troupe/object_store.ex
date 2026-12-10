@@ -43,6 +43,15 @@ defmodule Troupe.ObjectStore do
     }
   end
 
+  @doc """
+  A store as a report may print it: the secret half of its credential `:redacted`, the
+  endpoint, bucket and key id as they are. A store that borrows signatures holds no
+  credential and is returned as it is. For printing only.
+  """
+  @spec redacted(term()) :: term()
+  def redacted(%__MODULE__{} = store), do: %{store | secret_access_key: :redacted}
+  def redacted(store), do: store
+
   @doc "Write an object. The body is already encrypted by the time it gets here."
   @spec put(store(), String.t(), binary(), keyword()) :: {:ok, map()} | {:error, term()}
   def put(store, key, body, opts \\ [])
@@ -548,4 +557,10 @@ defmodule Troupe.ObjectStore do
       end
     end)
   end
+end
+
+# A store is printed wherever a session context or a process holding one is reported, and
+# its secret access key never is.
+defimpl Inspect, for: Troupe.ObjectStore do
+  def inspect(store, opts), do: Inspect.Any.inspect(Troupe.ObjectStore.redacted(store), opts)
 end

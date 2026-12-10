@@ -1633,7 +1633,7 @@ only. A server from before it reads `content` and refuses the call without it.
 {"session_id": "s-9f"}
 ```
 → `{"documents": [{"name", "path", "kind", "title", "size", "hash", "version",
-"updated_at"}]}`
+"updated_at", "lost"}]}`
 
 The session's scratchpad (Decision 870): the documents its agents showed the person with
 the `show` tool and revised with `patch`, the latest version of each name, in the order
@@ -1643,7 +1643,13 @@ answers it as a running one does, and a client that attaches late has the same r
 its replay. Read a
 document's words with `fs.read` of its `path`, the one read path there is. The documents
 are the session's own, beside its log rather than in its workspace: an erasure takes
-them, and a fork carries the ones its history shows.
+them, and a fork carries the ones its history shows. A pod's dormancy takes them with the
+log, and a wake, a move or a read from storage brings back the log alone, so listing them,
+or reading one, first writes each from the `show` and `patch` calls in the log, every
+version held to its logged `hash` (Decision 1220). `lost` is `true` on a row whose words
+could not be brought back, which `fs.read` answers `not_found` for, saying it was lost; a
+row without it reads as listed. A server from before it sends no `lost`, and on a pod a
+woken session's rows may then fail to read.
 
 #### `agents.list`
 ```json
