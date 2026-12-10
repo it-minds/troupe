@@ -366,4 +366,29 @@ defmodule Troupe.Gateway.Plane do
     do: String.trim_trailing(a, "/") == String.trim_trailing(b, "/")
 
   defp same_plane?(_a, _b), do: false
+
+  # A crash report prints the state and the last message, and both can hold the person's
+  # token for the plane: the state's prints as `:redacted`, a link's attributes by name.
+  @impl GenServer
+  def format_status(status) do
+    status
+    |> Map.replace_lazy(:state, &redacted/1)
+    |> Map.replace_lazy(:message, fn
+      {:link, attrs} when is_map(attrs) -> {:link, attrs |> Map.keys() |> Enum.sort()}
+      message -> message
+    end)
+  end
+
+  @doc false
+  @spec redacted(term()) :: term()
+  def redacted(%__MODULE__{token: token} = state) when is_binary(token),
+    do: %{state | token: :redacted}
+
+  def redacted(state), do: state
+end
+
+# The link is printed wherever the process holding it is reported, its state in the
+# arguments of a call that failed among them, which no `format_status/1` reaches.
+defimpl Inspect, for: Troupe.Gateway.Plane do
+  def inspect(state, opts), do: Inspect.Any.inspect(Troupe.Gateway.Plane.redacted(state), opts)
 end
