@@ -464,6 +464,31 @@ defmodule Troupe.Worker.Session.Manager do
     :ok
   end
 
+  # A crash report prints the state and the last message. The state holds the session's
+  # context, data key and all, and the options the session was started with, which can hold
+  # a context or a key manager's sign-in: the key is redacted and the options are named.
+  @impl GenServer
+  def format_status(status) do
+    status
+    |> Map.replace_lazy(:state, fn
+      %__MODULE__{} = state ->
+        %{state | context: redacted(state.context), opts: names(state.opts)}
+
+      state ->
+        state
+    end)
+    |> Map.replace_lazy(:message, fn
+      {:restart, opts} -> {:restart, names(opts)}
+      message -> message
+    end)
+  end
+
+  defp redacted(%Context{} = context), do: Context.redacted(context)
+  defp redacted(context), do: context
+
+  defp names(opts) when is_list(opts), do: for({key, _value} <- opts, do: key)
+  defp names(opts), do: opts
+
   @doc """
   Stop the tree of a session no manager holds, without the dormancy marker: the session
   did not sleep, and its log and workspace stay for its next activation.

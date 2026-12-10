@@ -255,12 +255,20 @@ defmodule Troupe.Skills do
   @spec runnable?(map()) :: boolean()
   def runnable?(skill), do: Map.get(skill, :missing, []) == []
 
-  @doc "The skills a profile may consult of those `found/3` found, by name."
+  @doc """
+  The skills a profile may consult of those `found/3` found, by name. None for an agent
+  without the `skill` tool: it could load none of them, and a list it is shown would only
+  cost a call that is refused.
+  """
   @spec offered(found(), Definition.t()) :: [listed()]
   def offered(%{bundle: from_bundle, local: local}, %Definition{} = definition) do
-    (allowed(from_bundle, definition) ++ local)
-    |> by_name()
-    |> Enum.sort_by(& &1.name)
+    if Definition.permission(definition, "skill", :auto) == :deny do
+      []
+    else
+      (allowed(from_bundle, definition) ++ local)
+      |> by_name()
+      |> Enum.sort_by(& &1.name)
+    end
   end
 
   @doc """

@@ -130,7 +130,7 @@ defmodule Troupe.MCPTest do
       # A profile that does not list it cannot call it, exactly as for `shell`.
       narrow = definition(tools: ["read_file"])
       assert {:reject, rejected} = Tools.authorize("mcp.notes.search", narrow, ctx())
-      assert rejected.content =~ "not available"
+      assert rejected.content == "The agent test has no tool mcp.notes.search."
 
       # A profile that denies it cannot either.
       denied = definition(permissions: %{"mcp.notes.search" => :deny})

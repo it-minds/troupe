@@ -142,7 +142,7 @@ defmodule Troupe.Watch.WatchBranchTest do
 
     [attempt] = eventually(fn -> present(events_of_type(child, "tool_call_completed")) end)
     refute attempt.data["ok"]
-    assert attempt.data["content"] =~ "not available in the current profile"
+    assert attempt.data["content"] == "The agent answer has no tool write_file."
     assert read_file(context, "lib/thing.ex") =~ "def n, do: 0"
 
     [input] = events_of_type(child, "user_input")
