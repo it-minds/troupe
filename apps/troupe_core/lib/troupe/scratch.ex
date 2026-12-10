@@ -1,7 +1,7 @@
 defmodule Troupe.Scratch do
   @moduledoc """
   A session's scratchpad: named documents an agent shows a person beside the chat
-  (issue #472, Decision 870).
+  (issue #472).
 
   A long answer - a plan, a report, a comparison, a diagram, a table - written as
   assistant text scrolls away and cannot be revised without printing it again. `show`
@@ -25,6 +25,19 @@ defmodule Troupe.Scratch do
   nothing replaces those, so the prompt prefix stays the same; a compaction, where it
   changes anyway, leaves each out for a pointer, and the agent reads a document back with
   `read_file`, here and nowhere else (`readable/2`).
+
+  **After a sleep.** The files do not outlive the directory beside the log: a pod's
+  dormancy erases it with the log, and a wake or a read from storage brings back the log
+  alone. So the log is where they come back from. Listing a session's documents
+  (`list/1`), and so `patch`, `read_file` and a client's `fs.read` of one, writes each
+  listed document whose file is not here as its last version left it, from the calls the
+  log holds: a `show`'s content, then each `patch`'s change in order, every version held
+  to the hash its `scratch_updated` carries. A compaction does not stand in the way: it
+  changes the conversation, and the calls stay in the log as they were made. One whose
+  words cannot be had again (a call the log does not hold as it was made, a version that
+  does not hash as logged) is listed as `lost`, and `patch` and `read_file` refuse it
+  saying so, rather than offering a document that does not open or words its log never
+  had.
   """
 
   alias Troupe.{Config, Mounts}
@@ -43,6 +56,7 @@ defmodule Troupe.Scratch do
               Enum.map(1..9, &"com#{&1}") ++ Enum.map(1..9, &"lpt#{&1}")
 
   @type document :: %{
+          optional(:lost) => true,
           name: String.t(),
           path: String.t(),
           kind: String.t(),
@@ -132,7 +146,7 @@ defmodule Troupe.Scratch do
   end
 
   defp write_locked(ctx, config, name, kind, title, content) do
-    documents = list(ctx.session_id)
+    documents = listed(ctx.session_id)
     previous = Enum.find(documents, &(&1.name == name))
 
     if previous == nil and length(documents) >= config.scratch_max_documents do
@@ -168,11 +182,14 @@ defmodule Troupe.Scratch do
   end
 
   defp patch_locked(ctx, config, name, old, new) do
-    case Enum.find(list(ctx.session_id), &(&1.name == name)) do
+    case Enum.find(listed(ctx.session_id), &(&1.name == name)) do
       nil ->
         {:error,
          "#{name} is not a document on this session's scratchpad. Show it first with show; " <>
            "patch revises a document show put there."}
+
+      %{lost: true} ->
+        {:error, lost(name)}
 
       previous ->
         with {:ok, content} <- words(ctx.session_id, name),
@@ -302,10 +319,15 @@ defmodule Troupe.Scratch do
   @doc """
   The session's documents, the latest of each name, in the order each was first shown:
   a fold over its log, running or dormant.
+
+  Given the session, each document whose file is not here as its last version left it is
+  written again from the log first, under the lock `write/2` takes, and one that cannot be
+  is `lost: true`. Given events, the fold alone.
   """
   @spec list(String.t() | [Event.t()]) :: [document()]
-  def list(session_id) when is_binary(session_id),
-    do: session_id |> Troupe.replay_from(0) |> list()
+  def list(session_id) when is_binary(session_id) do
+    :global.trans({{__MODULE__, session_id}, self()}, fn -> listed(session_id) end, [node()])
+  end
 
   def list(events) when is_list(events) do
     events
@@ -333,10 +355,114 @@ defmodule Troupe.Scratch do
     }
   end
 
-  @doc "A document as `scratch.list` answers it."
+  # The listing, with every document brought back that can be: under the session's lock,
+  # which `write/2` and `patch/4` hold already when they call it.
+  defp listed(session_id) do
+    events = Troupe.replay_from(session_id, 0)
+    events |> list() |> brought_back(session_id, events)
+  end
+
+  defp brought_back([], _session_id, _events), do: []
+
+  defp brought_back(documents, session_id, events) do
+    case dir(session_id) && Enum.reject(documents, &here?(session_id, &1)) do
+      empty when empty in [nil, []] ->
+        documents
+
+      missing ->
+        words = rebuilt(events)
+
+        lost =
+          for document <- missing,
+              not written_again?(session_id, document, words),
+              into: MapSet.new(),
+              do: document.name
+
+        Enum.map(documents, &marked(&1, lost))
+    end
+  end
+
+  defp marked(document, lost) do
+    if MapSet.member?(lost, document.name), do: Map.put(document, :lost, true), else: document
+  end
+
+  # The file is there at the last version's size. Every write logs the size it wrote, so a
+  # file of another size is not the last version.
+  defp here?(session_id, %{name: name, size: size}) do
+    with {:ok, path} <- resolve(session_id, name),
+         {:ok, %File.Stat{type: :regular, size: ^size}} <- File.stat(path) do
+      true
+    else
+      _not_here -> false
+    end
+  end
+
+  defp written_again?(session_id, document, words) do
+    with {:ok, content} <- Map.fetch(words, document.name),
+         {:ok, path} <- resolve(session_id, document.name),
+         :ok <- File.write(path, content) do
+      true
+    else
+      _lost -> false
+    end
+  end
+
+  # Each document's latest words as the log's calls wrote them: a `show` call's content,
+  # and each `patch` call's change made to the version before, by the rule `patch/4`
+  # writes by. A version is kept only where its words hash as its `scratch_updated` says,
+  # so a call the log does not hold as it was made leaves the document out, and every
+  # patch after it, until a `show` writes it whole again. A call is the latest of its id
+  # the agent made before the event, since a gateway may repeat ids across responses.
+  defp rebuilt(events) do
+    {_calls, words} = Enum.reduce(events, {%{}, %{}}, &rebuild/2)
+    for {name, content} when is_binary(content) <- words, into: %{}, do: {name, content}
+  end
+
+  # The two tools that write the scratchpad, by the names they are called with.
+  defp rebuild(
+         %Event{type: "tool_call_started", agent: agent, data: %{"call_id" => id, "name" => tool} = data},
+         {calls, words}
+       )
+       when tool in ["show", "patch"] do
+    {Map.put(calls, {agent, id}, {tool, data["args"]}), words}
+  end
+
+  defp rebuild(%Event{type: "scratch_updated", agent: agent, data: data}, {calls, words}) do
+    name = data["name"]
+    call = Map.get(calls, {agent, data["call_id"]})
+    {calls, Map.put(words, name, version(call, Map.get(words, name), data["hash"]))}
+  end
+
+  defp rebuild(_event, acc), do: acc
+
+  defp version({"show", %{"content" => content}}, _before, hash) when is_binary(content),
+    do: as_logged(content, hash)
+
+  defp version({"patch", %{"new_string" => new} = args}, before, hash)
+       when is_binary(before) and is_binary(new) do
+    case revise(before, args["old_string"], new) do
+      {:ok, content} -> as_logged(content, hash)
+      {:error, _not_once} -> nil
+    end
+  end
+
+  defp version(_call, _before, _hash), do: nil
+
+  defp as_logged(content, hash), do: if(hash(content) == hash, do: content)
+
+  defp lost(name) do
+    "#{name} was lost while the session slept: its words could not be brought back from " <>
+      "the session's history. Show it again under its name with show, from what you know " <>
+      "of it."
+  end
+
+  @doc """
+  A document as `scratch.list` answers it, with `"lost" => true` for one whose words could
+  not be brought back (`list/1`), and no `lost` otherwise.
+  """
   @spec to_json(document()) :: map()
   def to_json(document) do
-    %{
+    json = %{
       "name" => document.name,
       "path" => document.path,
       "kind" => document.kind,
@@ -346,13 +472,16 @@ defmodule Troupe.Scratch do
       "version" => document.version,
       "updated_at" => document.updated_at
     }
+
+    if document[:lost], do: Map.put(json, "lost", true), else: json
   end
 
   @doc """
   Give a fork the documents its history shows (`Troupe.fork_session/2`): each its events
   list, copied from the parent's scratchpad while the parent's copy is still the version
-  the fork's log names. One the parent has since replaced stays behind, and a client
-  reading it is told it is not found rather than handed words the fork's log never saw.
+  the fork's log names. One the parent has since replaced is not copied, so the fork is
+  never handed words its log never saw: listing the fork's documents writes it again from
+  that log (`list/1`).
   """
   @spec carry(String.t(), [Event.t()], Path.t()) :: :ok
   def carry(parent_id, events, session_dir) do
@@ -415,14 +544,22 @@ defmodule Troupe.Scratch do
   Against a table of the scratchpad alone, read-only: the agent reads its session's
   documents back, and writes them only with `show` and `patch`, which log each write. No
   other file tool and no command reaches the scratchpad.
+
+  Listed first (`list/1`), so a document a sleep took is written again before it is read,
+  and one that cannot be is refused as lost rather than as a name the pad does not have.
   """
   @spec readable(String.t() | nil, String.t()) :: {:ok, Path.t()} | {:error, String.t()}
   def readable(session_id, path) when is_binary(session_id) do
+    documents = list(session_id)
+
     with {:ok, real, _entry} <-
            Mounts.resolve(with_mount(Mounts.new([]), session_id), path, :read),
+         name = Path.basename(real),
+         false <- Enum.any?(documents, &(&1.name == name and &1[:lost])),
          true <- File.regular?(real) do
       {:ok, real}
     else
+      true -> {:error, lost(Path.basename(path))}
       _none -> not_on_pad(path)
     end
   end

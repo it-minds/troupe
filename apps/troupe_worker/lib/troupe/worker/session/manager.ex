@@ -442,6 +442,12 @@ defmodule Troupe.Worker.Session.Manager do
     # so that a caller who waited for this process to go can trust the registry.
     Sessions.unregister(state.session_id)
 
+    # No agent runs on without a sealer: a tree this manager still holds as it goes, which
+    # only a crash leaves (every stop it is asked for takes the tree down first), goes with
+    # it, before the sealer, so what the tree wrote on its way down is sealed. Nothing
+    # restarts a manager once its session is up, so there is nobody to take the tree up.
+    if state.session_pid && Process.alive?(state.session_pid), do: stop_tree(state.session_id)
+
     # A linked process does not die of a normal exit, so the sealer is stopped by name
     # rather than left to a link signal that would never arrive.
     if state.sealer && Process.alive?(state.sealer) do
@@ -482,6 +488,18 @@ defmodule Troupe.Worker.Session.Manager do
 
   defp names(opts) when is_list(opts), do: for({key, _value} <- opts, do: key)
   defp names(opts), do: opts
+
+  @doc """
+  Stop the tree of a session no manager holds, without the dormancy marker: the session
+  did not sleep, and its log and workspace stay for its next activation.
+  """
+  @spec stop_tree(String.t()) :: :ok
+  def stop_tree(session_id) do
+    _ = Troupe.stop_session(session_id, dormant: false)
+    :ok
+  catch
+    :exit, _gone -> :ok
+  end
 
   # -- activation -------------------------------------------------------------
 

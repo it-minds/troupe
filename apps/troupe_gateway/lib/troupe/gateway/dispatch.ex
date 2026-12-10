@@ -594,20 +594,25 @@ defmodule Troupe.Gateway.Dispatch do
     end
   end
 
+  # A scratchpad document is read against the scratchpad alone, which is beside the log
+  # and not in the working tree, so a session read from storage, which has its log back and
+  # no tree, reads one too.
+  defp handle("fs.read", %{"path" => "scratch:" <> _ = path} = params, _context) do
+    with {:ok, session_id} <- fetch(params, "session_id"),
+         {:ok, _session} <- lookup(session_id),
+         {:ok, resolved, shown} <- scratch_document(session_id, path),
+         {:ok, contents} <- read_file(resolved) do
+      {:ok, read_answer(shown, contents)}
+    end
+  end
+
   defp handle("fs.read", params, _context) do
     with {:ok, session_id} <- fetch(params, "session_id"),
          {:ok, path} <- fetch(params, "path"),
          {:ok, workspace} <- workspace_of(session_id),
          {:ok, resolved} <- resolve_path(workspace, path, :read),
          {:ok, contents} <- read_file(resolved) do
-      {:ok,
-       %{
-         "path" => Workspace.relative(workspace, resolved),
-         "content" => contents,
-         "size" => byte_size(contents),
-         # The same hash `fs_changed` carries, so a client can check the two agree.
-         "hash" => Digest.tagged(contents)
-       }}
+      {:ok, read_answer(Workspace.relative(workspace, resolved), contents)}
     end
   end
 
@@ -2991,6 +2996,40 @@ defmodule Troupe.Gateway.Dispatch do
     case File.read(path) do
       {:ok, contents} -> {:ok, contents}
       {:error, reason} -> {:error, Error.new(:not_found, %{reason: to_string(reason)})}
+    end
+  end
+
+  defp read_answer(path, contents) do
+    %{
+      "path" => path,
+      "content" => contents,
+      "size" => byte_size(contents),
+      # The same hash `fs_changed` carries, so a client can check the two agree.
+      "hash" => Digest.tagged(contents)
+    }
+  end
+
+  # Where a scratchpad document is, and the path it is shown as. Listed first, so one a
+  # sleep took is written again from the log (`Troupe.Scratch.list/1`); one that cannot be
+  # is not found, and says it was lost. Held to the scratchpad read-only, as the session's
+  # table holds it.
+  defp scratch_document(session_id, path) do
+    name = path |> Path.basename() |> String.downcase()
+    mounts = Troupe.Scratch.with_mount(Mounts.new([]), session_id)
+
+    if Enum.any?(Troupe.Scratch.list(session_id), &(&1.name == name and &1[:lost])) do
+      {:error, Error.new(:not_found, %{reason: "#{name} was lost while the session slept"})}
+    else
+      case Mounts.resolve(mounts, path, :read) do
+        {:ok, real, _entry} ->
+          {:ok, real, Mounts.display(mounts, real)}
+
+        {:error, {:unknown_mount, _word} = reason} ->
+          {:error, Error.new(:forbidden, %{reason: Result.describe(reason)})}
+
+        {:error, _reason} ->
+          {:error, Error.new(:forbidden, %{reason: Result.describe({:outside_workspace, path})})}
+      end
     end
   end
 
