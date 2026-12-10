@@ -9,9 +9,6 @@
 <x-dc>
 <helmet>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="crossorigin" />
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet" />
 <style>
 /*PALETTE-START*/
 :root{
@@ -52,8 +49,9 @@
 }
 /*PALETTE-END*/
 :root{
-  --font-sans:'IBM Plex Sans','Segoe UI',system-ui,sans-serif;
-  --font-mono:'IBM Plex Mono',ui-monospace,'SFMono-Regular',Menlo,monospace;
+  /* The font stack the app uses (tokens.css); the fonts are not fetched, so a comp opened offline draws in the first one installed. */
+  --font-sans:'Figtree','Segoe UI',system-ui,sans-serif;
+  --font-mono:'DM Mono',ui-monospace,Menlo,monospace;
   --t-title:600 clamp(21px,3vw,26px)/1.2 var(--font-sans); --ls-title:-0.015em;
   --t-heading:600 17px/1.35 var(--font-sans);
   --t-sub:600 15px/1.4 var(--font-sans);
@@ -160,7 +158,7 @@ button{font-family:inherit;}
     <!-- WORDMARK -->
     <section>
       <h2 style="font:var(--t-heading);margin:0 0 var(--s-2)">Wordmark and app tiles</h2>
-      <p style="font:var(--t-body);color:var(--text-secondary);margin:0 0 var(--s-5);max-width:64ch">IBM Plex Mono, lowercase — the platform writes its own name the way it writes an identifier. Below 32px the seam line is dropped and the colour change becomes the seam; below 24px the eyes flatten to bars.</p>
+      <p style="font:var(--t-body);color:var(--text-secondary);margin:0 0 var(--s-5);max-width:64ch">DM Mono, lowercase — the platform writes its own name the way it writes an identifier. Below 32px the seam line is dropped and the colour change becomes the seam; below 24px the eyes flatten to bars.</p>
 
       <div style="display:flex;flex-direction:column;gap:var(--s-3)">
         <div style="border:var(--bw-hair) solid var(--border-hairline);border-radius:var(--r-lg);background:var(--bg-panel);padding:var(--s-7) var(--s-6);display:flex;align-items:center;gap:var(--s-6);flex-wrap:wrap">

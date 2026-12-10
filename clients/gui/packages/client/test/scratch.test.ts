@@ -171,6 +171,24 @@ describe("the scratchpad over a socket (issue #472)", () => {
     assert.equal(cards(state).length, 3);
     await client.close(session.id, listener);
   });
+
+  it("lists a document whose words a sleep lost as lost, and no other, and the fold never says so", async () => {
+    const session = daemon.seed("/home/ada/repo");
+    session.scratch.show(session.log, { name: "plan.md", title: "Migration plan", content: PLAN }, "c1");
+    session.scratch.show(session.log, { name: "rows.csv", title: "Rows moved", content: "a,b\n" }, "c2");
+    session.scratch.lose("plan.md");
+
+    let state = emptyTranscript;
+    const listener = (e: TroupeEvent): void => void (state = fold(state, e));
+    const view = await client.open(session.id, {}, listener);
+    await until(() => state.lastSeq >= session.log.headSeq, "the replay");
+
+    const listed = await view.scratchList();
+    assert.deepEqual(listed.map((d) => [d.name, d.lost]), [["plan.md", true], ["rows.csv", undefined]]);
+    assert.ok(state.scratch.every((d) => d.lost === undefined));
+    await assert.rejects(view.scratchRead(listed[0]!), /not_found/);
+    await client.close(session.id, listener);
+  });
 });
 
 describe("the scratchpad on a pod (issue #472)", () => {

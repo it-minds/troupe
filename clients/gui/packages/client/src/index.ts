@@ -125,6 +125,7 @@ export {
   partsOf,
   limitWords,
   stoppedSentence,
+  callLookupText,
   BRIEF_PARTS,
   FINISH_PARTS,
   LEGACY_BUDGET_OPTIONS,
@@ -305,6 +306,7 @@ export type {
   FoldOptions,
   EarlierState,
   Compaction,
+  CallLookup,
 } from "./transcript.js";
 export { CHECKPOINTS, CHECKPOINT_SHAPE, CHECKPOINT_SHAPES, EARLIER_PAGE, TranscriptFeed, fromCheckpoint, isCheckpoint, withEarlier } from "./opening.js";
 export { callFailed, callWords, countCall, countedWords, countsOf, mcpServerOf, noCalls, ruleNames, skillRows, toolGroups } from "./toolCounts.js";

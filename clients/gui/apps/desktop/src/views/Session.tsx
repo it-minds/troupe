@@ -47,6 +47,7 @@ import {
   sessionWhose,
   settleLoop,
   stoppedSentence,
+  callLookupText,
   teamWords,
   unseenSummary,
   visibilityRefusal,
@@ -2561,6 +2562,8 @@ const StreamEntry = memo(function StreamEntry({
                 : entry.text}
           </p>
           {entry.compaction?.summary && <SummaryFrame text={entry.compaction.summary} open={level === "everything"} />}
+          {/* What the gateway's operator finds the failed call by, selectable to copy. */}
+          {entry.lookup && <p className="note">{callLookupText(entry.lookup)}</p>}
           {step && (
             <p className="note">
               {step}
@@ -2645,16 +2648,18 @@ function Scratchpad({
   onOpen: (name: string) => void;
   onClose: () => void;
 }): JSX.Element {
-  const doc = docs.find((d) => d.name === open);
-  const read = useScratchText(view, doc);
+  const { docs: marked, settled } = useScratchLost(view, docs);
+  const doc = marked.find((d) => d.name === open);
+  const read = useScratchText(view, doc, settled);
   return (
     <aside className="scratchpad" aria-label="Scratchpad">
       <header>
         <span className="screen">Scratchpad</span>
         <div className="tabs" role="tablist">
-          {docs.map((d) => (
-            <button key={d.name} type="button" role="tab" className="tab" aria-selected={d.name === open} title={d.title} onClick={() => onOpen(d.name)}>
+          {marked.map((d) => (
+            <button key={d.name} type="button" role="tab" className="tab" aria-selected={d.name === open} title={d.lost ? `${d.title}: lost while the session slept` : d.title} onClick={() => onOpen(d.name)}>
               {d.name}
+              {d.lost && <span className="lost"> · lost</span>}
             </button>
           ))}
         </div>
@@ -2666,7 +2671,9 @@ function Scratchpad({
         <div className="doc" role="tabpanel">
           <h3>{doc.title}</h3>
           <p className="note">{[doc.name, bytes(doc.size), scratchVersion(doc.version)].join(" · ")}</p>
-          {read.error ? (
+          {doc.lost ? (
+            <p className="note error">{doc.name} was lost while the session slept, and its words could not be brought back. Ask the agent to show it again.</p>
+          ) : read.error ? (
             <p className="note error">{read.error}</p>
           ) : read.content === null ? (
             <Loading what="Reading the document…" />
@@ -2689,13 +2696,14 @@ function Scratchpad({
  * A scratchpad document's text, read with `fs.read` when it is opened and again for each
  * newer version. What an older version said stays on screen until the newer one is read.
  */
-function useScratchText(view: SessionView | null, doc: ScratchDocument | undefined): { content: string | null; error: string | null } {
+function useScratchText(view: SessionView | null, doc: ScratchDocument | undefined, ready: boolean): { content: string | null; error: string | null } {
   const [read, setRead] = useState<{ name: string; content: string | null; error: string | null } | null>(null);
   const name = doc?.name;
   const path = doc?.path;
   const version = doc?.version;
+  const lost = doc?.lost === true;
   useEffect(() => {
-    if (!view || !name || !path) return;
+    if (!view || !name || !path || lost || !ready) return;
     let live = true;
     view
       .scratchRead({ path })
@@ -2704,8 +2712,34 @@ function useScratchText(view: SessionView | null, doc: ScratchDocument | undefin
     return () => {
       live = false;
     };
-  }, [view, name, path, version]);
+  }, [view, name, path, version, lost, ready]);
   return read && read.name === name ? read : { content: null, error: null };
+}
+
+/**
+ * The documents with `lost: true` on the ones `scratch.list` says could not be brought
+ * back after a sleep, and whether it has said. The events never say it, so the pad asks
+ * when it opens and again for each write, a document written whole again being found no
+ * more; a daemon that cannot answer marks none. A document is read once that is known,
+ * so a lost one is never asked for.
+ */
+function useScratchLost(view: SessionView | null, docs: ScratchDocument[]): { docs: ScratchDocument[]; settled: boolean } {
+  const key = docs.map((d) => `${d.name}@${d.version}`).join("\n");
+  const [found, setFound] = useState<{ key: string; names: ReadonlySet<string> } | null>(null);
+  useEffect(() => {
+    if (!view || !key) return;
+    let live = true;
+    view
+      .scratchList()
+      .then((listed) => new Set(listed.filter((d) => d.lost === true).map((d) => d.name)))
+      .catch(() => new Set<string>())
+      .then((names) => live && setFound({ key, names }));
+    return () => {
+      live = false;
+    };
+  }, [view, key]);
+  const lost = found?.key === key ? found.names : null;
+  return { docs: lost && lost.size > 0 ? docs.map((d) => (lost.has(d.name) ? { ...d, lost: true as const } : d)) : docs, settled: lost !== null };
 }
 
 /** A pod session's repositories as Backstage says them, with Attach and Take off for its owner. */

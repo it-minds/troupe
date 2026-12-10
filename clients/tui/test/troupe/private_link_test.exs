@@ -341,13 +341,4 @@ defmodule Troupe.PrivateLinkTest do
       _ -> nil
     end
   end
-
-  # The token the embedded daemon holds. It is in the daemon's memory and in no answer, so
-  # this is the one place a test can see it: the state of the process that keeps it.
-  defp daemon_token do
-    case Process.whereis(Troupe.Gateway.Plane) do
-      nil -> nil
-      pid -> :sys.get_state(pid).token
-    end
-  end
 end

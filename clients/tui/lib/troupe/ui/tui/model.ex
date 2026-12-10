@@ -953,7 +953,8 @@ defmodule Troupe.UI.TUI.Model do
         |> drop_pending(path)
         |> end_under(path, ts)
 
-      # With the next step under it where there is one: on a first run with no key, the
+      # With what the call can be looked up by at its gateway, and the next step under it
+      # where there is one: on a first run with no key, the
       # first turn is where a person learns that `troupe config` sets a provider up.
       # The request is over, so nothing waits on it any more, and the agent is stopped
       # from this moment: the line under the turn says the error at once, rather than
@@ -962,6 +963,7 @@ defmodule Troupe.UI.TUI.Model do
         w
         |> ensure_agent(path)
         |> push(path, {:system, "LLM error: #{d.message}"})
+        |> push_step(path, ModelError.lookup(d))
         |> push_step(path, ModelError.next_step(d))
         |> Map.put(:model_errors, Map.put(Map.get(w, :model_errors, %{}), path, d.message))
         |> Map.put(:activity, Map.put(w.activity, path, :idle))

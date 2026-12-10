@@ -84,6 +84,12 @@ defmodule Troupe.Agent.State do
     # The answer does not always name the model that produced it, and the ledger's
     # question — what did this call cost, on what — needs both halves.
     :llm_model,
+    # What a failed call says it was, for a gateway's operator to look it up by: the name
+    # it was sent with, the gateway's request id where its headers gave one, and how far
+    # its answer had come (`Troupe.LLM.Progress`).
+    :llm_request_id,
+    :llm_gateway_id,
+    :llm_progress,
     :done_reason,
     :turn_mode,
     # The config bundle this session is pinned to, or `nil`. Read by the skill tool and
@@ -298,6 +304,9 @@ defmodule Troupe.Agent.State do
           llm_sent_at: integer() | nil,
           llm_host: String.t() | nil,
           llm_model: String.t() | nil,
+          llm_request_id: String.t() | nil,
+          llm_gateway_id: String.t() | nil,
+          llm_progress: Troupe.LLM.Progress.t() | nil,
           done_reason: atom() | nil,
           turn_mode: :normal | :question | :loop | nil,
           bundle: map() | nil,

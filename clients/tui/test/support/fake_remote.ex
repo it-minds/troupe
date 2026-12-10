@@ -469,6 +469,9 @@ defmodule Troupe.FakeRemote do
       # Whether the plane's administrator has artifacts on, as `artifact.list` says it.
       artifacts_enabled: Keyword.get(opts, :artifacts_enabled, true),
       artifact_texts: Keyword.get(opts, :artifact_texts, %{}),
+      # The scratchpad documents a sleep lost (`scratch.list` marks them `lost`, `fs.read`
+      # of them answers not_found), by name.
+      scratch_lost: Keyword.get(opts, :scratch_lost, []),
       memory: Keyword.get(opts, :memory, []),
       own_versions: Keyword.get(opts, :own_versions, []),
       # What `me.memory` says of the person's roles (nil: nothing, as a plane from before
@@ -1538,8 +1541,18 @@ defmodule Troupe.FakeRemote do
 
   # A scratchpad document (root Decision 870): Markdown, so a pane that draws it as a
   # reply can be told from one that prints it.
-  defp dispatch(state, _kind, "fs.read", %{"path" => "scratch:/" <> name}, _pid),
-    do: {{:ok, %{"content" => "# The plan\n\n- **copy** the table\n- switch #{name}\n"}}, state}
+  defp dispatch(state, _kind, "fs.read", %{"path" => "scratch:/" <> name}, _pid) do
+    if name in state.scratch_lost do
+      {{:error, -32_005, "not_found", %{"reason" => "#{name} was lost while the session slept"}},
+       state}
+    else
+      {{:ok, %{"content" => "# The plan\n\n- **copy** the table\n- switch #{name}\n"}}, state}
+    end
+  end
+
+  defp dispatch(state, _kind, "scratch.list", _params, _pid) do
+    {{:ok, %{"documents" => Enum.map(state.scratch_lost, &%{"name" => &1, "lost" => true})}}, state}
+  end
 
   defp dispatch(state, _kind, "fs.read", _params, _pid),
     do: {{:ok, %{"content" => "hello from the worker\n"}}, state}
