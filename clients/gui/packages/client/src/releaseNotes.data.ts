@@ -8,6 +8,139 @@ import type { ReleaseNotes } from "./releaseNotes.js";
 
 export const RELEASES: readonly ReleaseNotes[] = [
   {
+    "version": "0.62.0-beta",
+    "date": "2026-12-10",
+    "title": "Field bugs closed, trigger runs are temporary, and people send feedback",
+    "summary": "A chunk of bugs reported from running planes, then two requests. A session that woke on a pod just come up no longer loses its manager when its first turn is slow to prepare; a crash report no longer prints a session's data key into the worker's log; a document shown beside the chat comes back after a sleep; the plan agent can load the skills it is shown; and a model call that fails records an id a gateway's operator can look up. A trigger's runs are now temporary sessions by default, with a record that outlives them, and a person can send feedback or report a session from the app, which an administrator raises as an issue on this repository through a link they open themselves.",
+    "entries": [
+      {
+        "tag": "new",
+        "headline": "Send feedback from the app",
+        "detail": "A person sends general feedback or reports the session they are in, with a fact sheet the client fills in (client and plane versions, profile, model, the turn); a sensitive session's report carries its id and the words only. The console lists it for the team's and the platform's administrators, new first.",
+        "refs": [
+          1542
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "Raise feedback as an issue",
+        "detail": "An administrator edits the issue drafted from the report and opens it as a prefilled new-issue link on this repository in their own browser; the plane sends nothing and holds no credential. Pasting the issue's address back marks it raised, and the person is told when it is raised and when it is closed.",
+        "refs": [
+          1542
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "A run's record outlives its session",
+        "detail": "A trigger's run records how it ended, why, what it published and the session's finish; the desktop's Your triggers lists each trigger's runs from that record, a link to a swept session says erased, and Continue in the first session hands the finish on. A run whose session no pod holds is ended.",
+        "refs": [
+          1536
+        ]
+      },
+      {
+        "tag": "improved",
+        "headline": "A failed model call can be found at the gateway",
+        "detail": "Every call carries a request id of the worker's own, sent as `x-request-id`; a call that fails or times out records the gateway's id when its headers arrived, which limit ended it and how far it got, and the session view and the worker's log show the id.",
+        "refs": [
+          1540
+        ]
+      },
+      {
+        "tag": "changed",
+        "headline": "A trigger's runs are temporary by default",
+        "detail": "A new trigger's sessions are throwaway: swept after they have rested, with their audit, spend and record kept. The owner keeps them by setting the trigger's lifespan to normal or persistent. Existing triggers are unchanged.",
+        "refs": [
+          1536
+        ]
+      },
+      {
+        "tag": "changed",
+        "headline": "An agent without the skill tool is shown no skills",
+        "detail": "The built-in agents that cannot load a skill are no longer shown the bundle's skills, so no call is spent on a refusal.",
+        "refs": [
+          1541
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A slow first turn no longer silences a session",
+        "detail": "A session activated on a pod that had just come up lost its manager and stored no events when the first turn took over five seconds to prepare; the read that timed out is now answered from the log, and an agent never runs on without its sealer.",
+        "refs": [
+          1538
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A document shown beside the chat survives a sleep",
+        "detail": "On a pod, a document made with show and revised with patch was listed but unreadable after the session went dormant and woke; it now comes back from the session's own history, hash-checked, and a document that cannot be brought back is listed as lost in the desktop app and the TUI rather than failing to open.",
+        "refs": [
+          1543,
+          1547
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "The plan agent can load the skills it is shown",
+        "detail": "The built-in plan agent has the skill tool, and a refusal names the agent when the agent, not the profile, lacks a tool.",
+        "refs": [
+          1541
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "Repricing reads the gateway's full spend log",
+        "detail": "The ledger reconcile's window request could get a summarised log and rounded the cost through a float; it asks for the rows and converts exactly.",
+        "refs": [
+          1531
+        ]
+      },
+      {
+        "tag": "security",
+        "headline": "A session's data key never reaches a log",
+        "detail": "A crash report of a session's sealer or manager printed the session's data key in the worker's log. Versions 0.3.1 to 0.61.0-beta wrote it: an operator who ships worker logs should treat lines starting with the sealer's state from those versions as holding a secret, and rotate where the logs were readable to others. The key is now redacted wherever the session's context is printed, and so are the object store's secret access key, the daemon's loopback token, a person's plane token and the key typed into setup.",
+        "refs": [
+          1539
+        ]
+      },
+      {
+        "tag": "security",
+        "headline": "Phoenix 1.8.18",
+        "detail": "The plane's Phoenix is raised past the socket-message decoding advisory CVE-2026-121807, with Plug 1.20.5.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "Two migrations",
+        "detail": "`trigger_runs` gains the run record's fields and `sessions` gains `trigger_id` and `run_id`, with the lifespan default changed for new triggers only; a `feedback` table is added.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "One CRD field",
+        "detail": "A Trigger resource may carry `spec.lifespan`; one that leaves it out keeps an existing row's value.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "New protocol methods and one event",
+        "detail": "`me.feedback.send`, `trigger.own.runs`, the `admin.feedback.*` methods, and the `feedback` notification event; a plane before this release answers `method_not_found`, and the clients ask only when the handshake says feedback is there. The `llm_request` and `llm_error` events carry new fields.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "A new setting",
+        "detail": "`feedback_keep_days`, off by default; set it to have feedback rows swept.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "No new grant",
+        "detail": "",
+        "refs": []
+      }
+    ]
+  },
+  {
     "version": "0.61.0-beta",
     "date": "2026-12-08",
     "title": "A raise moves the session, a trigger runs now, and unpriced calls get priced",
