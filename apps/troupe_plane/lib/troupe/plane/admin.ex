@@ -2331,6 +2331,9 @@ defmodule Troupe.Plane.Admin do
       sessions = Sessions.for_admin(actor, team_ids(actor), opts)
       # Whether each running pod session's last turn read the memory in force for it now.
       standing = Memory.standing(sessions)
+      # The bundle each session's last turn on a pod ran with, and whether that is its
+      # channel's current one now; nothing for a session that has had no turn on a pod.
+      toolkit = Sessions.Toolkit.standing(sessions)
       pods = Fleet.pod_names(Enum.map(sessions, & &1.worker_id))
       # Whether the harness offered each a rerun, when, and what its owner answered.
       asked = Troupe.Plane.Proposals.asked(Enum.map(sessions, & &1.id))
@@ -2340,6 +2343,7 @@ defmodule Troupe.Plane.Admin do
        |> Enum.map(
          &(session_summary(&1)
            |> Map.put(:memory, standing[&1.id])
+           |> Map.put(:toolkit, toolkit[&1.id])
            # The pod an active session is on, by name, and `nil` for none: an `active` row
            # on no pod is one the scaler counts and no pod runs.
            |> Map.put(:pod, pods[&1.worker_id])

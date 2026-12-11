@@ -73,11 +73,30 @@ export interface AdminSessionRow {
    */
   memory?: "current" | "behind" | null;
   /**
+   * For a session that has had a turn on a pod: the configuration bundle (its toolkit) that
+   * turn ran with, its version and hash, when the turn began, and whether that is the
+   * channel's current bundle at the time of asking (`current`) or an older one (`behind`)
+   * (troupe #1562). Null for one with no turn on a pod, absent from an older plane.
+   */
+  toolkit?: AdminSessionToolkit | null;
+  /**
    * Whether the harness offered it a rerun of a report (troupe #1355), oldest first, from the
    * audit trail; empty where it was never asked, absent from an older plane.
    */
   proposals?: AdminSessionProposal[];
   [k: string]: unknown;
+}
+
+/**
+ * The configuration bundle a session's last turn on a pod ran with, as `admin.sessions.list`
+ * carries it (troupe #1562): the version and hash the pod named as the turn began, when, and
+ * whether the hash is the channel's current bundle's now.
+ */
+export interface AdminSessionToolkit {
+  version: number;
+  hash: string;
+  at: string;
+  standing: "current" | "behind";
 }
 
 /**

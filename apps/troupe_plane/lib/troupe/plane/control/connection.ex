@@ -1066,10 +1066,14 @@ defmodule Troupe.Plane.Control.Connection do
   # name, version and hash and never their text. The plane keeps that as what the turn runs
   # under and, where the session is behind the versions in force, answers with them, for the
   # pod to give the session before the turn starts: a `session.memory` lost between two
-  # turns leaves no turn on the versions before it.
+  # turns leaves no turn on the versions before it. The same ask names the bundle the turn
+  # runs with (`bundle: {version, hash}`), kept on the session's row as what its last turn
+  # had; a session pinned to nothing names none.
   defp dispatch("session.memory.read", params, state) do
     with %Session{} = session <- session_of(params["session_id"], state.worker),
          :ok <- at_epoch(session, params["epoch"]) do
+      :ok = Sessions.Toolkit.turn(session, params["bundle"])
+
       case Memory.turn(session, params["documents"]) do
         {:current, _documents} -> {:ok, %{"session_id" => session.id, "current" => true}, state}
         {:behind, documents} -> {:ok, %{"session_id" => session.id, "current" => false, "memory" => documents}, state}

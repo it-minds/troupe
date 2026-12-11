@@ -380,6 +380,7 @@ export type {
   AdminProfile,
   AdminSessionProposal,
   AdminSessionRow,
+  AdminSessionToolkit,
   AgentMoved,
   SessionGitHub,
   AdminTeam,

@@ -1346,7 +1346,17 @@ defmodule Troupe.Worker.Session.Manager do
       activated_at: state.activated_at,
       dormant_after_ms: state.dormant_after_ms,
       restored: state.restored,
-      error: state.error
+      error: state.error,
+      # The bundle the tree runs on, version and hash, which a turn names to the plane as it
+      # begins; nil for a session pinned to nothing.
+      bundle: bundle_pin(state.opts)
     }
+  end
+
+  defp bundle_pin(opts) do
+    case Keyword.get(opts || [], :bundle) do
+      %{version: version, hash: hash} when is_integer(version) -> %{version: version, hash: hash}
+      _none -> nil
+    end
   end
 end
