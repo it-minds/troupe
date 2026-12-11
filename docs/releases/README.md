@@ -7,6 +7,7 @@ at the launcher's foot and at the foot of the console's map opens them again.
 
 | Release | Day | |
 |---|---|---|
+| [0.62.0-beta](0.62.0-beta.md) | 10 December 2026 | Field bugs closed, trigger runs are temporary, and people send feedback |
 | [0.61.0-beta](0.61.0-beta.md) | 8 December 2026 | A raise moves the session, a trigger runs now, and unpriced calls get priced |
 | [0.60.1-beta](0.60.1-beta.md) | 7 December 2026 | The critical and high code-scanning findings on the clients are closed |
 | [0.60.0-beta](0.60.0-beta.md) | 7 December 2026 | Artifact pages share state, the chart sets up OpenBao, and a stuck wake says so |
