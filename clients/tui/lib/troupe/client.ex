@@ -189,6 +189,8 @@ defmodule Troupe.Client do
   @callback fs_read(session_id(), String.t()) :: {:ok, String.t()} | {:error, term()}
   @callback scratch_read(session_id(), String.t() | nil, String.t()) ::
               {:ok, String.t()} | {:error, term()}
+  @callback scratch_lost(session_id(), String.t() | nil) ::
+              {:ok, [String.t()]} | {:error, term()}
   @callback fs_upload(session_id(), String.t(), binary()) :: :ok | {:error, term()}
   @callback attach_artifact(session_id(), String.t(), integer() | nil) ::
               {:ok, map()} | {:error, term()}
@@ -816,6 +818,14 @@ defmodule Troupe.Client do
   @spec scratch_read(session_id(), String.t() | nil, String.t()) ::
           {:ok, String.t()} | {:error, term()}
   def scratch_read(sid, window, path), do: impl(sid).scratch_read(sid, window, path)
+
+  @doc """
+  The names on a window's scratchpad whose words could not be brought back after a sleep:
+  the documents `scratch.list` marks `lost`, which the events never say. Asked of the same
+  session as `scratch_read/3`.
+  """
+  @spec scratch_lost(session_id(), String.t() | nil) :: {:ok, [String.t()]} | {:error, term()}
+  def scratch_lost(sid, window), do: impl(sid).scratch_lost(sid, window)
 
   @spec fs_upload(session_id(), String.t(), binary()) :: :ok | {:error, term()}
   def fs_upload(sid, path, content), do: impl(sid).fs_upload(sid, path, content)

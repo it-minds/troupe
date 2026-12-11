@@ -377,6 +377,20 @@ defmodule Troupe.Agent.ScratchCompactionTest do
       assert read =~ "4\t2. Switch the reads to PostgreSQL behind a flag."
     end
 
+    test "read_file reads it after a compaction left it out and a sleep took its file",
+         context do
+      %{session: session, fake: fake} = shown_then_compacted(context)
+
+      # What a pod's dormancy does to the directory beside the log: the pointer is only in
+      # the conversation, and the call is in the log as it was made.
+      File.rm_rf!(Scratch.dir(session.id))
+      read_back(fake, session.id)
+
+      assert [%ToolResult{error?: false, content: read}] = last_results(fake)
+      assert read =~ "1\t# Migration plan"
+      assert read =~ "4\t2. Switch the reads to PostgreSQL behind a flag."
+    end
+
     test "read_file refuses a name the scratchpad does not have, and a path out of it", context do
       %{session: session} = start_session(context)
 

@@ -230,6 +230,25 @@ copy, unreadable until then because the key is gone. Objects the store would
 not delete are tried again at the next enrolment or connection, and the log says how many
 were left and why.
 
+## Feedback
+
+People send feedback from the app (Send feedback), or report a session they are in (the
+session card's Report this session), with the facts their client fills in: the app and
+its version, the plane's version, and for a report the turn, the profile and the model. A
+sensitive session's report carries its id and the words alone. The console's Feedback page
+lists them, new first, a team administrator's teams' and every one for a platform
+administrator: `admin.feedback.list {team, kind, state}`, `admin.feedback.get {id}`.
+Opening a new one marks it read (`admin.feedback.mark {id, state: read}`).
+
+To raise one as an issue, Raise on GitHub shows the whole text that would go, for you to
+edit, and opens a prefilled new-issue link on the project's repository in your browser,
+signed in as yourself; a body too long for the link is copied instead. Paste the issue's
+address back (`admin.feedback.raised {id, issue_url}`), or close it
+(`admin.feedback.mark {id, state: closed}`); the person is told of either. The plane sends
+nothing to GitHub and holds no credential for it. Each change is in the audit, without the
+words. Rows are kept for the `feedback_keep_days` setting (off keeps them); erasing a
+session leaves its reports, with the session shown as erased.
+
 ## Decommission a profile
 
 1. `admin.team.revoke` it from every team: no new sessions, existing ones read-only.

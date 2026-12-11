@@ -8,10 +8,14 @@
 // then. A plane of the release before answers a put `method_not_found`, which the form says.
 // Run now (`trigger.own.run`, #1490) runs one there and then, one ordinary run of it; a plane
 // before 0.61 answers it `method_not_found`, which the row says.
+// A run is a temporary session by default (#1536): the trigger's lifespan says how long its
+// runs' sessions last, and each run's record (`trigger.own.runs`) says how it ended, what it
+// published and the finish its root reported, read the same after the sweep erased its
+// session; a link to an erased session is greyed and says so.
 
 import { TroupeRpcError } from "./connection.js";
-import { planeCapabilities } from "./lifespan.js";
-import type { PlaneAsker } from "./lifespan.js";
+import { lifespanOf, planeCapabilities } from "./lifespan.js";
+import type { Lifespan, PlaneAsker } from "./lifespan.js";
 import type { ProposalState } from "./proposals.js";
 import { scheduleWords } from "./proposals.js";
 import { cronOf, cronProblem, scheduleOf } from "./proposals.js";
@@ -27,8 +31,36 @@ export interface OwnTriggerRun {
   /** `created`, `running`, `waiting`, `done`, `failed` or `skipped`. */
   state: string;
   session_id: string | null;
-  /** Why a skipped run started nothing. */
+  /** Why a skipped run started nothing, or why one ended as it did. */
   reason?: string | null;
+  /** How it ended, from its record: `done`, `failed`, `stopped` or `interrupted`; null while it runs, absent from a plane before records. */
+  outcome?: string | null;
+  ended_at?: string | null;
+  /** The artifact its session last published, and the version. */
+  artifact_id?: string | null;
+  artifact_version?: number | null;
+  /** Whether its session has been erased, so a link to it opens nothing. */
+  session_erased?: boolean;
+}
+
+/** One run as `trigger.own.runs` answers it: its record, with the finish its root reported and the note to continue from. */
+export interface OwnTriggerRunRecord extends OwnTriggerRun {
+  id: string;
+  trigger: string;
+  team?: string;
+  source?: string | null;
+  published_at?: string | null;
+  /** `summary`, `ran`, `passed`, `unverified` and `needs`, as its root reported them; null where it reported none. */
+  finish?: Record<string, unknown> | null;
+  /** The record as a note a session reads, in the shape a delegation's report takes. */
+  note?: string | null;
+}
+
+/** What `trigger.own.runs` answers. */
+export interface OwnTriggerRuns {
+  runs: OwnTriggerRunRecord[];
+  /** The session whose yes made the trigger, to continue in; null for one the person put. */
+  made_from_session: string | null;
 }
 
 /** One of the person's own triggers, as `trigger.own.list` answers it. */
@@ -54,6 +86,8 @@ export interface OwnTrigger {
   profile: string | null;
   /** Whether the person is told on their own clients when a run ends (#1312); absent from a plane before it. */
   notify_on_end?: boolean;
+  /** How long its runs' sessions last (#1536); absent from a plane before it, whose runs were normal. */
+  lifespan?: Lifespan;
   /** The session whose yes made it, and the artifact it reruns. */
   session_id: string | null;
   artifact_id: string | null;
@@ -118,10 +152,11 @@ const RUN_WORDS: Record<string, string> = {
   skipped: "skipped",
 };
 
-/** The last run and how it went: `Last ran Mon 23 Nov, 06:00 UTC: finished`, or `Not run yet`. */
+/** The last run and how it went, from its record where it has one: `Last ran Mon 23 Nov, 06:00 UTC: finished`, or `Not run yet`. */
 export function lastRunWords(t: Pick<OwnTrigger, "last_run">): string {
   const run = t.last_run;
   if (!run) return "Not run yet";
+  if (run.outcome) return `Last ran ${utcWords(run.fired_at)}: ${runOutcomeWords(run)}`;
   const how = RUN_WORDS[run.state] ?? run.state.replace(/_/g, " ");
   return `Last ran ${utcWords(run.fired_at)}: ${how}${run.state === "skipped" && run.reason ? `, ${run.reason}` : ""}`;
 }
@@ -167,6 +202,7 @@ export interface OwnTriggerPut {
   budget_micros?: number;
   allow?: string[];
   notify_on_end?: boolean;
+  lifespan?: Lifespan;
 }
 
 /** The form's fields, as a person fills them in. */
@@ -183,11 +219,13 @@ export interface OwnTriggerFields {
   allow: string[];
   /** Whether the person is told when a run ends. */
   tell: boolean;
+  /** How long a run's session lasts. */
+  lifespan: Lifespan;
 }
 
 /** A new one's fields: the first profile and its first team, every weekday at 07:00 UTC, $1 a run. */
 export function blankOwnTrigger(profile: string, team: string): OwnTriggerFields {
-  return { team, name: "", profile, agent: "", schedule: scheduleOf("0 7 * * 1-5"), prompt: "", budget: "1", allow: [], tell: false };
+  return { team, name: "", profile, agent: "", schedule: scheduleOf("0 7 * * 1-5"), prompt: "", budget: "1", allow: [], tell: false, lifespan: "throwaway" };
 }
 
 /** An own one's fields, to edit. */
@@ -202,6 +240,7 @@ export function ownTriggerFields(t: OwnTrigger): OwnTriggerFields {
     budget: String((t.budget_micros ?? 1_000_000) / 1_000_000),
     allow: t.allow ?? [],
     tell: t.notify_on_end ?? false,
+    lifespan: lifespanOf(t.lifespan),
   };
 }
 
@@ -232,8 +271,9 @@ export function ownTriggerProblem(f: OwnTriggerFields): string | null {
 }
 
 /**
- * What a put sends: every field for a new one, `notify_on_end` only when it is asked for, so a
- * plane from before it still takes the rest; for an edit, the team, the name and what changed.
+ * What a put sends: every field for a new one, `notify_on_end` only when it is asked for and
+ * `lifespan` only when it is not the default, so a plane from before either still takes the
+ * rest; for an edit, the team, the name and what changed.
  */
 export function ownTriggerPut(f: OwnTriggerFields, editing?: OwnTrigger): OwnTriggerPut {
   const whole: Required<OwnTriggerPut> = {
@@ -246,16 +286,16 @@ export function ownTriggerPut(f: OwnTriggerFields, editing?: OwnTrigger): OwnTri
     budget_micros: Math.round(Number(f.budget) * 1_000_000),
     allow: f.allow,
     notify_on_end: f.tell,
+    lifespan: f.lifespan,
   };
   if (!editing) {
-    if (f.tell) return whole;
-    const { notify_on_end: _untold, ...rest } = whole;
-    return rest;
+    const { notify_on_end: _untold, lifespan: _default, ...rest } = whole;
+    return { ...rest, ...(f.tell ? { notify_on_end: true } : {}), ...(f.lifespan !== "throwaway" ? { lifespan: f.lifespan } : {}) };
   }
   const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
-  const was: Record<string, unknown> = { profile: editing.profile, agent: editing.agent ?? null, cron: editing.cron, prompt: editing.prompt, budget_micros: editing.budget_micros, allow: editing.allow ?? [], notify_on_end: editing.notify_on_end ?? false };
+  const was: Record<string, unknown> = { profile: editing.profile, agent: editing.agent ?? null, cron: editing.cron, prompt: editing.prompt, budget_micros: editing.budget_micros, allow: editing.allow ?? [], notify_on_end: editing.notify_on_end ?? false, lifespan: lifespanOf(editing.lifespan) };
   const put: OwnTriggerPut = { team: f.team, name: f.name };
-  for (const key of ["profile", "agent", "cron", "prompt", "budget_micros", "allow", "notify_on_end"] as const) {
+  for (const key of ["profile", "agent", "cron", "prompt", "budget_micros", "allow", "notify_on_end", "lifespan"] as const) {
     if (!same(whole[key], was[key])) (put as unknown as Record<string, unknown>)[key] = whole[key];
   }
   return put;
@@ -322,3 +362,48 @@ export function ownTriggerRefusal(e: unknown, action: OwnTriggerAction): string 
   if (e instanceof TroupeRpcError && e.code === ErrorCodes.method_not_found) return `${lead}: this plane does not let you change your own triggers yet; a team admin can, on the console's Triggers page.`;
   return `${lead}: ${errorText(e)}.`;
 }
+
+// -- a run's record (troupe #1536) ------------------------------------------------------
+
+/** What the form says of the lifespan of a trigger's runs, for each choice. */
+export const RUN_LIFESPAN_WORDS: Record<Lifespan, string> = {
+  throwaway: "Throwaway: each run's session is erased a day after it rests, and its record stays",
+  normal: "Normal: each run's session sleeps when idle and stays until you erase it",
+  persistent: "Persistent: each run's session is kept until you erase it",
+};
+
+const OUTCOME_WORDS: Record<string, string> = {
+  done: "finished",
+  failed: "failed",
+  stopped: "stopped",
+  interrupted: "interrupted",
+};
+
+/** How a run ended, from its record: `finished`, `failed: its tools failed too often`; how it stands while it runs. */
+export function runOutcomeWords(run: Pick<OwnTriggerRun, "state" | "outcome" | "reason">): string {
+  const how = run.outcome ? (OUTCOME_WORDS[run.outcome] ?? run.outcome) : (RUN_WORDS[run.state] ?? run.state.replace(/_/g, " "));
+  return run.reason && (run.outcome || run.state === "skipped") ? `${how}: ${run.reason}` : how;
+}
+
+/** A link to a run's session: the session to open, or that it was erased, which a link greys and says. */
+export function runSessionLink(run: Pick<OwnTriggerRun, "session_id" | "session_erased">): { id: string; erased: boolean } | null {
+  return run.session_id ? { id: run.session_id, erased: run.session_erased === true } : null;
+}
+
+/** What a run published, from its record: `Published art-1, version 2`; null where it published nothing. */
+export function runPublishedWords(run: Pick<OwnTriggerRun, "artifact_id" | "artifact_version">): string | null {
+  if (!run.artifact_id) return null;
+  return typeof run.artifact_version === "number" ? `Published ${run.artifact_id}, version ${run.artifact_version}` : `Published ${run.artifact_id}`;
+}
+
+/** The finish a run's root reported, part by part in the order a report gives them; empty where it reported none. */
+export function runFinishParts(run: Pick<OwnTriggerRunRecord, "finish">): Array<{ part: string; text: string }> {
+  const finish = run.finish ?? {};
+  return ["summary", "ran", "passed", "unverified", "needs"].filter((part) => typeof finish[part] === "string" && finish[part] !== "").map((part) => ({ part, text: String(finish[part]) }));
+}
+
+/** The words of Continue in the session the trigger came from, and what it says once the note is copied. */
+export const CONTINUE_IN_FIRST = {
+  label: "Continue in the first session",
+  copied: "The run's record is copied as a note: paste it into the first session to go on from it.",
+} as const;

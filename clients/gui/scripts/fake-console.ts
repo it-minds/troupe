@@ -175,6 +175,20 @@ if (as.subject !== PEOPLE["carol"]!.subject) {
 }
 const everySession = admin.sessions.find((s) => s.id === "s-7f3a9c21");
 if (everySession) everySession.sensitive = { at: sensitiveAt, by: "mcp.records.lookup", how: "call" };
+// Feedback (#1542): a report of a session with its facts, general feedback already read,
+// and a report of a session since erased, on the Feedback page.
+admin.feedback.seed({
+  text: "It ran the whole test suite twice before answering.\nThe second run found nothing new.",
+  team: "core",
+  person: "carol@example.com",
+  person_name: "Carol",
+  kind: "session",
+  session_id: "s-7f3a9c21",
+  seq: 42,
+  facts: { client: "desktop", client_version: "0.61.0-beta", plane_version: "0.61.0-beta", profile: "dev", model: "claude-sonnet" },
+});
+admin.feedback.seed({ text: "The session list forgets my filter after a restart.", team: "core", person: "dan@example.com", state: "read", facts: { client: "web", client_version: "0.61.0-beta" }, at: "2026-12-08T09:00:00Z" });
+admin.feedback.seed({ text: "It answered in the wrong language.", team: "design", person: "bob@example.com", kind: "session", session_id: "s-gone", session_erased: true, at: "2026-12-07T09:00:00Z" });
 // A tool's view (#1350): a call of a server's `greet` whose result has a page, framed under
 // the call by "Show its view" at an address this fake serves; ui/initialize is answered with
 // the theme, and its "Greet Bo" asks the person before it runs, every time. Its link,

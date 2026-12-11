@@ -1138,6 +1138,20 @@ defmodule Troupe.Client.Daemon do
   end
 
   @impl true
+  def scratch_lost(sid, window) do
+    session =
+      case branch(sid, window) do
+        %{session_id: child} -> child
+        nil -> sid
+      end
+
+    case Worker.rpc(session, "scratch.list", %{}) do
+      {:ok, answer} -> {:ok, Troupe.Remote.Translate.lost_documents(answer)}
+      {:error, reason} -> {:error, message(reason)}
+    end
+  end
+
+  @impl true
   def fs_upload(sid, path, content), do: describe(Worker.fs_upload(sid, path, content))
 
   # The daemon fetches the artifact's files from the plane with its own sign-in.

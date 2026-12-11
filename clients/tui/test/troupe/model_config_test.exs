@@ -161,6 +161,48 @@ defmodule Troupe.ModelConfigTest do
                {:system, "LLM error: the gateway is down"}
     end
 
+    # What the gateway's operator finds the failed call by (troupe #1540): the gateway's id
+    # where the answer's headers gave one, else the call's own, said to be that.
+    test "puts the call's request id under the error, the gateway's where there is one" do
+      wire = fn data ->
+        %{
+          "seq" => 6,
+          "ts" => "2026-09-21T18:53:11.170Z",
+          "agent" => ["root"],
+          "type" => "llm_error",
+          "v" => 1,
+          "data" => Map.put(data, "reason", "the model did not answer in time")
+        }
+      end
+
+      last_lines = fn data ->
+        {[error], _memory} =
+          Translate.durable("s-1", wire.(data), Translate.remember(Translate.memory(), "root"))
+
+        model =
+          Model.rebuild("s-1", "/w", [
+            event(:branch_spawned, %{name: "build", isolation: :shared}),
+            error
+          ])
+
+        [window] = Model.windows(model)
+        Enum.take(window.agents["root"].transcript, -2)
+      end
+
+      assert last_lines.(%{"request_id" => "ours-1", "gateway" => %{"request_id" => "gw-1"}}) == [
+               {:system, "LLM error: the model did not answer in time"},
+               {:system, "gateway request id gw-1"}
+             ]
+
+      assert last_lines.(%{"request_id" => "ours-1", "received" => "none"}) == [
+               {:system, "LLM error: the model did not answer in time"},
+               {:system, "request id ours-1, sent with the call (the gateway gave none)"}
+             ]
+
+      assert List.last(last_lines.(%{})) ==
+               {:system, "LLM error: the model did not answer in time"}
+    end
+
     # A plane's worker asks the model with the plane's key, which `troupe config` on this
     # machine cannot change: the step under the error is the plane's administrator.
     test "from a plane's worker, says to ask the plane's administrator, not troupe config" do

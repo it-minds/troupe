@@ -101,14 +101,20 @@ describe("Your triggers", () => {
     expect(made.terms).toEqual({ budget_micros: 2_500_000, approvals: "deny", allow: ["webfetch"] });
     expect(made.prompt_template).toBe("Summarise the night's pull requests.");
     expect(made.review).toBe("required");
+    // A run is a temporary session unless the person says otherwise (troupe #1536).
+    expect(made.lifespan).toBe("throwaway");
 
     button("Edit", row)!.click();
     const edit = await waitFor(() => theForm(), "the form on her trigger");
     expect(fieldOf<HTMLInputElement>(edit, "Name").disabled).toBe(true);
+    expect(fieldOf<HTMLSelectElement>(edit, "How long a run's session lasts").value).toBe("throwaway");
+    expect(edit.textContent).toContain("Throwaway: each run's session is erased a day after it rests, and its record stays.");
     type(fieldOf<HTMLTextAreaElement>(edit, "What each run is asked"), "Only the merged ones.");
+    type(fieldOf<HTMLSelectElement>(edit, "How long a run's session lasts"), "normal");
     button("Save", edit)!.click();
     await waitFor(() => !theForm(), "the form closed");
     expect(harness.plane.triggerRows.find((t) => t.name === "morning-prs")?.prompt_template).toBe("Only the merged ones.");
+    expect(harness.plane.triggerRows.find((t) => t.name === "morning-prs")?.lifespan).toBe("normal");
   });
 
   it("offers no Edit on a rerun a yes made, and says a put's refusal under the form", async () => {
@@ -171,6 +177,45 @@ describe("Your triggers", () => {
     button("Switch off", rowOf("rerun-weekly-numbers"))!.click();
     await waitFor(() => rowOf("rerun-weekly-numbers")?.textContent?.includes("Off: it does not run until you switch it on"), "switched off");
     expect(button("Run now", rowOf("rerun-weekly-numbers"))).toBeNull();
+  });
+
+  // A run's record outlives its session (troupe #1536): the runs read how each ended, what
+  // it published and its finish from the record, a link to an erased session is greyed and
+  // says so, and Continue in the first session copies the record's note and opens it.
+  it("lists its runs from their records, greys a link to an erased session, and continues in the first session", async () => {
+    await signIn();
+    const note = "A run of the trigger rerun-weekly-numbers, fired 2026-11-23T06:00:00Z by schedule, ended done.\nIt published the artifact art-weekly, version 4.\n\nsummary: the numbers are rebuilt\nran: build.exs\npassed: 42 rows\nunverified: none\nneeds: none";
+    harness.plane.seedOwnTrigger("ada@example.com", {
+      name: "rerun-weekly-numbers",
+      team: "core",
+      last_run: { fired_at: "2026-11-23T06:00:00Z", state: "done", outcome: "done", session_id: "s-run-1", session_erased: true },
+      runs: [
+        { id: "run-2", fired_at: "2026-11-23T06:00:00Z", state: "done", outcome: "done", reason: null, session_id: "s-run-1", session_erased: true, artifact_id: "art-weekly", artifact_version: 4, finish: { summary: "the numbers are rebuilt", ran: "build.exs", passed: "42 rows", unverified: "none", needs: "none" }, note },
+        { id: "run-1", fired_at: "2026-11-16T06:00:00Z", state: "failed", outcome: "interrupted", reason: "no pod held its session before the run ended: the pod lost it", session_id: "s-run-0", session_erased: false, finish: null, note: "A run of the trigger rerun-weekly-numbers ended interrupted." },
+      ],
+    });
+    let copied: string | null = null;
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => void (copied = text) } });
+
+    (await waitFor(() => nav("Your triggers"), "the rail's item")).click();
+    const row = await waitFor(() => rowOf("rerun-weekly-numbers"), "her trigger");
+    expect(button("Open the last run", row)).toBeNull();
+    expect(row.textContent).toContain("Open the last run (erased)");
+    expect(row.querySelector('[aria-disabled="true"]')?.textContent).toBe("Open the last run (erased)");
+
+    button("Runs", row)!.click();
+    const runs = await waitFor(() => rowOf("rerun-weekly-numbers")?.querySelector<HTMLElement>("ul.own-trigger-runs"), "its runs");
+    const [first, second] = [...runs.querySelectorAll("li")];
+    expect(first!.textContent).toContain("Mon 23 Nov, 06:00 UTC: finished. Published art-weekly, version 4.");
+    expect(first!.textContent).toContain("Open its session (erased)");
+    expect(first!.textContent).toContain("unverifiednone");
+    expect(first!.textContent).toContain("summarythe numbers are rebuilt");
+    expect(second!.textContent).toContain("interrupted: no pod held its session before the run ended: the pod lost it");
+    await seesButton("Open its session", second);
+
+    button("Continue in the first session", first)!.click();
+    await waitFor(() => copied === note, "the record's note copied");
+    await waitFor(() => !rowOf("rerun-weekly-numbers"), "the first session opened");
   });
 
   it("on a plane from before them, says so and offers nothing", async () => {

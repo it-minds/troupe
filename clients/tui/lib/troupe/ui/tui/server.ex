@@ -248,10 +248,12 @@ defmodule Troupe.UI.TUI.Server do
   model's cards list (`Model.scratch_documents/1`), and the one open in the pane, its
   window and name, the version read, its lines and how far it is scrolled. `version` is
   the model's `scratch_version` as last looked at: a newer card for the open document
-  reads it again.
+  reads it again. `lost` holds the `{window, name}` of each document `scratch.list` marks
+  lost, which no event says.
   """
   @type scratch :: %{
           cursor: non_neg_integer(),
+          lost: MapSet.t({String.t(), String.t()}),
           version: non_neg_integer(),
           open:
             %{
@@ -3646,8 +3648,15 @@ defmodule Troupe.UI.TUI.Server do
   # `/scratch <name>` opens the latest of that name at once. The words are read when a
   # document is opened, and again when a newer card for it comes in.
   defp open_scratch(state, "") do
-    scratch = %{cursor: 0, open: nil, error: nil, version: state.model.scratch_version}
-    %{put_cmd(state, "") | focus: :scratch, scratch: scratch}
+    scratch = %{
+      cursor: 0,
+      open: nil,
+      error: nil,
+      version: state.model.scratch_version,
+      lost: MapSet.new()
+    }
+
+    with_lost(%{put_cmd(state, "") | focus: :scratch, scratch: scratch})
   end
 
   defp open_scratch(state, name) do
@@ -3667,7 +3676,34 @@ defmodule Troupe.UI.TUI.Server do
     end
   end
 
-  defp read_document(state, doc) do
+  # Which documents a sleep lost is in `scratch.list` alone: asked of each window that has
+  # a document, when the pad opens and after each card, and a lost one is not read.
+  defp with_lost(state) do
+    lost =
+      state.model
+      |> Model.scratch_documents()
+      |> Enum.map(& &1.window)
+      |> Enum.uniq()
+      |> Enum.flat_map(fn window ->
+        case Client.scratch_lost(state.session_id, window) do
+          {:ok, names} -> Enum.map(names, &{window, &1})
+          {:error, _reason} -> []
+        end
+      end)
+      |> MapSet.new()
+
+    %{state | scratch: %{state.scratch | lost: lost}}
+  end
+
+  defp read_document(%{scratch: %{lost: lost}} = state, doc) do
+    if MapSet.member?(lost, {doc.window, doc.name}) do
+      %{state | scratch: %{state.scratch | error: View.lost_sentence(doc)}}
+    else
+      read_document_words(state, doc)
+    end
+  end
+
+  defp read_document_words(state, doc) do
     case Client.scratch_read(state.session_id, doc.window, doc.path) do
       {:ok, content} ->
         scroll =
@@ -3703,7 +3739,7 @@ defmodule Troupe.UI.TUI.Server do
        do: state
 
   defp refresh_scratch(%{scratch: %{open: open} = scratch} = state) when is_map(open) do
-    state = %{state | scratch: %{scratch | version: state.model.scratch_version}}
+    state = with_lost(%{state | scratch: %{scratch | version: state.model.scratch_version}})
     docs = Model.scratch_documents(state.model)
 
     case Enum.find(docs, &(&1.window == open.window and &1.name == open.name)) do
@@ -3713,7 +3749,7 @@ defmodule Troupe.UI.TUI.Server do
   end
 
   defp refresh_scratch(%{scratch: %{} = scratch} = state),
-    do: %{state | scratch: %{scratch | version: state.model.scratch_version}}
+    do: with_lost(%{state | scratch: %{scratch | version: state.model.scratch_version}})
 
   defp refresh_scratch(state), do: state
 

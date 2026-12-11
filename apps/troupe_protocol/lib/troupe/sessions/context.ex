@@ -106,4 +106,20 @@ defmodule Troupe.Sessions.Context do
   @spec team_name(t()) :: String.t() | nil
   def team_name(%__MODULE__{team: {:person, _subject}}), do: nil
   def team_name(%__MODULE__{team: team}) when is_binary(team), do: team
+
+  @doc """
+  The context as a report may print it: the data key `:redacted` and the store's secret
+  with it, everything else as it is. For printing only; nothing seals or opens with it.
+  """
+  @spec redacted(t()) :: t()
+  def redacted(%__MODULE__{} = context),
+    do: %{context | data_key: :redacted, store: ObjectStore.redacted(context.store)}
+end
+
+# A context is printed wherever a process holding one is reported: its state, a message it
+# was sent, the arguments of a call that failed, which no `format_status/1` reaches. The key
+# that opens the session's stored events is never among what is printed.
+defimpl Inspect, for: Troupe.Sessions.Context do
+  def inspect(context, opts),
+    do: Inspect.Any.inspect(Troupe.Sessions.Context.redacted(context), opts)
 end

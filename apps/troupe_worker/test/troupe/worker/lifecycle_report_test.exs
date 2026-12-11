@@ -90,6 +90,65 @@ defmodule Troupe.Worker.LifecycleReportTest do
     refute_received {:report, %{"type" => "session.lifecycle"}}
   end
 
+  describe "a trigger's run's finish (#1536)" do
+    @report %{
+      "summary" => "the report is rebuilt",
+      "ran" => "mix run build.exs",
+      "passed" => "the page renders",
+      "unverified" => "none",
+      "needs" => "none",
+      "changed" => %{"files" => []}
+    }
+
+    test "is said in its status once its root reports one, in the parts a delegation's finish has" do
+      statuses = statuses(trigger_origin(), nil, [done(1, @report)])
+
+      assert %{"finish" => finish} = List.last(statuses)
+      assert finish == Map.delete(@report, "changed")
+    end
+
+    test "is said for no other session, and for no sensitive run" do
+      statuses = statuses(%{"kind" => "user"}, nil, [done(1, @report)])
+      refute Enum.any?(statuses, &Map.has_key?(&1, "finish"))
+
+      sensitive = %{"at" => "2026-12-10T10:00:00Z", "by" => "rule", "how" => "rule"}
+      statuses = statuses(trigger_origin(), sensitive, [done(1, @report)])
+      refute Enum.any?(statuses, &Map.has_key?(&1, "finish"))
+    end
+
+    test "is said of the root's finish only, not a subagent's" do
+      statuses =
+        statuses(trigger_origin(), nil, [
+          %Event{seq: 1, type: "agent_done", agent: ["root", "helper"], data: %{"report" => @report}}
+        ])
+
+      refute Enum.any?(statuses, &Map.has_key?(&1, "finish"))
+    end
+
+    defp trigger_origin, do: %{"kind" => "trigger", "trigger" => "nightly"}
+
+    defp done(seq, report),
+      do: %Event{seq: seq, type: "agent_done", agent: ["root"], data: %{"report" => report}}
+
+    # The `session.status` reports a manager made for a session started as `origin`, marked
+    # `sensitive` or not, sent `events` in order.
+    defp statuses(origin, sensitive, events) do
+      test = self()
+      id = "run-#{System.unique_integer([:positive])}"
+      opts = [session_id: id, origin: origin, report: &send(test, {:report, &1})]
+      manager = start_supervised!({Manager, opts}, id: id)
+
+      :sys.replace_state(manager, fn state ->
+        %{state | status: :active, lifecycle: %{state.lifecycle | sensitive: sensitive}}
+      end)
+
+      for event <- events, do: send(manager, {:troupe_event, id, event})
+      :sys.get_state(manager)
+
+      collect("session.status", [])
+    end
+  end
+
   # One manager with no tree behind it, marked active so that it reports, sent `events` in
   # order; the `session.lifecycle` reports it made, in the order it made them.
   defp moments(events) do
@@ -102,13 +161,13 @@ defmodule Troupe.Worker.LifecycleReportTest do
     # A call is answered after every event sent before it is folded.
     :sys.get_state(manager)
 
-    collect([])
+    collect("session.lifecycle", [])
   end
 
-  defp collect(acc) do
+  defp collect(type, acc) do
     receive do
-      {:report, %{"type" => "session.lifecycle"} = report} -> collect([report | acc])
-      {:report, _other} -> collect(acc)
+      {:report, %{"type" => ^type} = report} -> collect(type, [report | acc])
+      {:report, _other} -> collect(type, acc)
     after
       0 -> Enum.reverse(acc)
     end

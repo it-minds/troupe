@@ -145,6 +145,31 @@ defmodule Troupe.Plane.DataCase do
   end
 
   @doc """
+  Point the plane's object store at a bucket made for this test, and answer its store. At
+  the test's end the bucket's objects and the bucket go, and the configuration is put back.
+  For keys a test cannot make its own (a signed release names its version): the
+  development store is one bucket for every checkout on the machine, so such keys, and
+  the deletes of them, would be another run's as well.
+  """
+  @spec own_object_bucket_on_exit() :: Troupe.ObjectStore.t()
+  def own_object_bucket_on_exit do
+    previous = Application.get_env(:troupe_protocol, :object_store, [])
+    bucket = "troupe-test-#{System.unique_integer([:positive])}-#{:rand.uniform(1_000_000)}"
+    Application.put_env(:troupe_protocol, :object_store, Keyword.put(previous, :bucket, bucket))
+
+    store = Troupe.ObjectStore.from_env()
+    :ok = Troupe.ObjectStore.create_bucket(store)
+
+    ExUnit.Callbacks.on_exit(fn ->
+      Troupe.ObjectStore.delete_prefix(store, "")
+      Troupe.ObjectStore.delete_bucket(store)
+      Application.put_env(:troupe_protocol, :object_store, previous)
+    end)
+
+    store
+  end
+
+  @doc """
   At the test's end, delete the objects of the artifacts and upload handles the test made,
   and nothing else (`track_artifact_objects/0`, `delete_artifact_objects/1`).
   """

@@ -36,7 +36,7 @@ defmodule Troupe.Plane.Admin.API do
     dialog to read.
   """
 
-  alias Troupe.Plane.{Admin, ClientVersions, News}
+  alias Troupe.Plane.{Admin, ClientVersions, Feedback, News}
   alias Troupe.Plane.Admin.API.{Argument, Method}
   alias Troupe.Plane.Fleet.Provisioner
   alias Troupe.Plane.Identity.Team
@@ -209,6 +209,11 @@ defmodule Troupe.Plane.Admin.API do
     %Argument{name: "subject_id", type: :string, description: "Narrow to one changed thing."},
     %Argument{name: "channel", type: :string, description: "Narrow to one bundle channel."},
     %Argument{name: "trigger", type: :string, description: "Narrow to one trigger's runs."},
+    %Argument{
+      name: "from_session",
+      type: :string,
+      description: "Narrow to the runs of the triggers a yes in one session made, by its id."
+    },
     %Argument{name: "status", type: :string, description: "Narrow to runs of one status."},
     %Argument{name: "origin", type: :string, description: "Narrow to one origin."},
     %Argument{
@@ -515,7 +520,7 @@ defmodule Troupe.Plane.Admin.API do
       type: :string,
       values: ~w(throwaway normal persistent),
       description:
-        "How long its sessions last. normal where absent. throwaway erases a run's session a set time after it goes quiet (the setting throwaway_erase_after_hours), never before somebody has reviewed it; persistent keeps it until it is erased by hand."
+        "How long its runs' sessions last. throwaway where absent on a new trigger, and an existing one keeps its own: throwaway erases a run's session a set time after it goes quiet (the setting throwaway_erase_after_hours), never before somebody has reviewed it, and the run's record stays; normal keeps it as any session; persistent keeps it until it is erased by hand."
     },
     %Argument{
       name: "review",
@@ -1961,6 +1966,86 @@ defmodule Troupe.Plane.Admin.API do
       ]
     },
     %Method{
+      name: "admin.feedback.list",
+      function: :feedback_list,
+      summary:
+        "The feedback people sent from their app: a team admin their teams', a platform admin every row; new first, then newest first, at most 500. Each has id, team (null where the person named none and has several or none), person and person_name, kind (general, or session: a report of a session they may read), session_id and seq (the turn it was sent from; null for general feedback and for a sensitive session), session_erased, text (the person's words), facts (what their client filled in: client, client_version, plane_version, and for a session profile and model; empty for a sensitive session), state (new, read, raised or closed), issue_url (the issue an administrator raised it as), handled_by and handled_at, and at. kinds, states and teams list what the filters take.",
+      risk: :read,
+      arguments: [
+        %Argument{name: "team", type: :string, description: "Only this team's rows."},
+        %Argument{
+          name: "kind",
+          type: :string,
+          values: :feedback_kinds,
+          description: "Only general feedback, or only session reports."
+        },
+        %Argument{
+          name: "state",
+          type: :string,
+          values: :feedback_states,
+          description: "Only the rows in this state."
+        }
+      ]
+    },
+    %Method{
+      name: "admin.feedback.get",
+      function: :feedback_get,
+      summary:
+        "One row of feedback, as admin.feedback.list has it. A row of a team you do not administer is not_found.",
+      risk: :read,
+      arguments: [
+        %Argument{
+          name: "id",
+          type: :string,
+          required: true,
+          description: "The row's id, as admin.feedback.list gives it."
+        }
+      ]
+    },
+    %Method{
+      name: "admin.feedback.mark",
+      function: :feedback_mark,
+      summary:
+        "Mark a row of feedback read (somebody has looked at it) or closed (nothing more will come of it). Closing it tells the person who sent it, under their own notification choices for feedback. Audited as feedback.read or feedback.closed, never with the person's words. A row already in that state is left as it is.",
+      risk: :write,
+      arguments: [
+        %Argument{
+          name: "id",
+          type: :string,
+          required: true,
+          description: "The row's id, as admin.feedback.list gives it."
+        },
+        %Argument{
+          name: "state",
+          type: :string,
+          required: true,
+          description: "read or closed. raised is admin.feedback.raised, with the issue's address."
+        }
+      ]
+    },
+    %Method{
+      name: "admin.feedback.raised",
+      function: :feedback_raised,
+      summary:
+        "Say a row of feedback was raised as an issue: you opened the issue yourself, in your own browser, and paste its address here. The plane sends nothing to GitHub and holds no credential for it. The person who sent it is told, with the address. Audited as feedback.raised with the address.",
+      risk: :write,
+      arguments: [
+        %Argument{
+          name: "id",
+          type: :string,
+          required: true,
+          description: "The row's id, as admin.feedback.list gives it."
+        },
+        %Argument{
+          name: "issue_url",
+          type: :string,
+          required: true,
+          description:
+            "The issue's address, as its page has it: https://github.com/<owner>/<repo>/issues/<number>."
+        }
+      ]
+    },
+    %Method{
       name: "admin.memory.list",
       function: :memory_list,
       summary:
@@ -2531,6 +2616,8 @@ defmodule Troupe.Plane.Admin.API do
   defp values(:source_kinds), do: Trigger.source_kinds()
   defp values(:client_components), do: ClientVersions.components()
   defp values(:news_tones), do: News.tones()
+  defp values(:feedback_kinds), do: Feedback.kinds()
+  defp values(:feedback_states), do: Feedback.states()
   defp values(values), do: values
 
   @doc "Whether a method name is an admin one."

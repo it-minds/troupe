@@ -63,9 +63,11 @@ defmodule Troupe.Plane.Triggers.Trigger do
     field(:prompt_template, :string, default: "")
     field(:terms, :map, default: %{})
     field(:visibility, :string, default: "team")
-    # How long the sessions its runs make last (#1209): `normal` unless asked. A throwaway
-    # run is not erased before somebody has reviewed it.
-    field(:lifespan, :string, default: "normal")
+    # How long the sessions its runs make last: `throwaway` unless its owner asks for
+    # `normal` or `persistent` (#1536), since a run is a piece of work with a record of its
+    # own and not a session to keep. A trigger from before keeps the lifespan it has. A
+    # throwaway run is not erased before somebody has reviewed it.
+    field(:lifespan, :string, default: "throwaway")
     field(:review, :string, default: "required")
     field(:notify, {:array, :string}, default: [])
     field(:notify_url, :string)

@@ -125,6 +125,7 @@ export {
   partsOf,
   limitWords,
   stoppedSentence,
+  callLookupText,
   BRIEF_PARTS,
   FINISH_PARTS,
   LEGACY_BUDGET_OPTIONS,
@@ -147,6 +148,7 @@ export {
   lifespanOf,
   lifespanRefusal,
   planeCapabilities,
+  planeVersion,
   planeKnowsLifespans,
   throwawaySentence,
   untilWords,
@@ -202,8 +204,14 @@ export {
   removeConfirm,
   triggerOfProposal,
   utcWords,
+  CONTINUE_IN_FIRST,
+  RUN_LIFESPAN_WORDS,
+  runFinishParts,
+  runOutcomeWords,
+  runPublishedWords,
+  runSessionLink,
 } from "./ownTriggers.js";
-export type { OwnTrigger, OwnTriggerAction, OwnTriggerFields, OwnTriggerPut, OwnTriggerRan, OwnTriggerRun, OwnTriggers } from "./ownTriggers.js";
+export type { OwnTrigger, OwnTriggerAction, OwnTriggerFields, OwnTriggerPut, OwnTriggerRan, OwnTriggerRun, OwnTriggerRunRecord, OwnTriggerRuns, OwnTriggers } from "./ownTriggers.js";
 export {
   DAEMON_UP_MARK,
   blankLocalSchedule,
@@ -261,6 +269,8 @@ export {
 export type { Delivery, DeliveryState, NotifyChoices, NotifyEvent, NotifyKind, OwnWebhookPut, OwnWebhookPutAnswer, PlaneEvent, PlaneWebhook } from "./notifications.js";
 export { dismissNews, knowsNews, newsFrom, newsState, nextNewsChange, planeKnowsNews, planeNews, showingNews } from "./news.js";
 export type { NewsFields, NewsItem, NewsListing, NewsNow, NewsRow, NewsState, NewsTone } from "./news.js";
+export { FEEDBACK_TEXT_LIMIT, ISSUE_LINK_LIMIT, factLines, feedbackFacts, issueDraft, issueLink, knowsFeedback, planeKnowsFeedback, sendFeedback } from "./feedback.js";
+export type { FeedbackFacts, FeedbackFilters, FeedbackKind, FeedbackListing, FeedbackRow, FeedbackSent, FeedbackState, IssueDraft } from "./feedback.js";
 export {
   RELEASE_TAGS,
   RELEASE_TAG_WORDS,
@@ -302,6 +312,7 @@ export type {
   FoldOptions,
   EarlierState,
   Compaction,
+  CallLookup,
 } from "./transcript.js";
 export { CHECKPOINTS, CHECKPOINT_SHAPE, CHECKPOINT_SHAPES, EARLIER_PAGE, TranscriptFeed, fromCheckpoint, isCheckpoint, withEarlier } from "./opening.js";
 export { callFailed, callWords, countCall, countedWords, countsOf, mcpServerOf, noCalls, ruleNames, skillRows, toolGroups } from "./toolCounts.js";

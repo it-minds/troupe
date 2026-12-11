@@ -10,6 +10,7 @@ import type { AddressInfo } from "node:net";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { FakeAdmin, FakeTrigger } from "./admin.js";
 import { FakeNews } from "./news.js";
+import { FakeFeedback } from "./feedback.js";
 import { ownTriggerRow, ownTriggerRpc } from "./ownTriggers.js";
 import { composeProfile, exampleProfiles, specOfAdminProfile } from "./profiles.js";
 import type { FakeProfileSpec } from "./profiles.js";
@@ -172,6 +173,11 @@ export interface PlaneOptions {
    * `me.news`, and its watch says nothing of it.
    */
   beforeNews?: boolean;
+  /**
+   * A plane from before feedback (troupe #1542): its `initialize` says no `feedback`, and it
+   * has no `me.feedback.send`.
+   */
+  beforeFeedback?: boolean;
   /**
    * Chat channels switched on (troupe #1455), where there is no admin half to say: its
    * `initialize` says `notification_webhooks` and `notification_own_webhooks`, and
@@ -447,7 +453,7 @@ export const KEPT = (method: string, params: Record<string, unknown> = {}): bool
   method.startsWith("me.memory") || method === "memory.in_effect" || method.startsWith("admin.memory.") || method.startsWith("artifact.") || method === "profile.teams" || (method === "people.search" && typeof params["artifact"] === "string");
 
 /** The events a person chooses among (troupe #1329), as the plane lists them. */
-const NOTIFY_EVENT_NAMES = ["waiting", "turn_ended", "loop_stopped", "run_ended", "run_failed"];
+const NOTIFY_EVENT_NAMES = ["waiting", "turn_ended", "loop_stopped", "run_ended", "run_failed", "feedback"];
 
 export class FakePlane {
   readonly server: Server;
@@ -471,6 +477,8 @@ export class FakePlane {
   readonly deliveries = new Map<string, Array<Record<string, unknown>>>();
   /** Platform news: the admin half's store where there is one, so both read the same messages. */
   readonly news: FakeNews;
+  /** Feedback people sent: the admin half's store where there is one, so the console's fake lists what the app's fake sent. */
+  readonly feedback: FakeFeedback;
   /** The browsers people subscribed to Web Push in, as `me.push.subscribe` keeps them, each with its id and the name its person gave it. */
   readonly pushSubscriptions: Array<{ id?: string; subject: string; endpoint: string; p256dh: string; auth: string; name?: string | null; added_at?: string }> = [];
   /** Webhook channels where there is no admin half: a person's own (troupe #1347) are kept here. */
@@ -563,6 +571,12 @@ export class FakePlane {
       if (this.opts.beforeNews) return;
       const subjects = to === "everyone" ? new Set([...this.watches].map((w) => w.subject)) : [to];
       for (const subject of subjects) this.tellWatches(subject, "news.changed", this.news.of(subject));
+    };
+    this.feedback = opts.admin?.feedback ?? new FakeFeedback();
+    // Raised or closed is told to the person who sent it, as a plane's own event.
+    this.feedback.onTold = (subject, payload) => {
+      if (this.notificationsOff.get(subject)?.has("feedback:app")) return;
+      this.delivered(subject, payload, this.tellWatches(subject, "notifications.event", payload));
     };
     this.podTokenLifetime = opts.podTokenLifetime ?? 900;
     this.server = createServer((req, res) => void this.handle(req, res));
@@ -1893,7 +1907,7 @@ export class FakePlane {
             // What this plane takes that one before it did not (troupe #1209, #1239).
             ...(this.opts.beforeLifespans
               ? {}
-              : { capabilities: { lifespans: true, ...(this.opts.beforeSensitive ? {} : { sensitive: true }), ...(this.opts.beforeOwnTriggers ? {} : { own_triggers: true, web_push: true }), ...(this.opts.beforeNotifications ? {} : { notifications: true }), ...(this.opts.beforeNotifications || this.opts.beforeNotificationEvents ? {} : { notification_events: true }), ...(this.opts.beforeNotifications || !this.chatChannelsOn ? {} : { notification_webhooks: true, notification_own_webhooks: true }), ...(this.opts.beforeOwnTriggers ? {} : { push_devices: true }), ...(this.opts.beforeNews ? {} : { news: true }) } }),
+              : { capabilities: { lifespans: true, ...(this.opts.beforeSensitive ? {} : { sensitive: true }), ...(this.opts.beforeOwnTriggers ? {} : { own_triggers: true, web_push: true }), ...(this.opts.beforeNotifications ? {} : { notifications: true }), ...(this.opts.beforeNotifications || this.opts.beforeNotificationEvents ? {} : { notification_events: true }), ...(this.opts.beforeNotifications || !this.chatChannelsOn ? {} : { notification_webhooks: true, notification_own_webhooks: true }), ...(this.opts.beforeOwnTriggers ? {} : { push_devices: true }), ...(this.opts.beforeNews ? {} : { news: true }), ...(this.opts.beforeFeedback ? {} : { feedback: true }) } }),
           },
         });
         if (!component) return hello(null);
@@ -2282,6 +2296,27 @@ export class FakePlane {
         if (typeof params["id"] !== "string") return { error: { code: -32602, message: "invalid_params", data: { field: "id", reason: "is a message's id, as the list gives it" } } };
         if (!this.news.dismiss(subject, params["id"])) return { error: { code: -32005, message: "not_found", data: { news: params["id"] } } };
         return { result: this.news.of(subject) };
+
+      // Feedback the person sends: general, in their only team, or about a session they may
+      // read, with nothing of a sensitive one but its id and the words.
+      case "me.feedback.send": {
+        if (this.opts.beforeFeedback) return { error: { code: -32601, message: "method_not_found", data: { method } } };
+        let about: { team: string | null; sensitive: boolean };
+        if (params["kind"] === "session") {
+          const row = typeof params["session_id"] === "string" ? this.rows.get(params["session_id"]) : undefined;
+          const shared = row?.visibility === "team" && this.teamsOf(row.owner).some((t) => this.teamsOf(subject).includes(t));
+          if (!row || row.state === "erased" || (row.owner !== subject && !shared)) return { error: { code: -32005, message: "not_found", data: { session: params["session_id"] } } };
+          about = { team: this.teamsOf(row.owner)[0] ?? null, sensitive: row.sensitive !== null };
+        } else {
+          const teams = this.teamsOf(subject);
+          const named = typeof params["team"] === "string" && params["team"] !== "" ? params["team"] : null;
+          if (named && !teams.includes(named)) return { error: { code: -32005, message: "not_found", data: { team: named } } };
+          about = { team: named ?? (teams.length === 1 ? (teams[0] ?? null) : null), sensitive: false };
+        }
+        const sent = this.feedback.submit(subject, params, about);
+        if ("refused" in sent) return { error: { code: -32602, message: "invalid_params", data: sent.refused } };
+        return { result: { feedback: { id: sent.id, kind: sent.kind, state: sent.state, at: sent.at } } };
+      }
 
       // A person's own clients, as the plane last saw them, against its policy now.
       case "me.clients":
@@ -2815,6 +2850,7 @@ export class FakePlane {
       case "trigger.own.disable":
       case "trigger.own.enable":
       case "trigger.own.delete":
+      case "trigger.own.runs":
       case "trigger.own.run": {
         if (this.opts.beforeOwnTriggers) return { error: { code: -32601, message: "method_not_found", data: { method } } };
         const admin = this.opts.admin;

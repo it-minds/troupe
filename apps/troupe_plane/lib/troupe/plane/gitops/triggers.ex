@@ -26,9 +26,13 @@ defmodule Troupe.Plane.Gitops.Triggers do
   | `visibility`, `review`, `notify`, `concurrency` | the same names |
   | `notify_url` | `spec.notifyUrl` |
   | `notify_on_end` | `spec.notifyOnEnd`, `false` where absent |
+  | `lifespan` | `spec.lifespan`: `throwaway`, `normal` or `persistent` |
 
   A field the resource leaves out is that field's default, not what the row said before:
-  the resource is the whole trigger.
+  the resource is the whole trigger. One field is not: a resource that leaves out
+  `lifespan` makes a new trigger `throwaway`, its default, and leaves an existing one's
+  as it is, since a trigger from before the field was read keeps the lifespan it had
+  (#1536). A manifest the plane writes always names it.
 
   ## The checks
 
@@ -78,7 +82,8 @@ defmodule Troupe.Plane.Gitops.Triggers do
     {"notify", :notify},
     {"notifyUrl", :notify_url},
     {"notifyOnEnd", :notify_on_end},
-    {"concurrency", :concurrency}
+    {"concurrency", :concurrency},
+    {"lifespan", :lifespan}
   ]
 
   # A resource spells a term as Kubernetes spells a field; the row keeps what
@@ -106,7 +111,8 @@ defmodule Troupe.Plane.Gitops.Triggers do
     :notify,
     :notify_url,
     :notify_on_end,
-    :concurrency
+    :concurrency,
+    :lifespan
   ]
 
   @impl Gitops
@@ -202,11 +208,15 @@ defmodule Troupe.Plane.Gitops.Triggers do
     end
   end
 
-  # Every field the row has, from the spec or from the field's own default.
+  # Every field the row has, from the spec or from the field's own default; a lifespan left
+  # out is no field at all, so a new row takes its default and an existing one keeps its own.
   defp fields(spec) do
     defaults = %Trigger{}
 
-    for {key, field} <- @fields, field not in [:principal_id, :terms], into: %{} do
+    for {key, field} <- @fields,
+        field not in [:principal_id, :terms],
+        not (field == :lifespan and is_nil(spec[key])),
+        into: %{} do
       case spec[key] do
         nil -> {field, Map.fetch!(defaults, field)}
         value -> {field, value}

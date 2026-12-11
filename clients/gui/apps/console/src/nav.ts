@@ -51,6 +51,7 @@ export const NAV: Group[] = [
       { id: "sessions", label: "Sessions", teamAdmin: true, member: true },
       { id: "connections", label: "Connections", teamAdmin: false },
       { id: "runs", label: "Runs and review", teamAdmin: true },
+      { id: "feedback", label: "Feedback", teamAdmin: true },
     ],
   },
   {

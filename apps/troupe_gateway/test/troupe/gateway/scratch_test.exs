@@ -143,6 +143,66 @@ defmodule Troupe.Gateway.ScratchTest do
              )
   end
 
+  test "a document a sleep took is read again from the log, with no working tree", %{
+    session: session,
+    workspace: workspace
+  } do
+    :ok = Troupe.stop_session(session.id)
+    # What a pod's dormancy leaves, and a read from storage brings back: the log alone.
+    File.rm_rf!(Troupe.Scratch.dir(session.id))
+    File.rm_rf!(workspace)
+
+    assert {:ok, %{"content" => @plan, "hash" => hash, "path" => "scratch:/plan.md"}} =
+             Dispatch.call(
+               "fs.read",
+               %{"session_id" => session.id, "path" => "scratch:/plan.md"},
+               context([:observe])
+             )
+
+    assert {:ok, %{"documents" => [%{"hash" => ^hash, "version" => 2} = document]}} =
+             Dispatch.call("scratch.list", %{"session_id" => session.id}, context([:observe]))
+
+    refute Map.has_key?(document, "lost")
+  end
+
+  test "a document the log cannot bring back is listed as lost, and read as lost", %{
+    session: session
+  } do
+    # A version with no call in the log: its words are nowhere but the file.
+    ctx = %Troupe.Tool.Ctx{
+      session_id: session.id,
+      agent_path: ["root"],
+      workspace: session.workspace,
+      call_id: "call-#{System.unique_integer([:positive])}",
+      agent_pid: self(),
+      config: %Troupe.Config{}
+    }
+
+    assert {:ok, _} =
+             Troupe.Scratch.write(ctx, %{
+               name: "plan.md",
+               kind: "markdown",
+               title: "Migration plan",
+               content: "from nowhere"
+             })
+
+    :ok = Troupe.stop_session(session.id)
+    File.rm_rf!(Troupe.Scratch.dir(session.id))
+
+    assert {:ok, %{"documents" => [%{"name" => "plan.md", "version" => 3, "lost" => true}]}} =
+             Dispatch.call("scratch.list", %{"session_id" => session.id}, context([:observe]))
+
+    assert {:error, error} =
+             Dispatch.call(
+               "fs.read",
+               %{"session_id" => session.id, "path" => "scratch:/plan.md"},
+               context([:observe])
+             )
+
+    assert error.message == "not_found"
+    assert error.data.reason == "plan.md was lost while the session slept"
+  end
+
   test "scratch.list takes a seat, and names a session that exists", %{session: session} do
     assert {:error, error} =
              Dispatch.call("scratch.list", %{"session_id" => session.id}, context([]))

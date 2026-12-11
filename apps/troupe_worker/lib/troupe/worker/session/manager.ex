@@ -34,7 +34,11 @@ defmodule Troupe.Worker.Session.Manager do
   does not say what a session cost before a subagent's calls until its root moves, and
   again in the dormancy report — which is what lets the plane list a review
   queue without ever reading a log. Nothing about *what* the agent is doing crosses: not
-  the tool, not the todo, not a word of any message.
+  the tool, not the todo, not a word of any message. One thing a trigger's run says, and no
+  other session: its root's finish in parts (`summary`, `ran`, `passed`, `unverified`,
+  `needs`) once it reports one, never for a sensitive session, which the plane keeps on the
+  run's record because the run's session is temporary and the finish is what the session
+  the trigger came from is handed.
 
   Three moments go out as they happen, one `session.lifecycle` report each, for the plane
   to tell the session's person (#1345): `waiting` when an approval or a question is asked
@@ -88,6 +92,8 @@ defmodule Troupe.Worker.Session.Manager do
   # would be a report for every model call of a busy session.
   @cost_report_ms 5_000
   @spends ~w(llm_response compacted llm_error compaction_failed)
+  # The parts of a finish a trigger's run reports, a delegation's finish's.
+  @finish_parts ~w(summary ran passed unverified needs)
 
   defstruct [
     :session_id,
@@ -124,7 +130,9 @@ defmodule Troupe.Worker.Session.Manager do
       # The session's mark once it is sensitive, `session_marked_sensitive`'s data.
       sensitive: nil,
       # Whether a loop runs, whose turns are its own business: its end is the news.
-      looping: false
+      looping: false,
+      # The root's last finish in parts, `agent_done`'s `report`, where it reported one.
+      finish: nil
     }
   ]
 
@@ -442,6 +450,12 @@ defmodule Troupe.Worker.Session.Manager do
     # so that a caller who waited for this process to go can trust the registry.
     Sessions.unregister(state.session_id)
 
+    # No agent runs on without a sealer: a tree this manager still holds as it goes, which
+    # only a crash leaves (every stop it is asked for takes the tree down first), goes with
+    # it, before the sealer, so what the tree wrote on its way down is sealed. Nothing
+    # restarts a manager once its session is up, so there is nobody to take the tree up.
+    if state.session_pid && Process.alive?(state.session_pid), do: stop_tree(state.session_id)
+
     # A linked process does not die of a normal exit, so the sealer is stopped by name
     # rather than left to a link signal that would never arrive.
     if state.sealer && Process.alive?(state.sealer) do
@@ -456,6 +470,43 @@ defmodule Troupe.Worker.Session.Manager do
     GitHub.forget(state.session_id)
 
     :ok
+  end
+
+  # A crash report prints the state and the last message. The state holds the session's
+  # context, data key and all, and the options the session was started with, which can hold
+  # a context or a key manager's sign-in: the key is redacted and the options are named.
+  @impl GenServer
+  def format_status(status) do
+    status
+    |> Map.replace_lazy(:state, fn
+      %__MODULE__{} = state ->
+        %{state | context: redacted(state.context), opts: names(state.opts)}
+
+      state ->
+        state
+    end)
+    |> Map.replace_lazy(:message, fn
+      {:restart, opts} -> {:restart, names(opts)}
+      message -> message
+    end)
+  end
+
+  defp redacted(%Context{} = context), do: Context.redacted(context)
+  defp redacted(context), do: context
+
+  defp names(opts) when is_list(opts), do: for({key, _value} <- opts, do: key)
+  defp names(opts), do: opts
+
+  @doc """
+  Stop the tree of a session no manager holds, without the dormancy marker: the session
+  did not sleep, and its log and workspace stay for its next activation.
+  """
+  @spec stop_tree(String.t()) :: :ok
+  def stop_tree(session_id) do
+    _ = Troupe.stop_session(session_id, dormant: false)
+    :ok
+  catch
+    :exit, _gone -> :ok
   end
 
   # -- activation -------------------------------------------------------------
@@ -987,6 +1038,11 @@ defmodule Troupe.Worker.Session.Manager do
     |> moment("loop_stopped", data["reason"], "seq:#{event.seq}")
   end
 
+  # The root's finish in parts, where it reported one: what a trigger's run hands back to
+  # the session the trigger came from, kept on the run's record (`finish_field/1`).
+  defp observe(state, %Event{type: "agent_done", agent: ["root"], data: %{"report" => %{} = report}}),
+    do: status_changed(put_in(state.lifecycle.finish, Map.take(report, @finish_parts)))
+
   # Sensitive from now on, which the row says and the plane audits; the first mark holds.
   defp observe(%{lifecycle: %{sensitive: nil}} = state, %Event{type: "session_marked_sensitive", data: data}),
     do: status_changed(put_in(state.lifecycle.sensitive, data))
@@ -1123,7 +1179,21 @@ defmodule Troupe.Worker.Session.Manager do
       "bundle_version" => bundle_version(state.opts)
     }
     |> Map.merge(sensitive_fields(state.lifecycle.sensitive))
+    |> Map.merge(finish_field(state))
   end
+
+  # The root's finish, said to the plane for a trigger's run alone and never for a sensitive
+  # session: the one place the words of a session cross, kept on the run's record because
+  # the run's session is temporary and its finish is what the session the trigger came from
+  # is handed. Any other session says nothing of what its agent did.
+  defp finish_field(%{lifecycle: %{finish: %{} = finish, sensitive: nil}, opts: opts}) do
+    case Keyword.get(opts || [], :origin) do
+      %{"kind" => "trigger"} -> %{"finish" => finish}
+      _other -> %{}
+    end
+  end
+
+  defp finish_field(_state), do: %{}
 
   # Since when and by what the session is sensitive, only once it is: the row's columns,
   # which the plane writes once. A mark by hand is the person's, as `person:<subject>`.

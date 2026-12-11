@@ -25,6 +25,10 @@ defmodule Troupe.Plane.Fleet.Sweeper do
   session dormant once it has been so for a minute (`Sessions.adrift/1`), as it marks one a
   pod was given and that nobody wrote back as started (`Sessions.unstarted/1`).
 
+  A trigger's run whose session no pod holds any more while its root was working is ended
+  on its record (`Triggers.end_unheld/1`): nothing would report its end. Idempotent on
+  every replica, since a run ended has an outcome and is not found again.
+
   A last pass forgets a pod its substrate no longer runs, once it has been quiet past a
   drain's deadline and holds nothing (`Fleet.forget_gone/0`): a scale-down's pods were
   otherwise listed for ever as draining. Idempotent too, since a row deleted is not found
@@ -33,7 +37,7 @@ defmodule Troupe.Plane.Fleet.Sweeper do
 
   use GenServer
 
-  alias Troupe.Plane.{Drain, Fleet, Sessions}
+  alias Troupe.Plane.{Drain, Fleet, Sessions, Triggers}
 
   require Logger
 
@@ -103,6 +107,11 @@ defmodule Troupe.Plane.Fleet.Sweeper do
           "since #{DateTime.to_iso8601(session.updated_at)}; it is dormant and wakes as usual"
       )
     end
+
+    # A trigger's run whose session no pod holds any more while it was working, rescued
+    # above or before: nothing reports back for it, so the plane ends it on its record,
+    # which says so. Logged and audited where it ends one.
+    _ended = Triggers.end_unheld(adrift_after_ms())
 
     # After the rescue, so a pod whose sessions were just marked dormant holds none, and
     # its row goes once it has been quiet past a drain's deadline and is no longer run.

@@ -45,6 +45,7 @@ defmodule Troupe.Plane.Admin do
     Connections,
     Drain,
     Erasure,
+    Feedback,
     Fleet,
     GitHub,
     Gitops,
@@ -3120,6 +3121,90 @@ defmodule Troupe.Plane.Admin do
     }
   end
 
+  # -- feedback ---------------------------------------------------------------
+
+  @doc """
+  The feedback people sent (`Feedback`): a team admin their teams', a platform admin every
+  row, new first, then newest first, narrowed by `team`, `kind` and `state`, each nil for
+  any. Each row carries the person's words and the facts their client filled in.
+  """
+  @spec feedback_list(actor(), String.t() | nil, String.t() | nil, String.t() | nil) :: result()
+  def feedback_list(actor, team, kind, state) do
+    filters = %{"team" => team, "kind" => kind, "state" => state}
+
+    with :ok <- require_admin(actor),
+         {:ok, rows} <- Feedback.list(feedback_scope(actor), filters) do
+      {:ok,
+       %{
+         "feedback" => rows,
+         "kinds" => Feedback.kinds(),
+         "states" => Feedback.states(),
+         "teams" => Enum.map(visible_teams(actor), & &1.name)
+       }}
+    end
+  end
+
+  @doc "One row of feedback, as the list has it; `not_found` for a row of another team."
+  @spec feedback_get(actor(), String.t()) :: result()
+  def feedback_get(actor, id) do
+    with :ok <- require_admin(actor),
+         {:ok, entry} <- Feedback.fetch(feedback_scope(actor), id) do
+      {:ok, %{"feedback" => Feedback.row(entry)}}
+    end
+  end
+
+  @doc """
+  Mark a row `read` or `closed`. Audited as `feedback.read` or `feedback.closed`; a row
+  closed tells the person who sent it. A row already so is answered as it is, unaudited.
+  """
+  @spec feedback_mark(actor(), String.t(), String.t()) :: result()
+  def feedback_mark(actor, id, state) do
+    with :ok <- require_admin(actor),
+         {:ok, entry} <- Feedback.fetch(feedback_scope(actor), id),
+         {:ok, {marked, before}} <- Feedback.mark(entry, state, actor.subject) do
+      feedback_answer(actor, marked, before)
+    end
+  end
+
+  @doc """
+  A row raised: the administrator opened an issue for it themselves and pastes its address
+  back. Audited as `feedback.raised` with the address; the person who sent it is told,
+  with the address. The plane opened nothing and sent nothing to GitHub.
+  """
+  @spec feedback_raised(actor(), String.t(), String.t()) :: result()
+  def feedback_raised(actor, id, issue_url) do
+    with :ok <- require_admin(actor),
+         {:ok, entry} <- Feedback.fetch(feedback_scope(actor), id),
+         {:ok, {marked, before}} <- Feedback.mark(entry, "raised", actor.subject, issue_url) do
+      feedback_answer(actor, marked, before)
+    end
+  end
+
+  defp feedback_scope(%{role: :platform_admin}), do: :all
+  defp feedback_scope(actor), do: actor.teams
+
+  # The audit keeps where the row went and the issue's address, never the person's words.
+  defp feedback_answer(_actor, entry, entry),
+    do: {:ok, %{"feedback" => Feedback.row(entry), "changes" => %{}}}
+
+  defp feedback_answer(actor, entry, before) do
+    changes =
+      Audit.diff(
+        %{"state" => before.state, "issue_url" => before.issue_url},
+        %{"state" => entry.state, "issue_url" => entry.issue_url}
+      )
+
+    {:ok, _} =
+      Audit.record(
+        actor.subject,
+        "feedback.#{entry.state}",
+        entry.id,
+        Map.put(changes, "kind", entry.kind)
+      )
+
+    {:ok, %{"feedback" => Feedback.row(entry), "changes" => changes}}
+  end
+
   @doc """
   The releases kept in the plane's object store for `/downloads` (`Releases`): each version
   mirrored, newest first, with how many files it holds, those a copy is under way for, and
@@ -5695,7 +5780,11 @@ defmodule Troupe.Plane.Admin do
          })}
   end
 
-  @doc "A team's runs, newest first; `trigger:` narrows to one, `limit:` caps the list."
+  @doc """
+  A team's runs, newest first; `trigger:` narrows to one, `from_session:` to the runs of the
+  triggers a yes in that session made, `limit:` caps the list. Each from its record: how it
+  ended, why, and what it published, never what its session said.
+  """
   @spec runs_list(actor(), keyword()) :: result()
   def runs_list(actor, opts \\ []) do
     case Keyword.get(opts, :team) do
@@ -5715,7 +5804,7 @@ defmodule Troupe.Plane.Admin do
 
   defp runs_of(team, opts) do
     team
-    |> Triggers.runs(Keyword.take(opts, [:trigger, :limit]))
+    |> Triggers.runs(Keyword.take(opts, [:trigger, :limit, :from_session]))
     |> Enum.map(fn {run, trigger, session} ->
       run
       |> Triggers.run_json(session)

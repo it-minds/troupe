@@ -741,6 +741,34 @@ defmodule Troupe.LLM.ProvidersTest do
 
       {:messages, messages} = Process.info(self(), :messages)
       assert Enum.count(messages, &match?({:llm_first_byte, _ref}, &1)) == 2
+      assert Enum.count(messages, &match?({:llm_headers, _ref, %Gateway{}}, &1)) == 2
+    end
+  end
+
+  # A call goes with a name a gateway's log can be searched by: the request's own, on every
+  # attempt of the call, and a new one for a request that has none.
+  describe "the call's name" do
+    test "is sent as x-request-id on every attempt, by both adapters" do
+      anthropic = request(chunks: anthropic_stream(), fail_first: 1, fail_status: 500, max_retries: 1)
+      openai = request(chunks: ["data: [DONE]\n\n"], fail_first: 1, fail_status: 500, max_retries: 1)
+
+      for {adapter, request} <- [{Anthropic, anthropic}, {OpenAI, %{openai | model: "gpt-5"}}] do
+        request = %{request | request_id: "call-1"}
+
+        assert {:ok, %Response{}} = run(adapter, request)
+        sent = FakeTransport.drain_requests()
+        assert length(sent) == 2
+        assert Enum.all?(sent, &(Req.Request.get_header(&1, "x-request-id") == ["call-1"]))
+      end
+    end
+
+    test "is made where the request has none, new each time" do
+      assert {:ok, %Response{}} = run(Anthropic, request(chunks: anthropic_stream()))
+      assert {:ok, %Response{}} = run(Anthropic, request(chunks: anthropic_stream()))
+      [first, second] = FakeTransport.drain_requests()
+
+      assert [id] = Req.Request.get_header(first, "x-request-id")
+      assert Req.Request.get_header(second, "x-request-id") != [id]
     end
   end
 

@@ -45,9 +45,14 @@ defmodule Troupe.MemoryScreenTest do
   setup do
     previous = Map.new(~w(VISUAL EDITOR), &{&1, System.get_env(&1)})
 
+    # Registered before the remote's own teardown, so it runs after it: a test that made the
+    # link say Local only puts it back once nobody is signed in, and the hand-over that
+    # connect starts finds no sign-in to hand over rather than racing the logout.
     on_exit(fn ->
       Application.delete_env(:troupe, :edit_file)
+      local_only? = Application.get_env(:troupe, :local_only)
       Application.delete_env(:troupe, :local_only)
+      if local_only?, do: reattach()
 
       Enum.each(previous, fn {k, v} ->
         if v, do: System.put_env(k, v), else: System.delete_env(k)
@@ -57,7 +62,9 @@ defmodule Troupe.MemoryScreenTest do
     {remote, url} = start_remote!(transport: :http, memory: @memory, own_versions: @own)
     login!(remote, url)
     reattach()
-    eventually(fn -> match?({:ok, %{"linked" => true}}, Link.call("identity.get", %{})) end)
+    # The daemon holding this test's plane token: the label `identity.get` reads is the
+    # same signed in or out.
+    eventually(fn -> daemon_token() in FakeRemote.plane_tokens(remote) end)
     {sid, _, _} = start_session!(script: [])
     {pid, session} = start_tui(sid)
     %{remote: remote, pid: pid, session: session}
@@ -285,13 +292,8 @@ defmodule Troupe.MemoryScreenTest do
     # The copy this machine holds, as the daemon fetched it at the link.
     eventually(fn -> match?({:ok, %{held: [_ | _]}}, Troupe.Client.memory_status()) end)
     Application.put_env(:troupe, :local_only, true)
-    # The link says Local only as it connects; the next test's is not.
+    # The link says Local only as it connects; the setup's teardown puts it back.
     reattach()
-
-    on_exit(fn ->
-      Application.delete_env(:troupe, :local_only)
-      reattach()
-    end)
 
     # Whatever the link asked as it connected has been asked before the screen opens.
     asked = fn -> Enum.count(FakeRemote.calls(remote), &match?({"me.memory" <> _, _}, &1)) end

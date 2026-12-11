@@ -148,7 +148,11 @@ defmodule Troupe.Protocol.Schema do
         # A request sent again with every large tool result left out, after the provider
         # refused it as too long even compacted: how many messages are behind from then on.
         # Folded on replay.
-        "behind" => optional(:integer)
+        "behind" => optional(:integer),
+        # The name the call was sent with, as `x-request-id`: random, new for every call,
+        # and what a gateway's log can be searched by when the call had no answer. Absent
+        # from a log written before it.
+        "request_id" => optional(:string)
       },
       "llm_response" => %{
         "message" => required(:object),
@@ -169,14 +173,30 @@ defmodule Troupe.Protocol.Schema do
         "thinking_dropped" => optional(:integer),
         "prefix_mismatch" => optional(:string)
       },
-      # `reason` is a sentence a person can act on (Decision 659), not a term. `note` is a
-      # root's: what its conversation was told, which a replay puts back (Decision 693).
-      # `stopped` is the call the agent gave up on at its timeout and stopped: `model`, and
-      # `usage` and `gateway` when it had reported what it used (Decision 788).
+      # `reason` is a sentence a person can act on, not a term. `note` is a root's: what its
+      # conversation was told, which a replay puts back. `stopped` is the call the agent
+      # gave up on at its timeout and stopped: `model`, and `usage` and `gateway` when it
+      # had reported what it used.
+      #
+      # What the failed call was, for its gateway's operator to look it up by, and nothing
+      # of its content; absent where the error is not one call's, and from a log written
+      # before them. `request_id`: the name it was sent with, its `llm_request`'s.
+      # `gateway`: `request_id`, the gateway's, where the answer's headers gave one.
+      # `limit`: the limit that ended it, `first_byte` or `total`; absent for an error
+      # status or any other failure. `received`: how far the answer came, `none`,
+      # `headers` or `body`, with `bytes`, `seconds` (first byte of the body to the last)
+      # and `last_byte_at` for `body`.
       "llm_error" => %{
         "reason" => required(:string),
         "note" => optional(:string),
-        "stopped" => optional(:object)
+        "stopped" => optional(:object),
+        "request_id" => optional(:string),
+        "gateway" => optional(:object),
+        "limit" => optional(:string),
+        "received" => optional(:string),
+        "bytes" => optional(:integer),
+        "seconds" => optional(:number),
+        "last_byte_at" => optional(:string)
       },
       # A reply the output cap cut (`max_tokens`) or that said nothing (`empty`): `note`
       # when the model was asked again, `calls` when tool calls cut mid-argument were
@@ -1045,7 +1065,9 @@ defmodule Troupe.Protocol.Schema do
       # theirs made or they put, listed, put, switched off or on, removed, and run now: the
       # plane's, which the clients ask directly. `trigger` is an id, a name or `team/name`, as
       # `trigger.fire` takes it. A put of a name they hold edits it, sending what changes.
-      "trigger.own.list" => %{},
+      # `session_id` narrows the list to the triggers a yes in that session made, and
+      # `trigger.own.runs` lists one trigger's runs from their records, newest first.
+      "trigger.own.list" => %{"session_id" => optional(:string)},
       "trigger.own.put" => %{
         "team" => required(:string),
         "name" => required(:string),
@@ -1055,8 +1077,10 @@ defmodule Troupe.Protocol.Schema do
         "prompt" => optional(:string),
         "budget_micros" => optional(:integer),
         "allow" => optional({:array, :string}),
-        "notify_on_end" => optional(:boolean)
+        "notify_on_end" => optional(:boolean),
+        "lifespan" => optional(:string)
       },
+      "trigger.own.runs" => %{"trigger" => required(:string), "limit" => optional(:integer)},
       "trigger.own.disable" => %{"trigger" => required(:string)},
       "trigger.own.enable" => %{"trigger" => required(:string)},
       "trigger.own.delete" => %{"trigger" => required(:string)},
@@ -1108,6 +1132,16 @@ defmodule Troupe.Protocol.Schema do
       # not put away, and one put away: the plane's, which the clients ask directly.
       "me.news" => %{},
       "me.news.dismiss" => %{"id" => required(:string)},
+      # Feedback a person sends, general or about a session they may read, with the turn
+      # and the facts their client filled in: the plane's, which the clients ask directly.
+      "me.feedback.send" => %{
+        "kind" => required(:string),
+        "text" => required(:string),
+        "facts" => optional(:object),
+        "session_id" => optional(:string),
+        "seq" => optional(:integer),
+        "team" => optional(:string)
+      },
       # A pod session raised to its channel's current bundle version by its owner: the
       # plane's, which the clients ask directly.
       "session.bundle.raise" => %{"session_id" => required(:string)},

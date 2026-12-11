@@ -18,6 +18,7 @@ import type { ArtifactComment, ArtifactDetail } from "./artifacts.js";
 import type { MemoryEntry } from "./entries.js";
 import type { MemoryProposal } from "./instructions.js";
 import type { NewsFields, NewsListing, NewsRow } from "./news.js";
+import type { FeedbackFilters, FeedbackListing, FeedbackRow } from "./feedback.js";
 import type { SessionRepository } from "./plane.js";
 import type { UnpricedCalls } from "./profile.js";
 import type { ActivationError } from "./wake.js";
@@ -947,6 +948,8 @@ export interface Trigger {
   /** Whether the people in `notify` are told on their own clients when a run ends; absent from a plane before it. */
   notify_on_end?: boolean;
   concurrency: number | null;
+  /** How long its runs' sessions last (troupe #1536): throwaway for a trigger made since; absent from an older plane, whose runs were normal. */
+  lifespan?: string | null;
   last_fired_at: string | null;
   created_by: string | null;
   updated_at: string | null;
@@ -1137,8 +1140,16 @@ export interface TriggerRun {
   issue?: { number: number; url: string | null; title: string | null } | null;
   /** What its session did on GitHub: its branch, its draft pull request and the CI rounds on it. */
   github?: SessionGitHub | null;
-  /** Why a skipped run started nothing: the cap that said no. Absent from a plane older than the field. */
+  /** Why a skipped run started nothing: the cap that said no; for one that ended, why it ended as it did. Absent from a plane older than the field. */
   reason?: string | null;
+  /** How it ended, from its record (troupe #1536): `done`, `failed`, `stopped` or `interrupted`; null while it runs, absent from an older plane. */
+  outcome?: string | null;
+  ended_at?: string | null;
+  /** The artifact its session last published, and the version. */
+  artifact_id?: string | null;
+  artifact_version?: number | null;
+  /** Whether its session has been erased: the record stays, and a link to the session opens nothing. */
+  session_erased?: boolean;
   reviewed_by: string | null;
   reviewed_at: string | null;
 }
@@ -2134,6 +2145,26 @@ export class AdminApi {
   /** Retire a message now: nobody is shown it from here on. */
   retireNews(id: string): Promise<{ news: NewsRow; changes: Record<string, unknown> }> {
     return this.rpc<{ news: NewsRow; changes: Record<string, unknown> }>("admin.news.retire", { id });
+  }
+
+  /** The feedback people sent: a team admin their teams', a platform admin every row, new first. */
+  feedback(filters: FeedbackFilters = {}): Promise<FeedbackListing> {
+    return this.rpc<FeedbackListing>("admin.feedback.list", { ...filters });
+  }
+
+  /** One row of feedback. */
+  feedbackRow(id: string): Promise<{ feedback: FeedbackRow }> {
+    return this.rpc<{ feedback: FeedbackRow }>("admin.feedback.get", { id });
+  }
+
+  /** Mark a row read or closed; closing it tells the person who sent it. */
+  markFeedback(id: string, state: "read" | "closed"): Promise<{ feedback: FeedbackRow; changes: Record<string, unknown> }> {
+    return this.rpc<{ feedback: FeedbackRow; changes: Record<string, unknown> }>("admin.feedback.mark", { id, state });
+  }
+
+  /** A row raised: the issue you opened yourself, by its address. The person is told, with it. */
+  feedbackRaised(id: string, issueUrl: string): Promise<{ feedback: FeedbackRow; changes: Record<string, unknown> }> {
+    return this.rpc<{ feedback: FeedbackRow; changes: Record<string, unknown> }>("admin.feedback.raised", { id, issue_url: issueUrl });
   }
 
   /** Every memory document you may read: the organisation's, your teams', and for a platform admin each profile's. */

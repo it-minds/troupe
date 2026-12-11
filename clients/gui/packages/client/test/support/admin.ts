@@ -17,6 +17,7 @@ import { parse as parseEntries } from "./entries.js";
 import { older } from "./plane.js";
 import { FakeChannels, PLACEHOLDERS, PRESETS, preset, render, sample, templateProblem } from "./channels.js";
 import { FakeNews, newsAudited } from "./news.js";
+import { FakeFeedback } from "./feedback.js";
 import { monthStart } from "./profiles.js";
 import { PROVIDER_TYPES } from "./provider-types.js";
 import { MAX_DEPTH, WRITTEN_KEYS, composeBundle, empty as emptyResolved, fieldsOf, merge as mergeExtends, rowOf } from "./extends.js";
@@ -48,8 +49,8 @@ const SIZE_CLASSES: Record<string, string> = {
 };
 
 /** A trigger's fields `admin.trigger.put` writes, and what an absent one is on a new trigger. */
-const TRIGGER_KEYS = ["principal", "profile", "agent", "enabled", "source", "prompt_template", "terms", "visibility", "review", "notify", "notify_url", "concurrency"] as const;
-const TRIGGER_DEFAULTS: Record<string, unknown> = { enabled: true, visibility: "team", review: "required", notify: [], concurrency: 1 };
+const TRIGGER_KEYS = ["principal", "profile", "agent", "enabled", "source", "prompt_template", "terms", "visibility", "review", "notify", "notify_url", "concurrency", "lifespan"] as const;
+const TRIGGER_DEFAULTS: Record<string, unknown> = { enabled: true, visibility: "team", review: "required", notify: [], concurrency: 1, lifespan: "throwaway" };
 
 /** The `llm` fields a profile may set only beside `llm.endpoint`. */
 const LLM_FIELDS = ["provider", "model", "smallModel", "secretRef", "prices", "maxTokens"];
@@ -482,7 +483,11 @@ export interface FakeTrigger {
   /** The session and artifact a yes made it from. */
   made?: { session_id: string; artifact_id: string | null };
   /** Its last run, as the person's own list says it. */
-  last_run?: { id?: string; fired_at: string; state: string; session_id: string | null; reason?: string | null };
+  last_run?: { id?: string; fired_at: string; state: string; session_id: string | null; reason?: string | null; outcome?: string | null; session_erased?: boolean };
+  /** How long its runs' sessions last (troupe #1536); throwaway where a test says nothing. */
+  lifespan?: string;
+  /** Its runs' records, newest first, as `trigger.own.runs` answers them. */
+  runs?: Array<Record<string, unknown>>;
 }
 
 /**
@@ -522,8 +527,14 @@ export interface FakeRun {
   repository: string | null;
   issue: { number: number; url: string | null; title: string | null } | null;
   github: Record<string, unknown> | null;
-  /** Why a skipped run started nothing: the cap that said no. */
+  /** Why a skipped run started nothing: the cap that said no; for one that ended, why. */
   reason?: string | null;
+  /** From its record (troupe #1536): how it ended, what it published, and whether its session was erased. */
+  outcome?: string | null;
+  ended_at?: string | null;
+  artifact_id?: string | null;
+  artifact_version?: number | null;
+  session_erased?: boolean;
   reviewed_by: string | null;
   reviewed_at: string | null;
 }
@@ -740,6 +751,14 @@ const SETTINGS: Setting[] = [
     consequence: "Checked every hour: a minute older than this is deleted and cannot be had back. From 1 to 366 days.",
   },
   {
+    key: "feedback_keep_days",
+    group: "feedback",
+    type: "integer",
+    fallback: 0,
+    summary: "How many days feedback is kept after it was sent, whatever became of it, before it is removed. 0 is off: it is kept.",
+    consequence: "Checked every hour. A removed row cannot be had back, and an issue raised from it stays where it was opened. The whole organisation's: a team cannot change it.",
+  },
+  {
     key: "chat_channels",
     group: "notifications",
     type: "boolean",
@@ -847,6 +866,7 @@ const NAMING: Record<string, { label: string; unit: string; choices?: Array<{ va
   artifacts_keep_versions_days: { label: "Old versions of an artifact kept", unit: "days_or_off" },
   artifacts_keep_unopened_days: { label: "An artifact nobody opens kept", unit: "days_or_off" },
   fleet_history_days: { label: "How long the record of the pods' use is kept", unit: "days" },
+  feedback_keep_days: { label: "Feedback kept", unit: "days_or_off" },
   chat_channels: { label: "Chat channels", unit: "switch" },
   assistant: { label: "The plane may ask a model", unit: "switch" },
   assistant_provider: {
@@ -908,6 +928,7 @@ const GROUPS = [
   { key: "sessions", title: "What a new session runs with", blurb: "Defaults for work started after the change." },
   { key: "artifacts", title: "What people may publish", blurb: "Pages and files people and their agents publish, for the organisation or a profile's people to open." },
   { key: "fleet", title: "What the plane remembers of its pods", blurb: "A record of each profile's pods and sessions, a row a minute, that its page draws. No person, session or team is in it." },
+  { key: "feedback", title: "What people tell you", blurb: "Feedback a person sends from the app, which the console's Feedback page lists for their team's administrators and the platform's." },
   { key: "notifications", title: "What people are told away from the app", blurb: "Whether the plane posts people's notifications to chat channels." },
   {
     key: "assistant",
@@ -1306,6 +1327,8 @@ export class FakeAdmin {
   readonly audit: AuditEntry[] = [];
   /** Platform news: the messages written for everybody, which the fake plane's `me.news` reads too. */
   readonly news = new FakeNews();
+  /** Feedback people sent, which the fake plane's `me.feedback.send` writes. */
+  readonly feedback = new FakeFeedback();
   /** An answer of a test's own to `admin.fleet.history`, by profile; the rest are made up. */
   fleetRecords: Record<string, Record<string, unknown>> = {};
   /** The webhook notification channels, which the fake plane's `me.notifications` reads too. */
@@ -1439,6 +1462,7 @@ export class FakeAdmin {
     this.memberships = opts.memberships ?? {};
     this.names = opts.names ?? {};
     this.news.names = this.names;
+    this.feedback.names = this.names;
     this.profiles = opts.profiles ?? [];
     this.sessions = opts.sessions ?? [];
     this.deployed = opts.deployed ?? {};
@@ -1448,6 +1472,11 @@ export class FakeAdmin {
   role(subject: string): Role {
     if (this.platformAdmins.has(subject)) return "platform_admin";
     return [...this.teams.values()].some((t) => t.admins.includes(subject)) ? "team_admin" : "none";
+  }
+
+  /** Whose feedback this subject reads: every row for a platform admin, their teams' for a team admin. */
+  private feedbackScope(subject: string): "all" | string[] {
+    return this.role(subject) === "platform_admin" ? "all" : this.visible(subject).map((t) => t.name);
   }
 
   /** The teams this subject may see: every one for a platform admin, their own for a team admin. */
@@ -2426,6 +2455,33 @@ export class FakeAdmin {
         const changes = diff(newsAudited(retired.before), newsAudited(retired.message));
         this.record(subject, "news.retire", retired.message.id, changes);
         return { result: { news: this.news.row(retired.message), changes } };
+      }
+
+      // Feedback people sent: a team admin their teams', a platform admin every row; read,
+      // raised by the issue's address and closed, each audited without the person's words.
+      case "admin.feedback.list": {
+        if (!admin) return notAdmin;
+        const listed = this.feedback.list(this.feedbackScope(subject), params);
+        if ("refused" in listed) return refuse(INVALID_PARAMS, "invalid_params", listed.refused);
+        return { result: { ...listed, teams: this.visible(subject).map((t) => t.name) } };
+      }
+
+      case "admin.feedback.get": {
+        if (!admin) return notAdmin;
+        const row = this.feedback.find(this.feedbackScope(subject), params["id"]);
+        return row ? { result: { feedback: { ...row } } } : refuse(NOT_FOUND, "not_found", { feedback: params["id"] });
+      }
+
+      case "admin.feedback.mark":
+      case "admin.feedback.raised": {
+        if (!admin) return notAdmin;
+        const row = this.feedback.find(this.feedbackScope(subject), params["id"]);
+        if (!row) return refuse(NOT_FOUND, "not_found", { feedback: params["id"] });
+        const marked = method === "admin.feedback.raised" ? this.feedback.mark(row, "raised", subject, params["issue_url"]) : this.feedback.mark(row, params["state"], subject);
+        if ("refused" in marked) return refuse(INVALID_PARAMS, "invalid_params", marked.refused);
+        const changes = diff({ state: marked.before.state, issue_url: marked.before.issue_url }, { state: marked.row.state, issue_url: marked.row.issue_url });
+        if (Object.keys(changes).length > 0) this.record(subject, `feedback.${marked.row.state}`, marked.row.id, { ...changes, kind: marked.row.kind });
+        return { result: { feedback: { ...marked.row }, changes } };
       }
 
       case "admin.memory.list": {
@@ -4150,6 +4206,7 @@ export class FakeAdmin {
       notify: row.notify,
       notify_url: row.notify_url,
       concurrency: row.concurrency,
+      ...(row.lifespan ? { lifespan: row.lifespan } : {}),
       has_key: hasKey,
       key_rotated_at: hasKey ? (row.key_rotated_at ?? row.updated_at) : null,
       key_rotated_by: hasKey ? (row.key_rotated_by ?? row.created_by) : null,

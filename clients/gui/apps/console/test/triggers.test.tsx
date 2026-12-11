@@ -87,6 +87,24 @@ describe("a trigger", () => {
     const made = trigger("core", "weekly-audit")!;
     expect(made.principal).toBe("svc:core/nightly");
     expect(made.source).toEqual({ kind: "schedule", cron: "0 6 * * 1", tz: "UTC" });
+    // A new trigger's runs are temporary sessions unless the form says otherwise (troupe #1536).
+    expect(made.lifespan).toBe("throwaway");
+    await open("#/triggers/core/weekly-audit");
+    await waitFor(() => says("Throwaway: each run's session is erased a day after it rests, and its record stays"), "its runs' lifespan");
+  });
+
+  it("keeps an older trigger's runs as they were, and changes how long they last when asked", async () => {
+    await open("#/triggers/core/nightly-deps");
+    await waitFor(() => says("Normal: each run's session sleeps when idle and stays until you erase it"), "an older trigger's lifespan");
+    (await waitFor(() => button("Change nightly-deps"), "nightly-deps")).click();
+    const lifespan = await waitFor(() => field("How long a run's session lasts") as HTMLSelectElement | null, "the form");
+    expect(lifespan.value).toBe("normal");
+    type(lifespan, "persistent");
+    button("Preview")!.click();
+    await waitFor(() => says("What will happen"), "the preview");
+    button("Apply")!.click();
+    await waitFor(() => says("Recorded in the audit as trigger.put on core/nightly-deps"), "the audit's note");
+    expect(trigger("core", "nightly-deps")!.lifespan).toBe("persistent");
   });
 
   it("says beside a held-back Preview what the form still needs, as each is given", async () => {
@@ -130,6 +148,7 @@ describe("a trigger", () => {
     expect(t.source).toEqual({ kind: "schedule", cron: "0 4 * * 1-5", tz: "UTC" });
     expect(t.terms).toEqual({ max_turns: 80, approvals: "deny" });
     expect(t.notify).toEqual(["dan@example.com"]);
+    expect(t.lifespan).toBeUndefined();
     expect(t.revisions.length).toBe(2);
     await waitFor(() => says("Revision 2"), "the new revision");
   });

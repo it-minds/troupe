@@ -99,6 +99,20 @@ describe("a run", () => {
     expect((document.querySelector('input[aria-label="Search sessions"]') as HTMLInputElement).value).toBe("s-run-fix-7");
   });
 
+  // A run's record outlives its session (troupe #1536): how it ended, why and what it
+  // published are the record's, and the link to a session the sweep erased is greyed.
+  it("reads how it ended from its record once its session is erased, the link greyed and saying so", async () => {
+    const run = fake.admin.runRows.find((r) => r.id === "run-fix-7")!;
+    Object.assign(run, { state: "failed", outcome: "interrupted", reason: "no pod held its session before the run ended: the pod lost it", ended_at: "2026-11-23T07:00:00Z", artifact_id: "art-weekly", artifact_version: 3, session_erased: true });
+    await open("#/runs/run-fix-7");
+    await waitFor(() => says("How it ended"), "the run's page");
+    await sees("interrupted: no pod held its session before the run ended: the pod lost it");
+    await sees("Published art-weekly, version 3");
+    expect(link("s-run-fix-7")).toBeNull();
+    const erased = document.querySelector<HTMLElement>('[aria-disabled="true"]')!;
+    expect(erased.textContent).toBe("s-run-fix-7 · erased");
+  });
+
   it("says a run that started no session has nothing on GitHub", async () => {
     await open("#/runs/run-nightly-13");
     await waitFor(() => says("none: it did not start one"), "the skipped run");

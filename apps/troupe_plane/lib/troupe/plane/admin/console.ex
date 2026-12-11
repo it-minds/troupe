@@ -42,7 +42,7 @@ defmodule Troupe.Plane.Admin.Console do
   # The console's map, as `nav.ts` has it: what the plane holds, what is happening, what the
   # product is, what it runs on, and who may do what.
   @oversee ~w(artifacts memory)a
-  @watch ~w(overview sessions connections runs)a
+  @watch ~w(overview sessions connections runs feedback)a
   @configure ~w(profiles bundles triggers integrations)a
   @operate ~w(pods hosts budgets)a
   @govern ~w(teams identity signin policy clients organisation news audit)a
@@ -80,6 +80,11 @@ defmodule Troupe.Plane.Admin.Console do
     connections: {:area, :connections},
     runs_list: {:area, :runs},
     run_review: {:area, :runs},
+    # What people sent from their app, read, raised as an issue by hand and closed.
+    feedback_list: {:area, :feedback},
+    feedback_get: {:area, :feedback},
+    feedback_mark: {:area, :feedback},
+    feedback_raised: {:area, :feedback},
 
     # -- Configure -----------------------------------------------------------
     profiles_list: {:area, :profiles},

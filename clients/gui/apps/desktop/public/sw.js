@@ -71,6 +71,13 @@ var SESSION_EVENTS = ["waiting", "turn_ended", "loop_stopped"];
 
 /** The notification for a push, or null for one that is neither a run that ended nor a session's event. */
 function noticeOf(e) {
+  // Feedback the person sent, raised or closed: about a session or none, opening the app.
+  if (e && e.event === "feedback" && typeof e.id === "string") {
+    return {
+      title: "Your feedback",
+      options: { body: e.state === "raised" ? "Raised as an issue" : "Closed", tag: e.id, icon: "icon-192.png", data: { session_id: null, event: "feedback" } },
+    };
+  }
   if (!e || typeof e.session_id !== "string") return null;
   var words;
   if (typeof e.trigger === "string") words = runEndedWords(e);
