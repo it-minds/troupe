@@ -237,8 +237,10 @@ defmodule Troupe.Plane.AdminSessionAccessTest do
 
       # The per-turn record on the row: the last turn ran on version 1, which is read.
       # The record as the row will carry it once the per-turn field is on the schema, put
-      # beside the struct's own fields; a dynamic call, since a struct is closed to the types.
+      # beside the struct's own fields. A dynamic call on purpose: a struct is closed to the
+      # type checker, which warns of the extra key on a plain `Map.put`.
       record = %{version: 1, hash: ctx.bundle.hash, at: ~U[2026-12-12 09:00:00Z]}
+      # credo:disable-for-next-line Credo.Check.Refactor.Apply
       recorded = apply(Map, :put, [free, :toolkit, record])
       {:ok, last} = SessionAccess.session(recorded, "last_turn")
       assert last["as_of"] == "last_turn"
