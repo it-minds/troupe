@@ -78,7 +78,9 @@ last used and whether it still works.
    exceptions first: sessions behind the current toolkit, sensitive ones, and those whose
    answer differs from the profile's plain one. Both say what they were composed from
    (toolkit version and hash, profile generation, time of reading) and nothing of a
-   session's content. A team administrator reads their teams' sessions.
+   session's content. A team administrator reads their teams' sessions. In the console, the
+   matrix is **Check access**, above the map's groups: the sessions, the server, the
+   exceptions first, the grid, an export and a link ([console.md](console.md#what-it-does)).
 
 ## Drain, restart, scale
 

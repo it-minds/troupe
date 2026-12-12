@@ -1,5 +1,6 @@
-// The console's frame: the map down the side, Oversee, Watch, Configure, Operate and Govern,
-// a member's own four areas among them; the screen's place and name across the top; and at the
+// The console's frame: the map down the side, Check access above the groups, then Oversee,
+// Watch, Configure, Operate and Govern, a member's own four areas among them; the screen's
+// place and name across the top; and at the
 // foot of the map who is signed in, as which role, to which plane, with the light and dark
 // switch and the way out.
 //
@@ -14,7 +15,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { JSX } from "react";
-import { area, groupOf, navFor, startFor } from "../nav";
+import { area, groupOf, navFor, startFor, topFor } from "../nav";
 import type { Role } from "../nav";
 import { href, useRoute } from "../route";
 import type { Route } from "../route";
@@ -22,6 +23,7 @@ import { useConsole } from "../console";
 import { shownMode, useMode } from "../theme";
 import { hostOf } from "@troupe/client";
 import { Wordmark } from "./brand";
+import { AccessCheck } from "./AccessCheck";
 import { ArtifactLink, ArtifactOpen, ArtifactPage, Artifacts, artifactPlace } from "./Artifacts";
 import { Audit } from "./Audit";
 import { Budgets } from "./Budgets";
@@ -79,8 +81,9 @@ export function Shell(): JSX.Element {
   const route = useMemo(() => moved(asked), [asked]);
   const [mode, setMode] = useMode();
   const nav = navFor(signed.role);
+  const top = topFor(signed.role);
   // An area this role is not shown is not reachable by its address either.
-  const here = nav.some((g) => g.areas.some((a) => a.id === route.page)) ? route : START;
+  const here = top.some((a) => a.id === route.page) || nav.some((g) => g.areas.some((a) => a.id === route.page)) ? route : START;
   const current = area(here.page)!;
   const within = here.path ?? [];
   const title = here.team ?? titleWithin(here.page, within, signed.role) ?? current.label;
@@ -152,6 +155,15 @@ export function Shell(): JSX.Element {
           </button>
         </div>
         <div className="map" id="console-map">
+          {top.length > 0 && (
+            <div className="top-slot">
+              {top.map((a) => (
+                <a key={a.id} href={href({ page: a.id })} aria-current={a.id === here.page ? "page" : undefined} title={a.about}>
+                  {a.label}
+                </a>
+              ))}
+            </div>
+          )}
           {nav.map((g) => (
             <div key={g.label} className="group">
               <span className="screen">{g.label}</span>
@@ -223,6 +235,8 @@ function BreakGlassBanner({ until }: { until: number | null }): JSX.Element {
 function titleWithin(page: string, path: string[], role: Role): string | null {
   const [first, second] = path;
   if (!first) return null;
+  // The check's address is the question asked, not a screen within the area.
+  if (page === "access") return null;
   if (page === "bundles") return second && /^\d+$/.test(second) ? `${first} v${second}` : first;
   if (page === "triggers") return second ?? null;
   if (page === "runs") return "A run";
@@ -236,12 +250,14 @@ function titleWithin(page: string, path: string[], role: Role): string | null {
 /** Whether what is within an area is only one of its tabs, which needs no way back to the area. */
 function tabOnly(page: string, path: string[]): boolean {
   if (page === "artifacts") return "tab" in artifactPlace(path);
+  if (page === "access") return true;
   return page === "sessions" && path.length === 1 && path[0] === "mine";
 }
 
 function Screen({ route }: { route: Route }): JSX.Element {
   const { role } = useConsole();
   const [first, second] = route.path ?? [];
+  if (route.page === "access") return <AccessCheck path={route.path ?? []} />;
   if (route.page === "profiles") return first && role === "platform_admin" ? <Profile name={first} key={first} /> : <Profiles />;
   if (route.page === "bundles" && first && second && /^\d+$/.test(second)) return <Version channel={first} version={Number(second)} key={`${first}/${second}`} />;
   if (route.page === "bundles" && first && (second === "agent" || second === "copy") && route.path?.[2])
