@@ -63,51 +63,52 @@ defmodule Troupe.Plane.Sessions.Toolkit do
   """
   @spec standing([Session.t()]) :: %{String.t() => map()}
   def standing(sessions) when is_list(sessions) do
-    {standings, _cache} =
-      Enum.reduce(sessions, {%{}, %{profiles: %{}, channels: %{}}}, fn session, {acc, cache} ->
-        case last_turn(session) do
-          nil ->
-            {acc, cache}
-
-          record ->
-            {channel, cache} = channel_of(session, cache)
-            {current, cache} = current_of(channel, cache)
-            word = if current && current.hash == record.hash, do: "current", else: "behind"
-            {Map.put(acc, session.id, Map.put(record, :standing, word)), cache}
-        end
-      end)
-
+    {standings, _cache} = Enum.reduce(sessions, {%{}, %{profiles: %{}, channels: %{}}}, &with_standing/2)
     standings
   end
 
-  # The channel the session's pin names: its row's, else its profile's.
+  defp with_standing(session, {acc, cache}) do
+    case last_turn(session) do
+      nil ->
+        {acc, cache}
+
+      turn ->
+        {current, cache} = current_of(session, cache)
+        word = if current && current.hash == turn.hash, do: "current", else: "behind"
+        {Map.put(acc, session.id, Map.put(turn, :standing, word)), cache}
+    end
+  end
+
+  # The current bundle of the channel the session's pin names, each channel read once.
+  defp current_of(session, cache) do
+    {channel, cache} = channel_of(session, cache)
+    current_bundle(channel, cache)
+  end
+
+  # The channel the session's pin names: its row's, else its profile's, each profile read once.
   defp channel_of(%Session{bundle_channel: channel}, cache) when is_binary(channel), do: {channel, cache}
 
   defp channel_of(%Session{profile: profile}, %{profiles: profiles} = cache) do
     case Map.fetch(profiles, profile) do
-      {:ok, channel} ->
-        {channel, cache}
-
-      :error ->
-        channel =
-          case Fleet.get_profile(profile) do
-            %{config_bundle_channel: channel} -> channel
-            nil -> nil
-          end
-
-        {channel, %{cache | profiles: Map.put(profiles, profile, channel)}}
+      {:ok, channel} -> {channel, cache}
+      :error -> remember_profile(profile, Fleet.get_profile(profile), cache)
     end
   end
 
-  defp current_of(nil, cache), do: {nil, cache}
+  defp remember_profile(profile, row, %{profiles: profiles} = cache) do
+    channel = if row, do: row.config_bundle_channel, else: nil
+    {channel, %{cache | profiles: Map.put(profiles, profile, channel)}}
+  end
 
-  defp current_of(channel, %{channels: channels} = cache) do
+  defp current_bundle(nil, cache), do: {nil, cache}
+
+  defp current_bundle(channel, %{channels: channels} = cache) do
     case Map.fetch(channels, channel) do
       {:ok, current} -> {current, cache}
-      :error -> with_current(channel, Bundles.current(channel), cache)
+      :error -> remember_channel(channel, Bundles.current(channel), cache)
     end
   end
 
-  defp with_current(channel, current, %{channels: channels} = cache),
+  defp remember_channel(channel, current, %{channels: channels} = cache),
     do: {current, %{cache | channels: Map.put(channels, channel, current)}}
 end

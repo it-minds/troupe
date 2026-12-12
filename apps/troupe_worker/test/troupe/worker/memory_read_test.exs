@@ -12,10 +12,9 @@ defmodule Troupe.Worker.MemoryReadTest do
 
   alias Ecto.Adapters.SQL.Sandbox
   alias Troupe.LLM.Fake
-  alias Troupe.Plane.Control.{Connections, Listener}
   alias Troupe.Plane.{Bundles, Fleet, Identity, Memory, Repo}
+  alias Troupe.Plane.Control.{Connections, Listener}
   alias Troupe.Plane.Sessions, as: PlaneSessions
-  alias Troupe.Plane.Sessions.Toolkit
   alias Troupe.Worker.{MemoryRead, PlaneHelper}
   alias Troupe.Worker.Plane.{Commands, Link}
 
@@ -112,7 +111,7 @@ defmodule Troupe.Worker.MemoryReadTest do
     }
 
     assert {:ok, %{"activated" => true}} = Commands.handle("session.activate", push)
-    assert Toolkit.last_turn(PlaneSessions.get(context.session_id)) == nil
+    assert PlaneSessions.Toolkit.last_turn(PlaneSessions.get(context.session_id)) == nil
 
     Troupe.subscribe(context.session_id)
     Troupe.send_input(context.session_id, "go")
@@ -124,9 +123,9 @@ defmodule Troupe.Worker.MemoryReadTest do
     # ran with: the channel's one version, so current.
     session_id = context.session_id
     session = PlaneSessions.get(session_id)
-    assert %{version: 1, hash: bundle_hash, at: %DateTime{}} = Toolkit.last_turn(session)
+    assert %{version: 1, hash: bundle_hash, at: %DateTime{}} = PlaneSessions.Toolkit.last_turn(session)
     assert bundle_hash == bundle.hash
-    assert %{^session_id => %{version: 1, standing: "current"}} = Toolkit.standing([session])
+    assert %{^session_id => %{version: 1, standing: "current"}} = PlaneSessions.Toolkit.standing([session])
 
     # Version 2 is saved and never announced: the pod is not told.
     {:ok, %{now: v2}} = Memory.put(:organisation, "Org: deploy on Thursdays.", "root@example.test", 1)
