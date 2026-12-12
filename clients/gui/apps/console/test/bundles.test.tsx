@@ -239,11 +239,10 @@ describe("publishing", () => {
 });
 
 describe("the builder, profile first (#594)", () => {
-  const profileRow = (agent: string): HTMLTableRowElement | null =>
-    [...document.querySelectorAll<HTMLTableRowElement>("table.profile-agents tbody tr")].find((r) => r.cells[0]?.querySelector(".mono")?.textContent === agent) ?? null;
+  const profileRow = (agent: string): HTMLElement | null => document.querySelector<HTMLElement>(`article.agent-card[aria-label="${agent}"]`);
 
   it("lists a profile's agents from its toolkit in effect, and opens the builder on one with the fields it lacked", async () => {
-    await open("#/profiles/dev");
+    await open("#/profiles/dev/agents");
     await waitFor(() => profileRow("pr-reviewer") && profileRow("docs-writer"), "dev's agents");
     await sees("delegates to docs-writer", () => profileRow("pr-reviewer"));
     // core's grant allows pr-reviewer alone: the rest are narrowed away for it.
@@ -286,7 +285,7 @@ describe("the builder, profile first (#594)", () => {
   });
 
   it("copies a built-in into the profile's channel as a new agent, and makes a subagent ask before it is delegated to", async () => {
-    await open("#/profiles/dev");
+    await open("#/profiles/dev/agents");
     link("Copy build into stable", await waitFor(() => profileRow("build"), "dev's agents"))!.click();
     const form = await builder("A copy of build");
     await sees("from build, shipped with Troupe", form);

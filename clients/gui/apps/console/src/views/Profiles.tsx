@@ -58,15 +58,22 @@
 // budget), and offers no change, since it is changed where it was applied.
 
 import { useState } from "react";
-import type { JSX } from "react";
+import type { JSX, ReactNode } from "react";
 import { RULE_ACTIONS, ceilingAboveWords, moneyWords, unpricedWords } from "@troupe/client";
-import type { AdminProfile, AdminTeam, EffectiveBundle, EffectiveProfile, ProfileBelow, ProfileDetail, ProfilePreview, ProfileWrite, ProviderTypeChoice, RuleAction } from "@troupe/client";
-import { href } from "../route";
+import type { AdminProfile, AdminSessionRow, AdminTeam, AuditRow, BundleSummary, EffectiveBundle, EffectiveProfile, ProfileBelow, ProfileDetail, ProfilePreview, ProfileView, ProfileWrite, ProviderTypeChoice, RuleAction } from "@troupe/client";
+import { TOOLKIT_ABOUT } from "../nav";
+import { href, useRoute } from "../route";
+import type { Route } from "../route";
 import { describeError, recorded, show, useConsole, useLoad } from "../console";
-import { AuditNote, Empty, Field, Fields, GitopsProblem, Loaded, Locked, Preview, Region, Status, count, linesOf, modeOf, useChange } from "./bits";
+import type { Load } from "../console";
+import { AuditNote, DetailList, Diff, Empty, Field, Fields, GitopsProblem, Loaded, Locked, Preview, Region, Status, count, linesOf, modeOf, useChange, when } from "./bits";
 import type { DiffLine, Done } from "./bits";
+import { ChainStrip, ProvenanceTag } from "./access";
+import type { ChainStep } from "./access";
+import { AnswerTile, Fold, Problems, ProvenanceLegend, Tabs, Tiles, tabOf } from "./layered";
+import type { Problem } from "./layered";
 import { FleetUse } from "./FleetUse";
-import { MemberView } from "./MemberView";
+import { GitHubTable, HarnessToolsTable, LimitsTable, MemberAgentsTable, MemberFunctionsTable, MemberModelTable, MemberResourceNote, MemberRulesTable, MemberServersTable, SwitchesTable, harnessToolsWords, useMemberView } from "./MemberView";
 import { MemoryEditor } from "./Memory";
 import { ProfileAgentsList } from "./ProfileAgents";
 import { ToolCall } from "./ToolCall";
@@ -200,10 +207,170 @@ export function Profiles(): JSX.Element {
 
 // -- a profile ---------------------------------------------------------------------------
 
+/** The tabs of a profile's page, in their order; the first is the address without one. */
+const PROFILE_TABS = ["overview", "access", "agents", "runtime", "usage", "history"] as const;
+type ProfileTab = (typeof PROFILE_TABS)[number];
+
+const TAB_WORDS: Record<ProfileTab, string> = {
+  overview: "Overview",
+  access: "Access",
+  agents: "Agents and skills",
+  runtime: "Runtime",
+  usage: "Usage",
+  history: "History",
+};
+
+const PROFILES_ROUTE: Route = { page: "profiles" };
+
+/** The address of a profile's tab: the profile alone for the first, the tab after it for the rest. */
+function tabHref(name: string, tab: ProfileTab): string {
+  return href({ page: "profiles", path: tab === "overview" ? [name] : [name, tab] });
+}
+
+/** What a profile is, under its name: the object sentence every profile's page opens with. */
+const PROFILE_SENTENCE = "A kind of worker: where it runs, as whom, under which rules. Its agents and tools come from its toolkit.";
+
+/**
+ * What the page reads once and every tab draws from: the profile as its pods run it (the
+ * spec in effect for one that extends another), what it extends, what only a row keeps,
+ * and the toolkit version the page was read against, as a tag's words.
+ */
+interface Facts {
+  name: string;
+  detail: ProfileDetail;
+  p: ProfileDetail["profile"];
+  spec: Record<string, unknown>;
+  parent: string | null;
+  effective: EffectiveProfile | null;
+  notKept: Set<string>;
+  resource: boolean;
+  granted: string[];
+  /** `toolkit v2`; null where nothing is published on its channel, or no channel is kept. */
+  toolkit: string | null;
+  /** The source tag of a spec path: `set here`, `from <parent>` where the profile it extends set it, `default` where nothing did. */
+  sourceOf(path: string): string;
+}
+
+function factsOf(name: string, detail: ProfileDetail, granted: string[]): Facts {
+  const p = detail.profile;
+  const parent = detail.written?.extends ?? (typeof p.extends === "string" ? p.extends : null);
+  const effective = detail.effective ?? null;
+  // What its pods run: for a profile that extends another, the spec in effect rather than
+  // the part of it the profile wrote itself.
+  const spec = (parent && effective?.profile ? (effective.profile["spec"] as Record<string, unknown> | undefined) : null) ?? detail.spec ?? {};
+  const notKept = new Set(detail.not_kept ?? []);
+  const published = detail.bundle?.published;
+  const fromOf = (path: string): string | null => (parent ? (effective?.fields.find((f) => f.path === path)?.from ?? null) : null);
+  return {
+    name,
+    detail,
+    p,
+    spec,
+    parent,
+    effective,
+    notKept,
+    resource: fromCluster(detail),
+    granted,
+    toolkit: !notKept.has("channel") && typeof published === "number" ? `toolkit v${published}` : null,
+    sourceOf(path) {
+      if (at(spec, path) === undefined) return "default";
+      const from = fromOf(`spec.${path}`);
+      return from && from !== name ? `from ${from}` : "set here";
+    },
+  };
+}
+
+/** A value with the tag that says where it was read from. */
+const tagged = (value: ReactNode, source: string): JSX.Element => (
+  <>
+    {value} <ProvenanceTag source={source} />
+  </>
+);
+
+/** A profile's sessions by state, for the chain strip; null where the list could not be read. */
+function sessionCounts(rows: AdminSessionRow[] | null): { active: number; asleep: number } | null {
+  if (!rows) return null;
+  return { active: rows.filter((s) => s.state === "active").length, asleep: rows.filter((s) => s.state === "dormant").length };
+}
+
+/** The MCP servers a profile's sessions have: its own, written in its spec, and its toolkit's. */
+function serversOf(f: Facts): { own: string[]; toolkit: string[] } {
+  const own = ((Array.isArray(f.spec["mcpServers"]) ? f.spec["mcpServers"] : []) as Array<Record<string, unknown>>).map((s) => String(s["name"] ?? "")).filter(Boolean);
+  const toolkit = (f.effective?.bundle?.entries ?? []).filter((e) => e.kind === "mcp_servers" && !own.includes(e.name)).map((e) => e.name);
+  return { own, toolkit };
+}
+
+/** The gitops chip in the head: the repository holds the profile, at the generation the plane read; a link where the source is one. */
+function GitopsChip({ gitops }: { gitops: ProfileDetail["gitops"] }): JSX.Element {
+  const generation = gitops?.generation;
+  const words = `Held in a repository${generation !== null && generation !== undefined ? ` · generation ${generation}` : ""}`;
+  const source = gitops?.source ?? null;
+  const title = source ? `Read from ${source}: a change to it is a commit there.` : "A repository holds it: a change to it is a commit there.";
+  const link = source && /^https?:\/\/\S{1,2048}$/.test(source) ? source : null;
+  const inner = (
+    <>
+      <span aria-hidden="true">◆</span> {words}
+    </>
+  );
+  return link ? (
+    <a className="status chip dormant" href={link} title={title} target="_blank" rel="noopener noreferrer">
+      {inner}
+    </a>
+  ) : (
+    <span className="status chip dormant" title={title}>
+      {inner}
+    </span>
+  );
+}
+
+/** The problems the page puts before its tiles, each with the tab that holds its fix. */
+function problemsOf(f: Facts): Problem[] {
+  const { name, detail, p } = f;
+  const out: Problem[] = [];
+  const unpriced = unpricedWords(detail.budget?.unpriced);
+  if (unpriced) {
+    out.push({
+      text: (
+        <>
+          <Status kind={STATES.unpriced.kind} glyph={STATES.unpriced.glyph}>
+            {STATES.unpriced.word}
+          </Status>{" "}
+          {unpriced}
+        </>
+      ),
+      href: tabHref(name, "usage"),
+      fix: "See its usage",
+    });
+  }
+  const bundle = detail.bundle;
+  if (bundle && bundle["adopted?"] === false && typeof bundle.published === "number") {
+    const stale = Array.isArray(bundle.stale) ? bundle.stale.length : 0;
+    out.push({ text: `${count(stale, "pod is", "pods are")} not on v${bundle.published} yet.`, href: tabHref(name, "runtime"), fix: "See the pods" });
+  }
+  const verdict = detail.policy;
+  if (verdict && !verdict["allowed?"]) {
+    out.push({ text: `The cluster policy refuses it: ${count(verdict.violations.length, "violation")}.`, href: tabHref(name, "runtime"), fix: "See the checks" });
+  }
+  for (const w of detail.identity_problems) out.push({ text: w, href: tabHref(name, "access"), fix: "See the servers" });
+  for (const w of f.effective?.problems ?? []) out.push({ text: w });
+  for (const w of f.effective?.bundle?.problems ?? []) out.push({ text: w, href: tabHref(name, "agents"), fix: "See the toolkit" });
+  const missing = (p["missing_guarantees"] ?? []) as string[];
+  if (missing.length > 0) out.push({ text: `Made without ${missing.join(", ")}.`, href: tabHref(name, "runtime"), fix: "See the runtime" });
+  const broken = p.pods.filter((pod) => !pod.healthy && !pod.draining && pod.last_seen_at).length;
+  if (broken > 0) out.push({ text: `${count(broken, "pod is", "pods are")} broken.`, href: tabHref(name, "runtime"), fix: "See the pods" });
+  return out;
+}
+
 export function Profile({ name }: { name: string }): JSX.Element {
   const { admin, me, notify, role } = useConsole();
+  const route = useRoute(PROFILES_ROUTE);
+  const tab = tabOf(PROFILE_TABS, route.path?.[1]);
   const platform = role === "platform_admin";
-  const [load, reload] = useLoad(() => Promise.all([admin.profile(name, { effective: true }), admin.teams(), admin.provisioningMode().catch(() => null)]), [admin, name]);
+  const [load, reload] = useLoad(
+    () => Promise.all([admin.profile(name, { effective: true }), admin.teams(), admin.provisioningMode().catch(() => null), admin.sessions({ profile: name }).catch(() => null)]),
+    [admin, name],
+  );
+  const [view, reloadView] = useMemberView(name);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [done, setDone] = useState<Done | null>(null);
@@ -222,64 +389,114 @@ export function Profile({ name }: { name: string }): JSX.Element {
   }
 
   return (
-    <div className="page">
+    <div className="page profile-page">
       <Loaded load={load} what={`profile ${name}`} retry={reload}>
-        {([detail, teams, mode]) => {
+        {([detail, teams, mode, sessionRows]) => {
           const p = detail.profile;
           const locked = modeOf(mode) === "gitops";
           const granted = grantedTo(teams).get(name) ?? [];
           const s = STATES[profileState(p)];
-          const resource = fromCluster(detail);
+          const f = factsOf(name, detail, granted);
+          const resource = f.resource;
           const deletable = !resource && (!locked || detail.gitops?.problem === "missing");
           const busy = editing || deleting;
-          const unpriced = unpricedWords(detail.budget?.unpriced);
-          return (
-            <>
-              <p className="team-meta">
+          const bundle = detail.bundle;
+          const channel = f.notKept.has("channel") ? null : String(f.spec["configBundleChannel"] ?? bundle?.channel ?? "stable");
+          const sessions = sessionCounts(sessionRows);
+          const stale = Array.isArray(bundle?.stale) ? bundle.stale.length : 0;
+          const steps: ChainStep[] = [
+            {
+              label: "Granted to",
+              value: granted.length ? granted.join(", ") : "no team",
+              href: granted.length === 1 ? href({ page: "teams", team: granted[0]!, tab: "access" }) : href({ page: "teams" }),
+              title: "The teams whose people may start a session on it",
+            },
+            {
+              label: "Profile",
+              value: (
                 <Status kind={s.kind} glyph={s.glyph}>
                   {s.word}
-                </Status>{" "}
-                · {resource ? `${count(p.pods.length, "pod")} reporting` : `${p.pods.length} of ${count(p.replicas ?? 0, "pod")}`} · {granted.length ? `granted to ${granted.join(", ")}` : "granted to no team"} ·{" "}
-                <a href={href({ page: "profiles" })}>All profiles</a>
-              </p>
-              {locked && (
-                <Locked things="profiles" source={detail.gitops?.source}>
-                  {detail.gitops?.generation !== null && detail.gitops?.generation !== undefined && <p className="note">What is below is what the plane read, at generation {detail.gitops.generation}.</p>}
-                  <GitopsProblem gitops={detail.gitops} />
-                </Locked>
-              )}
-              {resource && (
-                <p className="note">
-                  {name} is read from the cluster: it was applied there directly and the plane keeps no row for it. Its spec is its resource's; its channel, its room and its budget ceiling are not kept, and it is changed where it was applied.
-                </p>
-              )}
-              {unpriced && (
-                <p className="note">
-                  <Status kind={STATES.unpriced.kind} glyph={STATES.unpriced.glyph}>
-                    {STATES.unpriced.word}
-                  </Status>{" "}
-                  {unpriced}
-                </p>
-              )}
-              {done && <AuditNote action={done.action} subject={done.subject} detail={done.detail} />}
-              {!editing && <ProfileReading detail={detail} granted={granted} />}
-              {!busy && <FleetUse name={name} />}
-              {!busy && !resource && <ProfileAgentsList name={name} />}
-              {!busy && <MemberView name={name} />}
-              {!busy && !locked && !resource && (
-                <div className="actions">
-                  <button type="button" onClick={() => setEditing(true)}>
-                    Change {name}
-                  </button>
-                  <button type="button" className="danger" onClick={() => setDeleting(true)}>
-                    Delete {name}
-                  </button>
+                </Status>
+              ),
+              title: name,
+              ...(resource ? { note: "read from the cluster" } : {}),
+            },
+            {
+              label: "Toolkit",
+              value: channel === null ? NOT_KEPT : typeof bundle?.published === "number" ? `${channel} v${bundle.published}` : `${channel} · nothing published`,
+              href: channel === null ? null : href({ page: "bundles", path: typeof bundle?.published === "number" ? [channel, String(bundle.published)] : [channel] }),
+              title: TOOLKIT_ABOUT,
+              ...(f.effective?.bundle?.composed ? { note: "composed with what it extends" } : {}),
+            },
+            {
+              label: "Pods",
+              value: resource ? `${count(p.pods.length, "pod")} reporting` : `${p.pods.length} of ${count(p.replicas ?? 0, "pod")}`,
+              href: tabHref(name, "runtime"),
+              title: "The pods the plane runs it on now",
+              ...(typeof bundle?.published === "number" && bundle["adopted?"] === true
+                ? { note: `all on v${bundle.published}` }
+                : typeof bundle?.published === "number" && bundle["adopted?"] === false
+                  ? { note: `${stale} behind` }
+                  : {}),
+            },
+            {
+              label: "Sessions",
+              value: sessions ? `${sessions.active} active · ${sessions.asleep} asleep` : "not read",
+              href: href({ page: "sessions" }),
+              title: "Its sessions, as the plane lists them",
+            },
+          ];
+          return (
+            <>
+              <div className="profile-head">
+                <p className="lead">{PROFILE_SENTENCE}</p>
+                <div className="team-meta">
+                  <span>
+                    <Status kind={s.kind} glyph={s.glyph}>
+                      {s.word}
+                    </Status>{" "}
+                    · {resource ? `${count(p.pods.length, "pod")} reporting` : `${p.pods.length} of ${count(p.replicas ?? 0, "pod")}`} · {granted.length ? `granted to ${granted.join(", ")}` : "granted to no team"} ·{" "}
+                    <a href={href({ page: "profiles" })}>All profiles</a>
+                  </span>
+                  {locked && <GitopsChip gitops={detail.gitops} />}
+                  {!busy && !locked && !resource && (
+                    <span className="head-actions">
+                      <button type="button" onClick={() => setEditing(true)}>
+                        Change {name}
+                      </button>
+                      <button type="button" className="danger" onClick={() => setDeleting(true)}>
+                        Delete {name}
+                      </button>
+                    </span>
+                  )}
+                  {!busy && locked && deletable && (
+                    <span className="head-actions">
+                      <button type="button" className="danger" onClick={() => setDeleting(true)}>
+                        Delete {name}'s row
+                      </button>
+                    </span>
+                  )}
                 </div>
-              )}
-              {!busy && locked && deletable && (
-                <button type="button" className="danger" onClick={() => setDeleting(true)}>
-                  Delete {name}'s row
-                </button>
+                {locked && <GitopsProblem gitops={detail.gitops} />}
+                {resource && (
+                  <p className="note">
+                    {name} is read from the cluster: it was applied there directly and the plane keeps no row for it. Its spec is its resource's; its channel, its room and its budget ceiling are not kept, and it is changed where it was applied.
+                  </p>
+                )}
+                <ChainStrip steps={steps} label={`Where ${name} runs`} />
+              </div>
+              {done && <AuditNote action={done.action} subject={done.subject} detail={done.detail} />}
+              {!busy && (
+                <>
+                  <Tabs tabs={PROFILE_TABS.map((t) => ({ id: t, label: TAB_WORDS[t], href: tabHref(name, t) }))} current={tab} label={`${name}'s tabs`} />
+                  <ProvenanceLegend toolkit={f.toolkit} />
+                  {tab === "overview" && <OverviewTab f={f} />}
+                  {tab === "access" && <AccessTab f={f} view={view} retry={reloadView} platform={platform} />}
+                  {tab === "agents" && <AgentsTab f={f} view={view} retry={reloadView} />}
+                  {tab === "runtime" && <RuntimeTab f={f} view={view} retry={reloadView} />}
+                  {tab === "usage" && <UsageTab f={f} />}
+                  {tab === "history" && <HistoryTab f={f} channel={channel} />}
+                </>
               )}
               {editing && (
                 <ProfileEditor
@@ -293,6 +510,7 @@ export function Profile({ name }: { name: string }): JSX.Element {
                     setDone({ action: "profile.put", subject: name, detail: answer.changes });
                     notify(below.length ? `${name} is changed, and ${below.join(", ")} with it.` : `${name} is changed.`);
                     reload();
+                    reloadView();
                   }}
                 />
               )}
@@ -317,19 +535,6 @@ export function Profile({ name }: { name: string }): JSX.Element {
                     notify(`${name} is deleted.`);
                   }}
                 />
-              )}
-              {!busy && platform && !resource && (
-                <>
-                  <Region>Call a tool</Region>
-                  <ToolCall profile={name} servers={(detail.effective?.bundle?.entries ?? []).filter((e) => e.kind === "mcp_servers").map((e) => e.name)} />
-                </>
-              )}
-              {!busy && (
-                <>
-                  {/* The plane's, not the profile's spec: kept beside it, on a gitops plane too. */}
-                  <Region>Memory</Region>
-                  <MemoryEditor scope="profile" name={name} title={`The ${name} profile's memory`} />
-                </>
               )}
             </>
           );
@@ -381,20 +586,6 @@ function proposalsWords(name: string, spec: Record<string, unknown>, fields: Eff
   if (spec["memoryProposals"] !== false) return "as the platform setting says";
   const from = fields?.find((f) => f.path === "spec.memoryProposals")?.from;
   return from && from !== name ? `refused for its sessions, as ${from} says` : "refused for its sessions";
-}
-
-/**
- * The profile's rule on which agents exist on it (`spec.agents`: `allow`, `deny`), in words. Shown,
- * not edited: the editor carries the field through a save as it was loaded, like every path it has
- * no field for, and `admin.profile.agents` says what the rule does to each agent.
- */
-export function agentsWords(rule: unknown): string {
-  if (!isPlain(rule)) return "every agent its toolkit and Troupe give";
-  const names = (v: unknown): string[] => (Array.isArray(v) ? v.filter((n): n is string => typeof n === "string") : []);
-  const allow = names(rule["allow"]);
-  const deny = names(rule["deny"]);
-  if (Array.isArray(rule["allow"])) return `only ${allow.length ? allow.join(", ") : "none"}${deny.length ? `; not ${deny.join(", ")}` : ""}`;
-  return deny.length ? `all but ${deny.join(", ")}` : "every agent its toolkit and Troupe give";
 }
 
 /**
@@ -489,267 +680,482 @@ function at(spec: Record<string, unknown>, path: string): unknown {
   return path.split(".").reduce<unknown>((v, k) => (typeof v === "object" && v !== null ? (v as Record<string, unknown>)[k] : undefined), spec);
 }
 
-function ProfileReading({ detail, granted }: { detail: ProfileDetail; granted: string[] }): JSX.Element {
-  const p = detail.profile;
-  const parent = detail.written?.extends ?? (typeof p.extends === "string" ? p.extends : null);
-  const effective = detail.effective ?? null;
-  // What its pods run: for a profile that extends another, the spec in effect rather than
-  // the part of it the profile wrote itself.
-  const spec = (parent && effective?.profile ? (effective.profile["spec"] as Record<string, unknown> | undefined) : null) ?? detail.spec ?? {};
-  const below = detail.extended_by ?? [];
+// -- the tabs ----------------------------------------------------------------------------
+
+/** Whose credential the profile's sessions call each MCP server with, in a line, from its spec. */
+function asWhomWords(f: Facts): { answer: string; context: string } {
+  const identities = ((Array.isArray(f.spec["mcpIdentities"]) ? f.spec["mcpIdentities"] : []) as Array<Record<string, unknown>>).map((m) => String(m["server"] ?? "")).filter(Boolean);
+  const own = ((Array.isArray(f.spec["mcpServers"]) ? f.spec["mcpServers"] : []) as Array<Record<string, unknown>>).filter((s) => s["credentialRef"] || s["credentialMode"] === "profile").map((s) => String(s["name"] ?? "")).filter(Boolean);
+  const answer = identities.length ? `Its own client at ${identities.join(", ")}` : "No identity of its own";
+  const context = own.length ? `The profile's credential at ${own.join(", ")}; the person's own at every other server, once they connect it.` : "The person's own credential at every other server, once they connect it.";
+  return { answer, context };
+}
+
+/** The rules a profile's sessions run under, counted and said one sentence each, with where they came from. */
+function rulesWords(f: Facts): { answer: string; context: string; source: string } {
+  const rules = rulesIn(f.spec["permissions"]);
+  const sensitive = listsIn(f.spec["sensitive"], SENSITIVE_LISTS);
+  const total = RULE_ACTIONS.reduce((n, a) => n + rules[a].length, 0);
+  const said: string[] = [];
+  if (rules.deny.length) said.push(`Refuses ${rules.deny.join(", ")}.`);
+  if (rules.ask.length) said.push(`Asks before ${rules.ask.join(", ")}.`);
+  if (rules.allow.length) said.push(`Allows ${rules.allow.join(", ")} unasked.`);
+  said.push(sensitive.markedBy.length ? `Sensitive: ${count(sensitive.markedBy.length, "rule marks", "rules mark")} a session, ${count(sensitive.deny.length, "call is", "calls are")} refused once marked.` : "Sensitive: no call marks a session here.");
+  const from = f.parent ? rulesFrom(f.effective?.fields ?? null) : null;
+  const parents = from ? new Set(RULE_ACTIONS.flatMap((a) => [...from[a].values()]).filter((p) => p !== f.name)) : new Set<string>();
+  const source = total === 0 ? "default" : parents.size > 0 ? `from ${[...parents].join(", ")}` : "set here";
+  return {
+    answer: total === 0 ? "None of its own" : `${rules.deny.length} refused · ${rules.ask.length} asked · ${rules.allow.length} allowed`,
+    context: said.join(" "),
+    source,
+  };
+}
+
+/** What the profile's sessions spent this month against its cap, from the plane's budget answer. */
+function spendWords(f: Facts): { answer: string; context: string } {
+  const budget = f.detail.budget;
+  if (f.notKept.has("budget")) return { answer: "No ceiling kept", context: NOT_KEPT };
+  if (!budget) return { answer: "Not said", context: "This plane does not answer a profile's spend." };
+  const used = budget.spent_micros + budget.reserved_micros;
+  if (!budget.budget_micros) return { answer: `${moneyWords(budget.spent_micros)} spent`, context: "No ceiling: its sessions spend what their people and teams have." };
+  const whose = budget.set_by && budget.set_by !== f.name ? `; the cap is ${budget.set_by}'s` : "";
+  return {
+    answer: `${moneyWords(budget.spent_micros)} of ${moneyWords(budget.budget_micros)}`,
+    context: `${moneyWords(Math.max(budget.budget_micros - used, 0))} left${budget.reserved_micros ? `, ${moneyWords(budget.reserved_micros)} held by running sessions` : ""}; it turns over on the 1st, in UTC${whose}.`,
+  };
+}
+
+/** The first view: the problems, the six answers, and what it extends. */
+function OverviewTab({ f }: { f: Facts }): JSX.Element {
+  const { name, parent, effective, granted } = f;
+  const below = f.detail.extended_by ?? [];
+  const entries = effective?.bundle?.entries ?? [];
+  const agents = entries.filter((e) => e.kind === "agents").map((e) => e.name);
+  const skills = entries.filter((e) => e.kind === "skills").map((e) => e.name);
+  const servers = serversOf(f);
+  const all = [...servers.own, ...servers.toolkit];
+  const hosts = Array.isArray(f.spec["egress"] && (f.spec["egress"] as Record<string, unknown>)["fqdns"]) ? ((f.spec["egress"] as Record<string, unknown>)["fqdns"] as string[]) : [];
+  const whom = asWhomWords(f);
+  const rules = rulesWords(f);
+  const spend = spendWords(f);
+  return (
+    <>
+      <Problems problems={problemsOf(f)} />
+      <Tiles label={`${name} at a glance`}>
+        <AnswerTile
+          label="Who may use it"
+          answer={granted.length ? granted.join(", ") : "No team yet"}
+          context={granted.length ? `${count(granted.length, "team")} granted; a grant may narrow what each runs.` : "A platform admin grants a team a profile on the team's Access tab."}
+          source="set here"
+          href={href({ page: "teams" })}
+          more="The teams"
+        />
+        <AnswerTile
+          label="What runs"
+          answer={`${count(agents.length, "agent")}, ${count(skills.length, "skill")}`}
+          context={agents.length ? `${agents.join(", ")}; Troupe's built-ins where its toolkit has none of the name.` : "Troupe's built-in agents: its toolkit publishes none."}
+          source={f.toolkit ?? "default"}
+          href={tabHref(name, "agents")}
+          more="Agents and skills"
+        />
+        <AnswerTile
+          label="What it can reach"
+          answer={count(all.length, "MCP server")}
+          context={`${all.length ? all.join(", ") : "No server"}${hosts.length ? ` · hosts: ${hosts.join(", ")}` : " · no host outside its pod"}. Each tool's verdict is on the Access tab.`}
+          source={servers.own.length || hosts.length ? "set here" : (f.toolkit ?? "default")}
+          href={tabHref(name, "access")}
+          more="Access"
+        />
+        <AnswerTile label="As whom" answer={whom.answer} context={whom.context} source="set here" href={tabHref(name, "access")} more="Who it is at each server" />
+        <AnswerTile label="Rules" answer={rules.answer} context={rules.context} source={rules.source} href={tabHref(name, "access")} more="The rules" />
+        <AnswerTile label="Spend this month" answer={spend.answer} context={spend.context} source="live" href={tabHref(name, "usage")} more="Usage" />
+      </Tiles>
+      <p className="note">
+        {parent ? (
+          <>
+            Extends <a href={href({ page: "profiles", path: [parent] })}>{parent}</a>: what it leaves empty is {parent}'s.
+          </>
+        ) : (
+          "Extends nothing: every field is its own."
+        )}
+        {below.length > 0 && (
+          <>
+            {" "}
+            Extended by{" "}
+            {below.map((b, i) => (
+              <span key={b}>
+                {i > 0 && ", "}
+                <a href={href({ page: "profiles", path: [b] })}>{b}</a>
+              </span>
+            ))}
+            . A change here reaches {below.length === 1 ? "it" : "them"} after a preview.
+          </>
+        )}
+      </p>
+      {parent && effective && <WhereFrom name={name} effective={effective} />}
+    </>
+  );
+}
+
+/** The servers, the rules, the reach and GitHub: what a session there may call, and a call to test it. */
+function AccessTab({ f, view, retry, platform }: { f: Facts; view: Load<ProfileView>; retry: () => void; platform: boolean }): JSX.Element {
+  const { name, spec, parent, effective, detail } = f;
   const servers = (Array.isArray(spec["mcpServers"]) ? spec["mcpServers"] : []) as Array<Record<string, unknown>>;
+  const own = new Set(servers.map((s) => String(s["name"] ?? "")));
   const identities = (Array.isArray(spec["mcpIdentities"]) ? spec["mcpIdentities"] : []) as Array<Record<string, unknown>>;
   const permissions = (at(spec, "github.permissions") ?? {}) as Record<string, unknown>;
   const denied = (Array.isArray(at(spec, "github.denyPaths")) ? at(spec, "github.denyPaths") : []) as string[];
-  const prices = (at(spec, "llm.prices") ?? {}) as Record<string, { input?: unknown; output?: unknown }>;
-  const rest = leaves(spec).filter(([path]) => !under(path, READ_HERE) && !under(path, PLANE_WRITTEN));
-  const written = leaves(spec).filter(([path]) => under(path, PLANE_WRITTEN));
-  const verdict = detail.policy;
-  const missing = (p["missing_guarantees"] ?? []) as string[];
-  const bundle = detail.bundle;
-  const notKept = new Set(detail.not_kept ?? []);
-  const room = (said: JSX.Element | string): JSX.Element | string => (notKept.has("room") ? NOT_KEPT : said);
+  const toolkitEntries = (effective?.bundle?.entries ?? []).filter((e) => e.kind === "mcp_servers").map((e) => e.name);
   return (
-    <>
-      <Region>What runs</Region>
-      <Fields
-        rows={[
-          ["Extends", parent ? <a href={href({ page: "profiles", path: [parent] })}>{parent}</a> : "nothing: every field is its own"],
-          ...(below.length
-            ? ([
-                [
-                  "Extended by",
-                  <>
-                    {below.map((b, i) => (
-                      <span key={b}>
-                        {i > 0 && ", "}
-                        <a href={href({ page: "profiles", path: [b] })}>{b}</a>
-                      </span>
-                    ))}
-                    <span className="hint"> A change here reaches {below.length === 1 ? "it" : "them"} after a preview.</span>
-                  </>,
-                ],
-              ] as Array<[string, JSX.Element]>)
-            : []),
-          ["Image", fromCluster(detail) ? NOT_KEPT : <span className="mono">{show(p.image)}</span>],
-          ["How demanding", room(<>{show(p["size_class"])}{typeof p["size_class_summary"] === "string" && <span className="hint"> {p["size_class_summary"]}</span>}</>)],
-          ["Most sessions at once", room(p["max_sessions"] === null || p["max_sessions"] === undefined ? "no ceiling" : show(p["max_sessions"]))],
-          ["Monthly budget", notKept.has("budget") ? NOT_KEPT : <BudgetLine name={p.name} budget={detail.budget ?? undefined} />],
-          ["Workers kept warm", room(show(p["warm_workers"] ?? 0))],
-          ["Pods, as the plane runs them", room(`${show(p.replicas)} × ${show(p.sessions_per_pod)} sessions`)],
-          ["Made by", <>{show(p["provisioner"])}{missing.length > 0 && <span className="hint"> without {missing.join(", ")}</span>}</>],
-          ["Teams granted", granted.length ? granted.join(", ") : "none"],
-        ]}
-      />
+    <div className="member-view">
+      <Region>MCP servers</Region>
+      <Loaded load={view} what={`what a session on ${name} is offered`} retry={retry}>
+        {(v) => (
+          <>
+            <MemberResourceNote name={name} view={v} />
+            <MemberServersTable view={v} from={(s) => <ProvenanceTag source={own.has(s.name) ? "set here" : (f.toolkit ?? "toolkit")} {...(own.has(s.name) ? {} : { kind: "toolkit" as const })} />} />
+            <p className="hint">
+              Client ids, scopes, token URLs and signing keys are under Who it is at MCP servers, below.{" "}
+              <a href={`#/access?profile=${encodeURIComponent(name)}`}>See every tool</a>, with the layer that decided each.
+            </p>
+            {v.harness_tools && (
+              <Fold summary={harnessToolsWords(v.harness_tools)}>
+                <HarnessToolsTable tools={v.harness_tools} />
+              </Fold>
+            )}
+          </>
+        )}
+      </Loaded>
 
-      {parent && effective && <WhereFrom name={p.name} effective={effective} />}
+      <Region>Permission rules</Region>
+      <RulesInEffect name={name} parent={parent} spec={spec} fields={parent ? (effective?.fields ?? null) : null} />
+      <Loaded load={view} what={`the rules a session on ${name} runs under`} retry={retry}>
+        {(v) => (
+          <Fold summary={`With the organisation's rules, as a session has them: ${count(v.tools.rules.length, "rule")}`}>
+            <MemberRulesTable view={v} />
+          </Fold>
+        )}
+      </Loaded>
 
-      <Region>The model</Region>
-      <Fields
-        rows={[
-          ["Endpoint", <span className="mono">{show(at(spec, "llm.endpoint"))}</span>],
-          ["Provider", show(at(spec, "llm.provider"))],
-          ["Model", show(at(spec, "llm.model"))],
-          ["Small model", show(at(spec, "llm.smallModel"))],
-          ["Output per model call", typeof at(spec, "llm.maxTokens") === "number" ? `at most ${count(at(spec, "llm.maxTokens") as number, "token")}` : "Troupe's default, 8192 tokens"],
-          ["Credential", at(spec, "llm.secretRef") ? <span className="mono">{`${show(at(spec, "llm.secretRef.name"))} · ${show(at(spec, "llm.secretRef.key") ?? "api-key")}`}</span> : "—"],
-          ["Prices, per million tokens", Object.keys(prices).length ? Object.entries(prices).map(([m, v]) => `${m}: ${show(v?.input)} in, ${show(v?.output)} out`).join("; ") : "none: the gateway's"],
-        ]}
-      />
+      <Region>Sensitive sessions</Region>
+      <SensitiveInEffect spec={spec} />
 
       <Region>What the pods may reach</Region>
       <Fields
         rows={[
-          ["Allowed hosts", <span className="mono">{show(at(spec, "egress.fqdns"))}</span>],
-          ["Git hosts", <span className="mono">{show(at(spec, "egress.gitHosts"))}</span>],
-          ["Storage class", show(at(spec, "storage.storageClassName") ?? "the cluster's default")],
+          ["Allowed hosts", tagged(<span className="mono">{show(at(spec, "egress.fqdns"))}</span>, f.sourceOf("egress.fqdns"))],
+          ["Git hosts", tagged(<span className="mono">{show(at(spec, "egress.gitHosts"))}</span>, f.sourceOf("egress.gitHosts"))],
         ]}
       />
 
       <Region>On GitHub</Region>
       <Fields
         rows={[
-          ["May do", Object.keys(permissions).length ? Object.entries(permissions).map(([k, v]) => `${k}: ${show(v)}`).join(", ") : "clone, and no more"],
-          ["Public repositories", at(spec, "github.allowPublic") === true ? "pushes and pull requests allowed" : "refused: private and internal repositories only"],
+          ["May do", tagged(Object.keys(permissions).length ? Object.entries(permissions).map(([k, v]) => `${k}: ${show(v)}`).join(", ") : "clone, and no more", f.sourceOf("github.permissions"))],
+          ["Public repositories", tagged(at(spec, "github.allowPublic") === true ? "pushes and pull requests allowed" : "refused: private and internal repositories only", f.sourceOf("github.allowPublic"))],
           [
             "Paths a push never carries",
-            <>
-              {denied.length > 0 && <span className="mono">{denied.join(", ")}, and </span>}
-              <span className="hint">{DENIED_ALWAYS}, which every profile denies</span>
-            </>,
+            tagged(
+              <>
+                {denied.length > 0 && <span className="mono">{denied.join(", ")}, and </span>}
+                <span className="hint">{DENIED_ALWAYS}, which every profile denies</span>
+              </>,
+              f.sourceOf("github.denyPaths"),
+            ),
           ],
-          ["Pushes a run may make", at(spec, "github.maxPushes") === undefined ? "no cap of the profile's" : show(at(spec, "github.maxPushes"))],
-          ["Runs on a repository at once", at(spec, "github.maxRuns") === undefined ? "no cap of the profile's" : show(at(spec, "github.maxRuns"))],
+          ["Pushes a run may make", tagged(at(spec, "github.maxPushes") === undefined ? "no cap of the profile's" : show(at(spec, "github.maxPushes")), f.sourceOf("github.maxPushes"))],
+          ["Runs on a repository at once", tagged(at(spec, "github.maxRuns") === undefined ? "no cap of the profile's" : show(at(spec, "github.maxRuns")), f.sourceOf("github.maxRuns"))],
           [
             "Repositories a session may hold",
-            !isPlain(spec["github"])
-              ? "none: without GitHub settings a session here is offered no repository"
-              : at(spec, "github.maxRepositories") === undefined
-                ? `${HELD_DEFAULT}, Troupe's default`
-                : show(at(spec, "github.maxRepositories")),
+            tagged(
+              !isPlain(spec["github"])
+                ? "none: without GitHub settings a session here is offered no repository"
+                : at(spec, "github.maxRepositories") === undefined
+                  ? `${HELD_DEFAULT}, Troupe's default`
+                  : show(at(spec, "github.maxRepositories")),
+              f.sourceOf("github.maxRepositories"),
+            ),
           ],
           [
             "Runs on one issue before it is left for a person",
-            at(spec, "github.maxAttempts") === undefined ? `${ATTEMPTS_DEFAULT}, Troupe's default, or a team's lower cap` : show(at(spec, "github.maxAttempts")),
+            tagged(at(spec, "github.maxAttempts") === undefined ? `${ATTEMPTS_DEFAULT}, Troupe's default, or a team's lower cap` : show(at(spec, "github.maxAttempts")), f.sourceOf("github.maxAttempts")),
           ],
         ]}
       />
       <p className="note">A team's own caps hold where they are lower, and a team's list says which repositories its sessions may name.</p>
+      <Loaded load={view} what={`what a session on ${name} may do on GitHub`} retry={retry}>
+        {(v) =>
+          v.github ? (
+            <Fold summary="On GitHub, as the plane answers a member's app">
+              <GitHubTable github={v.github} />
+            </Fold>
+          ) : null
+        }
+      </Loaded>
 
-      <Region>Permission rules</Region>
-      <RulesInEffect name={p.name} parent={parent} spec={spec} fields={parent ? (effective?.fields ?? null) : null} />
+      <Fold summary={`Its own servers' settings: ${servers.length === 0 ? "none of its own" : count(servers.length, "server")}${toolkitEntries.length ? `; ${count(toolkitEntries.length, "more comes", "more come")} from its toolkit` : ""}`}>
+        {servers.length === 0 ? (
+          <Empty title="None of its own">Sessions on it get what its toolkit gives them.</Empty>
+        ) : (
+          <div className="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>URL</th>
+                  <th>Credential</th>
+                  <th>Header</th>
+                  <th className="num">Timeout</th>
+                  <th>Also</th>
+                </tr>
+              </thead>
+              <tbody>
+                {servers.map((s, i) => {
+                  const { name: server, url, credentialRef, header, timeoutMs, ...also } = s;
+                  return (
+                    <tr key={`${String(server)}-${i}`}>
+                      <td>{show(server)}</td>
+                      <td className="mono">{show(url)}</td>
+                      <td className="mono">{show(credentialRef)}</td>
+                      <td className="mono">{show(header)}</td>
+                      <td className="num">{timeoutMs ? `${show(timeoutMs)} ms` : "—"}</td>
+                      <td className="mono">
+                        {Object.keys(also).length
+                          ? Object.entries(also)
+                              .map(([k, v]) => `${k}: ${show(v)}`)
+                              .join("; ")
+                          : "—"}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Fold>
 
-      <Region>Sensitive sessions</Region>
-      <SensitiveInEffect spec={spec} />
-
-      <Region>MCP servers</Region>
-      {servers.length === 0 ? (
-        <Empty title="None of its own">Sessions on it get what its toolkit gives them.</Empty>
-      ) : (
-        <div className="scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>URL</th>
-                <th>Credential</th>
-                <th>Header</th>
-                <th className="num">Timeout</th>
-                <th>Also</th>
-              </tr>
-            </thead>
-            <tbody>
-              {servers.map((s, i) => {
-                const { name, url, credentialRef, header, timeoutMs, ...also } = s;
-                return (
-                  <tr key={`${String(name)}-${i}`}>
-                    <td>{show(name)}</td>
-                    <td className="mono">{show(url)}</td>
-                    <td className="mono">{show(credentialRef)}</td>
-                    <td className="mono">{show(header)}</td>
-                    <td className="num">{timeoutMs ? `${show(timeoutMs)} ms` : "—"}</td>
+      <Fold summary={`Who it is at MCP servers: ${identities.length === 0 ? "no identity of its own" : count(identities.length, "identity", "identities")}${detail.identity_problems.length ? `, ${count(detail.identity_problems.length, "problem")}` : ""}`}>
+        {identities.length === 0 ? (
+          <Empty title="No identity">It calls no server as itself with client credentials.</Empty>
+        ) : (
+          <div className="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Server</th>
+                  <th>Client</th>
+                  <th>Scope</th>
+                  <th>Token URL</th>
+                  <th>Signing key</th>
+                </tr>
+              </thead>
+              <tbody>
+                {identities.map((m, i) => (
+                  <tr key={`${String(m["server"])}-${i}`}>
+                    <td>{show(m["server"])}</td>
                     <td className="mono">
-                      {Object.keys(also).length
-                        ? Object.entries(also)
-                            .map(([k, v]) => `${k}: ${show(v)}`)
-                            .join("; ")
-                        : "—"}
+                      {show(m["clientId"])}
+                      {typeof m["subject"] === "string" && m["subject"] !== "" && (
+                        <span title="the assertion's iss and sub; the client id when empty; an Authentik system's id">
+                          {` · as ${m["subject"]}`}
+                        </span>
+                      )}
+                    </td>
+                    <td className="mono">{show(m["scope"])}</td>
+                    <td className="mono">{show(m["tokenUrl"])}</td>
+                    <td className="mono">
+                      {[m["transitKey"], m["keyVersion"] !== undefined ? `v${String(m["keyVersion"])}` : null, m["algorithm"], m["certificateThumbprint"]].filter(Boolean).map(String).join(" · ") || "—"}
                     </td>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {detail.identity_problems.length > 0 && (
+          <ul className="effects">
+            {detail.identity_problems.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+        )}
+      </Fold>
 
-      <Region>Who it is at MCP servers</Region>
-      {identities.length === 0 ? (
-        <Empty title="No identity">It calls no server as itself with client credentials.</Empty>
-      ) : (
-        <div className="scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>Server</th>
-                <th>Client</th>
-                <th>Scope</th>
-                <th>Token URL</th>
-                <th>Signing key</th>
-              </tr>
-            </thead>
-            <tbody>
-              {identities.map((m, i) => (
-                <tr key={`${String(m["server"])}-${i}`}>
-                  <td>{show(m["server"])}</td>
-                  <td className="mono">
-                    {show(m["clientId"])}
-                    {typeof m["subject"] === "string" && m["subject"] !== "" && (
-                      <span title="the assertion's iss and sub; the client id when empty; an Authentik system's id">
-                        {` · as ${m["subject"]}`}
-                      </span>
-                    )}
-                  </td>
-                  <td className="mono">{show(m["scope"])}</td>
-                  <td className="mono">{show(m["tokenUrl"])}</td>
-                  <td className="mono">
-                    {[m["transitKey"], m["keyVersion"] !== undefined ? `v${String(m["keyVersion"])}` : null, m["algorithm"], m["certificateThumbprint"]].filter(Boolean).map(String).join(" · ") || "—"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      {platform && !f.resource && (
+        <>
+          <Region>Test a call</Region>
+          <ToolCall profile={name} servers={(effective?.bundle?.entries ?? []).filter((e) => e.kind === "mcp_servers").map((e) => e.name)} />
+        </>
       )}
-      {detail.identity_problems.length > 0 && (
-        <ul className="effects">
-          {detail.identity_problems.map((w) => (
-            <li key={w}>{w}</li>
-          ))}
-        </ul>
-      )}
+    </div>
+  );
+}
 
-      <Region>Configuration</Region>
+/** The agents as cards, the skills, the toolkit its pods load, and the profile's memory. */
+function AgentsTab({ f, view, retry }: { f: Facts; view: Load<ProfileView>; retry: () => void }): JSX.Element {
+  const { name, effective } = f;
+  const entries = effective?.bundle?.entries ?? [];
+  return (
+    <div className="member-view">
+      <Region>Its agents</Region>
+      {f.resource ? <p className="hint">Read from the cluster: its agents are what its toolkit and Troupe give, as the member's app lists them below.</p> : <ProfileAgentsList name={name} toolkit={f.toolkit} toolkitSkills={entries.filter((e) => e.kind === "skills").map((e) => e.name)} />}
+      <Loaded load={view} what={`the agents a session on ${name} may run`} retry={retry}>
+        {(v) => (
+          <Fold summary={`As the plane answers a member's app: ${count(v.agents.length, "agent")}${v.agents_not_here.length ? `, ${v.agents_not_here.length} not here` : ""}${(v.functions ?? []).length ? `, ${count((v.functions ?? []).length, "job of the harness's", "jobs of the harness's")}` : ""}`} open={f.resource}>
+            <MemberAgentsTable view={v} />
+            <MemberFunctionsTable view={v} />
+          </Fold>
+        )}
+      </Loaded>
+      {effective?.bundle && (
+        <Fold summary={`The toolkit its pods load: ${effective.bundle.composed ? "composed, " : ""}${count(entries.length, "entry", "entries")}`}>
+          <BundleInEffect name={name} bundle={effective.bundle} />
+        </Fold>
+      )}
+      {/* The plane's, not the profile's spec: kept beside it, on a gitops plane too. */}
+      <Region>Memory</Region>
+      <MemoryEditor scope="profile" name={name} title={`The ${name} profile's memory`} />
+    </div>
+  );
+}
+
+/** The cluster's conditions and the policy's verdict, counted for the fold that holds them. */
+function checksWords(f: Facts): string {
+  const { p, detail } = f;
+  const conditions = p.conditions === null ? "the cluster could not be asked" : p.conditions.length === 0 ? "no condition reported" : count(p.conditions.length, "condition reported", "conditions reported");
+  const verdict = detail.policy;
+  const policy = verdict === null && f.resource ? "policy not judged here" : verdict === null || verdict["allowed?"] ? "policy allows it" : `policy refuses it, ${count(verdict.violations.length, "violation")}`;
+  return `Cluster checks: ${conditions} · ${policy}`;
+}
+
+/** The model, what runs it, the cluster's checks, the rest of its spec, and its pods. */
+function RuntimeTab({ f, view, retry }: { f: Facts; view: Load<ProfileView>; retry: () => void }): JSX.Element {
+  const { name, p, spec, parent, effective, detail, notKept } = f;
+  const prices = (at(spec, "llm.prices") ?? {}) as Record<string, { input?: unknown; output?: unknown }>;
+  const rest = leaves(spec).filter(([path]) => !under(path, READ_HERE) && !under(path, PLANE_WRITTEN));
+  const written = leaves(spec).filter(([path]) => under(path, PLANE_WRITTEN));
+  const verdict = detail.policy;
+  const missing = (p["missing_guarantees"] ?? []) as string[];
+  const bundle = detail.bundle;
+  const room = (said: ReactNode): ReactNode => (notKept.has("room") ? NOT_KEPT : tagged(said, "live"));
+  return (
+    <div className="member-view">
+      <Region>The model</Region>
       <Fields
         rows={[
-          ["Toolkit channel", notKept.has("channel") ? NOT_KEPT : <a href={href({ page: "bundles", path: [String(spec["configBundleChannel"] ?? bundle?.channel ?? "stable")] })}>{show(spec["configBundleChannel"] ?? bundle?.channel ?? "stable")}</a>],
+          ["Endpoint", tagged(<span className="mono">{show(at(spec, "llm.endpoint"))}</span>, f.sourceOf("llm.endpoint"))],
+          ["Provider", tagged(show(at(spec, "llm.provider")), f.sourceOf("llm.provider"))],
+          ["Model", tagged(show(at(spec, "llm.model")), f.sourceOf("llm.model"))],
+          ["Small model", tagged(show(at(spec, "llm.smallModel")), f.sourceOf("llm.smallModel"))],
+          ["Output per model call", tagged(typeof at(spec, "llm.maxTokens") === "number" ? `at most ${count(at(spec, "llm.maxTokens") as number, "token")}` : "Troupe's default, 8192 tokens", f.sourceOf("llm.maxTokens"))],
+          ["Credential", tagged(at(spec, "llm.secretRef") ? <span className="mono">{`${show(at(spec, "llm.secretRef.name"))} · ${show(at(spec, "llm.secretRef.key") ?? "api-key")}`}</span> : "—", f.sourceOf("llm.secretRef"))],
+          ["Prices, per million tokens", tagged(Object.keys(prices).length ? Object.entries(prices).map(([m, v]) => `${m}: ${show(v?.input)} in, ${show(v?.output)} out`).join("; ") : "none: the gateway's", f.sourceOf("llm.prices"))],
+        ]}
+      />
+
+      <Region>What runs it</Region>
+      <Fields
+        rows={[
+          ["Image", f.resource ? NOT_KEPT : tagged(<span className="mono">{show(p.image)}</span>, parent && typeof detail.written?.["image"] !== "string" ? `from ${parent}` : "set here")],
+          [
+            "How demanding",
+            room(
+              <>
+                {show(p["size_class"])}
+                {typeof p["size_class_summary"] === "string" && <span className="hint"> {p["size_class_summary"]}</span>}
+              </>,
+            ),
+          ],
+          ["Most sessions at once", room(p["max_sessions"] === null || p["max_sessions"] === undefined ? "no ceiling" : show(p["max_sessions"]))],
+          ["Workers kept warm", room(show(p["warm_workers"] ?? 0))],
+          ["Pods, as the plane runs them", room(`${show(p.replicas)} × ${show(p.sessions_per_pod)} sessions`)],
+          [
+            "Made by",
+            tagged(
+              <>
+                {show(p["provisioner"])}
+                {missing.length > 0 && <span className="hint"> without {missing.join(", ")}</span>}
+              </>,
+              "live",
+            ),
+          ],
+          ["Storage class", tagged(show(at(spec, "storage.storageClassName") ?? "the cluster's default"), f.sourceOf("storage.storageClassName"))],
+          ["Toolkit channel", notKept.has("channel") ? NOT_KEPT : tagged(<a href={href({ page: "bundles", path: [String(spec["configBundleChannel"] ?? bundle?.channel ?? "stable")] })}>{show(spec["configBundleChannel"] ?? bundle?.channel ?? "stable")}</a>, f.sourceOf("configBundleChannel"))],
           [
             "Its pods have",
             notKept.has("channel")
               ? NOT_KEPT
-              : bundle?.published === null || bundle?.published === undefined
-                ? "nothing published on that channel"
-                : `v${bundle.published}${bundle["adopted?"] ? ", on every pod" : bundle["adopted?"] === false ? `, not on ${count(Array.isArray(bundle.stale) ? bundle.stale.length : 0, "pod")} yet` : ""}`,
+              : tagged(
+                  bundle?.published === null || bundle?.published === undefined
+                    ? "nothing published on that channel"
+                    : `v${bundle.published}${bundle["adopted?"] ? ", on every pod" : bundle["adopted?"] === false ? `, not on ${count(Array.isArray(bundle.stale) ? bundle.stale.length : 0, "pod")} yet` : ""}`,
+                  "live",
+                ),
           ],
-          ["Org volume", spec["orgMount"] ? "mounted, read-only" : "not mounted"],
-          ["A repository's agents and skills", spec["repositoryOverridesBundle"] ? "replace the toolkit's" : "lose to the toolkit's"],
-          ["People's own signed-in tools", spec["personalTools"] === "forbid" ? "kept off these pods" : "allowed"],
-          ["Agents may propose memory", proposalsWords(p.name, spec, parent ? (effective?.fields ?? null) : null)],
-          ["Agents", agentsWords(spec["agents"])],
+          ["Org volume", tagged(spec["orgMount"] ? "mounted, read-only" : "not mounted", f.sourceOf("orgMount"))],
+          ["A repository's agents and skills", tagged(spec["repositoryOverridesBundle"] ? "replace the toolkit's" : "lose to the toolkit's", f.sourceOf("repositoryOverridesBundle"))],
+          ["People's own signed-in tools", tagged(spec["personalTools"] === "forbid" ? "kept off these pods" : "allowed", f.sourceOf("personalTools"))],
+          ["Agents may propose memory", tagged(proposalsWords(name, spec, parent ? (effective?.fields ?? null) : null), f.sourceOf("memoryProposals"))],
         ]}
       />
-      {effective?.bundle && <BundleInEffect name={p.name} bundle={effective.bundle} />}
+
+      <Fold summary={checksWords(f)}>
+        <h3>What the cluster policy makes of it</h3>
+        {verdict === null && f.resource ? (
+          <p className="hint">Not judged here: the plane judges what it writes, and writes nothing of this profile. Admission judged its resource when it was applied.</p>
+        ) : verdict === null || verdict["allowed?"] ? (
+          <p>
+            <Status kind="running" glyph="●">
+              allowed
+            </Status>{" "}
+            The cluster policy allows this profile.
+          </p>
+        ) : (
+          <ul className="effects">
+            {verdict.violations.map((v) => (
+              <li key={violation(v)}>{violation(v)}</li>
+            ))}
+          </ul>
+        )}
+        <h3>What the cluster says</h3>
+        {p.conditions === null ? (
+          <p className="hint">Unknown: the plane could not ask the cluster.</p>
+        ) : p.conditions.length === 0 ? (
+          <p className="hint">No conditions reported.</p>
+        ) : (
+          <Fields
+            rows={p.conditions.map((c): [string, JSX.Element] => [
+              show(c.type),
+              <>
+                {c.status === "True" ? "yes" : c.status === "False" ? "no" : show(c.status)}
+                {c.message && <span className="hint"> {c.message}</span>}
+              </>,
+            ])}
+          />
+        )}
+      </Fold>
 
       {rest.length > 0 && (
-        <>
-          <Region>Everything else in its spec</Region>
+        <Fold summary={`Everything else in its spec: ${count(rest.length, "field")}`}>
           <p className="note">Fields this console has no section for, as the plane holds them. The editor carries them through a save unchanged.</p>
           <Fields paths rows={rest.map(([path, v]) => [path, <span className="mono">{show(v)}</span>])} />
-        </>
+        </Fold>
       )}
       {written.length > 0 && (
-        <>
-          <Region>Written by the plane</Region>
+        <Fold summary={`Written by the plane: ${count(written.length, "field")}`}>
           <Fields paths rows={written.map(([path, v]) => [path, <span className="mono">{show(v)}</span>])} />
-        </>
+        </Fold>
       )}
-
-      <Region>What the cluster policy makes of it</Region>
-      {verdict === null && fromCluster(detail) ? (
-        <p className="hint">Not judged here: the plane judges what it writes, and writes nothing of this profile. Admission judged its resource when it was applied.</p>
-      ) : verdict === null || verdict["allowed?"] ? (
-        <p>
-          <Status kind="running" glyph="●">
-            allowed
-          </Status>{" "}
-          The cluster policy allows this profile.
-        </p>
-      ) : (
-        <ul className="effects">
-          {verdict.violations.map((v) => (
-            <li key={violation(v)}>{violation(v)}</li>
-          ))}
-        </ul>
-      )}
-
-      <Region>What the cluster says</Region>
-      {p.conditions === null ? (
-        <p className="hint">Unknown: the plane could not ask the cluster.</p>
-      ) : p.conditions.length === 0 ? (
-        <p className="hint">No conditions reported.</p>
-      ) : (
-        <Fields rows={p.conditions.map((c): [string, JSX.Element] => [show(c.type), <>{c.status === "True" ? "yes" : c.status === "False" ? "no" : show(c.status)}{c.message && <span className="hint"> {c.message}</span>}</>])} />
-      )}
+      <Loaded load={view} what={`the limits a session on ${name} is held to`} retry={retry}>
+        {(v) => (
+          <Fold summary="The model, the reach and the limits, as the plane answers a member's app">
+            <MemberModelTable view={v} />
+            <LimitsTable limits={v.limits} team={v.team} />
+            <SwitchesTable view={v} />
+          </Fold>
+        )}
+      </Loaded>
 
       <Region>Pods</Region>
       {p.pods.length === 0 ? (
@@ -781,13 +1187,156 @@ function ProfileReading({ detail, granted }: { detail: ProfileDetail; granted: s
                     {pod.active_sessions} / {pod.capacity}
                   </td>
                   <td className="mono">{show(pod.version)}</td>
-                  <td className="mono">{show(pod.bundle_hash)}</td>
+                  <td className="mono" title="The hash of the toolkit the pod loaded">
+                    {show(pod.bundle_hash)}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
+    </div>
+  );
+}
+
+/** What it spent and how its pods were used. */
+function UsageTab({ f }: { f: Facts }): JSX.Element {
+  const { name, detail, notKept } = f;
+  const unpriced = unpricedWords(detail.budget?.unpriced);
+  return (
+    <>
+      <Region>Spend this month</Region>
+      <Fields rows={[["Monthly budget", notKept.has("budget") ? NOT_KEPT : tagged(<BudgetLine name={name} budget={detail.budget ?? undefined} />, detail.budget?.set_by && detail.budget.set_by !== name ? `from ${detail.budget.set_by}` : detail.budget?.budget_micros ? "set here" : "default")]]} />
+      {unpriced && (
+        <p className="note">
+          <Status kind={STATES.unpriced.kind} glyph={STATES.unpriced.glyph}>
+            {STATES.unpriced.word}
+          </Status>{" "}
+          {unpriced}
+        </p>
+      )}
+      <FleetUse name={name} />
+    </>
+  );
+}
+
+/** One line of a profile's history: when, what happened, and the change behind it. */
+interface HistoryRow {
+  key: string;
+  at: string;
+  what: ReactNode;
+  change: ReactNode;
+}
+
+/** An audit row's detail as diff lines, where it is a map of fields from and to; null where it is not. */
+function diffOf(detail: Record<string, unknown> | null): DiffLine[] | null {
+  if (!detail) return null;
+  const lines: DiffLine[] = [];
+  for (const [field, v] of Object.entries(detail)) {
+    if (field === "extended_by") continue;
+    if (!isPlain(v) || !("from" in v) || !("to" in v)) return null;
+    lines.push({ field, from: v["from"], to: v["to"] });
+  }
+  return lines.sort((a, b) => a.field.localeCompare(b.field));
+}
+
+/** Who did it, as the audit names them. */
+const whoWords = (row: AuditRow): string => row.actor_name ?? row.actor;
+
+/**
+ * The toolkit's versions, the profile's own changes and its grants, newest first, each with
+ * when, what and the change: a version's page, a change's diff, a grant's team.
+ */
+function HistoryTab({ f, channel }: { f: Facts; channel: string | null }): JSX.Element {
+  const { admin } = useConsole();
+  const { name } = f;
+  const [load, reload] = useLoad(
+    () =>
+      Promise.all([
+        channel ? admin.bundles(channel).catch(() => [] as BundleSummary[]) : Promise.resolve([] as BundleSummary[]),
+        admin.audit({ kind: "profile", subject_id: name, limit: 100 }),
+        admin.audit({ kind: "team", limit: 200 }),
+      ]),
+    [admin, name, channel],
+  );
+  return (
+    <>
+      <Region>History</Region>
+      <Loaded load={load} what={`${name}'s history`} retry={reload}>
+        {([versions, own, teams]) => {
+          const rows: HistoryRow[] = [];
+          for (const v of versions) {
+            const s = v.summary ?? {};
+            const counts = [count((s.agents ?? []).length, "agent"), count((s.skills ?? []).length, "skill"), count((s.mcp_servers ?? []).length, "server")].join(", ");
+            rows.push({
+              key: `toolkit-${v.version}`,
+              at: v.published_at ?? "",
+              what: (
+                <>
+                  Toolkit {v.channel} v{v.version} published by {show(v.published_by)}: {counts}
+                  {v.retired_at && <span className="hint"> · retired {when(v.retired_at)}</span>}
+                </>
+              ),
+              change: <a href={href({ page: "bundles", path: [v.channel, String(v.version)] })}>v{v.version}'s content</a>,
+            });
+          }
+          for (const r of own) {
+            const lines = diffOf(r.detail);
+            const refused = r.detail && r.detail["outcome"] === "refused";
+            rows.push({
+              key: `own-${r.occurred_at}-${r.action}`,
+              at: r.occurred_at,
+              what: refused ? `${whoWords(r)} was refused ${r.action}: ${show(r.detail?.["reason"])}` : r.action === "profile.delete" ? `${whoWords(r)} deleted it` : `${whoWords(r)} changed it${lines && lines.length ? `: ${lines.map((l) => l.field).join(", ")}` : ""}`,
+              change: lines && lines.length ? (
+                <Fold summary="Show the diff">
+                  <Diff title={`profile/${name}`} lines={lines} />
+                </Fold>
+              ) : r.detail && Object.keys(r.detail).length ? (
+                <Fold summary="Show the detail">
+                  <DetailList detail={r.detail} />
+                </Fold>
+              ) : (
+                "—"
+              ),
+            });
+          }
+          for (const r of teams) {
+            if ((r.action !== "team.grant" && r.action !== "team.revoke") || r.detail?.["profile"] !== name || !r.subject_id) continue;
+            rows.push({
+              key: `grant-${r.occurred_at}-${r.subject_id}`,
+              at: r.occurred_at,
+              what: `${r.action === "team.grant" ? "Granted to" : "Revoked from"} ${r.subject_id} by ${whoWords(r)}`,
+              change: <a href={href({ page: "teams", team: r.subject_id, tab: "access" })}>{r.subject_id}'s access</a>,
+            });
+          }
+          rows.sort((a, b) => b.at.localeCompare(a.at));
+          return rows.length === 0 ? (
+            <Empty title="Nothing recorded yet">The audit holds no change to {name}, no grant of it and no version on its channel.</Empty>
+          ) : (
+            <div className="scroll">
+              <table className="history">
+                <thead>
+                  <tr>
+                    <th>When</th>
+                    <th>What</th>
+                    <th>Change</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.key}>
+                      <td className="mono">{when(r.at)}</td>
+                      <td>{r.what}</td>
+                      <td>{r.change}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          );
+        }}
+      </Loaded>
     </>
   );
 }
@@ -824,13 +1373,6 @@ function WhereFrom({ name, effective }: { name: string; effective: EffectiveProf
           </tbody>
         </table>
       </div>
-      {effective.problems.length > 0 && (
-        <ul className="effects">
-          {effective.problems.map((w) => (
-            <li key={w}>{w}</li>
-          ))}
-        </ul>
-      )}
     </>
   );
 }
@@ -931,7 +1473,6 @@ const KIND_WORDS: Record<string, string> = { agents: "agent", skills: "skill", m
 function BundleInEffect({ name, bundle }: { name: string; bundle: EffectiveBundle }): JSX.Element {
   return (
     <>
-      <Region>The toolkit its pods load</Region>
       <p className="note">
         {bundle.composed
           ? `One toolkit, composed by the plane from ${bundle.layers.map((l) => (l.channel ? `${l.channel} (${l.profile}'s)` : `${l.profile}'s own servers`)).join(" and ")}: each agent, skill and server is added to the ones above it, and replaces one of the same name only where it says override: true. A publish to any of these channels reaches ${name}'s pods, and keeps the servers a profile wrote itself.`

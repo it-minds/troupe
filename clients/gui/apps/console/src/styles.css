@@ -2456,3 +2456,45 @@ pre.manifest {
 .profile-head .chain {
   margin: var(--space-3) 0 0;
 }
+
+/* The head's actions sit at the end of the state line. */
+.profile-head .head-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+/* An agent as a card: its name and mode in the head, its lines under, its ways in at the foot. */
+.agent-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+}
+.agent-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border: var(--bw-hairline) solid var(--border-hairline);
+  background: var(--bg-panel);
+}
+.agent-card.muted {
+  color: var(--text-muted);
+}
+.agent-card > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.agent-card > header .name {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.agent-card p {
+  margin: 0;
+}
+.agent-card .actions {
+  margin-top: var(--space-2);
+}

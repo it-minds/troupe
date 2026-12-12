@@ -26,7 +26,7 @@ describe("how a profile was used", () => {
   it("draws the last day, a point a minute, with what it comes to", async () => {
     const { calls, restore } = recordCalls();
     try {
-      await open("#/profiles/dev");
+      await open("#/profiles/dev/usage");
       await sees("How it was used");
       await sees("Sessions at once", use);
       await sees("a point a minute", use);
@@ -41,7 +41,7 @@ describe("how a profile was used", () => {
   });
 
   it("asks again for thirty days, each point half an hour", async () => {
-    await open("#/profiles/dev");
+    await open("#/profiles/dev/usage");
     await sees("a point a minute", use);
     (await seesButton("Last 30 days")).click();
     await sees("each point the most in 30 minutes", use);
@@ -60,7 +60,7 @@ describe("how a profile was used", () => {
       summary: { minutes: 0 },
       by_sessions: [],
     };
-    await open("#/profiles/dev");
+    await open("#/profiles/dev/usage");
     await sees("Nothing recorded in the last day");
     await sees("for 7 days");
 
