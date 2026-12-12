@@ -15,7 +15,8 @@ defmodule Troupe.Plane.Admin.Console do
 
   ## The console is the one at `/console`
 
-  The areas are the console's map (`clients/gui/apps/console/src/nav.ts`), in its five
+  The areas are the console's map (`clients/gui/apps/console/src/nav.ts`): the slot above
+  the groups, where a question asked across the whole map sits (Check access), and its five
   groups. The plane serves no page of its own under `/admin` any more: each address there
   goes to the console, so there is nothing else a method could be placed on.
 

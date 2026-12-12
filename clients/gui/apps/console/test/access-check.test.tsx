@@ -43,6 +43,8 @@ const columns = (): string[] => [...document.querySelectorAll<HTMLTableCellEleme
 const exceptions = (): HTMLLIElement[] => [...document.querySelectorAll<HTMLLIElement>("ul.exceptions li")];
 const rail = (): HTMLElement => document.querySelector<HTMLElement>("nav.rail")!;
 const answer = (): string => document.querySelector(".card.answer .answer-line")?.textContent ?? "";
+/** A row's verdicts, the chips' words without their glyphs. */
+const verdicts = (r: HTMLTableRowElement): string[] => [...r.querySelectorAll(".status.chip")].map((c) => (c.textContent ?? "").replace(/^[^\s]+\s/, "").trim());
 
 /** The fake's own answer, as the page is given it. */
 async function planeAnswer(filter: Record<string, unknown>, server: string, as_of = "last_turn"): Promise<AccessCheck> {
@@ -66,7 +68,7 @@ describe("Check access", () => {
     await sees("Release notes for 0.17", release);
     await sees("Alice", release);
     await sees("v2", release);
-    expect([...release.querySelectorAll(".chip.verdict")].map((c) => c.textContent)).toEqual(["asks first", "asks first"]);
+    expect(verdicts(release)).toEqual(["ask", "ask"]);
     // The server tabs: the harness's own first, then every server the sessions' toolkits carry, jira chosen.
     const tabs = [...document.querySelectorAll<HTMLButtonElement>('.server-tabs [role="tab"]')];
     expect(tabs.map((t) => t.textContent)).toEqual(["built-in tools", "jira", "wiki"]);
@@ -104,7 +106,7 @@ describe("Check access", () => {
     await sees("3 sessions; of jira's 2 tools, 0 allowed for every session, 2 ask a person first in at least one, 2 refused in at least one");
     const notes = row("s-4b81d004")!;
     await sees("sensitive", notes);
-    expect([...notes.querySelectorAll(".chip.verdict")].map((c) => c.textContent)).toEqual(["refused", "refused"]);
+    expect(verdicts(notes)).toEqual(["refused", "refused"]);
     await sees("Exceptions · 3");
     const kinds = exceptions().map((e) => e.querySelector(".chip")?.textContent);
     expect(kinds).toEqual(["Behind", "Sensitive", "Differs"]);

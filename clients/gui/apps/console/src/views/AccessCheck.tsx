@@ -25,6 +25,7 @@ type AccessException = Answer["exceptions"][number];
 import { useConsole, useLoad } from "../console";
 import { accessHref, href, parseAccess } from "../route";
 import type { AccessQuery } from "../route";
+import { VerdictChip } from "./access";
 import { Empty, Field, Loaded, Region, Status, count } from "./bits";
 
 /** The word for the harness's own tools where a server's name goes, as the plane spells it. */
@@ -62,12 +63,6 @@ export function serversOffered(channels: BundleChannel[], profiles: Array<{ name
   const mine = profiles === null ? channels : channels.filter((c) => followed.has(c.channel) || c.followers.some((f) => names.has(f)));
   const servers = [...new Set(mine.flatMap((c) => c.current?.summary?.mcp_servers ?? []))].sort();
   return [BUILT_IN, ...servers, ...(asked !== BUILT_IN && !servers.includes(asked) ? [asked] : [])];
-}
-
-/** A verdict as a chip: the plane's word, in the colour that says it a second time. */
-export function VerdictChip({ verdict }: { verdict: AccessCheckRow["verdicts"][number] }): JSX.Element {
-  const tone = verdict === "allowed" ? "allowed" : verdict === "ask" ? "queued" : "denied";
-  return <span className={`chip verdict ${tone}`}>{verdict === "ask" ? "asks first" : verdict}</span>;
 }
 
 const KIND_WORDS: Record<AccessException["kind"], { word: string; tone: string }> = {
