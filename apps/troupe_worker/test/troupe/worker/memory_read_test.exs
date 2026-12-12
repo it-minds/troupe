@@ -3,15 +3,17 @@ defmodule Troupe.Worker.MemoryReadTest do
   A pod's session asks the plane, as each turn begins, whether the memory it holds is in
   force (#55), over a real control link with a real plane at the other end. A
   save whose `session.memory` push never reached the pod is read at the next turn all the
-  same, and the plane keeps which version each turn ran under.
+  same, and the plane keeps which version each turn ran under. The same ask names the
+  configuration bundle the session's tree runs on (#1562), which the plane keeps on the
+  session's row as what its last turn ran with.
   """
 
   use Troupe.Worker.SessionCase, async: false
 
   alias Ecto.Adapters.SQL.Sandbox
   alias Troupe.LLM.Fake
+  alias Troupe.Plane.{Bundles, Fleet, Identity, Memory, Repo}
   alias Troupe.Plane.Control.{Connections, Listener}
-  alias Troupe.Plane.{Fleet, Identity, Memory, Repo}
   alias Troupe.Plane.Sessions, as: PlaneSessions
   alias Troupe.Worker.{MemoryRead, PlaneHelper}
   alias Troupe.Worker.Plane.{Commands, Link}
@@ -64,9 +66,14 @@ defmodule Troupe.Worker.MemoryReadTest do
     context
   end
 
-  test "a push lost between turns: the next turn reads the version the plane has in force", context do
+  test "a push lost between turns: the next turn reads the version the plane has in force, and names its bundle",
+       context do
     {:ok, ada} = Identity.upsert_user(%{subject: "ada@example.test", email: "ada@example.test"})
     {:ok, %{now: v1}} = Memory.put(:organisation, "Org: deploy on Tuesdays.", "root@example.test", 0)
+    # The channel's one version, which the session is pinned to; the pod has no bundle
+    # registry here, so the pin names a version and a hash and no directory, as a pod with
+    # none runs it.
+    {:ok, bundle} = Bundles.publish("stable", %{"agents" => ["build"]}, announce: false)
 
     {:ok, _} =
       PlaneSessions.create(%{
@@ -74,6 +81,8 @@ defmodule Troupe.Worker.MemoryReadTest do
         owner_id: ada.id,
         owner_subject: ada.subject,
         profile: "dev",
+        bundle_version: bundle.version,
+        bundle_channel: "stable",
         epoch: 1
       })
 
@@ -96,16 +105,27 @@ defmodule Troupe.Worker.MemoryReadTest do
       "epoch" => 1,
       "profile" => "dev",
       "channel" => "stable",
+      "bundle_version" => bundle.version,
+      "bundle_hash" => bundle.hash,
       "memory" => Memory.for_session(nil, "dev", ada)
     }
 
     assert {:ok, %{"activated" => true}} = Commands.handle("session.activate", push)
+    assert PlaneSessions.Toolkit.last_turn(PlaneSessions.get(context.session_id)) == nil
 
     Troupe.subscribe(context.session_id)
     Troupe.send_input(context.session_id, "go")
     await_turn(context.session_id)
     assert [%{"version" => 1, "hash" => hash}] = Memory.read_of(context.session_id).documents
     assert hash == v1.hash
+
+    # The turn named the bundle its tree runs on, and the plane kept it as what the turn
+    # ran with: the channel's one version, so current.
+    session_id = context.session_id
+    session = PlaneSessions.get(session_id)
+    assert %{version: 1, hash: bundle_hash, at: %DateTime{}} = PlaneSessions.Toolkit.last_turn(session)
+    assert bundle_hash == bundle.hash
+    assert %{^session_id => %{version: 1, standing: "current"}} = PlaneSessions.Toolkit.standing([session])
 
     # Version 2 is saved and never announced: the pod is not told.
     {:ok, %{now: v2}} = Memory.put(:organisation, "Org: deploy on Thursdays.", "root@example.test", 1)
