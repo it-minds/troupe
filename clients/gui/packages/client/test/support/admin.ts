@@ -18,7 +18,7 @@ import { older } from "./plane.js";
 import { FakeChannels, PLACEHOLDERS, PRESETS, preset, render, sample, templateProblem } from "./channels.js";
 import { FakeNews, newsAudited } from "./news.js";
 import { FakeFeedback } from "./feedback.js";
-import { monthStart } from "./profiles.js";
+import { HARNESS_TOOLS, monthStart } from "./profiles.js";
 import { PROVIDER_TYPES } from "./provider-types.js";
 import { MAX_DEPTH, WRITTEN_KEYS, composeBundle, empty as emptyResolved, fieldsOf, merge as mergeExtends, rowOf } from "./extends.js";
 import type { Resolved } from "./extends.js";
@@ -584,6 +584,23 @@ export interface FakeSession {
   github?: Record<string, unknown> | null;
   /** Every repository it holds, the one above first (troupe #1207); absent, the plane's answer has none. */
   repositories?: Array<{ owner: string; name: string; ref: string | null; path: string; github: Record<string, unknown> | null }>;
+  /** Its title, as an access check names it (troupe #1567); none where a test says nothing. */
+  title?: string | null;
+  /** The toolkit its last turn on a pod ran with, as its pod reported it (troupe #1562); none for a session with no turn. */
+  toolkit?: { version: number; hash: string; at: string } | null;
+}
+
+/** One session as an access check reads it: the toolkit it is judged on and why, before any tool is judged. */
+interface AccessReading {
+  session: FakeSession;
+  profile: FakeProfile;
+  channel: string;
+  current: FakeBundle | null;
+  bundle: FakeBundle | null;
+  as_of: "last_turn" | "now";
+  reason: string | null;
+  agent: string;
+  sensitive: boolean;
 }
 
 interface Setting {
@@ -967,6 +984,9 @@ interface FakeMcpTool {
 }
 
 const text = (t: string) => ({ content: [{ type: "text", text: t }] });
+
+/** The harness's own tools an agent asks about before calling, as the fake judges a built-in's default permission. */
+const ASKED_BUILT_INS = new Set(["shell", "write_file", "edit_file", "patch", "publish", "import", "web_fetch"]);
 
 export const FAKE_MCP_TOOLS: Record<string, FakeMcpTool[]> = {
   jira: [
@@ -3315,6 +3335,15 @@ export class FakeAdmin {
         };
       }
 
+      case "admin.access.check": {
+        if (!admin) return notAdmin;
+        const server = params["server"];
+        if (typeof server !== "string" || server === "") return refuse(INVALID_PARAMS, "invalid_params", { field: "server", reason: "server is one of the toolkit's MCP servers by name, or built_in", server });
+        const asOf = params["as_of"] ?? "last_turn";
+        if (asOf !== "last_turn" && asOf !== "now") return refuse(INVALID_PARAMS, "invalid_params", { field: "as_of", reason: "as_of is last_turn or now", as_of: asOf });
+        return { result: this.accessCheck(subject, this.filterOf(params), server, asOf) };
+      }
+
       default:
         return refuse(METHOD_NOT_FOUND, "method_not_found", { method });
     }
@@ -4063,6 +4092,152 @@ export class FakeAdmin {
     const b = this.current(channel);
     if (!b) return { channel, published: null, "adopted?": null };
     return { channel, published: b.version, ...this.adoption(p, b.hash) };
+  }
+
+  // -- access --------------------------------------------------------------------------
+
+  /**
+   * `admin.access.check`, as the plane composes it (troupe #1563): the sessions the filter
+   * names that this subject may see (active and asleep unless `all`), each read as of its last
+   * turn (the toolkit its row records, while that version is published) or now (the channel's
+   * current one), the reason where the last turn was asked and not given; the server's tools
+   * as the toolkits list them (the harness's own for `built_in`); and a verdict a tool, judged
+   * as the gate judges: a server not in the toolkit or a tool not in its list is refused, a
+   * sensitive session is refused what the profile's `sensitive.deny` names, else the server's
+   * permission asks or allows (`auto`) and a built-in asks where the harness's default does.
+   * The exceptions first, in the plane's words; a private session is in `unread`.
+   */
+  private accessCheck(subject: string, filter: Record<string, unknown>, server: string, asOf: "last_turn" | "now"): Record<string, unknown> {
+    let rows = this.sessionsFor(subject);
+    if (typeof filter["team"] === "string") rows = rows.filter((s) => s.team === filter["team"]);
+    if (typeof filter["profile"] === "string") rows = rows.filter((s) => s.profile === filter["profile"]);
+    if (typeof filter["owner"] === "string") rows = rows.filter((s) => s.owner === filter["owner"]);
+    if (Array.isArray(filter["session_ids"])) rows = rows.filter((s) => (filter["session_ids"] as unknown[]).includes(s.id));
+    rows = rows.filter((s) => filter["state"] === "all" || s.state === "active" || s.state === "dormant");
+    rows = [...rows].sort((a, b) => b.last_active_at.localeCompare(a.last_active_at)).slice(0, typeof filter["limit"] === "number" ? filter["limit"] : 200);
+
+    const unread: Array<{ session_id: string; reason: string }> = [];
+    const readings: AccessReading[] = [];
+    for (const s of rows) {
+      const profile = this.profiles.find((p) => p.name === s.profile);
+      if (s.visibility === "private") {
+        unread.push({ session_id: s.id, reason: "a private session runs on its owner's computer under their own configuration, which the plane does not read, so it has no access the plane can compose" });
+      } else if (!profile) {
+        unread.push({ session_id: s.id, reason: `the plane has no record of the profile ${s.profile}, so it cannot say what sessions on it get` });
+      } else {
+        readings.push(this.accessReading(s, profile, asOf));
+      }
+    }
+
+    const builtIn = server === "built_in";
+    const entry = (bundle: FakeBundle | null): Record<string, unknown> | null => ((bundle?.content["mcp_servers"] ?? []) as Array<Record<string, unknown>>).find((e) => e["name"] === server) ?? null;
+    const listOf = (e: Record<string, unknown>): string[] | null => (Array.isArray(e["tools"]) ? (e["tools"] as string[]) : null);
+    const tools = builtIn ? [...HARNESS_TOOLS] : [...new Set(readings.flatMap((r) => listOf(entry(r.bundle) ?? {}) ?? []))];
+    const listed = builtIn || readings.every((r) => entry(r.bundle) === null || listOf(entry(r.bundle)!) !== null);
+    const denied = (p: FakeProfile): string[] => {
+      const sensitive = (p.spec?.["sensitive"] ?? {}) as Record<string, unknown>;
+      return Array.isArray(sensitive["deny"]) ? (sensitive["deny"] as string[]) : [];
+    };
+    // Whether the profile refuses this tool once a session is sensitive: a built-in by name, an MCP tool by `mcp(server)` or `mcp(server.tool)`, a trailing `*` matching the rest.
+    const refusedOnce = (p: FakeProfile, tool: string): boolean =>
+      denied(p).some((rule) => {
+        if (builtIn) return rule === tool;
+        if (!rule.startsWith("mcp(") || !rule.endsWith(")")) return rule === "mcp";
+        const pattern = rule.slice(4, -1);
+        const text = pattern.includes(".") ? `${server}.${tool}` : server;
+        return pattern.endsWith("*") ? text.startsWith(pattern.slice(0, -1)) : text === pattern;
+      });
+    const judge = (r: { profile: FakeProfile; bundle: FakeBundle | null; sensitive: boolean }, tool: string): "allowed" | "ask" | "refused" => {
+      const e = builtIn ? null : entry(r.bundle);
+      if (!builtIn && e === null) return "refused";
+      if (e && listOf(e)?.includes(tool) === false) return "refused";
+      if (r.sensitive && refusedOnce(r.profile, tool)) return "refused";
+      if (builtIn) return ASKED_BUILT_INS.has(tool) ? "ask" : "allowed";
+      return e!["permission"] === "auto" ? "allowed" : "ask";
+    };
+    const standing = (r: AccessReading): Record<string, unknown> | null =>
+      r.bundle ? { version: r.bundle.version, hash: r.bundle.hash, standing: r.current ? (r.bundle.version < r.current.version ? "behind" : "current") : "unknown" } : null;
+    const matrix = readings.map((r) => ({
+      session_id: r.session.id,
+      title: r.session.title ?? null,
+      owner: r.session.owner,
+      ...this.ownerName(r.session.owner),
+      profile: r.profile.name,
+      agent: r.agent,
+      as_of: r.as_of,
+      reason: r.reason,
+      toolkit: standing(r),
+      sensitive: r.sensitive,
+      verdicts: tools.map((t) => judge(r, t)),
+    }));
+
+    const are = (n: number, noun: string) => (n === 1 ? `1 ${noun} is` : `${n} ${noun}s are`);
+    const versions = (vs: number[]) => [...new Set(vs)].sort((a, b) => a - b).map((v) => `v${v}`).join(", ");
+    const named = builtIn ? "the harness's built-in tools" : server;
+    const columns = tools.map((_, i) => matrix.map((row) => row.verdicts[i]!));
+    const answer =
+      tools.length === 0 && !builtIn
+        ? `${matrix.length} sessions; the toolkit does not list ${server}'s tools and no rule or agent names one, so there is no tool to judge: a test call from a pod (admin.mcp.call without a tool) lists them`
+        : `${matrix.length} sessions; of ${builtIn ? `the harness's ${tools.length} built-in tools` : `${server}'s ${tools.length} tools`}, ${columns.filter((c) => c.every((v) => v === "allowed")).length} allowed for every session, ${columns.filter((c) => c.includes("ask")).length} ask a person first in at least one, ${columns.filter((c) => c.includes("refused")).length} refused in at least one`;
+
+    const exceptions: Array<{ kind: string; text: string; session_ids: string[] }> = [];
+    const behind = readings.filter((r) => standing(r)?.["standing"] === "behind");
+    if (behind.length > 0) {
+      const ran = behind.some((r) => r.as_of === "last_turn") ? "last ran on" : "would wake on";
+      exceptions.push({
+        kind: "behind",
+        text: `${are(behind.length, "session")} ${ran} toolkit ${versions(behind.map((r) => r.bundle!.version))}, behind the current ${versions(behind.map((r) => r.current!.version))}; a pinned session moves at its next wake once its version is retired or its owner raises it`,
+        session_ids: behind.map((r) => r.session.id),
+      });
+    }
+    const sensitive = readings.filter((r) => r.sensitive);
+    if (sensitive.length > 0) {
+      const refused = [...new Set(sensitive.flatMap((r) => tools.filter((t) => refusedOnce(r.profile, t) && (builtIn || listOf(entry(r.bundle) ?? { tools: [] })?.includes(t)))))];
+      exceptions.push({
+        kind: "sensitive",
+        text: `${are(sensitive.length, "session")} sensitive; ${refused.length === 0 ? `no tool of ${named} is refused once a session is sensitive` : `${named}'s ${refused.join(", ")} refused for them`}`,
+        session_ids: sensitive.map((r) => r.session.id),
+      });
+    }
+    const differing = readings.flatMap((r, i) => {
+      const plain = tools.map((t) => judge({ profile: r.profile, bundle: r.current, sensitive: false }, t));
+      if (tools.length === 0 || plain.join() === matrix[i]!.verdicts.join()) return [];
+      const causes = [r.agent !== "build" ? `run as another agent (${r.agent})` : null, r.bundle && r.current && r.bundle.version !== r.current.version ? "on another toolkit version" : null, r.sensitive ? "sensitive" : null].filter((c): c is string => c !== null);
+      return [{ id: r.session.id, causes: causes.length ? causes : ["differ for a reason the trace shows"] }];
+    });
+    if (differing.length > 0) {
+      const counted = new Map<string, number>();
+      for (const cause of differing.flatMap((d) => d.causes)) counted.set(cause, (counted.get(cause) ?? 0) + 1);
+      const said = [...counted].sort(([a], [b]) => a.localeCompare(b)).map(([cause, n]) => `${n} ${cause}`).join(", ");
+      exceptions.push({
+        kind: "differs",
+        text: `${are(differing.length, "session")} answered differently from the profile's plain answer (its default agent on the current toolkit, no grant narrowing, not sensitive): ${said}`,
+        session_ids: differing.map((d) => d.id),
+      });
+    }
+
+    const profiles = [...new Map(readings.map((r) => [r.profile.name, r])).values()].map((r) => ({
+      name: r.profile.name,
+      generation: r.profile.gitops?.generation ?? 1,
+      updated_at: null,
+      channel: r.channel,
+      current_version: r.current?.version ?? null,
+      current_hash: r.current?.hash ?? null,
+    }));
+    return { server, as_of: asOf, tools, tools_listed: listed, answer, exceptions, sessions: matrix, unread, read: { at: new Date().toISOString(), profiles } };
+  }
+
+  /** The toolkit one session is judged on: as of its last turn where its row records one still published, else now, with why. */
+  private accessReading(s: FakeSession, profile: FakeProfile, asked: "last_turn" | "now"): AccessReading {
+    const channel = profile.channel ?? "stable";
+    const current = this.current(channel);
+    const reading: AccessReading = { session: s, profile, channel, current, bundle: current, as_of: "now", reason: null, agent: s.agent ?? "build", sensitive: Boolean(s.sensitive) };
+    if (asked === "now") return reading;
+    const record = s.toolkit ?? null;
+    if (!record) return { ...reading, reason: "the session has no recorded turn, so this is what it would get now" };
+    const was = this.bundleAt(channel, record.version);
+    if (!was) return { ...reading, reason: `toolkit v${record.version}, which the last turn ran with, is no longer on the plane, so this is what it would get now` };
+    return { ...reading, bundle: was, as_of: "last_turn" };
   }
 
   // -- triggers ------------------------------------------------------------------------
@@ -5128,7 +5303,14 @@ export function exampleAdmin(): FakeAdmin {
             message: "the namespace has no troupe-plane-ca yet: the operator has read no CA from /etc/troupe/plane-control-ca/ca.crt",
           },
         ],
-        spec: { egress: { fqdns: ["mcp.example.com"] }, configBundleChannel: "stable", personalTools: "forbid", agents: { deny: ["build", "implementer"] } },
+        spec: {
+          egress: { fqdns: ["mcp.example.com"] },
+          configBundleChannel: "stable",
+          personalTools: "forbid",
+          agents: { deny: ["build", "implementer"] },
+          // A sensitive session here is refused every jira tool and publishing (troupe #1567's check shows it).
+          sensitive: { markedBy: ["mcp(jira.get_issue)"], deny: ["mcp(jira)", "publish"], sharing: "allowed" },
+        },
       },
       {
         name: "heavy",
@@ -5159,12 +5341,17 @@ export function exampleAdmin(): FakeAdmin {
     ],
     sessions: [
       session("s-7f3a9c21", "alice@example.com", "core", "dev", {
+        title: "Release notes for 0.17",
         last_active_at: "2026-10-13T08:52:00Z",
         last_seq: 212,
+        // Its last turn ran on the current toolkit; the others' records are what an access check reads.
+        toolkit: { version: 2, hash: "sha256:5d1c0b7e", at: "2026-10-13T08:50:00Z" },
         // Offered a rerun at a publish, which its owner put off (troupe #1355).
         proposals: [{ id: "proposal-1", key: "artifact:art-weekly", at: "2026-10-12T09:14:00Z", mode: "direct", by: "rule", answer: "later", answered_at: "2026-10-12T09:20:00Z" }],
       }),
       session("s-7f3a9c22", "dan@example.com", "core", "dev", {
+        title: "Flaky test in the gadgets build",
+        toolkit: { version: 1, hash: "sha256:9b2f41aa", at: "2026-10-12T17:05:00Z" },
         state: "dormant",
         pinned: true,
         pinned_by: "dan@example.com",
@@ -5173,6 +5360,8 @@ export function exampleAdmin(): FakeAdmin {
         proposals: [{ id: "proposal-1", key: "artifact:art-deals", at: "2026-10-12T16:58:00Z", mode: "direct", by: "request", answer: null, answered_at: null }],
       }),
       session("s-7f3a9c23", "erin@example.com", "core", "ux", {
+        title: "Onboarding flow, second pass",
+        toolkit: { version: 2, hash: "sha256:5d1c0b7e", at: "2026-10-13T08:38:00Z" },
         last_active_at: "2026-10-13T08:40:00Z",
         workspace_bytes: 64_000_000,
         // Pushed its branch and opened no pull request yet.
@@ -5191,6 +5380,8 @@ export function exampleAdmin(): FakeAdmin {
         ],
       }),
       session("s-7f3a9c24", "svc:core/nightly", "core", "dev", {
+        title: "nightly-deps: issue 7",
+        toolkit: { version: 2, hash: "sha256:5d1c0b7e", at: "2026-10-13T03:02:00Z" },
         origin: "trigger",
         visibility: "team",
         last_active_at: "2026-10-13T03:05:00Z",
@@ -5203,12 +5394,35 @@ export function exampleAdmin(): FakeAdmin {
           stopped: { at: "2026-10-13T03:40:00Z", reason: "3 red CI rounds" },
         },
       }),
-      session("s-7f3a9c25", "dan@example.com", "core", "dev", { state: "dormant", parent: "s-7f3a9c22", last_active_at: "2026-10-11T15:00:00Z" }),
+      session("s-7f3a9c25", "dan@example.com", "core", "dev", {
+        title: "Flaky test, the other approach",
+        toolkit: { version: 1, hash: "sha256:9b2f41aa", at: "2026-10-11T14:58:00Z" },
+        state: "dormant",
+        parent: "s-7f3a9c22",
+        last_active_at: "2026-10-11T15:00:00Z",
+      }),
       session("s-7f3a9c26", "erin@example.com", "core", "dev", { state: "read_only", agent: "pr-reviewer", failed_reason: "agent_not_here", last_active_at: "2026-10-09T11:20:00Z", object_bytes: 9_800_000 }),
       session("s-7f3a9c27", "alice@example.com", "core", "ux", { state: "dormant", visibility: "private", last_active_at: "2026-10-10T09:45:00Z" }),
-      session("s-4b81d003", "bob@example.com", "design", "ux", { last_active_at: "2026-10-13T08:30:00Z", last_seq: 97 }),
-      session("s-4b81d004", "fay@example.com", "design", "ux", { state: "dormant", last_active_at: "2026-10-12T14:00:00Z" }),
-      session("s-4b81d005", "bob@example.com", "design", "ux", { state: "dormant", last_active_at: "2026-10-08T10:00:00Z" }),
+      session("s-4b81d003", "bob@example.com", "design", "ux", {
+        title: "Settings page, dark mode",
+        toolkit: { version: 2, hash: "sha256:5d1c0b7e", at: "2026-10-13T08:28:00Z" },
+        last_active_at: "2026-10-13T08:30:00Z",
+        last_seq: 97,
+      }),
+      // Sensitive since a jira read marked it (ux's markedBy rule): refused what ux's deny rule names.
+      session("s-4b81d004", "fay@example.com", "design", "ux", {
+        title: "Customer interview notes",
+        toolkit: { version: 2, hash: "sha256:5d1c0b7e", at: "2026-10-12T13:58:00Z" },
+        sensitive: { at: "2026-10-12T13:40:00Z", by: "mcp.jira.get_issue", how: "call" },
+        state: "dormant",
+        last_active_at: "2026-10-12T14:00:00Z",
+      }),
+      session("s-4b81d005", "bob@example.com", "design", "ux", {
+        title: "Icon set review",
+        toolkit: { version: 1, hash: "sha256:9b2f41aa", at: "2026-10-08T09:55:00Z" },
+        state: "dormant",
+        last_active_at: "2026-10-08T10:00:00Z",
+      }),
     ],
   });
   // Two versions of stable, the second current and on every pod; one of canary, which

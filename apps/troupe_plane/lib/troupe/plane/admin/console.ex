@@ -39,17 +39,23 @@ defmodule Troupe.Plane.Admin.Console do
   """
   @type placement :: {:area, atom()} | {:api_only, String.t()}
 
-  # The console's map, as `nav.ts` has it: what the plane holds, what is happening, what the
-  # product is, what it runs on, and who may do what.
+  # The console's map, as `nav.ts` has it: above the groups, a question asked across the whole
+  # map (which tools can these sessions reach); then what the plane holds, what is happening,
+  # what the product is, what it runs on, and who may do what.
+  @top ~w(access)a
   @oversee ~w(artifacts memory)a
   @watch ~w(overview sessions connections runs feedback)a
   @configure ~w(profiles bundles triggers integrations)a
   @operate ~w(pods hosts budgets)a
   @govern ~w(teams identity signin policy clients organisation news audit)a
 
-  @doc "Every area of the console's map, in the order the map shows them."
+  @doc "Every area of the console's map, in the order the map shows them: the top slot's, then the groups'."
   @spec areas() :: [atom()]
-  def areas, do: @oversee ++ @watch ++ @configure ++ @operate ++ @govern
+  def areas, do: @top ++ Enum.flat_map(groups(), &elem(&1, 1))
+
+  @doc "The areas above the groups, as the map shows them before any group."
+  @spec top() :: [atom()]
+  def top, do: @top
 
   @doc "The five groups, as the map heads them."
   @spec groups() :: [{String.t(), [atom()]}]
@@ -77,10 +83,8 @@ defmodule Troupe.Plane.Admin.Console do
     session_erase_preview: {:area, :sessions},
     sessions_agent_set: {:area, :sessions},
     sessions_agent_move: {:area, :sessions},
-    # One session's tools with the layer that decided each, and the matrix of many against
-    # one server: the session sheet and the access check, both on Sessions.
+    # One session's tools with the layer that decided each: the session sheet, on Sessions.
     session_access: {:area, :sessions},
-    access_check: {:area, :sessions},
     connections: {:area, :connections},
     runs_list: {:area, :runs},
     run_review: {:area, :runs},
@@ -89,6 +93,10 @@ defmodule Troupe.Plane.Admin.Console do
     feedback_get: {:area, :feedback},
     feedback_mark: {:area, :feedback},
     feedback_raised: {:area, :feedback},
+
+    # -- Check access, above the groups ----------------------------------------
+    # The matrix of many sessions against one server, with the exceptions first.
+    access_check: {:area, :access},
 
     # -- Configure -----------------------------------------------------------
     profiles_list: {:area, :profiles},

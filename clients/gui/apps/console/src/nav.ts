@@ -95,7 +95,22 @@ export const NAV: Group[] = [
   },
 ];
 
-export const AREAS: Area[] = NAV.flatMap((g) => g.areas);
+/**
+ * Above the groups: a question asked across the whole map rather than a place in it. Check
+ * access answers which tools a set of sessions can reach, against one server, as the plane
+ * composes it (`admin.access.check`); a team admin's answer is their teams' sessions. The
+ * plane's map has the same slot (`Troupe.Plane.Admin.Console.top/0`).
+ */
+export const TOP: Area[] = [
+  {
+    id: "access",
+    label: "Check access",
+    teamAdmin: true,
+    about: "Which tools can these sessions reach? Pick the sessions and a server: the answer is what each session got at its last turn, with the exceptions first.",
+  },
+];
+
+export const AREAS: Area[] = [...TOP, ...NAV.flatMap((g) => g.areas)];
 
 export function area(id: string): Area | null {
   return AREAS.find((a) => a.id === id) ?? null;
@@ -108,6 +123,11 @@ export function groupOf(id: string): string {
 function shown(role: Role, a: Area): boolean {
   if (role === "platform_admin") return true;
   return role === "team_admin" ? a.teamAdmin : a.member === true;
+}
+
+/** The areas above the groups this role is shown: Check access for an administrator, none for a member. */
+export function topFor(role: Role): Area[] {
+  return TOP.filter((a) => shown(role, a));
 }
 
 /** The groups and areas this role is shown: every one for a platform admin, fewer for a team admin, a member's own four for a member. */

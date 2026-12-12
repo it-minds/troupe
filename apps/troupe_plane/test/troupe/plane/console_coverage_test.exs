@@ -89,7 +89,7 @@ defmodule Troupe.Plane.ConsoleCoverageTest do
 
       assert off_map == [], Enum.join(off_map, "\n")
 
-      assert Console.areas() == Enum.flat_map(Console.groups(), &elem(&1, 1))
+      assert Console.areas() == Console.top() ++ Enum.flat_map(Console.groups(), &elem(&1, 1))
       assert Console.areas() == Enum.uniq(Console.areas())
     end
 
