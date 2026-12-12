@@ -92,7 +92,7 @@ export function Pods(): JSX.Element {
       <Loaded load={load} what="the profiles' pods" retry={reload}>
         {(profiles) =>
           profiles.length === 0 ? (
-            <Empty title="No profile yet">A profile is made under Configure → Profiles.</Empty>
+            <Empty title="No profile yet">A profile is made under Set up → Profiles.</Empty>
           ) : (
             <>
               {profiles.map((p) => (

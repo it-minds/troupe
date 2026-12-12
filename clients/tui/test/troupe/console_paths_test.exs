@@ -101,7 +101,7 @@ defmodule Troupe.ConsolePathsTest do
 
     for {file, s} <- said do
       places =
-        for [_whole, group, rest] <- Regex.scan(~r/([A-Z][\w-]*) → ([A-Z][\w' -]*)/u, s) do
+        for [_whole, group, rest] <- Regex.scan(@path, s) do
           areas = Map.get(groups, group)
 
           assert areas && area_of(areas, rest),
@@ -135,20 +135,24 @@ defmodule Troupe.ConsolePathsTest do
   defp word_goes_on?(rest, area),
     do: String.slice(rest, String.length(area), 1) =~ ~r/^[\w]$/u
 
-  # The map's groups and their areas' labels, read from the file as it is written.
+  # The map's groups and their areas' labels, read from the file as it is written; a group's
+  # label may be two words (`Look up`, `Set up`).
   defp nav do
     text = File.read!(@nav)
 
-    for [_whole, group, areas] <- Regex.scan(~r/label: "(\w+)",\s*areas: \[(.*?)\]/s, text),
+    for [_whole, group, areas] <- Regex.scan(~r/label: "([^"]+)",\s*areas: \[(.*?)\]/s, text),
         into: %{} do
       {group, for([_whole, label] <- Regex.scan(~r/label: "([^"]+)"/, areas), do: label)}
     end
   end
 
   # A group, or the first word of an area's label: what marks an arrow as the console's.
+  # The first word of each group and of each area: a sentence is read as naming a console
+  # place when it starts with one of them, so a two-word group (`Look up`) counts by its first.
   defp vocabulary(groups) do
-    areas = groups |> Map.values() |> List.flatten() |> Enum.map(&(&1 |> String.split(" ") |> hd()))
-    MapSet.new(Map.keys(groups) ++ areas)
+    first = &(&1 |> String.split(" ") |> hd())
+    areas = groups |> Map.values() |> List.flatten() |> Enum.map(first)
+    MapSet.new(Enum.map(Map.keys(groups), first) ++ areas)
   end
 
   defp sources do

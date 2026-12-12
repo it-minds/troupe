@@ -40,7 +40,7 @@ async function overview(): Promise<void> {
   await signedInAs(fake, PEOPLE.alice);
   visit("#/overview");
   unmount = render(<App />).unmount;
-  await waitFor(() => says("Fleet · per profile"), "the overview");
+  await waitFor(() => says("The fleet in one table"), "the overview");
 }
 
 describe("Ask the plane", () => {
@@ -80,7 +80,7 @@ describe("Ask the plane", () => {
     switchOn("assistant", "assistant_usage_analysis");
     await signedInAs(fake, PEOPLE.bob);
     unmount = render(<App />).unmount;
-    await waitFor(() => says("Spend · per team"), "the overview, as the design team's admin");
+    await waitFor(() => says("The fleet in one table"), "the overview, as the design team's admin");
     expect(card()).toBeNull();
   });
 });

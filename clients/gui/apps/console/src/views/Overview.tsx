@@ -245,7 +245,7 @@ export function Overview(): JSX.Element {
               {overview.profiles.length === 0 ? (
                 <Empty title="No profile you can see">A platform admin makes a profile, and grants it to a team.</Empty>
               ) : (
-                <Fleet profiles={overview.profiles} channels={channels} teams={teams} platform={platform} />
+                <Fleet profiles={overview.profiles} channels={channels} teams={teams} />
               )}
 
               <Region>What changed</Region>
@@ -353,7 +353,7 @@ function CauseRow({ cause }: { cause: Cause }): JSX.Element {
 }
 
 /** The fleet, a row per profile: profile, toolkit and whether the pods have it, pods, sessions, teams. */
-function Fleet({ profiles, channels, teams, platform }: { profiles: AdminProfile[]; channels: BundleChannel[] | null; teams: AdminTeam[] | null; platform: boolean }): JSX.Element {
+function Fleet({ profiles, channels, teams }: { profiles: AdminProfile[]; channels: BundleChannel[] | null; teams: AdminTeam[] | null }): JSX.Element {
   const granted = new Map<string, string[]>();
   for (const t of teams ?? []) for (const g of t.grants) granted.set(g.profile, [...(granted.get(g.profile) ?? []), t.name]);
   return (
@@ -379,7 +379,9 @@ function Fleet({ profiles, channels, teams, platform }: { profiles: AdminProfile
             const names = granted.get(p.name) ?? [];
             return (
               <tr key={p.name}>
-                <td>{platform ? <a href={href({ page: "profiles", path: [p.name] })}>{p.name}</a> : p.name}</td>
+                <td>
+                  <a href={href({ page: "profiles", path: [p.name] })}>{p.name}</a>
+                </td>
                 <td>
                   {channel ? (
                     <>

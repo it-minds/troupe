@@ -192,7 +192,7 @@ defmodule Troupe.Agent.LocalTest do
 
       assert Local.not_editable(bundle) ==
                "build comes from the profile's bundle: an administrator changes it on the " <>
-                 "console's Configure → Configuration bundles; ask one if you are not"
+                 "console's Set up → Toolkits; ask one if you are not"
     end
 
     test "on the platform every agent is the bundle's, said without an operator's words" do

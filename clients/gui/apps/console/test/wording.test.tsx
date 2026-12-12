@@ -81,8 +81,8 @@ describe("units and limits", () => {
 
   it("puts the unit on the Overview's spend", async () => {
     await open("#/overview");
-    const metric = () => [...document.querySelectorAll<HTMLElement>(".metric")].find((m) => says("Spent", m)) ?? null;
-    await sees("$473.50", metric);
+    const tile = () => [...document.querySelectorAll<HTMLElement>(".tile")].find((m) => says("Spent this month", m)) ?? null;
+    await sees("$473.50", tile);
   });
 });
 

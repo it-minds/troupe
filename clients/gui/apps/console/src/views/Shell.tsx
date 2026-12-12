@@ -167,7 +167,7 @@ export function Shell(): JSX.Element {
           <input
             type="search"
             className="find"
-            aria-label="Find a page"
+            aria-label="Find a page by its name or what it holds"
             placeholder="Find a page"
             value={query}
             onChange={(e) => setQuery(e.target.value)}

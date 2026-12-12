@@ -688,7 +688,7 @@ a.provenance {
   flex: 0 0 var(--rail-width);
   display: flex;
   flex-direction: column;
-  padding: var(--space-4) 0 var(--space-3);
+  padding: var(--space-3) 0 var(--space-2);
   background: var(--bg-panel);
   border-right: var(--bw-hairline) solid var(--border-hairline);
   position: sticky;
@@ -741,11 +741,11 @@ a.provenance {
 .rail .group a,
 .rail .top-slot a:not(.ask) {
   display: block;
-  padding: 3px var(--space-5) 3px calc(var(--space-5) - var(--bw-marker));
+  padding: 2px var(--space-5) 2px calc(var(--space-5) - var(--bw-marker));
   border-left: var(--bw-marker) solid transparent;
   font: var(--t-ui);
-  font-size: 13.5px;
-  line-height: 1.3;
+  font-size: 13px;
+  line-height: 1.25;
   color: var(--text-secondary);
 }
 .rail .group a:hover,
@@ -771,11 +771,11 @@ a.provenance {
 
 .rail .who {
   margin-top: auto;
-  padding: var(--space-3) var(--space-5) 0;
+  padding: var(--space-2) var(--space-5) 0;
   border-top: var(--bw-hairline) solid var(--border-hairline);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0;
 }
 .rail .who .person {
   font: var(--t-name);
@@ -1041,36 +1041,8 @@ button.danger {
   margin-bottom: var(--space-4);
 }
 
-/* -- overview -------------------------------------------------------------- */
+/* -- overview: what needs attention, one row per cause ---------------------- */
 
-.metrics {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  border: var(--bw-hairline) solid var(--border-hairline);
-  margin-bottom: var(--space-4);
-}
-.metric {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-4);
-  border-right: var(--bw-hairline) solid var(--border-hairline);
-}
-.metric .label {
-  font: var(--t-micro);
-  letter-spacing: var(--tracking-micro);
-  text-transform: uppercase;
-  color: var(--text-label);
-}
-.metric .value {
-  font: var(--t-title);
-  color: var(--text-primary);
-  font-variant-numeric: tabular-nums;
-}
-.metric .context {
-  font: var(--t-ui-small);
-  color: var(--text-secondary);
-}
 ul.attention {
   margin: 0;
   padding: 0;
@@ -2867,6 +2839,14 @@ table.access-grid .who-line .sensitive {
 
 /* -- the overview (troupe #1570): what needs you grouped by cause, the fleet in one table -- */
 
+/* Four tiles in one row at a desktop's width, two on a narrower one. */
+.overview .tiles {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+/* A cause's label carries its count (`Memory proposals · 2`), so the column is wider than a state word's. */
+.overview ul.attention li {
+  grid-template-columns: 200px minmax(0, 1fr) auto;
+}
 /* The causes, with Ask the plane as a panel beside them where the plane's model may be asked. */
 .attention-row {
   display: grid;
@@ -2903,12 +2883,15 @@ ul.changes {
 }
 ul.changes li {
   display: grid;
-  grid-template-columns: 150px minmax(0, 1fr) auto;
+  grid-template-columns: max-content minmax(0, 1fr) auto;
   align-items: baseline;
   gap: var(--space-4);
   padding: var(--space-2) var(--space-4);
   border-bottom: var(--bw-hairline) solid var(--border-hairline);
   font: var(--t-ui-small);
+}
+ul.changes li > :first-child {
+  white-space: nowrap;
 }
 ul.changes li:last-child {
   border-bottom: 0;
@@ -2920,6 +2903,9 @@ ul.changes li:last-child {
   margin: var(--space-3) 0 var(--space-4);
 }
 @media (max-width: 1120px) {
+  .overview .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .attention-row.with-ask {
     grid-template-columns: minmax(0, 1fr);
   }
