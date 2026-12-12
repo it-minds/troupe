@@ -55,3 +55,49 @@ export function useRoute(fallback: Route): Route {
   }, [fallback]);
   return route;
 }
+
+// -- the access check's address --------------------------------------------------------
+
+/**
+ * Which sessions an access check is of: everyone's, a team's, a profile's, a person's (by
+ * subject) or a pasted list of ids; which of their states; as of each one's last turn or
+ * now; and the server, `built_in` for the harness's own tools.
+ */
+export interface AccessQuery {
+  by: "everyone" | "team" | "profile" | "owner" | "ids";
+  /** The team, profile or subject; the ids joined by a comma; empty for everyone. */
+  value: string;
+  state: "active_asleep" | "all";
+  asOf: "last_turn" | "now";
+  server: string;
+}
+
+export const ACCESS_DEFAULT: AccessQuery = { by: "everyone", value: "", state: "active_asleep", asOf: "last_turn", server: "built_in" };
+
+/**
+ * The check's address, as pairs within the area (`#/access/team/core/server/jira/as_of/now`),
+ * so a copied link asks the same question: only what differs from the default is written.
+ */
+export function accessHref(query: AccessQuery): string {
+  const path: string[] = [];
+  if (query.by !== "everyone" && query.value) path.push(query.by, query.value);
+  if (query.state !== ACCESS_DEFAULT.state) path.push("state", query.state);
+  if (query.asOf !== ACCESS_DEFAULT.asOf) path.push("as_of", query.asOf);
+  if (query.server !== ACCESS_DEFAULT.server) path.push("server", query.server);
+  return href({ page: "access", path });
+}
+
+/** The question an address asks, the default for a pair it leaves out or misspells. */
+export function parseAccess(path: string[]): AccessQuery {
+  const query: AccessQuery = { ...ACCESS_DEFAULT };
+  for (let i = 0; i + 1 < path.length; i += 2) {
+    const [key, value] = [path[i]!, path[i + 1]!];
+    if (key === "team" || key === "profile" || key === "owner" || key === "ids") {
+      query.by = key;
+      query.value = value;
+    } else if (key === "state" && (value === "active_asleep" || value === "all")) query.state = value;
+    else if (key === "as_of" && (value === "last_turn" || value === "now")) query.asOf = value;
+    else if (key === "server" && value) query.server = value;
+  }
+  return query;
+}

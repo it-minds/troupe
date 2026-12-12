@@ -2517,6 +2517,111 @@ pre.manifest {
   margin-top: var(--space-2);
 }
 
+/* -- Check access ------------------------------------------------------------- */
+
+/* Above the map's groups: a question asked across the whole console, drawn as the primary
+   action is, so it is found before the groups are read. */
+.rail .top-slot {
+  padding: 0 var(--space-5) var(--space-3);
+}
+.rail .top-slot a {
+  display: block;
+  padding: 8px var(--space-3);
+  text-align: center;
+  font: var(--t-ui);
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text-inverse);
+  background: var(--accent);
+  border: var(--bw-hairline) solid var(--accent);
+}
+.rail .top-slot a:hover {
+  text-decoration: none;
+  background: var(--link-hover);
+  border-color: var(--link-hover);
+}
+.rail .top-slot a[aria-current="page"] {
+  box-shadow: 4px 4px 0 var(--bg-shadow);
+}
+.access-check .toolbar.filters textarea {
+  min-width: 320px;
+}
+/* The servers, chosen as a profile's periods are: the one asked is filled and stands on the shadow. */
+.server-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+.server-tabs button.chip {
+  min-height: 32px;
+}
+.server-tabs button.chip[aria-selected="false"],
+.server-tabs button.chip[aria-selected="false"]:hover {
+  background: none;
+}
+.server-tabs button.chip[aria-selected="true"] {
+  color: var(--text-inverse);
+  background: var(--text-body);
+  border-color: transparent;
+  box-shadow: 3px 3px 0 var(--bg-shadow);
+}
+.card.answer {
+  margin-bottom: var(--space-4);
+}
+.card.answer .answer-line {
+  margin: var(--space-2) 0 0;
+  max-width: var(--measure-reading);
+  font: var(--t-ui);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+/* An exception: its kind, its sentence, and the way to the sessions it names. */
+ul.exceptions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+}
+ul.exceptions li {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: baseline;
+  padding: var(--space-2) var(--space-3);
+  border: var(--bw-hairline) solid var(--queued-bd);
+  background: var(--queued-bg);
+}
+ul.exceptions li .chip {
+  justify-self: start;
+}
+table.access-grid tr.clickable {
+  cursor: pointer;
+}
+table.access-grid .session-title {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+table.access-grid .who-line .sensitive {
+  color: var(--denied-fg);
+}
+.actions.evidence {
+  align-items: center;
+  border-top: var(--bw-hairline) solid var(--border-hairline);
+  padding-top: var(--space-4);
+}
+.actions.evidence .hint {
+  flex: 1 1 320px;
+}
+@media (max-width: 760px) {
+  ul.exceptions li {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* -- the profile page, layered (troupe #1568): tiles, folds, the sheet, the legend ------- */
 
 /* The answer tiles: a grid of hairlined cells, three to a row at the page's width. */
