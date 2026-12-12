@@ -6,10 +6,15 @@
 // (stable where a profile names none), each with its current version, when it was
 // published and which profiles follow it (`admin.bundle.channels`). On a gitops plane a
 // channel a ConfigBundle resource holds is marked held, and one whose resource the plane
-// refused before it ever published is marked refused. A version reads whole: its agents, skills and
-// MCP servers, the Secret each server's credential needs, what changed from the version
-// before it, and which profiles use it, with the pods that report it and those still
-// behind.
+// refused before it ever published is marked refused. A channel's page shows what it holds
+// now, first (troupe #1569): who follows it and how far its pods have the current version,
+// then the agents as cards (each opening a sheet with its prompt, `BundleAgent.tsx`), the
+// MCP servers as cards with each tool a chip and what the server offers beyond the list
+// once a pod has asked it, the skills as a table with a missing description shown as a
+// problem, and the versions folded below, each with what it changed. A version's own page
+// still reads whole: its agents, skills and MCP servers, the Secret each server's credential
+// needs, what changed from the version before it, and which profiles use it, with the pods
+// that report it and those still behind.
 //
 // Publishing builds the document as the plane takes it: its agents in a builder (#594), each
 // a form over the definition the daemon reads, checked by the plane with the daemon's own
@@ -30,13 +35,17 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { JSX } from "react";
-import { agentTemplate, bundleErrors, parseAgent, withBody, withFields } from "@troupe/client";
-import type { AgentFinding, BundleChannel, BundleDetail, BundlePreview, BundleSummary, ChannelGitops } from "@troupe/client";
+import { accessWords, agentTemplate, bundleErrors, parseAgent, ruleParts, withBody, withFields } from "@troupe/client";
+import type { AgentFinding, BundleChannel, BundleDetail, BundlePreview, BundleSummary, ChannelGitops, McpCallTool, ProfileAgents } from "@troupe/client";
 import { go, href } from "../route";
 import { TOOLKIT_ABOUT } from "../nav";
 import { describeError, recorded, show, useConsole, useLoad } from "../console";
 import { AuditNote, Diff, Empty, Field, Fields, GitopsProblem, Loaded, Locked, Preview, Region, Status, count, linesOf, useChange, when } from "./bits";
-import type { Done } from "./bits";
+import type { DiffLine, Done } from "./bits";
+import { AgentSheet, BuiltinSheet, agentMeta, agentViews } from "./BundleAgent";
+import type { AgentView } from "./BundleAgent";
+import { Fold } from "./layered";
+import { rulesIn } from "./RuleLists";
 
 /** A channel's word on the list where a repository names it: held, or a resource the plane refused that holds nothing. */
 function HeldMark({ gitops }: { gitops: ChannelGitops | null }): JSX.Element {
@@ -126,14 +135,16 @@ export function Bundles(): JSX.Element {
           );
         }}
       </Loaded>
+      <Region>Another channel</Region>
       <form
         className="edit"
+        aria-label="Another channel"
         onSubmit={(e) => {
           e.preventDefault();
           if (other.trim()) go({ page: "bundles", path: [other.trim()] });
         }}
       >
-        <Field label="Another channel" hint="A channel no profile follows yet, by its name: to read it, or to publish its first version.">
+        <Field label="Channel" hint="A channel no profile follows yet, by its name: to read it, or to publish its first version.">
           {(p) => <input {...p} value={other} onChange={(e) => setOther(e.target.value)} autoComplete="off" spellCheck={false} />}
         </Field>
         <div className="actions">
@@ -148,42 +159,128 @@ export function Bundles(): JSX.Element {
 
 // -- a channel ---------------------------------------------------------------------------
 
+/** What a channel's page reads: its versions, the profiles that follow it, the plane's word on it, the current version whole, and what the plane resolved for the followers. */
+interface ChannelRead {
+  versions: BundleSummary[];
+  following: string[];
+  listed: BundleChannel | null;
+  /** The current version, read whole; null where nothing is published. */
+  bundle: BundleDetail | null;
+  /** `admin.profile.agents` for each follower a platform admin may read. */
+  answers: ProfileAgents[];
+  /** Each follower's spec, for the rules it puts on a server's tools. */
+  specs: Array<{ profile: string; spec: Record<string, unknown> }>;
+}
+
+/** How many pods the followers have, and how many report the current version, from the version's adoption. */
+function podsOn(bundle: BundleDetail): { on: number; total: number } {
+  return bundle.adoption.reduce<{ on: number; total: number }>((acc, a) => ({ on: acc.on + (a.current ?? []).length, total: acc.total + (a.pods ?? 0) }), { on: 0, total: 0 });
+}
+
 /**
- * A channel, and its next version. Opened from a profile's page on one of its agents (or on
- * a copy of one Troupe ships), the editor opens at once on the current version's document,
- * with that agent in the builder.
+ * A channel: what it holds now, first. The sentence, who follows it and how far its pods
+ * have the current version; then the agents as cards, each opening a sheet with its prompt,
+ * the MCP servers as cards with each tool a chip, the skills as a table, and the versions
+ * folded below with what each changed. Opened from a profile's page on one of its agents
+ * (or on a copy of one Troupe ships), the sheet opens at once on that agent, and the
+ * builder from the sheet.
  */
 export function Channel({ channel, opening = null }: { channel: string; opening?: Opening | null }): JSX.Element {
   const { admin, role } = useConsole();
   const platform = role === "platform_admin";
-  const [load, reload] = useLoad(() => Promise.all([admin.bundles(channel), admin.profiles(), channelOf(admin, channel)]), [admin, channel]);
+  const [load, reload] = useLoad(async (): Promise<ChannelRead> => {
+    const [versions, profiles, listed] = await Promise.all([admin.bundles(channel), admin.profiles(), channelOf(admin, channel)]);
+    const current = currentOf(versions);
+    const following = profiles.filter((p) => (p.channel ?? "stable") === channel).map((p) => p.name);
+    // What the plane resolved for the profiles that follow it, a platform admin's reads: an
+    // answer the plane refuses is left out, and the page reads the document alone.
+    const [bundle, read] = await Promise.all([
+      current ? admin.bundle(channel, current.version) : Promise.resolve(null),
+      platform ? Promise.all(following.map((p) => Promise.all([admin.profileAgents(p).catch(() => null), admin.profile(p).catch(() => null)]))) : Promise.resolve([]),
+    ]);
+    return {
+      versions,
+      following,
+      listed,
+      bundle,
+      answers: read.flatMap(([agents]) => (agents ? [agents] : [])),
+      specs: read.flatMap(([, detail]) => (detail?.spec ? [{ profile: detail.profile.name, spec: detail.spec }] : [])),
+    };
+  }, [admin, channel, platform]);
   const [publishing, setPublishing] = useState<Record<string, unknown> | null>(null);
   const [opened, setOpened] = useState<Opening | null>(null);
-  const [openError, setOpenError] = useState<unknown>(null);
+  const [sheet, setSheet] = useState<Opening | null>(opening);
   const { done, apply } = useChange(reload);
 
-  useEffect(() => {
-    if (!opening || !platform || (opened?.kind === opening.kind && opened.name === opening.name) || load.state !== "ready" || load.data[2]?.gitops?.locked) return;
-    setOpened(opening);
-    const current = currentOf(load.data[0]);
-    if (!current) setPublishing(BLANK);
-    else admin.bundle(channel, current.version).then((b) => setPublishing(b.content), setOpenError);
-  }, [opening, platform, opened, load, admin, channel]);
+  // The sheet opened by the address closes to the channel's own address, which draws the page again without it.
+  const closeSheet = (): void => {
+    if (opening && sheet?.kind === opening.kind && sheet.name === opening.name) go({ page: "bundles", path: [channel] });
+    else setSheet(null);
+  };
+  const openEditor = (content: Record<string, unknown>, on: Opening): void => {
+    setOpened(on);
+    setPublishing(content);
+    setSheet(null);
+  };
 
   return (
-    <div className="page">
-      <p className="team-meta">
-        <a href={href({ page: "bundles" })}>All channels</a>
-      </p>
+    <div className="page toolkit-page">
       {done && <AuditNote action={done.action} subject={done.subject} detail={done.detail} />}
       <Loaded load={load} what={`the ${channel} channel`} retry={reload}>
-        {([versions, profiles, listed]) => {
+        {({ versions, following, listed, bundle, answers, specs }) => {
           const current = currentOf(versions);
-          const following = profiles.filter((p) => (p.channel ?? "stable") === channel);
           const gitops = listed?.gitops ?? null;
           const held = gitops?.locked === true;
+          const agents = bundle ? agentViews(bundle, answers) : [];
+          const pods = bundle ? podsOn(bundle) : null;
+          const commit = held && gitops.revision ? gitops.revision : null;
           return (
             <>
+              <p className="team-meta">
+                <a href={href({ page: "bundles" })}>All channels</a>
+                {current && (
+                  <span className="status chip running" title={`Hash ${current.hash}`}>
+                    <span aria-hidden="true">●</span> v{current.version} · current
+                  </span>
+                )}
+              </p>
+              <p className="lead">{TOOLKIT_ABOUT}</p>
+              <p className="note toolkit-state">
+                {current ? (
+                  <>
+                    Followed by{" "}
+                    {following.length === 0
+                      ? "no profile"
+                      : following.map((p, i) => (
+                          <span key={p}>
+                            {i > 0 && ", "}
+                            {platform ? <a href={href({ page: "profiles", path: [p] })}>{p}</a> : p}
+                          </span>
+                        ))}
+                    {pods && (
+                      <>
+                        {" "}
+                        · {pods.on} of {count(pods.total, "pod")} on v{current.version}
+                      </>
+                    )}{" "}
+                    · published {when(current.published_at)}
+                    {commit ? (
+                      <>
+                        {" "}
+                        from commit{" "}
+                        <span className="mono" title={`Revision ${commit}, as the resource says`}>
+                          {commit.slice(0, 8)}
+                        </span>
+                      </>
+                    ) : (
+                      <> by {show(current.published_by)}</>
+                    )}
+                    .
+                  </>
+                ) : (
+                  <>Nothing is published on it yet{following.length ? `: ${following.join(", ")} follow it and get no toolkit` : ""}.</>
+                )}
+              </p>
               {held ? (
                 <Locked
                   source={gitops.source}
@@ -204,71 +301,101 @@ export function Channel({ channel, opening = null }: { channel: string; opening?
               ) : (
                 gitops && <GitopsProblem gitops={gitops} />
               )}
-              <Fields
-                rows={[
-                  ["Current", current ? <a href={href({ page: "bundles", path: [channel, String(current.version)] })}>v{current.version}</a> : "nothing published"],
-                  ["It carries", current ? carries(current.summary) : "—"],
-                  ["Versions", String(versions.length)],
-                  ["Profiles that follow it", following.length ? following.map((p) => p.name).join(", ") : "none"],
-                ]}
-              />
-              <Region>Versions</Region>
+
               {versions.length === 0 ? (
                 <Empty title="Nothing published on this channel">{held ? "Its resource publishes one." : platform ? "Publish its first version below." : "A platform admin publishes one."}</Empty>
+              ) : !current ? (
+                <Empty title="Every version is retired">A new session on this channel gets no toolkit; its history is below.</Empty>
+              ) : bundle && !bundle.detail ? (
+                <p className="note">This version was published by an older plane and cannot be read in full here.</p>
               ) : (
-                <div className="scroll">
-                  <table className="versions">
-                    <thead>
-                      <tr>
-                        <th>Version</th>
-                        <th>State</th>
-                        <th>Carries</th>
-                        <th>Published</th>
-                        <th>Hash</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {versions.map((v) => (
-                        <tr key={v.version}>
-                          <td>
-                            <a href={href({ page: "bundles", path: [channel, String(v.version)] })}>v{v.version}</a>
-                          </td>
-                          <td>
-                            <VersionState version={v} current={current} />
-                          </td>
-                          <td>{carries(v.summary)}</td>
-                          <td>
-                            {when(v.published_at)} by {show(v.published_by)}
-                          </td>
-                          <td className="mono">{v.hash}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                bundle && (
+                  <>
+                    <Region>Agents · {agents.length}</Region>
+                    {agents.length === 0 ? (
+                      <Empty title="No agent">A session on this channel runs the agents Troupe ships.</Empty>
+                    ) : (
+                      <div className="cards" role="list" aria-label="Agents">
+                        {agents.map((a) => (
+                          <button
+                            type="button"
+                            key={a.name}
+                            role="listitem"
+                            className={`card agent${sheet?.kind === "agent" && sheet.name === a.name ? " selected" : ""}`}
+                            onClick={() => setSheet({ kind: "agent", name: a.name })}
+                          >
+                            <span className="head">
+                              <b className="mono">{a.name}</b>
+                              <span className="meta">{agentMeta(a)}</span>
+                            </span>
+                            <span className="desc">{a.description ?? <span className="muted">No description.</span>}</span>
+                            {a.leftOutBy.length > 0 && <span className="hint">Not on {a.leftOutBy.join(", ")}: its agents rule leaves it out.</span>}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    <Region>MCP servers · {(bundle.detail!.mcp_servers ?? []).length}</Region>
+                    <Servers bundle={bundle} following={following} specs={specs} platform={platform} />
+
+                    <Region>Skills · {(bundle.detail!.skills ?? []).length}</Region>
+                    <Skills bundle={bundle} agents={agents} answers={answers} />
+                  </>
+                )
+              )}
+
+              {platform && !held && publishing === null && !current && (
+                <div className="actions">
+                  <button type="button" onClick={() => setPublishing(BLANK)}>
+                    {versions.length ? "Publish a new version" : "Publish the first version"}
+                  </button>
                 </div>
               )}
-              {platform && !held && publishing === null && !current && (
-                <button type="button" onClick={() => setPublishing(BLANK)}>
-                  {versions.length ? "Publish a new version" : "Publish the first version"}
-                </button>
-              )}
-              {platform && !held && publishing === null && current && <PublishFrom channel={channel} version={current.version} onOpen={setPublishing} />}
-              {openError !== null && (
-                <p className="field-error" role="alert">
-                  {describeError(openError)}
-                </p>
+              {platform && !held && publishing === null && current && bundle && (
+                <div className="actions">
+                  <button type="button" onClick={() => setPublishing(bundle.content)}>
+                    Publish a new version
+                  </button>
+                </div>
               )}
               {publishing !== null && !held && (
                 <BundleEditor
                   channel={channel}
                   initial={publishing}
-                  profiles={following.map((p) => p.name)}
+                  profiles={following}
                   opening={opened}
                   onCancel={() => setPublishing(null)}
                   onPublish={async (content) => {
                     await apply("bundle.publish", channel, () => admin.publishBundle(channel, content), `A new version of ${channel} is published.`);
                     setPublishing(null);
                   }}
+                />
+              )}
+
+              {versions.length > 0 && <History channel={channel} versions={versions} current={current} />}
+
+              {sheet?.kind === "agent" && bundle && current && (
+                <AgentSheet
+                  channel={channel}
+                  version={current.version}
+                  agent={agents.find((a) => a.name === sheet.name) ?? missing(sheet.name)}
+                  following={following}
+                  platform={platform}
+                  held={held}
+                  source={gitops?.source ?? null}
+                  onClose={closeSheet}
+                  onEdit={() => openEditor(bundle.content, sheet)}
+                />
+              )}
+              {sheet?.kind === "copy" && (
+                <BuiltinSheet
+                  channel={channel}
+                  name={sheet.name}
+                  builtin={answers.flatMap((a) => a.builtins).find((b) => b.name === sheet.name) ?? null}
+                  platform={platform}
+                  held={held}
+                  onClose={closeSheet}
+                  onCopy={() => openEditor(bundle?.content ?? BLANK, sheet)}
                 />
               )}
             </>
@@ -279,33 +406,271 @@ export function Channel({ channel, opening = null }: { channel: string; opening?
   );
 }
 
-const BLANK: Record<string, unknown> = { schema: 1, agents: [], skills: [], mcp_servers: [] };
+/** An agent the address names that the toolkit does not have: the sheet says so instead of nothing. */
+function missing(name: string): AgentView {
+  return { name, mode: "—", description: `The toolkit has no agent called ${name}.`, model: null, maxTurns: null, delegate: null, permissions: {}, skills: null, prompt: "", teams: null, leftOutBy: [] };
+}
 
-/** Publishing starts from the current version's document, read whole first. */
-function PublishFrom({ channel, version, onOpen }: { channel: string; version: number; onOpen: (content: Record<string, unknown>) => void }): JSX.Element {
+/** Whose credential a server is called with, from the document's `credential_mode`. */
+function identityWords(mode: unknown): string {
+  if (mode === "person") return "as the person who runs the session";
+  if (mode === "client_credentials") return accessWords("system");
+  return accessWords("profile");
+}
+
+/** What a call of the server's tools does by the toolkit's own word for it, before any rule. */
+function serverPermissionWords(permission: string | null | undefined): string {
+  if (permission === "auto") return "Its tools run without asking.";
+  if (permission === "deny") return "Its tools are refused.";
+  return "Its tools ask the person first.";
+}
+
+/** The rules the followers put on the server's tools, a sentence per profile; null where none names it. */
+function serverRuleWords(server: string, specs: ChannelRead["specs"]): string | null {
+  const sentences = specs.flatMap(({ profile, spec }) => {
+    const lists = rulesIn(spec["permissions"]);
+    const on = (texts: string[]): string[] =>
+      texts
+        .map(ruleParts)
+        .filter((r) => r.tool === "mcp" && (r.pattern === server || r.pattern.startsWith(`${server}.`)))
+        .map((r) => (r.pattern === server ? "every tool" : r.pattern.slice(server.length + 1)));
+    const deny = on(lists.deny);
+    const ask = on(lists.ask);
+    const allow = on(lists.allow);
+    if (deny.length === 0 && ask.length === 0 && allow.length === 0) return [];
+    const parts = [deny.length ? `refuses ${deny.join(", ")}` : null, ask.length ? `asks a person before ${ask.join(", ")}` : null, allow.length ? `runs ${allow.join(", ")} unasked` : null];
+    return [`${profile} ${parts.filter((x): x is string => x !== null).join(", ")}.`];
+  });
+  return sentences.length ? sentences.join(" ") : null;
+}
+
+/** The MCP servers as cards: each tool a chip, whose credential it is called with, what its tools do, and what it offers beyond its list once asked. */
+function Servers({ bundle, following, specs, platform }: { bundle: BundleDetail; following: string[]; specs: ChannelRead["specs"]; platform: boolean }): JSX.Element {
+  const servers = bundle.detail!.mcp_servers ?? [];
+  const raw = Array.isArray(bundle.content["mcp_servers"]) ? (bundle.content["mcp_servers"] as unknown[]) : [];
+  const modeOf = (name: string): unknown => {
+    const entry = raw.find((e): e is Record<string, unknown> => typeof e === "object" && e !== null && (e as Record<string, unknown>)["name"] === name);
+    return entry?.["credential_mode"] ?? entry?.["credentialMode"] ?? null;
+  };
+  if (servers.length === 0) return <Empty title="No MCP server" />;
+  return (
+    <div className="cards" role="list" aria-label="MCP servers">
+      {servers.map((m) => (
+        <div className="card server" role="listitem" key={m.name}>
+          <span className="head">
+            <b className="mono">{m.name}</b>
+            <span className="meta" title={`${m.url}${m.credential_ref ? ` · credential ${m.credential_ref}${m.secret ? `, from the Secret ${m.secret}` : ""}` : " · no credential"}`}>
+              {identityWords(modeOf(m.name))}
+            </span>
+          </span>
+          {m.tools && m.tools.length > 0 ? (
+            <ul className="chips" aria-label={`${m.name}'s tools`}>
+              {m.tools.map((t) => (
+                <li className="chip tool" key={t}>
+                  {t}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="hint">Every tool it offers.</p>
+          )}
+          <p className="hint">
+            {serverPermissionWords(m.permission)} {serverRuleWords(m.name, specs)}
+          </p>
+          {m.tools && m.tools.length > 0 && <Offers server={m.name} listed={m.tools} profile={platform ? (following[0] ?? null) : null} />}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * What a server offers beyond the toolkit's list: known only once a pod of a follower has
+ * asked it (`admin.mcp.call` with no tool stops after `tools/list`, and is recorded as a
+ * test call is), so the line says so until asked, and then what the server said.
+ */
+function Offers({ server, listed, profile }: { server: string; listed: string[]; profile: string | null }): JSX.Element {
   const { admin } = useConsole();
-  const [error, setError] = useState<unknown>(null);
+  const [state, setState] = useState<{ kind: "idle" } | { kind: "asking" } | { kind: "known"; extra: string[] } | { kind: "failed"; words: string }>({ kind: "idle" });
+  if (profile === null) return <p className="hint">Tools it offers beyond this list are not known until a pod lists them.</p>;
+  const ask = (): void => {
+    setState({ kind: "asking" });
+    admin.mcpCall({ profile, server }).then(
+      (answer) => {
+        const found = answer.steps.find((s) => s.name === "discovery" && s.outcome === "ok");
+        const tools = found && Array.isArray(found.detail["tools"]) ? (found.detail["tools"] as McpCallTool[]) : null;
+        if (tools) {
+          setState({ kind: "known", extra: tools.map((t) => t.name).filter((t) => !listed.includes(t)) });
+          return;
+        }
+        const stopped = answer.steps.find((s) => s.outcome === "failed" || s.outcome === "skipped");
+        const words = [answer.reason, stopped?.detail["error"], stopped?.detail["reason"]].find((x): x is string => typeof x === "string" && x !== "") ?? `${answer.outcome}: the server was not listed`;
+        setState({ kind: "failed", words });
+      },
+      (e: unknown) => setState({ kind: "failed", words: describeError(e) }),
+    );
+  };
+  if (state.kind === "known") {
+    return <p className="hint offers">{state.extra.length === 0 ? "Offers nothing beyond this list." : `Also offers ${count(state.extra.length, "tool")} not listed: ${state.extra.join(", ")}.`}</p>;
+  }
+  if (state.kind === "failed") return <p className="hint offers">Not listed: {state.words}</p>;
+  return (
+    <p className="hint offers">
+      Tools it offers beyond this list are not known until listed.{" "}
+      <button type="button" className="link" disabled={state.kind === "asking"} onClick={ask}>
+        {state.kind === "asking" ? "Listing…" : "List its tools"}
+      </button>{" "}
+      <span className="muted">(a pod of {profile} asks it, as a test call does; recorded in the audit)</span>
+    </p>
+  );
+}
+
+/** Which agents may load a skill: every one, the names its `agents` and the agents' own `skills:` open it to, as the plane says where it was asked. */
+function loadedBy(skill: { name: string; agents?: string[] | "all" | null }, agents: AgentView[], answers: ProfileAgents[]): string {
+  if (skill.agents === "all") return "every agent";
+  const resolved = answers.flatMap((a) => a.agents.filter((x) => x.loads?.includes(skill.name)).map((x) => x.name));
+  if (answers.some((a) => a.agents.some((x) => x.loads !== undefined))) return resolved.length ? [...new Set(resolved)].join(", ") : "no agent: nothing opens it";
+  const names = new Set([...(skill.agents ?? []), ...agents.filter((a) => a.skills === "all" || (a.skills ?? []).includes(skill.name)).map((a) => a.name)]);
+  return names.size ? [...names].join(", ") : "no agent: nothing opens it";
+}
+
+/** The skills as a table: what each is for (a missing description a problem to fix), which agents may load it, and its files. */
+function Skills({ bundle, agents, answers }: { bundle: BundleDetail; agents: AgentView[]; answers: ProfileAgents[] }): JSX.Element {
+  const skills = bundle.detail!.skills ?? [];
+  if (skills.length === 0) return <Empty title="No skill" />;
   return (
     <>
-      <button
-        type="button"
-        onClick={() =>
-          admin.bundle(channel, version).then(
-            (b) => onOpen(b.content),
-            (e: unknown) => setError(e),
-          )
-        }
-      >
-        Publish a new version
-      </button>
-      {error !== null && (
-        <p className="field-error" role="alert">
-          {describeError(error)}
-        </p>
-      )}
+      <div className="scroll">
+        <table className="skills">
+          <thead>
+            <tr>
+              <th>Skill</th>
+              <th>What it is for</th>
+              <th>May be loaded by</th>
+              <th>Files</th>
+            </tr>
+          </thead>
+          <tbody>
+            {skills.map((s) => (
+              <tr key={s.name}>
+                <td className="mono">{s.name}</td>
+                <td>
+                  {s.description ? (
+                    s.description
+                  ) : (
+                    <Status kind="denied" glyph="✕">
+                      No description: add one to its entry
+                    </Status>
+                  )}
+                </td>
+                <td>{loadedBy(s, agents, answers)}</td>
+                <td className="mono">{show(s.files)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="hint">A skill is loaded by the agents its entry opens it to and by those whose own skills name it; a team's grant narrows after both.</p>
     </>
   );
 }
+
+/** How many versions the history shows before the rest are behind "N more". */
+const HISTORY_SHOWN = 3;
+
+/** The versions behind a fold, newest first, each with what it changed from the one before; the older rows behind "N more". */
+function History({ channel, versions, current }: { channel: string; versions: BundleSummary[]; current: BundleSummary | null }): JSX.Element {
+  const [all, setAll] = useState(false);
+  const shown = all ? versions : versions.slice(0, HISTORY_SHOWN);
+  const hidden = versions.length - shown.length;
+  return (
+    <Fold summary={versions.length === 1 ? "History: 1 version" : `History: ${count(versions.length, "version")}, each with what changed`}>
+      <div className="scroll">
+        <table className="versions">
+          <thead>
+            <tr>
+              <th>Version</th>
+              <th>State</th>
+              <th>Carries</th>
+              <th>Published</th>
+              <th>What changed</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((v) => (
+              <HistoryRow key={v.version} channel={channel} version={v} before={versions.find((x) => x.version < v.version)?.version ?? null} current={current} />
+            ))}
+            {hidden > 0 && (
+              <tr>
+                <td colSpan={5}>
+                  <button type="button" className="link" onClick={() => setAll(true)}>
+                    {hidden} more
+                  </button>
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </Fold>
+  );
+}
+
+/** One version in the history, its diff from the one before read from the plane as the row is drawn. */
+function HistoryRow({ channel, version: v, before, current }: { channel: string; version: BundleSummary; before: number | null; current: BundleSummary | null }): JSX.Element {
+  const { admin } = useConsole();
+  const [load] = useLoad(async () => {
+    if (before === null) return null;
+    const bundle = await admin.bundle(channel, v.version);
+    // A version an older plane published may not validate any more, and has no diff to show.
+    return admin.previewBundle(channel, bundle.content, before).catch(() => null);
+  }, [admin, channel, v.version, before]);
+  return (
+    <tr>
+      <td>
+        <a href={href({ page: "bundles", path: [channel, String(v.version)] })} title={`Hash ${v.hash}`}>
+          v{v.version}
+        </a>
+      </td>
+      <td>
+        <VersionState version={v} current={current} />
+      </td>
+      <td>{carries(v.summary)}</td>
+      <td>
+        {when(v.published_at)} by {show(v.published_by)}
+      </td>
+      <td className="changed">
+        {before === null ? (
+          <span className="muted">the first version</span>
+        ) : load.state === "loading" ? (
+          <span className="muted">reading…</span>
+        ) : load.state === "error" ? (
+          describeError(load.error)
+        ) : load.data === null ? (
+          <span className="muted">cannot be compared with v{before} here: one of the two no longer validates</span>
+        ) : (
+          <Changed lines={linesOf(load.data.changes)} />
+        )}
+      </td>
+    </tr>
+  );
+}
+
+/** A diff's lines in a cell: each field with what it was and is. */
+function Changed({ lines }: { lines: DiffLine[] }): JSX.Element {
+  if (lines.length === 0) return <span className="muted">nothing changed</span>;
+  return (
+    <ul className="plain changes">
+      {lines.map((l) => (
+        <li key={l.field}>
+          <code>{l.field}</code>: {show(l.from)} → {show(l.to)}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const BLANK: Record<string, unknown> = { schema: 1, agents: [], skills: [], mcp_servers: [] };
 
 function VersionState({ version, current }: { version: BundleSummary; current: BundleSummary | null }): JSX.Element {
   if (version.retired_at) {

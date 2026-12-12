@@ -260,7 +260,7 @@ function describeBundle(content: Record<string, unknown>): Record<string, unknow
   return {
     schema: content["schema"] ?? 0,
     agents: entries(content, "agents").map((a) => ({ name: a["name"], mode: front(a["definition"], "mode"), description: front(a["definition"], "description"), skills: a["skills"] ?? [] })),
-    skills: entries(content, "skills").map((s) => ({ name: s["name"], description: s["description"] ?? null, files: Object.keys((s["files"] ?? {}) as Record<string, unknown>).sort() })),
+    skills: entries(content, "skills").map((s) => ({ name: s["name"], description: s["description"] ?? null, agents: s["agents"] ?? null, files: Object.keys((s["files"] ?? {}) as Record<string, unknown>).sort() })),
     mcp_servers: entries(content, "mcp_servers").map((m) => ({
       name: m["name"],
       url: m["url"],
@@ -5496,7 +5496,8 @@ export function exampleAdmin(): FakeAdmin {
       content: {
         schema: 1,
         agents: [reviewer],
-        skills: [checklist],
+        // A skill with no description, open to every agent: the toolkit page marks the gap.
+        skills: [checklist, { name: "release-notes", agents: "all", files: { "SKILL.md": "---\nname: release-notes\n---\nWrite the notes from the merged pull requests." } }],
         mcp_servers: [
           { name: "tracker", url: "http://tracker.tools.svc:8080/mcp", credential_ref: "TRACKER_TOKEN" },
           { name: "calendar", url: "https://calendar.example.com/mcp", credential_mode: "person" },

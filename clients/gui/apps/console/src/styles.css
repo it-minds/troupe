@@ -2732,3 +2732,123 @@ pre.manifest {
 .agent-card .actions {
   margin-top: var(--space-2);
 }
+
+/* -- the toolkit page (troupe #1569): the state line, the cards, the chips, the history --- */
+
+/* Under the sentence: who follows the channel and how far its pods have the version. */
+.toolkit-page .toolkit-state {
+  margin-top: calc(-1 * var(--space-3));
+}
+.toolkit-page .team-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* The agents and the servers as cards, two to a row at the page's width, hairlined and flush. */
+.toolkit-page .cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+}
+.toolkit-page .cards .card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  text-align: left;
+  font: var(--t-body);
+  color: var(--text-body);
+}
+/* An agent's card is a button: it opens the sheet. The chosen one carries the marker. */
+.toolkit-page button.card {
+  min-height: 0;
+  cursor: pointer;
+}
+.toolkit-page button.card:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+.toolkit-page .card.selected {
+  border-color: var(--accent);
+  box-shadow: inset var(--bw-marker) 0 0 var(--accent);
+}
+.toolkit-page .card .head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+.toolkit-page .card .head b {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: var(--t-name);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.toolkit-page .card .meta {
+  flex: 0 1 auto;
+  max-width: 55%;
+  font: var(--t-micro);
+  letter-spacing: var(--tracking-micro);
+  text-transform: uppercase;
+  color: var(--text-label);
+  text-align: right;
+}
+.toolkit-page .card .desc {
+  font: var(--t-ui-small);
+  overflow-wrap: anywhere;
+}
+.toolkit-page .card .hint,
+.toolkit-page .card .offers {
+  margin: 0;
+}
+
+/* A server's tools: one chip each, in the tool's own case, in the running colour. */
+.toolkit-page .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.toolkit-page .chip.tool {
+  font: var(--t-code-small);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--running-fg);
+  background: var(--running-bg);
+  border-color: var(--running-bd);
+}
+
+/* The history's rows: a version's changes as lines in its cell. */
+.toolkit-page .versions td.changed {
+  max-width: 36em;
+}
+.toolkit-page ul.changes li {
+  padding: var(--space-half) 0;
+  border: 0;
+  font: var(--t-ui-small);
+  overflow-wrap: anywhere;
+}
+
+/* The sheet's way into the repository, drawn as its neighbour button is. */
+.toolkit-page .actions a.button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 var(--space-4);
+  border: var(--bw-hairline) solid var(--border-strong);
+  color: var(--text-body);
+  text-decoration: none;
+}
+.toolkit-page .actions a.button:hover {
+  background: var(--bg-hover);
+}
+.toolkit-page .sheet-body .fields {
+  margin-bottom: var(--space-4);
+}
