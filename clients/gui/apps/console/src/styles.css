@@ -1095,7 +1095,7 @@ ul.plain li {
   color: var(--diff-add-fg);
 }
 
-/* -- configure: profiles, bundles and triggers --------------------------------- */
+/* -- configure: profiles, toolkits and triggers -------------------------------- */
 
 textarea {
   width: 100%;

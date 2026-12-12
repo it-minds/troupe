@@ -132,7 +132,7 @@ describe("the argument form", () => {
 
   it("says of a tool on hover its title, else its summary, then its standing", () => {
     expect(aboutTool({ title: "Who am I", summary: "Says who.", read_only: true, allowed: true })).toBe("Who am I");
-    expect(aboutTool({ title: null, summary: "Says who.", read_only: false, allowed: false })).toBe("Says who. Not marked read-only. The bundle leaves it out.");
+    expect(aboutTool({ title: null, summary: "Says who.", read_only: false, allowed: false })).toBe("Says who. Not marked read-only. The toolkit leaves it out.");
     expect(aboutTool({ title: null, summary: null, read_only: true, allowed: true })).toBeUndefined();
   });
 

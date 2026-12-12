@@ -223,7 +223,7 @@ export function MemberView({ name }: { name: string }): JSX.Element {
       <Loaded load={load} what={`what a member sees of ${name}`} retry={reload}>
         {(view) => (
           <div className="member-view">
-            <p className="note">What a session on {name} is given, as the plane answers a member's app: read here, changed in the profile and its bundle.</p>
+            <p className="note">What a session on {name} is given, as the plane answers a member's app: read here, changed in the profile and its toolkit.</p>
             {view.source === "resource" && (
               <p className="note">
                 {name} is read from the cluster: it was applied there directly and the plane keeps no row for it. Its rules, model and reach are its resource's; its channel, its room and its budget ceiling are not kept.

@@ -1,6 +1,7 @@
-// Configuration bundles: the channels, a version read whole, and publishing and retiring,
-// against the fake plane's `admin.bundles.list`, `admin.bundle.get`, `.validate`,
-// `.preview`, `.publish` and `.retire`, and the agent builder's `admin.agent.check` (#594).
+// Toolkits, the console's word for configuration bundles: the channels, a version read
+// whole, and publishing and retiring, against the fake plane's `admin.bundles.list`,
+// `admin.bundle.get`, `.validate`, `.preview`, `.publish` and `.retire`, and the agent
+// builder's `admin.agent.check` (#594).
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { PEOPLE, button, field, freshBrowser, link, opener, says, sees, seesButton, startFake, type, visit, waitFor } from "./support";
@@ -28,6 +29,18 @@ const docsWriter = { name: "docs-writer", definition: "---\nmode: subagent\ndesc
 const checklist = { name: "review-checklist", description: "How we review.", files: { "SKILL.md": "---\nname: review-checklist\n---\nRead the diff twice." } };
 
 describe("the channels", () => {
+  it("is Toolkits on the map, with the word's one definition on the entry and under the heading, and keeps its address", async () => {
+    await open("#/bundles");
+    const entry = await waitFor(() => link("Toolkits", document.querySelector("nav.rail")!), "the map's entry");
+    expect(entry.getAttribute("href")).toBe("#/bundles");
+    expect(entry.getAttribute("aria-current")).toBe("page");
+    expect(entry.title).toBe("A toolkit: the agents, skills and MCP servers a profile's pods load, published on a channel as versions.");
+    expect(heading()).toBe("Toolkits");
+    expect(document.querySelector("p.lead")?.textContent).toContain(entry.title);
+    expect(link("Configuration bundles", document.querySelector("nav.rail")!)).toBeNull();
+    expect(says("Configuration bundle")).toBe(false);
+  });
+
   it("lists each channel a profile follows, with its current version and the profiles on it", async () => {
     await open("#/bundles");
     await waitFor(() => rowOf("channels", "stable") && rowOf("channels", "canary"), "the channels");
@@ -176,7 +189,7 @@ describe("publishing", () => {
     expect(fake.admin.audit.some((a) => a.action === "bundle.publish")).toBe(false);
   });
 
-  it("takes the bundle author's about in the document, its refusal in the plane's words and its change in the preview", async () => {
+  it("takes the toolkit author's about in the document, its refusal in the plane's words and its change in the preview", async () => {
     await open("#/bundles/stable");
     (await waitFor(() => button("Publish a new version"), "stable")).click();
     const source = await waitFor(() => field("Skills and MCP servers"), "the document");
@@ -229,14 +242,14 @@ describe("the builder, profile first (#594)", () => {
   const profileRow = (agent: string): HTMLTableRowElement | null =>
     [...document.querySelectorAll<HTMLTableRowElement>("table.profile-agents tbody tr")].find((r) => r.cells[0]?.querySelector(".mono")?.textContent === agent) ?? null;
 
-  it("lists a profile's agents from its bundle in effect, and opens the builder on one with the fields it lacked", async () => {
+  it("lists a profile's agents from its toolkit in effect, and opens the builder on one with the fields it lacked", async () => {
     await open("#/profiles/dev");
     await waitFor(() => profileRow("pr-reviewer") && profileRow("docs-writer"), "dev's agents");
     await sees("delegates to docs-writer", () => profileRow("pr-reviewer"));
     // core's grant allows pr-reviewer alone: the rest are narrowed away for it.
     expect(profileRow("pr-reviewer")!.textContent).toContain("core");
     expect(profileRow("docs-writer")!.textContent).toContain("not core: a grant narrows it");
-    // Troupe's own primaries, which dev offers since its bundle has neither, are copied, not edited.
+    // Troupe's own primaries, which dev offers since its toolkit has neither, are copied, not edited.
     expect(profileRow("build")!.textContent).toContain("Shipped with Troupe");
     await waitFor(() => link("Copy build into stable", profileRow("build")!), "the copy offered for build");
 
@@ -253,7 +266,7 @@ describe("the builder, profile first (#594)", () => {
     type(await waitFor(() => form.querySelector<HTMLInputElement>('[aria-label="Permission 1 tool"]'), "a permission row"), "shell");
     type(await waitFor(() => form.querySelector<HTMLSelectElement>('[aria-label="Permission for shell"]'), "its permission"), "deny");
     type(field("Max turns", form)!, "30");
-    const skill = await waitFor(() => [...form.querySelectorAll<HTMLLabelElement>('[aria-label="Skills"] label')].find((l) => l.textContent?.includes("review-checklist"))?.querySelector("input"), "the bundle's skill");
+    const skill = await waitFor(() => [...form.querySelectorAll<HTMLLabelElement>('[aria-label="Skills"] label')].find((l) => l.textContent?.includes("review-checklist"))?.querySelector("input"), "the toolkit's skill");
     skill.click();
     await waitFor(() => form.querySelector('[aria-label="The definition"]')?.textContent?.includes("max_turns: 30"), "the file it makes");
 
@@ -330,7 +343,7 @@ describe("a plane in gitops mode", () => {
   it("locks a held channel: what the pass last read, no publish, and retiring still offered", async () => {
     await open("#/bundles/stable");
     await waitFor(() => heading() === "stable" && rowOf("versions", "v2") && says("Held in a repository"), "stable, held");
-    await sees("channel's bundle is a resource a repository holds");
+    await sees("channel's toolkit is a resource a repository holds");
     await sees(source);
     await sees("To go back, revert the commit: the old content is published as a new version.");
     await sees("Last read: generation 4, published as v2 (revision 4f2a9c1, as the resource says).");

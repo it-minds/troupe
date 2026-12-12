@@ -29,7 +29,16 @@ export interface Area {
   teamAdmin: boolean;
   /** Shown to a member too, for what is theirs there. */
   member?: boolean;
+  /** One sentence on the entry, for an area whose name alone does not say what it holds. */
+  about?: string;
 }
+
+/**
+ * The console's word for a `ConfigBundle`, the versioned content a profile's pods load; the
+ * protocol, the resource, the audit's actions and the desktop app keep "bundle", so the
+ * area's id, its route and the methods it calls do not change with the word.
+ */
+export const TOOLKIT_ABOUT = "A toolkit: the agents, skills and MCP servers a profile's pods load, published on a channel as versions.";
 
 export interface Group {
   label: string;
@@ -58,7 +67,7 @@ export const NAV: Group[] = [
     label: "Configure",
     areas: [
       { id: "profiles", label: "Profiles", teamAdmin: true },
-      { id: "bundles", label: "Configuration bundles", teamAdmin: true },
+      { id: "bundles", label: "Toolkits", teamAdmin: true, about: TOOLKIT_ABOUT },
       { id: "triggers", label: "Triggers", teamAdmin: true },
       { id: "integrations", label: "Integrations", teamAdmin: true },
     ],

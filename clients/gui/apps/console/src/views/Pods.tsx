@@ -1,4 +1,4 @@
-// Pods: the pods behind each profile, with their state, version, bundle,
+// Pods: the pods behind each profile, with their state, version, toolkit,
 // sessions and disk, and a drain for each; and the profiles, the cluster policy and the
 // triggers as a repository would hold them, for bootstrapping one before a plane is
 // switched to gitops.
@@ -81,7 +81,7 @@ export function Pods(): JSX.Element {
 
   return (
     <div className="page">
-      <p className="lead">The pods behind each profile: their state, the release and bundle they run, the sessions they hold and their disk.</p>
+      <p className="lead">The pods behind each profile: their state, the release and toolkit they run, the sessions they hold and their disk.</p>
       {drained && (
         <p className="note" role="status">
           {drained.pod} held {count(drained.sessions, "session")}: {drained.unreachable ? "it could not be reached, so they are asleep and open elsewhere" : `${show(drained.drained)} moved`}
@@ -166,7 +166,7 @@ function ProfilePods({ profile, busy, onDrain }: { profile: AdminProfile; busy: 
                 <th>{unit.one === "machine" ? "Machine" : "Pod"}</th>
                 <th>State</th>
                 <th>Release</th>
-                <th>Bundle</th>
+                <th>Toolkit</th>
                 <th className="num">Sessions</th>
                 <th className="num">Disk</th>
                 <th>Last heard</th>

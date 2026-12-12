@@ -325,7 +325,7 @@ export function useChange(onApplied: () => void): {
  * as a broken one. The plane refuses a write to any of it, so nothing here offers one.
  *
  * `one` is a single thing a resource holds where the mode alone does not hold it, such as
- * one channel's bundle: said of it, and of the writes refused, rather than of every such
+ * one channel's toolkit: said of it, and of the writes refused, rather than of every such
  * thing on the plane.
  */
 export function Locked({ things, one, source, children }: { things?: string; one?: { what: ReactNode; refused: ReactNode }; source: string | null | undefined; children?: ReactNode }): JSX.Element {
