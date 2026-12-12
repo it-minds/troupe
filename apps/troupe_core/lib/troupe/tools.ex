@@ -10,7 +10,7 @@ defmodule Troupe.Tools do
 
   alias Troupe.Agent.{Definition, Server}
   alias Troupe.Config.Permissions
-  alias Troupe.Session.{Approvals, ClientTools, Sensitive}
+  alias Troupe.Session.{Approvals, ClientTools, MCPCalls, Sensitive}
   alias Troupe.{Skills, Tool}
   alias Troupe.Tool.{Ctx, Result}
   alias Troupe.Tools.{GoalComplete, OutsideText, PublishArtifact}
@@ -331,6 +331,7 @@ defmodule Troupe.Tools do
             {:reject, Result.error(ctx.call_id, name, {:not_allowed, name})}
 
           Definition.permission(definition, name, Tool.default_permission(tool)) == :deny ->
+            MCPCalls.record(tool, ctx, :refused)
             {:reject, Result.error(ctx.call_id, name, {:denied_by_policy, name})}
 
           true ->
@@ -339,9 +340,13 @@ defmodule Troupe.Tools do
     end
   end
 
+  # A refusal here is the gate's last word on a server's tool call, and is recorded as one
+  # (`Troupe.Session.MCPCalls`); a call let through has its verdict recorded where it is
+  # final, in `run_task/4` or by the view that runs it.
   defp unless_denied(tool, name, args, ctx) do
     case rule(name, args, ctx) do
       {:deny, rule} ->
+        MCPCalls.record(tool, ctx, :refused)
         {:reject, Result.error(ctx.call_id, name, refusal(name, rule, ctx))}
 
       _other ->
@@ -512,17 +517,24 @@ defmodule Troupe.Tools do
   def run_task(tool, args, %Definition{} = definition, %Ctx{} = ctx) do
     name = Tool.name(tool)
 
+    # The verdict on a server's tool call is final here, once an asked call has its
+    # answer, and is recorded once, as metadata: never the arguments the call carried.
     case permission(tool, name, args, definition, ctx) do
       {ask, rule} when ask in [:ask, :must_ask] ->
-        answered(tool, name, args, ctx, ask(ctx, name, args, ask == :must_ask, rule))
+        answer = ask(ctx, name, args, ask == :must_ask, rule)
+        MCPCalls.record(tool, ctx, :asked, answer)
+        answered(tool, name, args, ctx, answer)
 
       {:auto, _rule} ->
+        MCPCalls.record(tool, ctx, :allowed)
         execute(tool, args, ctx)
 
       {:deny, nil} ->
+        MCPCalls.record(tool, ctx, :refused)
         Result.error(ctx.call_id, name, {:denied_by_policy, name})
 
       {:deny, rule} ->
+        MCPCalls.record(tool, ctx, :refused)
         Result.error(ctx.call_id, name, refusal(name, rule, ctx))
     end
   end

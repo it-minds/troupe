@@ -69,6 +69,7 @@ defmodule Troupe.Plane.Control.Connection do
     Views
   }
 
+  alias Troupe.Plane.Audit.MCPCalls
   alias Troupe.Plane.Control.{Connections, Refusals, Replay, TLS}
   alias Troupe.Plane.Fleet.Bundle
   alias Troupe.Plane.Identity.User
@@ -913,6 +914,18 @@ defmodule Troupe.Plane.Control.Connection do
       end
     else
       :stale_epoch -> {:error, Error.new(:conflict, %{reason: "stale epoch"}), state}
+      nil -> {:error, Error.new(:not_found, %{session_id: params["session_id"]}), state}
+    end
+  end
+
+  # What the gate on this pod decided about a session's MCP tool calls in one turn: one
+  # audit row each in the owner's name, with the server, the tool, the verdict and when, and
+  # never the arguments or the result, which stay in the session's log. A pod reports only
+  # for a session it holds, as it writes memory only for one; no epoch, since a call a pod
+  # made before it was fenced was still made.
+  defp dispatch("session.mcp_calls", params, state) do
+    case session_of(params["session_id"], state.worker) do
+      %Session{} = session -> {:ok, MCPCalls.record(session, params), state}
       nil -> {:error, Error.new(:not_found, %{session_id: params["session_id"]}), state}
     end
   end

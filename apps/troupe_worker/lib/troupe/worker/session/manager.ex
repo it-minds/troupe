@@ -62,6 +62,7 @@ defmodule Troupe.Worker.Session.Manager do
   alias Troupe.Worker.Cache
   alias Troupe.Worker.Connections
   alias Troupe.Worker.{GitCredentials, GitHub}
+  alias Troupe.Worker.MCPCalls
   alias Troupe.Worker.Session.{ArtifactStates, Clone, Repositories, Restore, Workspace}
   alias Troupe.Worker.Sessions
   alias Troupe.Worker.Usage
@@ -1020,8 +1021,10 @@ defmodule Troupe.Worker.Session.Manager do
   # restarted. That root says nothing more, no `agent_state` to say it is at rest, before
   # its session stops, so the turn's end says it. The plane is told the turn ended, unless a
   # loop runs, whose end is the news; a turn that failed is told in a loop too, since the
-  # loop stops with it.
+  # loop stops with it. The turn's MCP tool calls, as the gate decided them, go to the
+  # plane's audit now, in one report for the turn, a loop's turns each their own.
   defp observe(state, %Event{type: "turn_ended", agent: ["root"], data: data} = event) do
+    MCPCalls.turn_ended(state.session_id)
     lifecycle = %{state.lifecycle | state: "idle", failed_reason: data["reason"]}
     state = status_changed(%{state | lifecycle: lifecycle})
 

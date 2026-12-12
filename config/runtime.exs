@@ -616,6 +616,11 @@ if config_env() == :prod do
     # session must behave identically with no sink at all.
     config :troupe_core, usage_sink: Troupe.Worker.Usage
 
+    # Where the gate's verdicts on a session's MCP tool calls go, for the plane's audit: a
+    # pod's collector, which reports a turn's calls in one message. A laptop has none, and
+    # a session's calls stay in its own log.
+    config :troupe_core, mcp_calls_sink: Troupe.Worker.MCPCalls
+
     # Where the earlier part of a log a reader restored from a checkpoint's segment on comes
     # from: the reader, which fetches it when a read reaches there. A laptop's logs are whole.
     config :troupe_core, history_source: Troupe.Worker.Session.Reader
