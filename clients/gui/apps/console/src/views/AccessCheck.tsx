@@ -140,17 +140,25 @@ export function AccessCheck({ path }: { path: string[] }): JSX.Element {
     globalThis.location.hash = accessHref(query);
   };
   const set = <K extends keyof AccessQuery>(field: K, value: AccessQuery[K]) => setForm((f) => ({ ...f, [field]: value }));
-  const options = (names: string[] | null, chosen: string) => (
-    <>
-      <option value="">choose…</option>
-      {(names ?? []).map((n) => (
-        <option key={n} value={n}>
-          {n}
-        </option>
-      ))}
-      {chosen && !(names ?? []).includes(chosen) && <option value={chosen}>{chosen}</option>}
-    </>
-  );
+  // A list still loading offers nothing to pick: the select is disabled until the names are
+  // here, so a choice is never made from an empty list and the value never silently stays empty.
+  const options = (names: string[] | null, chosen: string) =>
+    names === null ? (
+      <option value="">loading…</option>
+    ) : (
+      <>
+        <option value="">choose…</option>
+        {names.map((n) => (
+          <option key={n} value={n}>
+            {n}
+          </option>
+        ))}
+        {chosen && !names.includes(chosen) && <option value={chosen}>{chosen}</option>}
+      </>
+    );
+  // The question is whole when the picker it needs has its value, from a list that has loaded.
+  const listLoading = (form.by === "team" && teams.state !== "ready") || (form.by === "profile" && profiles.state !== "ready");
+  const whole = !listLoading && (form.by === "everyone" || form.value.trim() !== "");
 
   return (
     <div className="page access-check">
@@ -163,6 +171,7 @@ export function AccessCheck({ path }: { path: string[] }): JSX.Element {
         aria-label="Which sessions"
         onSubmit={(e) => {
           e.preventDefault();
+          if (!whole) return;
           ask({ ...form, value: form.by === "everyone" ? "" : form.by === "ids" ? idsOf(form.value).join(",") : form.value.trim() });
         }}
       >
@@ -187,7 +196,7 @@ export function AccessCheck({ path }: { path: string[] }): JSX.Element {
         {form.by === "team" && (
           <Field label="Team">
             {(p) => (
-              <select {...p} value={form.value} onChange={(e) => set("value", e.target.value)}>
+              <select {...p} value={form.value} disabled={teams.state !== "ready"} onChange={(e) => set("value", e.target.value)}>
                 {options(teams.state === "ready" ? teams.data : null, form.value)}
               </select>
             )}
@@ -196,7 +205,7 @@ export function AccessCheck({ path }: { path: string[] }): JSX.Element {
         {form.by === "profile" && (
           <Field label="Profile">
             {(p) => (
-              <select {...p} value={form.value} onChange={(e) => set("value", e.target.value)}>
+              <select {...p} value={form.value} disabled={profiles.state !== "ready"} onChange={(e) => set("value", e.target.value)}>
                 {options(profiles.state === "ready" ? profiles.data : null, form.value)}
               </select>
             )}
@@ -229,7 +238,7 @@ export function AccessCheck({ path }: { path: string[] }): JSX.Element {
           )}
         </Field>
         <div className="actions">
-          <button type="submit" className="primary">
+          <button type="submit" className="primary" disabled={!whole}>
             Check
           </button>
         </div>

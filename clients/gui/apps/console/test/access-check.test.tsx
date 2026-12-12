@@ -159,8 +159,13 @@ describe("Check access", () => {
     await waitFor(() => rows().length > 0, "every session against the built-in tools");
     expect(answer()).toMatch(/^8 sessions; of the harness's 24 built-in tools, /);
     type(await seesField("Sessions of"), "team");
-    type(await seesField("Team"), "core");
+    // The teams are their own read: until they are here the select is disabled and offers nothing, and Check waits.
+    const team = await seesField("Team");
+    await waitFor(() => team.querySelector('option[value="core"]'), "the teams listed");
+    await waitFor(() => !team.disabled, "the team picker enabled");
+    type(team, "core");
     type(await seesField("State"), "all");
+    await waitFor(() => button("Check")?.disabled === false, "Check enabled");
     (await seesButton("Check")).click();
     await waitFor(() => globalThis.location.hash === "#/access/team/core/state/all", "the address with the filter");
     await waitFor(() => rows().length === 6, "core's sessions, read-only too");
@@ -168,6 +173,13 @@ describe("Check access", () => {
     await waitFor(() => copied.length === 1, "the link copied");
     expect(copied[0]).toContain("#/access/team/core/state/all");
     await seesButton("Link copied");
+    // Nothing chosen is not a question: Check is disabled and the address stays.
+    type(await seesField("Team"), "");
+    const check = await seesButton("Check");
+    await waitFor(() => check.disabled, "Check held");
+    check.click();
+    expect(globalThis.location.hash).toBe("#/access/team/core/state/all");
+    type(await seesField("Team"), "core");
     // A pasted list, one a line or by commas, each once; the address joins them by commas.
     type(await seesField("Sessions of"), "ids");
     type(await seesField("Session ids"), "s-7f3a9c21\ns-4b81d003, s-7f3a9c21");
