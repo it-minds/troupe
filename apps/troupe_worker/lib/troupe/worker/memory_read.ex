@@ -8,6 +8,12 @@ defmodule Troupe.Worker.MemoryRead do
   two turns leaves no turn on the versions before it, and the console sees which sessions are
   behind.
 
+  The same ask names the bundle the session's tree runs on (`bundle: {version, hash}`, the
+  pin `Troupe.Worker.Sessions.bundle/1` holds), which the plane keeps as what the turn ran
+  with, so the console sees which sessions' last turn had the channel's current bundle. A
+  session pinned to nothing names none. One field on a request a turn makes anyway, not a
+  second round trip.
+
   Installed as `Troupe.Session.PlaneMemory`'s check when the pod starts, beside
   `Troupe.Worker.UserMemory`. A link that is down, or a plane that does not answer within two
   seconds, leaves the session as it is: the turn runs on what it holds, and a pod's next
@@ -33,6 +39,7 @@ defmodule Troupe.Worker.MemoryRead do
     params =
       %{"session_id" => session_id, "documents" => stamps}
       |> then(&if epoch = Sessions.epoch(session_id), do: Map.put(&1, "epoch", epoch), else: &1)
+      |> then(&if bundle = Sessions.bundle(session_id), do: Map.put(&1, "bundle", bundle_of(bundle)), else: &1)
 
     case request(params) do
       {:ok, %{"current" => false, "memory" => documents}} when is_list(documents) -> {:ok, documents}
@@ -50,6 +57,8 @@ defmodule Troupe.Worker.MemoryRead do
   catch
     :exit, _gone -> {:error, :no_link}
   end
+
+  defp bundle_of(%{version: version, hash: hash}), do: %{"version" => version, "hash" => hash}
 
   defp timeout, do: Application.get_env(:troupe_worker, :memory_read_timeout, @timeout)
 end
