@@ -33,7 +33,10 @@ describe("a confirm's way out", () => {
   it("says Cancel where nothing was edited first, and how to type the id", async () => {
     await open("#/sessions");
     const row = await waitFor(() => [...document.querySelectorAll<HTMLTableRowElement>("table.sessions tbody tr")].find((r) => says("s-7f3a9c22", r)), "the sessions");
-    button("Erase", row)!.click();
+    (await seesButton("s-7f3a9c22", row)).click();
+    const sheet = await waitFor(() => document.querySelector<HTMLElement>("aside.sheet"), "the sheet");
+    (await seesButton("More actions", sheet)).click();
+    (await seesButton("Erase", sheet)).click();
     await waitFor(() => says("What will happen"), "the preview");
     expect(button("Back to editing")).toBeNull();
     await seesButton("Cancel", document.querySelector(".preview")!);
