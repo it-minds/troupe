@@ -66,6 +66,19 @@ last used and whether it still works.
    audited as `mcp.call` without the arguments or the answer, and the answer is kept
    nowhere. A `person` server is explained, not called, and a profile with no pod up says
    so: start a session on it, or keep a pod warm, and call again.
+5. Ask what a session can reach, without calling anything:
+   `admin.session.access {session_id, as_of?}` names every tool the session could use, the
+   harness's own and each server's listed ones, with a verdict (`allowed`, `ask`, `refused`)
+   and the seven layers that decided it: the server in the toolkit under the team's grant,
+   the toolkit's tool list, the pod's reach to the host, whose identity the server sees, the
+   agent's own permission, the profile's rules (no person's own rules apply on a pod), and
+   the sensitive state. `as_of` is `last_turn` (the toolkit the last turn ran with, where
+   the row records one) or `now` (what it would load if it woke). For many sessions against
+   one server, `admin.access.check {filter, server, as_of?}` is the matrix with the
+   exceptions first: sessions behind the current toolkit, sensitive ones, and those whose
+   answer differs from the profile's plain one. Both say what they were composed from
+   (toolkit version and hash, profile generation, time of reading) and nothing of a
+   session's content. A team administrator reads their teams' sessions.
 
 ## Drain, restart, scale
 

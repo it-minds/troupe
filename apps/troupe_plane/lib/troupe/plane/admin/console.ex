@@ -77,6 +77,10 @@ defmodule Troupe.Plane.Admin.Console do
     session_erase_preview: {:area, :sessions},
     sessions_agent_set: {:area, :sessions},
     sessions_agent_move: {:area, :sessions},
+    # One session's tools with the layer that decided each, and the matrix of many against
+    # one server: the session sheet and the access check, both on Sessions.
+    session_access: {:area, :sessions},
+    access_check: {:area, :sessions},
     connections: {:area, :connections},
     runs_list: {:area, :runs},
     run_review: {:area, :runs},

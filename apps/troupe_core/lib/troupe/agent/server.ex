@@ -79,7 +79,7 @@ defmodule Troupe.Agent.Server do
   alias Troupe.Protocol.Event
   alias Troupe.Protocol.Principal
   alias Troupe.Protocol.Words
-  alias Troupe.Session.{Approvals, Blobs, Log, Memory, Organisation, Proposals, Questions, Sensitive, Shell}
+  alias Troupe.Session.{Approvals, Blobs, Log, MCPCalls, Memory, Organisation, Proposals, Questions, Sensitive, Shell}
   alias Troupe.Session.MCP, as: SessionMCP
   alias Troupe.Sessions.Index
   alias Troupe.Tool.{Ctx, Result}
@@ -1459,7 +1459,10 @@ defmodule Troupe.Agent.Server do
   defp common(_event_type, _event, _state_name, _state), do: {:keep_state_and_data, []}
 
   # A view's call, off the agent's process: run, written as `view_tool_called`, answered.
+  # The gate let it through in `authorize/4` and nobody is asked, so its verdict is final
+  # here, and recorded here as the agent's own calls are in `Tools.run_task/4`.
   defp run_view_call(state, from, %Troupe.MCP.Tool{server: server} = tool, call, ctx, actor) do
+    MCPCalls.record(tool, ctx, :allowed)
     result = Tools.execute(tool, call.arguments, ctx)
 
     data =
