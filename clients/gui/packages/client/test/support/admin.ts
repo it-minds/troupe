@@ -584,6 +584,10 @@ export interface FakeSession {
   github?: Record<string, unknown> | null;
   /** Every repository it holds, the one above first (troupe #1207); absent, the plane's answer has none. */
   repositories?: Array<{ owner: string; name: string; ref: string | null; path: string; github: Record<string, unknown> | null }>;
+  /** The toolkit its last turn on a pod ran with (troupe #1562); null, or absent, for one with no turn on a pod. */
+  toolkit?: { version: number; hash: string; at: string; standing: "current" | "behind" } | null;
+  /** The pod an active session is on, by name; none where a test says nothing. */
+  pod?: string | null;
 }
 
 interface Setting {
@@ -1014,6 +1018,21 @@ export const FAKE_MCP_TOOLS: Record<string, FakeMcpTool[]> = {
     },
   ],
 };
+
+/**
+ * The permission rules a profile's chain hands a pod, as `admin.session.access` reads them
+ * (troupe #1563), by profile: `deny` refuses a tool, `ask` asks before it. A rule names a
+ * built-in by its name, or an MCP tool as `mcp(server.tool)`.
+ */
+export const FAKE_RULES: Record<string, Array<{ action: "allow" | "ask" | "deny"; text: string }>> = {
+  dev: [
+    { action: "ask", text: "mcp(jira.create_issue)" },
+    { action: "deny", text: "shell" },
+  ],
+};
+
+/** Each built-in's default permission, as the protocol carries it: what the agent does with no rule. */
+export const BUILT_IN_DEFAULTS: Record<string, "auto" | "ask"> = { read_file: "auto", grep: "auto", write_file: "ask", edit_file: "ask", shell: "ask", web_fetch: "ask" };
 
 /** A machine registered to a profile, as the fake keeps one. */
 export interface FakeHost {
@@ -1966,6 +1985,11 @@ export class FakeAdmin {
       case "admin.mcp.call": {
         if (role !== "platform_admin") return notPlatform;
         return this.mcpCall(subject, params);
+      }
+
+      case "admin.session.access": {
+        if (!admin) return notAdmin;
+        return this.sessionAccess(subject, params);
       }
 
       case "admin.bundles.list": {
@@ -3776,6 +3800,8 @@ export class FakeAdmin {
       github: s.github ?? null,
       ...(s.repositories ? { repositories: s.repositories } : {}),
       memory: this.memoryStanding.get(s.id) ?? null,
+      toolkit: s.toolkit ?? null,
+      pod: s.pod ?? null,
     };
   }
 
@@ -3847,6 +3873,186 @@ export class FakeAdmin {
       if (!this.egressAllowed(host)) violations.push(`egress to ${host} is not a host the cluster policy allows`);
     }
     return { "allowed?": violations.length === 0, violations };
+  }
+
+  /**
+   * `admin.session.access`, composed as the plane composes it (troupe #1563) from what the
+   * fake hands a pod: the toolkit's servers and tool lists, the profile's egress and
+   * identities, the server's permission as the agent's, a few profile rules (`FAKE_RULES`),
+   * and the row's sensitive mark. Seven layers per tool, the strictest wins; `last_turn`
+   * reads the row's toolkit record where it has one the fake still holds, else `now` with
+   * the reason. A `tools: all` server has no rows, as on the plane, and says it is not listed.
+   */
+  private sessionAccess(subject: string, params: Record<string, unknown>): Answer {
+    const id = params["session_id"];
+    if (typeof id !== "string") return refuse(INVALID_PARAMS, "invalid_params", { method: "admin.session.access", missing: ["session_id"] });
+    const session = this.sessionsFor(subject).find((s) => s.id === id);
+    if (!session) return refuse(NOT_FOUND, "not_found", { session_id: id });
+    if (session.visibility === "private") {
+      return refuse(INVALID_PARAMS, "invalid_params", { field: "session_id", reason: "a private session runs on its owner's computer under their own configuration, which the plane does not read" });
+    }
+    const asked = params["as_of"] ?? "last_turn";
+    if (asked !== "last_turn" && asked !== "now") return refuse(INVALID_PARAMS, "invalid_params", { field: "as_of", reason: "as_of is last_turn or now", as_of: asked });
+    const profile = this.profiles.find((p) => p.name === session.profile);
+    if (!profile) return refuse(NOT_FOUND, "not_found", { profile: session.profile, reason: `the plane has no record of the profile ${session.profile}, so it cannot say what sessions on it get` });
+    const channel = profile.channel ?? "stable";
+
+    // The reading: the turn's toolkit where the row records one the fake still holds.
+    let as_of: "last_turn" | "now" = asked;
+    let reason: string | null = null;
+    let bundle = this.current(channel);
+    let turnAt: string | null = null;
+    if (asked === "last_turn") {
+      const record = session.toolkit;
+      const held = record ? (this.bundles.get(channel) ?? []).find((b) => b.version === record.version && !b.retired_at) : undefined;
+      if (!record) {
+        as_of = "now";
+        reason = "the session has no recorded turn, so this is what it would get now";
+      } else if (!held) {
+        as_of = "now";
+        reason = `toolkit v${record.version}, which the last turn ran with, is no longer on the plane, so this is what it would get now`;
+      } else {
+        bundle = held;
+        turnAt = record.at;
+      }
+    }
+
+    const agent = session.agent ?? "build";
+    const sensitiveNow = Boolean(session.sensitive);
+    const spec = (profile.spec ?? {}) as Record<string, unknown>;
+    const bundled = (bundle?.content["mcp_servers"] ?? []) as Array<Record<string, unknown>>;
+    const own = (Array.isArray(spec["mcpServers"]) ? spec["mcpServers"] : []) as Array<Record<string, unknown>>;
+    const servers = [...bundled, ...own.filter((o) => !bundled.some((b) => b["name"] === o["name"]))];
+    const egress = ((spec["egress"] as { fqdns?: string[] } | undefined)?.fqdns ?? []) as string[];
+    const identities = new Map((Array.isArray(spec["mcpIdentities"]) ? (spec["mcpIdentities"] as Array<Record<string, unknown>>) : []).map((i) => [String(i["server"]), i]));
+    const rules = FAKE_RULES[profile.name] ?? [];
+    const toolkitSource = bundle ? `toolkit v${bundle.version}` : "harness";
+    const profileSource = `profile ${profile.name}`;
+    const ok = (n: number, layer: string, value: string, source: string) => ({ n, layer, mark: "ok", value, source });
+    const no = (n: number, layer: string, value: string, source: string) => ({ n, layer, mark: "no", value, source });
+    const ask = (n: number, layer: string, value: string, source: string) => ({ n, layer, mark: "ask", value, source });
+    const na = (n: number, layer: string, value: string) => ({ n, layer, mark: "na", value, source: "harness" });
+    type Layer = { n: number; layer: string; mark: string; value: string; source: string };
+
+    // What a rule says of `server.tool` or a built-in's name: the most specific covering rule.
+    const ruleOn = (subjectName: string, server: string | null): { action: string; text: string } | null => {
+      const covering = rules.filter((r) => r.text === subjectName || (server !== null && (r.text === `mcp(${server})` || r.text === `mcp(${server}.${subjectName})`)));
+      const strictest = ["deny", "ask", "allow"].find((a) => covering.some((r) => r.action === a));
+      const rule = covering.find((r) => r.action === strictest);
+      return rule ?? null;
+    };
+    // Refused once the session is sensitive: a server tool not marked read-only, and the fetch.
+    const refusedOnce = (server: string | null, tool: string, readOnly: boolean) => (server === null ? tool === "web_fetch" : !readOnly);
+
+    const rows: Array<Record<string, unknown>> = [];
+    const once: string[] = [];
+    const judge = (server: string | null, tool: string, layers: Layer[], readOnly: boolean, rule: { action: string; text: string } | null) => {
+      const refused = layers.find((l) => l.mark === "no");
+      const agentLayer = layers.find((l) => l.layer === "agent");
+      let verdict: string;
+      let decidedBy: string;
+      if (refused) {
+        verdict = "refused";
+        decidedBy =
+          refused.layer === "toolkit_tools" ? "the toolkit's tool list leaves it out" : refused.layer === "rules" ? `profile rule: ${refused.value}` : refused.layer === "sensitive" ? "refused since the session turned sensitive" : refused.value;
+      } else if (rule?.action === "ask") {
+        verdict = "ask";
+        decidedBy = `profile rule: ask ${rule.text}`;
+      } else if (rule?.action === "allow") {
+        verdict = "allowed";
+        decidedBy = `profile rule: allow ${rule.text}`;
+      } else if (agentLayer?.mark === "ask") {
+        verdict = "ask";
+        decidedBy = `the agent asks first (${agentLayer.value})`;
+      } else {
+        verdict = "allowed";
+        decidedBy = "every layer allows";
+      }
+      const onceRefused = refusedOnce(server, tool, readOnly) && !sensitiveNow;
+      if (onceRefused && verdict !== "refused") decidedBy += "; refused once sensitive";
+      if (refusedOnce(server, tool, readOnly)) once.push(server === null ? tool : `${server}.${tool}`);
+      rows.push({ server: server ?? "built_in", tool, verdict, decided_by: decidedBy, layers });
+    };
+    const sensitiveLayer = (server: string | null, tool: string, readOnly: boolean): Layer => {
+      if (!refusedOnce(server, tool, readOnly)) return ok(7, "sensitive", sensitiveNow ? "sensitive; no rule names it" : "not sensitive; no effect", "session");
+      return sensitiveNow ? no(7, "sensitive", "refused: the session is sensitive", "session") : ask(7, "sensitive", "not sensitive now; refused once it is", "session");
+    };
+
+    // The harness's own tools, each with its default permission, as the protocol carries them.
+    for (const [tool, permission] of Object.entries(BUILT_IN_DEFAULTS)) {
+      const rule = ruleOn(tool, null);
+      const layers: Layer[] = [
+        na(1, "toolkit_server", "a built-in tool, no server"),
+        na(2, "toolkit_tools", "not applicable"),
+        na(3, "reach", "not applicable"),
+        na(4, "identity", "not applicable"),
+        permission === "ask" ? ask(5, "agent", `${agent}: ask`, `agent ${agent}`) : ok(5, "agent", `${agent}: auto`, `agent ${agent}`),
+        rule?.action === "deny" ? no(6, "rules", `deny ${rule.text}`, profileSource) : rule ? ask(6, "rules", `${rule.action} ${rule.text}`, profileSource) : ok(6, "rules", "no organisation or profile rule matches; no person's own rules apply on a pod", profileSource),
+        sensitiveLayer(null, tool, tool !== "web_fetch"),
+      ];
+      judge(null, tool, layers, tool !== "web_fetch", rule);
+    }
+
+    const serverRows = servers.map((server) => {
+      const name = String(server["name"]);
+      const url = String(server["url"] ?? "");
+      const host = url ? new URL(url).hostname : null;
+      const mode = String(server["credential_mode"] ?? server["credentialMode"] ?? "profile");
+      const listed = Array.isArray(server["tools"]) ? (server["tools"] as string[]) : null;
+      const fromBundle = bundled.includes(server);
+      const source = fromBundle ? toolkitSource : profileSource;
+      const known = FAKE_MCP_TOOLS[name] ?? FAKE_MCP_TOOLS["*"] ?? [];
+      // The rows: the listed tools, and a tool a rule names that the list leaves out.
+      const named = rules.flatMap((r) => (r.text.startsWith(`mcp(${name}.`) ? [r.text.slice(name.length + 5, -1)] : []));
+      const tools = listed ? [...new Set([...listed, ...named])] : named;
+      for (const tool of tools) {
+        const readOnly = known.find((t) => t.name === tool)?.read_only ?? true;
+        const rule = ruleOn(tool, name);
+        const inList = listed === null || listed.includes(tool);
+        const reach = host !== null && (egress.includes(host) || host.endsWith(".svc"));
+        const identity: Layer =
+          mode === "client_credentials"
+            ? identities.has(name)
+              ? ok(4, "identity", `as the profile's client ${String(identities.get(name)?.["clientId"])}`, profileSource)
+              : no(4, "identity", `no mcpIdentities entry for ${name}, so the profile has no client to call it as`, profileSource)
+            : mode === "person"
+              ? this.connected.has(`${session.owner}|${name}`)
+                ? ok(4, "identity", "as the session's owner, with the credential they connected", "session")
+                : no(4, "identity", `its owner has not connected ${name}`, "session")
+              : ok(4, "identity", `as the profile: its credential ${String(server["credential_ref"] ?? server["credentialRef"] ?? "")}`.trim(), profileSource);
+        const layers: Layer[] = [
+          ok(1, "toolkit_server", `${name} at ${host ?? "no host"}`, source),
+          inList ? ok(2, "toolkit_tools", listed ? "listed" : "the toolkit lists none by name", source) : no(2, "toolkit_tools", `not in the list of ${name}'s tools`, source),
+          reach ? ok(3, "reach", `pod may reach ${host}`, profileSource) : no(3, "reach", `the profile's egress does not name ${host}`, profileSource),
+          identity,
+          server["permission"] === "ask" ? ask(5, "agent", `${agent}: ask before ${name}'s tools`, `agent ${agent}`) : ok(5, "agent", `${agent}: auto`, `agent ${agent}`),
+          rule?.action === "deny" ? no(6, "rules", `deny ${rule.text}`, profileSource) : rule ? ask(6, "rules", `${rule.action} ${rule.text}`, profileSource) : ok(6, "rules", "no organisation or profile rule matches; no person's own rules apply on a pod", profileSource),
+          sensitiveLayer(name, tool, readOnly),
+        ];
+        judge(name, tool, layers, readOnly, rule);
+      }
+      return { server: name, host, credential: mode, offered: true, why: null, tools: listed ?? "all", listed: listed !== null };
+    });
+
+    const count = (verdict: string) => rows.filter((r) => r["verdict"] === verdict).length;
+    return {
+      result: {
+        session_id: id,
+        agent,
+        as_of,
+        reason,
+        read: {
+          toolkit: bundle ? { channel, version: bundle.version, hash: bundle.hash, at: as_of === "last_turn" ? turnAt : null } : null,
+          profile: { name: profile.name, generation: 1, updated_at: null },
+          at: new Date().toISOString(),
+        },
+        sensitive: { now: sensitiveNow, since: session.sensitive?.at ?? null, by: session.sensitive?.by ?? null, how: session.sensitive?.how ?? null, refused_once: once },
+        summary: { servers: serverRows.length, allowed: count("allowed"), ask: count("ask"), refused: count("refused") },
+        servers: serverRows,
+        tools: rows,
+        own_rules: "none_on_platform",
+      },
+    };
   }
 
   /**
@@ -4963,6 +5169,40 @@ export function session(id: string, owner: string, team: string | null, profile:
  * is enforced on), sessions on them, a gateway the clients default to, and an audit with
  * some history in it.
  */
+/**
+ * A pod session's MCP tool calls, as its gate decided them (troupe #1564) and the audit
+ * records them: metadata only, never an argument or an answer. Not in `exampleAdmin()`'s
+ * trail, whose length the Audit screen's tests count; added where a session's activity is read.
+ */
+export function exampleMcpCalls(): FakeAdmin["audit"] {
+  return [
+  {
+    actor: "alice@example.com",
+    action: "session.mcp_call",
+    subject_kind: "session",
+    subject_id: "s-7f3a9c21",
+    detail: { server: "jira", tool: "search_issues", verdict: "allowed", agent: "build", at: "2026-10-13T08:51:12Z" },
+    occurred_at: "2026-10-13T08:52:01Z",
+  },
+  {
+    actor: "alice@example.com",
+    action: "session.mcp_call",
+    subject_kind: "session",
+    subject_id: "s-7f3a9c21",
+    detail: { server: "jira", tool: "create_issue", verdict: "asked", answer: "allow", agent: "build", at: "2026-10-13T08:51:40Z" },
+    occurred_at: "2026-10-13T08:52:01Z",
+  },
+  {
+    actor: "alice@example.com",
+    action: "session.mcp_call",
+    subject_kind: "session",
+    subject_id: "s-7f3a9c21",
+    detail: { server: "built_in", tool: "shell", verdict: "refused", agent: "build", at: "2026-10-13T08:51:55Z" },
+    occurred_at: "2026-10-13T08:52:01Z",
+  },
+  ];
+}
+
 export function exampleAdmin(): FakeAdmin {
   const member = (subject: string, display_name: string, spent_micros = 0, budget_micros: number | null = null) => ({
     subject,
@@ -5161,6 +5401,9 @@ export function exampleAdmin(): FakeAdmin {
       session("s-7f3a9c21", "alice@example.com", "core", "dev", {
         last_active_at: "2026-10-13T08:52:00Z",
         last_seq: 212,
+        // On a pod, its last turn on the channel's current toolkit (troupe #1562).
+        pod: "troupe-w-dev-0",
+        toolkit: { version: 2, hash: "sha256:5d1c0b7e", at: "2026-10-13T08:52:00Z", standing: "current" },
         // Offered a rerun at a publish, which its owner put off (troupe #1355).
         proposals: [{ id: "proposal-1", key: "artifact:art-weekly", at: "2026-10-12T09:14:00Z", mode: "direct", by: "rule", answer: "later", answered_at: "2026-10-12T09:20:00Z" }],
       }),
@@ -5169,12 +5412,16 @@ export function exampleAdmin(): FakeAdmin {
         pinned: true,
         pinned_by: "dan@example.com",
         last_active_at: "2026-10-12T17:10:00Z",
+        // Asleep since before stable v2 was published: its last turn ran on v1.
+        toolkit: { version: 1, hash: "sha256:9b2f41aa", at: "2026-10-12T17:10:00Z", standing: "behind" },
         // Asked for by its owner through the agent, and not answered yet.
         proposals: [{ id: "proposal-1", key: "artifact:art-deals", at: "2026-10-12T16:58:00Z", mode: "direct", by: "request", answer: null, answered_at: null }],
       }),
       session("s-7f3a9c23", "erin@example.com", "core", "ux", {
         last_active_at: "2026-10-13T08:40:00Z",
         workspace_bytes: 64_000_000,
+        pod: "troupe-w-ux-0",
+        toolkit: { version: 2, hash: "sha256:5d1c0b7e", at: "2026-10-13T08:40:00Z", standing: "current" },
         // Pushed its branch and opened no pull request yet.
         repository: { owner: "example-org", name: "gadgets", ref: "main" },
         github: { branch: "troupe/session-s-7f3a9c23", commit: "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d", pushes: 1 },
