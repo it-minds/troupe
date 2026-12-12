@@ -682,13 +682,20 @@ a.provenance {
   min-height: 100vh;
 }
 
+/* The map stays in view while the screen scrolls; every entry of it fits a laptop's 900px at
+   once, and below that the map scrolls on its own rather than pushing the foot out of reach. */
 .rail {
   flex: 0 0 var(--rail-width);
   display: flex;
   flex-direction: column;
-  padding: var(--space-5) 0 var(--space-5);
+  padding: var(--space-4) 0 var(--space-3);
   background: var(--bg-panel);
   border-right: var(--bw-hairline) solid var(--border-hairline);
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  height: 100vh;
+  overflow-y: auto;
 }
 .rail .top {
   display: flex;
@@ -697,8 +704,19 @@ a.provenance {
   gap: var(--space-3);
 }
 .rail .home {
-  padding: 0 var(--space-5) var(--space-4);
+  padding: 0 var(--space-5) var(--space-3);
   color: inherit;
+}
+/* The search over the map, first in it. */
+.rail .find {
+  margin: 0 var(--space-5) var(--space-2);
+  min-height: 28px;
+  padding: 0 var(--space-2);
+  font: var(--t-ui-small);
+}
+.rail .hint.none {
+  margin: 0;
+  padding: var(--space-1) var(--space-5);
 }
 /* The map's fold, at a narrow width only. */
 .rail .menu {
@@ -713,22 +731,25 @@ a.provenance {
   text-decoration: none;
 }
 .rail .group {
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-1);
 }
 .rail .group .screen {
-  margin: var(--space-2) 0 var(--space-1);
+  margin: var(--space-1) 0 0;
   padding: 0 var(--space-5);
-  font-size: 17px;
+  font-size: 15px;
 }
-.rail .group a {
+.rail .group a,
+.rail .top-slot a:not(.ask) {
   display: block;
-  padding: 5px var(--space-5) 5px calc(var(--space-5) - var(--bw-marker));
+  padding: 3px var(--space-5) 3px calc(var(--space-5) - var(--bw-marker));
   border-left: var(--bw-marker) solid transparent;
   font: var(--t-ui);
-  font-size: 14px;
+  font-size: 13.5px;
+  line-height: 1.3;
   color: var(--text-secondary);
 }
-.rail .group a:hover {
+.rail .group a:hover,
+.rail .top-slot a:not(.ask):hover {
   background: var(--bg-hover);
   text-decoration: none;
 }
@@ -741,7 +762,8 @@ a.provenance {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.rail .group a[aria-current="page"] {
+.rail .group a[aria-current="page"],
+.rail .top-slot a:not(.ask)[aria-current="page"] {
   border-left-color: var(--accent);
   background: var(--bg-canvas);
   color: var(--text-primary);
@@ -749,11 +771,11 @@ a.provenance {
 
 .rail .who {
   margin-top: auto;
-  padding: var(--space-4) var(--space-5) 0;
+  padding: var(--space-3) var(--space-5) 0;
   border-top: var(--bw-hairline) solid var(--border-hairline);
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 2px;
 }
 .rail .who .person {
   font: var(--t-name);
@@ -778,7 +800,7 @@ a.provenance {
 .rail .who-actions {
   display: flex;
   gap: var(--space-2);
-  margin: var(--space-2) 0;
+  margin: var(--space-1) 0;
 }
 .rail .who-actions button {
   min-height: 28px;
@@ -1717,6 +1739,9 @@ pre.manifest {
     padding: var(--space-3) 0;
     border-right: 0;
     border-bottom: var(--bw-hairline) solid var(--border-hairline);
+    position: static;
+    height: auto;
+    overflow: visible;
   }
   .rail .home {
     padding: 0 var(--space-4);
@@ -2522,11 +2547,13 @@ pre.manifest {
 /* Above the map's groups: a question asked across the whole console, drawn as the primary
    action is, so it is found before the groups are read. */
 .rail .top-slot {
-  padding: 0 var(--space-5) var(--space-3);
+  padding: 0 0 var(--space-2);
 }
-.rail .top-slot a {
+/* A question asked across the map is a button; the Overview beside it is an entry like the groups'. */
+.rail .top-slot a.ask {
   display: block;
-  padding: 8px var(--space-3);
+  margin: 0 var(--space-5) var(--space-2);
+  padding: 7px var(--space-3);
   text-align: center;
   font: var(--t-ui);
   font-size: 14px;
@@ -2535,12 +2562,12 @@ pre.manifest {
   background: var(--accent);
   border: var(--bw-hairline) solid var(--accent);
 }
-.rail .top-slot a:hover {
+.rail .top-slot a.ask:hover {
   text-decoration: none;
   background: var(--link-hover);
   border-color: var(--link-hover);
 }
-.rail .top-slot a[aria-current="page"] {
+.rail .top-slot a.ask[aria-current="page"] {
   box-shadow: 4px 4px 0 var(--bg-shadow);
 }
 .access-check .toolbar.filters textarea {
@@ -2836,4 +2863,68 @@ table.access-grid .who-line .sensitive {
 }
 .agent-card .actions {
   margin-top: var(--space-2);
+}
+
+/* -- the overview (troupe #1570): what needs you grouped by cause, the fleet in one table -- */
+
+/* The causes, with Ask the plane as a panel beside them where the plane's model may be asked. */
+.attention-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+  margin-bottom: var(--space-5);
+}
+.attention-row.with-ask {
+  grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
+}
+.attention-row .card.ask {
+  margin-bottom: 0;
+}
+ul.attention li .what {
+  min-width: 0;
+}
+ul.attention li .what .fold {
+  margin: var(--space-1) 0 0;
+}
+ul.attention li .what .fold-body ul.plain li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 2px 0;
+  font: var(--t-ui-small);
+}
+/* What changed: the newest audit rows that matter, each with where to look. */
+ul.changes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: var(--bw-hairline) solid var(--border-hairline);
+}
+ul.changes li {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: var(--bw-hairline) solid var(--border-hairline);
+  font: var(--t-ui-small);
+}
+ul.changes li:last-child {
+  border-bottom: 0;
+}
+.changes-foot {
+  margin: var(--space-2) 0 var(--space-5);
+}
+.overview .fold {
+  margin: var(--space-3) 0 var(--space-4);
+}
+@media (max-width: 1120px) {
+  .attention-row.with-ask {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  ul.changes li {
+    grid-template-columns: 1fr;
+    gap: var(--space-1);
+  }
 }

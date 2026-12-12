@@ -16,9 +16,10 @@ defmodule Troupe.Plane.Admin.Console do
   ## The console is the one at `/console`
 
   The areas are the console's map (`clients/gui/apps/console/src/nav.ts`): the slot above
-  the groups, where a question asked across the whole map sits (Check access), and its five
-  groups. The plane serves no page of its own under `/admin` any more: each address there
-  goes to the console, so there is nothing else a method could be placed on.
+  the groups, where a question asked across the whole map sits (Check access) and where the
+  console opens (Overview), and its five groups, ordered by the administrator's task. The
+  plane serves no page of its own under `/admin` any more: each address there goes to the
+  console, so there is nothing else a method could be placed on.
 
   Two tests hold this to the console. `Troupe.Plane.ConsoleCoverageTest` fails on a method
   with no placement, and on a placement on an area the map does not have. The console's own
@@ -41,14 +42,16 @@ defmodule Troupe.Plane.Admin.Console do
   @type placement :: {:area, atom()} | {:api_only, String.t()}
 
   # The console's map, as `nav.ts` has it: above the groups, a question asked across the whole
-  # map (which tools can these sessions reach); then what the plane holds, what is happening,
-  # what the product is, what it runs on, and who may do what.
-  @top ~w(access)a
-  @oversee ~w(artifacts memory)a
-  @watch ~w(overview sessions connections runs feedback)a
-  @configure ~w(profiles bundles triggers integrations)a
-  @operate ~w(pods hosts budgets)a
-  @govern ~w(teams identity signin policy clients organisation news audit)a
+  # map (which tools can these sessions reach) and where the console opens; then the groups
+  # by task: what support looks up (a session, a team, a person), what a session is given,
+  # what carries the sessions, what the plane holds and did, and who may do what. A group's
+  # name is in no address, so the groups move areas between them without moving a link.
+  @top ~w(access overview)a
+  @look_up ~w(sessions teams identity)a
+  @set_up ~w(profiles bundles integrations triggers)a
+  @run ~w(pods hosts budgets connections)a
+  @oversee ~w(artifacts memory runs feedback)a
+  @govern ~w(signin policy clients organisation news audit)a
 
   @doc "Every area of the console's map, in the order the map shows them: the top slot's, then the groups'."
   @spec areas() :: [atom()]
@@ -62,10 +65,10 @@ defmodule Troupe.Plane.Admin.Console do
   @spec groups() :: [{String.t(), [atom()]}]
   def groups do
     [
+      {"Look up", @look_up},
+      {"Set up", @set_up},
+      {"Run", @run},
       {"Oversee", @oversee},
-      {"Watch", @watch},
-      {"Configure", @configure},
-      {"Operate", @operate},
       {"Govern", @govern}
     ]
   end
@@ -75,10 +78,14 @@ defmodule Troupe.Plane.Admin.Console do
   # function a screen reaches as well as its own area's (Teams lists groups to link) is
   # placed once, where an administrator would look for it first.
   @placements %{
-    # -- Watch ---------------------------------------------------------------
+    # -- Above the groups ----------------------------------------------------
+    # The matrix of many sessions against one server, with the exceptions first.
+    access_check: {:area, :access},
     overview: {:area, :overview},
-    # Ask the plane, a card on Overview while its switches are on.
+    # Ask the plane, a panel on Overview while its switches are on.
     assistant_usage: {:area, :overview},
+
+    # -- Look up -------------------------------------------------------------
     sessions_list: {:area, :sessions},
     session_erase: {:area, :sessions},
     session_erase_preview: {:area, :sessions},
@@ -86,20 +93,27 @@ defmodule Troupe.Plane.Admin.Console do
     sessions_agent_move: {:area, :sessions},
     # One session's tools with the layer that decided each: the session sheet, on Sessions.
     session_access: {:area, :sessions},
-    connections: {:area, :connections},
-    runs_list: {:area, :runs},
-    run_review: {:area, :runs},
-    # What people sent from their app, read, raised as an issue by hand and closed.
-    feedback_list: {:area, :feedback},
-    feedback_get: {:area, :feedback},
-    feedback_mark: {:area, :feedback},
-    feedback_raised: {:area, :feedback},
+    teams_list: {:area, :teams},
+    team_enable: {:area, :teams},
+    team_update: {:area, :teams},
+    team_link: {:area, :teams},
+    team_unlink: {:area, :teams},
+    team_unlink_preview: {:area, :teams},
+    team_disable: {:area, :teams},
+    team_disable_preview: {:area, :teams},
+    team_grant: {:area, :teams},
+    team_revoke: {:area, :teams},
+    team_admin_add: {:area, :teams},
+    team_admin_remove: {:area, :teams},
+    groups_list: {:area, :identity},
+    identity_duplicates: {:area, :identity},
+    identity_adopt: {:area, :identity},
+    principals_list: {:area, :identity},
+    principal_create: {:area, :identity},
+    principal_rotate: {:area, :identity},
+    principal_disable: {:area, :identity},
 
-    # -- Check access, above the groups ----------------------------------------
-    # The matrix of many sessions against one server, with the exceptions first.
-    access_check: {:area, :access},
-
-    # -- Configure -----------------------------------------------------------
+    # -- Set up --------------------------------------------------------------
     profiles_list: {:area, :profiles},
     profile_get: {:area, :profiles},
     profile_put: {:area, :profiles},
@@ -150,7 +164,7 @@ defmodule Troupe.Plane.Admin.Console do
     releases_list: {:area, :integrations},
     releases_mirror: {:area, :integrations},
 
-    # -- Operate -------------------------------------------------------------
+    # -- Run -----------------------------------------------------------------
     pod_drain: {:area, :pods},
     # Beside the pods rather than in the editor: bootstrapping a repository is every
     # profile at once, and the page that lists every profile's workers is where somebody
@@ -163,27 +177,36 @@ defmodule Troupe.Plane.Admin.Console do
     host_set_enabled: {:area, :hosts},
     person_budget: {:area, :budgets},
     budget_explain: {:area, :budgets},
+    connections: {:area, :connections},
+
+    # -- Oversee -------------------------------------------------------------
+    # Every artifact, and an artifact's page as its administrator reads it.
+    artifacts_list: {:area, :artifacts},
+    artifact_get: {:area, :artifacts},
+    artifact_takedown: {:area, :artifacts},
+    # The organisation's, the teams' and the people's documents are on Memory; a profile's
+    # is edited on the profile's own page as well, through the same three.
+    memory_people: {:area, :memory},
+    memory_person: {:area, :memory},
+    memory_list: {:area, :memory},
+    memory_get: {:area, :memory},
+    memory_preview: {:area, :memory},
+    memory_put: {:area, :memory},
+    memory_rollback: {:area, :memory},
+    memory_nudge: {:area, :memory},
+    # What agents proposed waits on Memory, counted on the Overview.
+    memory_proposals: {:area, :memory},
+    memory_accept: {:area, :memory},
+    memory_decline: {:area, :memory},
+    runs_list: {:area, :runs},
+    run_review: {:area, :runs},
+    # What people sent from their app, read, raised as an issue by hand and closed.
+    feedback_list: {:area, :feedback},
+    feedback_get: {:area, :feedback},
+    feedback_mark: {:area, :feedback},
+    feedback_raised: {:area, :feedback},
 
     # -- Govern --------------------------------------------------------------
-    teams_list: {:area, :teams},
-    team_enable: {:area, :teams},
-    team_update: {:area, :teams},
-    team_link: {:area, :teams},
-    team_unlink: {:area, :teams},
-    team_unlink_preview: {:area, :teams},
-    team_disable: {:area, :teams},
-    team_disable_preview: {:area, :teams},
-    team_grant: {:area, :teams},
-    team_revoke: {:area, :teams},
-    team_admin_add: {:area, :teams},
-    team_admin_remove: {:area, :teams},
-    groups_list: {:area, :identity},
-    identity_duplicates: {:area, :identity},
-    identity_adopt: {:area, :identity},
-    principals_list: {:area, :identity},
-    principal_create: {:area, :identity},
-    principal_rotate: {:area, :identity},
-    principal_disable: {:area, :identity},
     provider_get: {:area, :signin},
     provider_check: {:area, :signin},
     provider_put: {:area, :signin},
@@ -206,27 +229,7 @@ defmodule Troupe.Plane.Admin.Console do
     news_put: {:area, :news},
     news_retire: {:area, :news},
     audit_list: {:area, :audit},
-    audit_verify: {:area, :audit},
-
-    # -- Oversee -------------------------------------------------------------
-    # Every artifact, and an artifact's page as its administrator reads it.
-    artifacts_list: {:area, :artifacts},
-    artifact_get: {:area, :artifacts},
-    artifact_takedown: {:area, :artifacts},
-    # The organisation's, the teams' and the people's documents are on Memory; a profile's
-    # is edited on the profile's own page as well, through the same three.
-    memory_people: {:area, :memory},
-    memory_person: {:area, :memory},
-    memory_list: {:area, :memory},
-    memory_get: {:area, :memory},
-    memory_preview: {:area, :memory},
-    memory_put: {:area, :memory},
-    memory_rollback: {:area, :memory},
-    memory_nudge: {:area, :memory},
-    # What agents proposed waits on Memory, counted on the Overview.
-    memory_proposals: {:area, :memory},
-    memory_accept: {:area, :memory},
-    memory_decline: {:area, :memory}
+    audit_verify: {:area, :audit}
   }
 
   @doc """
