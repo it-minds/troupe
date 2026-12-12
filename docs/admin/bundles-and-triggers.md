@@ -63,7 +63,13 @@ permissions, `max_turns`, skills and a model picked from the ones the plane know
 provider serves (`admin.profile.choices` with the profile: its own model, the
 organisation's models for people's machines, the models its sessions have run on, and the
 ones its bundle names; the plane never asks a provider for its list). **Copy** starts a new
-agent from one Troupe ships or one already published. A skill needs `SKILL.md`
+agent from one Troupe ships or one already published. The console's page for a channel
+shows what the current version holds (`admin.bundle.get`, read whole): each agent as a
+card that opens a sheet with its prompt and what the plane resolved for the followers
+(`admin.profile.agents`), each MCP server as a card with its tool list as chips, and the
+skills as a table; a server's tools beyond its list are known only once a pod has asked
+it (`admin.mcp.call` with no tool, which stops after `tools/list`), so the card says so
+until **List its tools** is pressed ([console.md](console.md#what-it-does)). A skill needs `SKILL.md`
 (whose `name`, if present, must be its own), relative text files with no `..`, at most
 512 KiB; its `agents` may name only the bundle's agents and Troupe's. An MCP `url` is `https://`, or `http://` to a `.svc` host, and its host must pass
 the policy's egress check. Publishing to a channel a pod profile follows also refuses a
