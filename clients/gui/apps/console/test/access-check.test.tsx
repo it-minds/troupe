@@ -46,6 +46,34 @@ const answer = (): string => document.querySelector(".card.answer .answer-line")
 /** A row's verdicts, the chips' words without their glyphs. */
 const verdicts = (r: HTMLTableRowElement): string[] => [...r.querySelectorAll(".status.chip")].map((c) => (c.textContent ?? "").replace(/^[^\s]+\s/, "").trim());
 
+/**
+ * The page whole at an address: the answer is that question's and every list is in, so the
+ * pickers offer their names, the server tabs are every server and Check asks. Every test
+ * waits for this before it reads or picks: each read is its own and lands in any order.
+ */
+const whole = (at: string): Promise<Element> =>
+  waitFor(() => {
+    const page = document.querySelector<HTMLElement>('.access-check[aria-busy="false"]');
+    return page && decodeURIComponent(page.dataset["question"] ?? "") === at ? page : null;
+  }, `the page whole at ${at}`);
+async function opened(at: string, who?: (typeof PEOPLE)[keyof typeof PEOPLE]): Promise<void> {
+  await open(at, who);
+  await whole(at);
+}
+/** Check asks the question; the page is whole again at the address it wrote. */
+async function check(to: string): Promise<void> {
+  await waitFor(() => button("Check")?.disabled === false, "Check enabled");
+  button("Check")!.click();
+  await waitFor(() => decodeURIComponent(globalThis.location.hash) === to, `the address ${to}`);
+  await whole(to);
+}
+/** A picker picked from its list, once the list is in. */
+async function pick(label: string, value: string): Promise<void> {
+  const select = await seesField(label);
+  await waitFor(() => select.querySelector(`option[value="${value}"]`), `${value} among ${label}`);
+  type(select, value);
+}
+
 /** The fake's own answer, as the page is given it. */
 async function planeAnswer(filter: Record<string, unknown>, server: string, as_of = "last_turn"): Promise<AccessCheck> {
   const reply = await fake.admin.call(PEOPLE.alice.subject, "admin.access.check", { filter, server, as_of });
@@ -54,7 +82,7 @@ async function planeAnswer(filter: Record<string, unknown>, server: string, as_o
 
 describe("Check access", () => {
   it("is above the map's groups for an administrator, and reads the core team's sessions against jira: the answer, then the grid with a verdict a tool", async () => {
-    await open("#/access/team/core/server/jira");
+    await opened("#/access/team/core/server/jira");
     const entry = await waitFor(() => link("Check access", document.querySelector("nav.rail") ?? undefined), "the map's entry");
     expect(entry.getAttribute("aria-current")).toBe("page");
     // Above the groups, not within one.
@@ -80,7 +108,7 @@ describe("Check access", () => {
   });
 
   it("puts the exceptions before the grid, marks a session behind the current toolkit, and narrows the grid to the sessions an exception names", async () => {
-    await open("#/access/team/core/server/jira");
+    await opened("#/access/team/core/server/jira");
     await waitFor(() => rows().length === 5, "the grid");
     await sees("Exceptions · 1");
     const [behind] = exceptions();
@@ -100,7 +128,7 @@ describe("Check access", () => {
   });
 
   it("shows a team admin their teams' sessions alone, with the sensitive one refused what its profile names, and links one session's exception to its sheet", async () => {
-    await open("#/access/server/jira", PEOPLE.bob);
+    await opened("#/access/server/jira", PEOPLE.bob);
     await waitFor(() => rows().length === 3, "the design team's sessions");
     expect(row("s-7f3a9c21")).toBeNull();
     await sees("3 sessions; of jira's 2 tools, 0 allowed for every session, 2 ask a person first in at least one, 2 refused in at least one");
@@ -119,7 +147,7 @@ describe("Check access", () => {
   });
 
   it("opens a session's sheet when its row is clicked", async () => {
-    await open("#/access/team/core/server/jira");
+    await opened("#/access/team/core/server/jira");
     const release = await waitFor(() => row("s-7f3a9c21"), "the grid");
     expect(release.querySelector("a")?.getAttribute("href")).toBe("#/sessions/s-7f3a9c21");
     release.querySelector("td:nth-child(2)")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -128,7 +156,7 @@ describe("Check access", () => {
 
   it("marks a session answered as of now where its last turn was asked, says why above the grid, and never shows now as its last turn", async () => {
     // Read-only too: s-7f3a9c26 has no recorded turn.
-    await open("#/access/team/core/state/all/server/jira");
+    await opened("#/access/team/core/state/all/server/jira");
     await waitFor(() => rows().length === 6, "the grid, read-only sessions too");
     const parked = row("s-7f3a9c26")!;
     await sees("now", parked);
@@ -138,15 +166,15 @@ describe("Check access", () => {
     await sees("as of each session's last turn");
     // Asked as of now, nothing is marked: the whole answer is what each would get if it woke.
     type(await seesField("As of"), "now");
-    (await seesButton("Check")).click();
-    await waitFor(() => globalThis.location.hash === "#/access/team/core/state/all/as_of/now/server/jira", "the address");
+    await check("#/access/team/core/state/all/as_of/now/server/jira");
     await sees("as of now, if they woke");
-    await waitFor(() => rows().length === 6 && !says("answered as of now, not as of a last turn"), "the grid as of now");
+    expect(rows().length).toBe(6);
+    expect(says("answered as of now, not as of a last turn")).toBe(false);
     expect(says("behind")).toBe(false);
   });
 
   it("says when the toolkit does not list a server's tools, and offers a test call from the profile's page", async () => {
-    await open("#/access/team/core/server/wiki");
+    await opened("#/access/team/core/server/wiki");
     await sees("the toolkit does not list wiki's tools and no rule or agent names one, so there is no tool to judge");
     await sees("The toolkit does not list every tool of wiki by name");
     expect(link("Test a call on dev")?.getAttribute("href")).toBe("#/profiles/dev");
@@ -155,38 +183,31 @@ describe("Check access", () => {
   });
 
   it("writes the filter and the server into the address, which Copy link copies, and reads a pasted list of ids", async () => {
-    await open("#/access");
+    await opened("#/access");
     await waitFor(() => rows().length > 0, "every session against the built-in tools");
     expect(answer()).toMatch(/^8 sessions; of the harness's 24 built-in tools, /);
     type(await seesField("Sessions of"), "team");
-    // The teams are their own read: until they are here the select is disabled and offers nothing, and Check waits.
-    const team = await seesField("Team");
-    await waitFor(() => team.querySelector('option[value="core"]'), "the teams listed");
-    await waitFor(() => !team.disabled, "the team picker enabled");
-    type(team, "core");
+    await pick("Team", "core");
     type(await seesField("State"), "all");
-    await waitFor(() => button("Check")?.disabled === false, "Check enabled");
-    (await seesButton("Check")).click();
-    await waitFor(() => globalThis.location.hash === "#/access/team/core/state/all", "the address with the filter");
-    await waitFor(() => rows().length === 6, "core's sessions, read-only too");
+    await check("#/access/team/core/state/all");
+    expect(rows().length).toBe(6);
     (await seesButton("Copy link to this check")).click();
     await waitFor(() => copied.length === 1, "the link copied");
     expect(copied[0]).toContain("#/access/team/core/state/all");
     await seesButton("Link copied");
     // Nothing chosen is not a question: Check is disabled and the address stays.
     type(await seesField("Team"), "");
-    const check = await seesButton("Check");
-    await waitFor(() => check.disabled, "Check held");
-    check.click();
+    const held = await seesButton("Check");
+    await waitFor(() => held.disabled, "Check held");
+    held.click();
     expect(globalThis.location.hash).toBe("#/access/team/core/state/all");
-    type(await seesField("Team"), "core");
-    // A pasted list, one a line or by commas, each once; the address joins them by commas.
+    await pick("Team", "core");
+    // A pasted list, one a line or by commas, each once; the address joins them by commas,
+    // and the state chosen before stays chosen.
     type(await seesField("Sessions of"), "ids");
     type(await seesField("Session ids"), "s-7f3a9c21\ns-4b81d003, s-7f3a9c21");
-    (await seesButton("Check")).click();
-    // The state chosen before stays chosen.
-    await waitFor(() => decodeURIComponent(globalThis.location.hash) === "#/access/ids/s-7f3a9c21,s-4b81d003/state/all", "the address with the ids");
-    await waitFor(() => rows().length === 2, "the two sessions");
+    await check("#/access/ids/s-7f3a9c21,s-4b81d003/state/all");
+    expect(rows().length).toBe(2);
     // The same question in another order is the same address.
     expect(accessHref(parseAccess(["server", "jira", "team", "core"]))).toBe("#/access/team/core/server/jira");
     expect(parseAccess(["ids", "a,b", "state", "all", "as_of", "now", "server", "jira"])).toEqual({ by: "ids", value: "a,b", state: "all", asOf: "now", server: "jira" });
@@ -225,7 +246,7 @@ describe("Check access", () => {
       saved[saved.length - 1]!.name = this.download;
     };
     try {
-      await open("#/access/team/core/server/jira");
+      await opened("#/access/team/core/server/jira");
       (await seesButton("Export JSON")).click();
       (await seesButton("Export CSV")).click();
       await waitFor(() => saved.length === 2, "the two files");
@@ -269,7 +290,7 @@ describe("Check access", () => {
       return original(input, init);
     };
     try {
-      await open("#/access/team/core/server/jira");
+      await opened("#/access/team/core/server/jira");
       await waitFor(() => rows().length === 5, "the grid");
       expect(calls).toContain("admin.access.check");
       expect(calls.filter((m) => m.startsWith("admin."))).toEqual(expect.arrayContaining(["admin.access.check", "admin.bundle.channels", "admin.teams.list", "admin.profiles.list"]));
@@ -281,15 +302,16 @@ describe("Check access", () => {
 
   // The pickers' words are their labels, and nothing named is taken from the mockup's organisation.
   it("names its pickers by their labels, with a person asked for by subject", async () => {
-    await open("#/access");
+    await opened("#/access");
     type(await seesField("Sessions of"), "owner");
     const person = await seesField("Person");
     expect(person.getAttribute("aria-describedby")).toBeTruthy();
     await sees("Their subject, as Sessions lists the owner.");
     type(person, "dan@example.com");
-    (await seesButton("Check")).click();
-    await waitFor(() => decodeURIComponent(globalThis.location.hash) === "#/access/owner/dan@example.com", "the address");
-    await waitFor(() => rows().length === 2 && row("s-7f3a9c22") !== null && row("s-7f3a9c25") !== null, "Dan's two sessions");
+    await check("#/access/owner/dan@example.com");
+    expect(rows().length).toBe(2);
+    await sees("s-7f3a9c22");
+    await sees("s-7f3a9c25");
     expect(field("Team")).toBeNull();
   });
 });

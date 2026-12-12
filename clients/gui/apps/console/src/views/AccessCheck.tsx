@@ -15,7 +15,7 @@
 // A session on the platform reads no file of its owner's, so no person's own rules narrow
 // what is shown; the plane's sixth layer says so in words on the session's own sheet.
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { JSX, ReactNode } from "react";
 import { nameOrSubject } from "@troupe/client";
 import type { AccessCheck as Answer, AccessCheckFilter, BundleChannel } from "@troupe/client";
@@ -122,19 +122,26 @@ export function AccessCheck({ path }: { path: string[] }): JSX.Element {
   const asked = parseAccess(path);
   // The address is the question: the same words for the same question, whatever order a link wrote them in.
   const key = accessHref(asked);
-  const [form, setForm] = useState<AccessQuery>(asked);
-  const [only, setOnly] = useState<string[] | null>(null);
-  // A new address (a link followed, the back button) asks its own question: the form says it, and nothing is narrowed yet.
-  useEffect(() => {
-    setForm(parseAccess(path));
-    setOnly(null);
-  }, [key]);
-  const [load, reload] = useLoad(() => admin.accessCheck({ filter: filterOf(asked), server: asked.server, as_of: asked.asOf }), [admin, key]);
+  // The form and the narrowing belong to the address they were made under: a new address (a
+  // link followed, the back button) asks its own question, so the form says it and nothing is
+  // narrowed yet. Reset while rendering, not in an effect after it: an effect that lands after a
+  // person's first pick would put the address's question back over the pick.
+  const [state, setState] = useState<{ key: string; form: AccessQuery; only: string[] | null }>({ key, form: asked, only: null });
+  if (state.key !== key) setState({ key, form: asked, only: null });
+  const { form, only } = state.key === key ? state : { form: asked, only: null };
+  const setForm = (next: (f: AccessQuery) => AccessQuery) => setState((now) => ({ ...now, form: next(now.form) }));
+  const setOnly = (ids: string[] | null) => setState((now) => ({ ...now, only: ids }));
+  // The answer carries the question it answers, so a render between a new address and its read
+  // starting never draws the old answer as the new question's.
+  const [load, reload] = useLoad(() => admin.accessCheck({ filter: filterOf(asked), server: asked.server, as_of: asked.asOf }).then((answer) => ({ key, answer })), [admin, key]);
   const [channels] = useLoad(() => admin.bundleChannels().catch(() => [] as BundleChannel[]), [admin]);
   const [teams] = useLoad(() => admin.teams().then((ts) => ts.map((t) => t.name).sort()), [admin]);
   const [profiles] = useLoad(() => admin.profiles().then((ps) => ps.map((p) => p.name).sort()), [admin]);
 
-  const read = load.state === "ready" ? load.data.read.profiles : null;
+  const answered = load.state === "ready" && load.data.key === key ? load.data.answer : null;
+  const read = answered ? answered.read.profiles : null;
+  // Whole: every read is in, so the pickers offer their lists, the server tabs are every server, and the answer is this question's.
+  const busy = answered === null || [channels, teams, profiles].some((l) => l.state === "loading");
   const servers = serversOffered(channels.state === "ready" ? channels.data : [], asked.by === "profile" ? [{ name: asked.value, channel: null }] : read, asked.server);
   const ask = (query: AccessQuery) => {
     globalThis.location.hash = accessHref(query);
@@ -161,7 +168,7 @@ export function AccessCheck({ path }: { path: string[] }): JSX.Element {
   const whole = !listLoading && (form.by === "everyone" || form.value.trim() !== "");
 
   return (
-    <div className="page access-check">
+    <div className="page access-check" aria-busy={busy} data-question={key}>
       <p className="lead">
         Pick the sessions and a server. The answer is what each session got at its last turn, layer by layer, with the exceptions first; asked as of now,
         it is what each would get if it woke. Nothing of what a session said is read.
@@ -251,7 +258,7 @@ export function AccessCheck({ path }: { path: string[] }): JSX.Element {
           </button>
         ))}
       </div>
-      <Loaded load={load} what="the access check" retry={reload} slow>
+      <Loaded load={answered ? { state: "ready", data: answered } : load.state === "error" ? load : { state: "loading" }} what="the access check" retry={reload} slow>
         {(answer) => <Result answer={answer} asked={asked} only={only} setOnly={setOnly} platformAdmin={role === "platform_admin"} />}
       </Loaded>
     </div>
