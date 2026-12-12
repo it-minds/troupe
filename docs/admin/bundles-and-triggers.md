@@ -202,7 +202,7 @@ spec:
   server-side, as Flux does: a client-side `kubectl apply` stops near 256 KiB. One the API
   server refuses never reaches the plane; `flux get kustomizations` says why.
 - **Refused**, with the reasons in the log once, in `admin.bundle.channels` and on the
-  console's Configuration bundles page: the channel keeps its current version.
+  console's Toolkits page: the channel keeps its current version.
 - **Held.** `admin.bundle.publish` on the channel is refused as `managed_by_gitops`;
   `admin.bundle.retire` stays a person's. The pass does not publish a retired version again
   (it reports `retired`); a commit that changes the content does. Every other channel is

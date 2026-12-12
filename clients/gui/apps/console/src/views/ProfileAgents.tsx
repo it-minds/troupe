@@ -1,7 +1,7 @@
 // A profile's agents, profile first (troupe #594): what its sessions may run, from the
-// bundle it has in effect, with where each came from, its model and what it may do, which of
+// toolkit it has in effect, with where each came from, its model and what it may do, which of
 // the profile's teams may run it, and the one button that changes it: the builder, on the
-// channel the agent was published on. A built-in the profile offers because its bundle has
+// channel the agent was published on. A built-in the profile offers because its toolkit has
 // none of that name is not changed in a channel; it is copied into the profile's own, which
 // is where a profile's agent starts when there is none to start from.
 
@@ -25,11 +25,11 @@ function mayWords(agent: ProfileAgent): string {
   return autos.length ? `runs ${autos.join(", ")} without asking` : "asks before what its tools ask for";
 }
 
-// The bundle's skills the agent may load, said only where the bundle carries any: an agent
+// The toolkit's skills the agent may load, said only where the toolkit carries any: an agent
 // that loads none of them has no skill tool, which is what a session would otherwise find.
 function loadsWords(agent: ProfileAgent, skills: string[]): JSX.Element | null {
   if (!agent.loads || skills.length === 0) return null;
-  return <span className="hint"> · {agent.loads.length > 0 ? `loads ${agent.loads.join(", ")}` : "loads none of its bundle's skills"}</span>;
+  return <span className="hint"> · {agent.loads.length > 0 ? `loads ${agent.loads.join(", ")}` : "loads none of its toolkit's skills"}</span>;
 }
 
 export function ProfileAgentsList({ name }: { name: string }): JSX.Element {
@@ -43,11 +43,11 @@ export function ProfileAgentsList({ name }: { name: string }): JSX.Element {
           const primaries = answer.agents.filter((a) => a.mode !== "subagent");
           const subagents = answer.agents.filter((a) => a.mode === "subagent");
           return answer.agents.length === 0 ? (
-            <Empty title="No agent">Its bundle has none, and it offers none of Troupe's.</Empty>
+            <Empty title="No agent">Its toolkit has none, and it offers none of Troupe's.</Empty>
           ) : (
             <>
               <p className="note">
-                What a session on {name} may run, from the bundle it has in effect: a primary agent, and the subagents it delegates to. Each is changed in the builder, on the channel it
+                What a session on {name} may run, from the toolkit it has in effect: a primary agent, and the subagents it delegates to. Each is changed in the builder, on the channel it
                 was published on, and reaches {name}'s pods once that channel publishes.
               </p>
               <div className="scroll">

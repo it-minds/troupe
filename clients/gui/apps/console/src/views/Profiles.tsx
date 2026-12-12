@@ -37,7 +37,7 @@
 // (UTC). Its page says the one in effect, whose it is and what is spent; the editor sets
 // it in dollars, through the same preview, confirmation and audit as any other field. A
 // profile that extends another can only lower its parent's, and the plane says so if not.
-// The page also lists the bundle its pods load, each agent, skill and server with the
+// The page also lists the toolkit its pods load, each agent, skill and server with the
 // profile whose channel gave it: for a profile on a channel of its own below a parent on
 // another, the one the plane composes from both.
 //
@@ -389,12 +389,12 @@ function proposalsWords(name: string, spec: Record<string, unknown>, fields: Eff
  * no field for, and `admin.profile.agents` says what the rule does to each agent.
  */
 export function agentsWords(rule: unknown): string {
-  if (!isPlain(rule)) return "every agent its bundle and Troupe give";
+  if (!isPlain(rule)) return "every agent its toolkit and Troupe give";
   const names = (v: unknown): string[] => (Array.isArray(v) ? v.filter((n): n is string => typeof n === "string") : []);
   const allow = names(rule["allow"]);
   const deny = names(rule["deny"]);
   if (Array.isArray(rule["allow"])) return `only ${allow.length ? allow.join(", ") : "none"}${deny.length ? `; not ${deny.join(", ")}` : ""}`;
-  return deny.length ? `all but ${deny.join(", ")}` : "every agent its bundle and Troupe give";
+  return deny.length ? `all but ${deny.join(", ")}` : "every agent its toolkit and Troupe give";
 }
 
 /**
@@ -604,7 +604,7 @@ function ProfileReading({ detail, granted }: { detail: ProfileDetail; granted: s
 
       <Region>MCP servers</Region>
       {servers.length === 0 ? (
-        <Empty title="None of its own">Sessions on it get what its configuration bundle gives them.</Empty>
+        <Empty title="None of its own">Sessions on it get what its toolkit gives them.</Empty>
       ) : (
         <div className="scroll">
           <table>
@@ -692,7 +692,7 @@ function ProfileReading({ detail, granted }: { detail: ProfileDetail; granted: s
       <Region>Configuration</Region>
       <Fields
         rows={[
-          ["Bundle channel", notKept.has("channel") ? NOT_KEPT : <a href={href({ page: "bundles", path: [String(spec["configBundleChannel"] ?? bundle?.channel ?? "stable")] })}>{show(spec["configBundleChannel"] ?? bundle?.channel ?? "stable")}</a>],
+          ["Toolkit channel", notKept.has("channel") ? NOT_KEPT : <a href={href({ page: "bundles", path: [String(spec["configBundleChannel"] ?? bundle?.channel ?? "stable")] })}>{show(spec["configBundleChannel"] ?? bundle?.channel ?? "stable")}</a>],
           [
             "Its pods have",
             notKept.has("channel")
@@ -702,7 +702,7 @@ function ProfileReading({ detail, granted }: { detail: ProfileDetail; granted: s
                 : `v${bundle.published}${bundle["adopted?"] ? ", on every pod" : bundle["adopted?"] === false ? `, not on ${count(Array.isArray(bundle.stale) ? bundle.stale.length : 0, "pod")} yet` : ""}`,
           ],
           ["Org volume", spec["orgMount"] ? "mounted, read-only" : "not mounted"],
-          ["A repository's agents and skills", spec["repositoryOverridesBundle"] ? "replace the bundle's" : "lose to the bundle's"],
+          ["A repository's agents and skills", spec["repositoryOverridesBundle"] ? "replace the toolkit's" : "lose to the toolkit's"],
           ["People's own signed-in tools", spec["personalTools"] === "forbid" ? "kept off these pods" : "allowed"],
           ["Agents may propose memory", proposalsWords(p.name, spec, parent ? (effective?.fields ?? null) : null)],
           ["Agents", agentsWords(spec["agents"])],
@@ -769,7 +769,7 @@ function ProfileReading({ detail, granted }: { detail: ProfileDetail; granted: s
                 <th>State</th>
                 <th className="num">Sessions</th>
                 <th>Version</th>
-                <th>Bundle</th>
+                <th>Toolkit</th>
               </tr>
             </thead>
             <tbody>
@@ -925,16 +925,16 @@ function BudgetLine({ name, budget }: { name: string; budget: ProfileDetail["bud
 const KIND_WORDS: Record<string, string> = { agents: "agent", skills: "skill", mcp_servers: "MCP server", acp_agents: "ACP agent" };
 
 /**
- * The bundle a profile's pods load, entry by entry, with the profile whose channel gave
+ * The toolkit a profile's pods load, entry by entry, with the profile whose channel gave
  * each: one channel's as it is, or the one the plane composes from the channels of its chain.
  */
 function BundleInEffect({ name, bundle }: { name: string; bundle: EffectiveBundle }): JSX.Element {
   return (
     <>
-      <Region>The bundle its pods load</Region>
+      <Region>The toolkit its pods load</Region>
       <p className="note">
         {bundle.composed
-          ? `One bundle, composed by the plane from ${bundle.layers.map((l) => (l.channel ? `${l.channel} (${l.profile}'s)` : `${l.profile}'s own servers`)).join(" and ")}: each agent, skill and server is added to the ones above it, and replaces one of the same name only where it says override: true. A publish to any of these channels reaches ${name}'s pods, and keeps the servers a profile wrote itself.`
+          ? `One toolkit, composed by the plane from ${bundle.layers.map((l) => (l.channel ? `${l.channel} (${l.profile}'s)` : `${l.profile}'s own servers`)).join(" and ")}: each agent, skill and server is added to the ones above it, and replaces one of the same name only where it says override: true. A publish to any of these channels reaches ${name}'s pods, and keeps the servers a profile wrote itself.`
           : `${bundle.channel}'s, as it is published.`}
         {bundle.hash && <span className="mono"> {bundle.hash}</span>}
       </p>
@@ -1603,7 +1603,7 @@ export function ProfileEditor({
 
       <Region>MCP servers</Region>
       <div className="servers">
-        {servers.length === 0 && <p className="note">None of its own: sessions get what the bundle gives them.</p>}
+        {servers.length === 0 && <p className="note">None of its own: sessions get what the toolkit gives them.</p>}
         {servers.map((s, i) => (
           <fieldset key={i} className="server">
             <legend>Server {i + 1}</legend>
@@ -1685,7 +1685,7 @@ export function ProfileEditor({
       </div>
 
       <Region>Configuration</Region>
-      <Field label="Bundle channel" hint={parent ? `Which channel's agents, skills and servers its pods follow. Empty is ${parent}'s.` : "Which channel's agents, skills and servers its pods follow. Empty is stable."}>
+      <Field label="Toolkit channel" hint={parent ? `Which channel's agents, skills and servers its pods follow. Empty is ${parent}'s.` : "Which channel's agents, skills and servers its pods follow. Empty is stable."}>
         {(p) => <input {...p} value={form.channel} placeholder={theirs ?? undefined} onChange={(e) => set({ channel: e.target.value })} autoComplete="off" spellCheck={false} />}
       </Field>
       <Field label="Org volume" hint="Read-only, always: the volume the cluster policy names, for what every team may read.">
@@ -1699,13 +1699,13 @@ export function ProfileEditor({
       </Field>
       <Field
         label="A repository's agents and skills"
-        hint={`Whether a working copy's .troupe/agents and .troupe/skills replace the bundle's of the same name.${parent ? ` If ${parent}'s lose, so do this one's, whatever it says.` : ""}`}
+        hint={`Whether a working copy's .troupe/agents and .troupe/skills replace the toolkit's of the same name.${parent ? ` If ${parent}'s lose, so do this one's, whatever it says.` : ""}`}
       >
         {(p) => (
           <select {...p} value={tri(form.repositoryOverridesBundle)} onChange={(e) => set({ repositoryOverridesBundle: untri(e.target.value) })}>
             {parent && <option value="">{parent}'s</option>}
-            <option value="false">lose to the bundle's</option>
-            <option value="true">replace the bundle's</option>
+            <option value="false">lose to the toolkit's</option>
+            <option value="true">replace the toolkit's</option>
           </select>
         )}
       </Field>

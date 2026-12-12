@@ -156,7 +156,7 @@ export function Shell(): JSX.Element {
             <div key={g.label} className="group">
               <span className="screen">{g.label}</span>
               {g.areas.map((a) => (
-                <a key={a.id} href={href({ page: a.id })} aria-current={a.id === here.page ? "page" : undefined}>
+                <a key={a.id} href={href({ page: a.id })} aria-current={a.id === here.page ? "page" : undefined} title={a.about}>
                   {a.label}
                 </a>
               ))}

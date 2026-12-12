@@ -1,5 +1,6 @@
-// Configuration bundles: the channels, a channel's versions, a version's contents, and
-// publishing one.
+// Toolkits: the channels, a channel's versions, a version's contents, and publishing one. A
+// toolkit is what the protocol calls a configuration bundle (`admin.bundle.*`, the
+// ConfigBundle resource): the console's word for it, never the methods' or the audit's.
 //
 // A profile follows a channel, not a version, so the channels are the profiles' channels
 // (stable where a profile names none), each with its current version, when it was
@@ -32,6 +33,7 @@ import type { JSX } from "react";
 import { agentTemplate, bundleErrors, parseAgent, withBody, withFields } from "@troupe/client";
 import type { AgentFinding, BundleChannel, BundleDetail, BundlePreview, BundleSummary, ChannelGitops } from "@troupe/client";
 import { go, href } from "../route";
+import { TOOLKIT_ABOUT } from "../nav";
 import { describeError, recorded, show, useConsole, useLoad } from "../console";
 import { AuditNote, Diff, Empty, Field, Fields, GitopsProblem, Loaded, Locked, Preview, Region, Status, count, linesOf, useChange, when } from "./bits";
 import type { Done } from "./bits";
@@ -84,7 +86,7 @@ export function Bundles(): JSX.Element {
 
   return (
     <div className="page">
-      <p className="lead">A bundle is a versioned set of agents, skills and MCP servers. A profile follows a channel, not a version: publishing to a channel reaches every pod on it.</p>
+      <p className="lead">{TOOLKIT_ABOUT} A profile follows a channel, not a version: publishing to a channel reaches every pod on it.</p>
       <Loaded load={load} what="the channels" retry={reload}>
         {(rows) => {
           const repository = rows.some((r) => r.gitops);
@@ -188,7 +190,7 @@ export function Channel({ channel, opening = null }: { channel: string; opening?
                   one={{
                     what: (
                       <>
-                        The <code>{channel}</code> channel's bundle
+                        The <code>{channel}</code> channel's toolkit
                       </>
                     ),
                     refused: "The plane refuses a publish from here. To go back, revert the commit: the old content is published as a new version. Retiring a version stays here.",
@@ -413,7 +415,7 @@ export function Version({ channel, version }: { channel: string; version: number
                   lines={[{ field: `v${bundle.version}`, from: "live", to: "retired" }]}
                   effects={[
                     `Nothing new starts on v${bundle.version}; sessions already running on it are untouched.`,
-                    isCurrent ? (versions.find((v) => v.version < bundle.version && !v.retired_at) ? `${channel}'s current version becomes v${versions.find((v) => v.version < bundle.version && !v.retired_at)!.version}.` : `${channel} has no live version after this: a new session on it gets no bundle.`) : `${channel}'s current version stays v${current?.version ?? "—"}.`,
+                    isCurrent ? (versions.find((v) => v.version < bundle.version && !v.retired_at) ? `${channel}'s current version becomes v${versions.find((v) => v.version < bundle.version && !v.retired_at)!.version}.` : `${channel} has no live version after this: a new session on it gets no toolkit.`) : `${channel}'s current version stays v${current?.version ?? "—"}.`,
                     held
                       ? "A retired version stays retired, and the repository's pass does not publish it again: a commit that changes the channel's ConfigBundle publishes a new version."
                       : "A retired version stays retired: to bring its content back, publish it again as a new version.",
@@ -576,7 +578,7 @@ function Adoption({ bundle, isCurrent }: { bundle: BundleDetail; isCurrent: bool
 
 // -- publishing --------------------------------------------------------------------------
 
-/** A bundle's agent in a draft: its name, its definition, and whatever else its entry says (`override`). */
+/** A toolkit's agent in a draft: its name, its definition, and whatever else its entry says (`override`). */
 interface DraftAgent {
   name: string;
   definition: string;
@@ -625,7 +627,7 @@ function skillNamesOf(text: string): string[] {
   }
 }
 
-/** An agent to start a new one from: one Troupe ships, or one a profile's bundle publishes. */
+/** An agent to start a new one from: one Troupe ships, or one a profile's toolkit publishes. */
 interface CopySource {
   key: string;
   label: string;
@@ -912,7 +914,7 @@ function BundleEditor({
       )}
       {editing === null && copying !== null && (
         <div className="copy-from" role="group" aria-label="Copy an agent">
-          <Field label="Copy from" hint="One Troupe ships, or one a profile's bundle publishes: it opens as a new agent of this draft, to be named and changed.">
+          <Field label="Copy from" hint="One Troupe ships, or one a profile's toolkit publishes: it opens as a new agent of this draft, to be named and changed.">
             {(p) => (
               <select {...p} value={copying} onChange={(e) => setCopying(e.target.value)}>
                 {sources.copies.map((c) => (
@@ -941,7 +943,7 @@ function BundleEditor({
         </div>
       )}
 
-      <Region>The rest of the bundle</Region>
+      <Region>The rest of the toolkit</Region>
       <Field
         label="Skills and MCP servers"
         hint="As the plane takes them, in JSON: the document without its agents, which are the builder's above, and an about where you say what the profile and each server are for. It is checked as publishing checks it before anything is published."
@@ -984,7 +986,7 @@ const PERMISSION_WORDS: Record<string, string> = {
  * profile's provider by, the session's own being no model at all), its tools, what each tool
  * may do without asking, its cap on turns, its skills, and for a subagent whether a
  * delegation to it asks the person first; for a primary, the subagents it delegates to. The
- * teams that may run it are shown beside it, since a team's grant narrows a bundle. The
+ * teams that may run it are shown beside it, since a team's grant narrows a toolkit. The
  * definition it makes is shown as the file it is, every line the fields do not edit kept as
  * the definition had it, and it is checked by the plane with the rules the daemon's
  * `agents.validate` applies before it is kept, each finding at its field in the daemon's
@@ -1185,11 +1187,11 @@ function AgentBuilder({
           <div className="skills-editor" role="group" aria-label="Skills">
             <p className="label">Skills</p>
             <label className="inline">
-              <input type="checkbox" checked={skills === "all"} onChange={(e) => setSkills(e.target.checked ? "all" : [])} /> Every skill the bundle carries
+              <input type="checkbox" checked={skills === "all"} onChange={(e) => setSkills(e.target.checked ? "all" : [])} /> Every skill the toolkit carries
             </label>
             {skills !== "all" &&
               (skillsOffered.length === 0 ? (
-                <p className="hint">The rest of the bundle carries no skill yet.</p>
+                <p className="hint">The rest of the toolkit carries no skill yet.</p>
               ) : (
                 skillsOffered.map((s) => (
                   <label className="inline" key={s}>
@@ -1199,7 +1201,7 @@ function AgentBuilder({
                       onChange={(e) => setSkills((list) => (list === "all" ? list : e.target.checked ? [...list, s] : list.filter((x) => x !== s)))}
                     />{" "}
                     {s}
-                    {!skillChoices.includes(s) && <span className="hint"> (the bundle does not carry it)</span>}
+                    {!skillChoices.includes(s) && <span className="hint"> (the toolkit does not carry it)</span>}
                   </label>
                 ))
               ))}
@@ -1252,12 +1254,12 @@ function AgentBuilder({
           <ul className="plain">
             {grants.map((g) => (
               <li key={`${g.profile}:${g.team}`}>
-                {g.team} on {g.profile}: {g.may ? "may run it" : "may not: its grant narrows the bundle"}
+                {g.team} on {g.profile}: {g.may ? "may run it" : "may not: its grant narrows the toolkit"}
               </li>
             ))}
           </ul>
         )}
-        <p className="hint">A team's grant narrows what a bundle gives it; grants are changed on Teams.</p>
+        <p className="hint">A team's grant narrows what a toolkit gives it; grants are changed on Teams.</p>
       </div>
       {elsewhere.length > 0 && (
         <ul className="effects" role="alert">

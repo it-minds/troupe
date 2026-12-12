@@ -86,7 +86,7 @@ describe("a profile", () => {
     await sees("v2, on every pod");
   });
 
-  it("says which server the bundle calls as the profile that it names no identity for", async () => {
+  it("says which server the toolkit calls as the profile that it names no identity for", async () => {
     await open("#/profiles/ux");
     await waitFor(() => heading() === "ux" && says("Who it is at MCP servers"), "ux");
     await sees("mcp server wiki is called with client credentials, and the profile gives it no identity in mcpIdentities");
@@ -579,7 +579,7 @@ describe("a profile that extends another", () => {
     expect((fake.admin.profiles.find((p) => p.name === "data-team")!.spec!["egress"] as Record<string, unknown>)["fqdns"]).toEqual(["llm-gw.example.com", "mcp.example.com", "hooks.example.com", "wiki.example.com"]);
   });
 
-  it("lists the bundle its pods load, each entry with the profile whose channel gave it", async () => {
+  it("lists the toolkit its pods load, each entry with the profile whose channel gave it", async () => {
     const analyst = { name: "analyst", definition: "---\nmode: primary\ndescription: Analyses.\n---\nYou analyse." };
     const clash = { name: "jira", url: "https://mcp.example.com/other-jira" };
     const warehouse = { name: "warehouse", url: "https://mcp.example.com/warehouse" };
@@ -587,14 +587,15 @@ describe("a profile that extends another", () => {
     expect("result" in published).toBe(true);
     await fake.admin.call(PEOPLE.alice.subject, "admin.profile.put", { profile: { ...dataTeam, spec: { ...dataTeam.spec, configBundleChannel: "data" } } });
     await open("#/profiles/data-team");
-    await waitFor(() => heading() === "data-team" && says("The bundle its pods load"), "data-team's bundle");
-    await sees("One bundle, composed by the plane from stable (dev's) and data (data-team's)");
+    await waitFor(() => heading() === "data-team" && says("The toolkit its pods load"), "data-team's toolkit");
+    await sees("One toolkit, composed by the plane from stable (dev's) and data (data-team's)");
     const from = (name: string) => [...document.querySelectorAll<HTMLTableRowElement>("table.bundle-in-effect tbody tr")].find((r) => (r.cells[1]?.textContent ?? "") === name)?.cells[2]?.textContent;
     expect(from("pr-reviewer")).toBe("dev on stable");
     expect(from("analyst")).toBe("data-team on data");
     expect(from("warehouse")).toBe("data-team on data");
     // data's jira has dev's name and does not say override: dev's is kept, and that is said.
     expect(from("jira")).toBe("dev on stable");
+    // The plane's own sentence, shown as it is written: it says bundle, as the protocol does.
     await sees("say override: true on it in data's bundle to replace it");
     // Its pods' channel is not one anybody publishes to.
     expect("error" in (await fake.admin.call(PEOPLE.alice.subject, "admin.bundle.publish", { channel: "profile:data-team", content: { schema: 1 } }))).toBe(true);

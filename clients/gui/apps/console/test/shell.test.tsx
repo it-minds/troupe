@@ -44,7 +44,7 @@ describe("the shell", () => {
     await open();
     const groups = [...rail().querySelectorAll(".group > .screen")].map((g) => g.textContent);
     expect(groups).toEqual(["Oversee", "Watch", "Configure", "Operate", "Govern"]);
-    for (const area of ["Artifacts", "Memory", "Overview", "Sessions", "Profiles", "Configuration bundles", "Pods", "Budgets", "Teams", "Client versions", "Organisation", "Audit"]) {
+    for (const area of ["Artifacts", "Memory", "Overview", "Sessions", "Profiles", "Toolkits", "Pods", "Budgets", "Teams", "Client versions", "Organisation", "Audit"]) {
       await seesLink(area, rail());
     }
     await sees("Alice", rail());

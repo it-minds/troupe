@@ -227,9 +227,9 @@ function Lasts({ session, knows, onChanged }: { session: SessionRow; knows: bool
 }
 
 /**
- * Which configuration one of the person's own pod sessions runs on, and Update where its
+ * Which toolkit version one of the person's own pod sessions runs on, and Update where its
  * channel has published a newer version (troupe #1177): at once when its agent is at rest,
- * else when the agent is done, which it then says. A session on a computer has no bundle.
+ * else when the agent is done, which it then says. A session on a computer has no toolkit.
  */
 function Configuration({ session, onChanged }: { session: SessionRow; onChanged: () => void }): JSX.Element {
   const { auth, notify } = useConsole();
@@ -312,7 +312,7 @@ function YourSessions(): JSX.Element {
                     <th>Who opens it</th>
                     <th>How long it lasts</th>
                     {sensitive && <th>Sensitive</th>}
-                    <th>Configuration</th>
+                    <th>Toolkit</th>
                     <th>Where it opens</th>
                   </tr>
                 </thead>

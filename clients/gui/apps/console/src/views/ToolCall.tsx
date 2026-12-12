@@ -30,7 +30,7 @@ type Schema = { type?: unknown; properties?: Record<string, Record<string, unkno
 /** The form's fields from a tool's input schema: each property with its type, and whether it is required. */
 /** What the list says of a tool on hover: its title or summary, and its standing. */
 export function aboutTool(t: { title?: string | null; summary?: string | null; read_only: boolean; allowed: boolean }): string | undefined {
-  const parts = [t.title || t.summary || null, t.read_only ? null : "Not marked read-only.", t.allowed ? null : "The bundle leaves it out."].filter(
+  const parts = [t.title || t.summary || null, t.read_only ? null : "Not marked read-only.", t.allowed ? null : "The toolkit leaves it out."].filter(
     (x): x is string => typeof x === "string" && x !== "",
   );
   return parts.length === 0 ? undefined : parts.join(" ");
@@ -150,7 +150,7 @@ function StepDetail({ step }: { step: McpCallStep }): JSX.Element {
       {Array.isArray(d["addresses"]) && <p className="hint">Resolved from the pod to {show(d["addresses"])}.</p>}
       {tools.length > 0 && (
         <p className="hint">
-          {tools.map((t) => `${t.name}${t.read_only ? "" : " (may change something)"}${t.allowed ? "" : " (left out by the bundle)"}`).join(", ")}
+          {tools.map((t) => `${t.name}${t.read_only ? "" : " (may change something)"}${t.allowed ? "" : " (left out by the toolkit)"}`).join(", ")}
         </p>
       )}
       {d["request"] !== undefined && (
