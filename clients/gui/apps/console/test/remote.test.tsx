@@ -277,7 +277,7 @@ describe("the page's head (troupe #899)", () => {
   it("names Sessions as the way back, to its Mine, and the page repeats no crumb", async () => {
     await opened(fake, "s-head-1", "control");
     const crumb = document.querySelector(".head .crumb")!;
-    expect(crumb.textContent).toBe("Watch / Sessions");
+    expect(crumb.textContent).toBe("Look up / Sessions");
     expect(crumb.querySelector("a")?.getAttribute("href")).toBe("#/sessions/mine");
     expect(document.body.textContent).not.toContain("← Sessions");
     await sees("on Ada's laptop, through the plane");

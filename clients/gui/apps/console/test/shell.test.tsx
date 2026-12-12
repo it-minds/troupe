@@ -1,16 +1,17 @@
-// The console's frame: the brief's map in four groups, who is signed in to which plane, a
-// deep link to every screen, light and dark, and the loading, error and empty states a
-// screen goes through.
+// The console's frame: the map by task, Check access and the Overview above its five groups
+// with a search over it, who is signed in to which plane, a deep link to every screen, light
+// and dark, and the loading, error and empty states a screen goes through.
 
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../src/App";
+import { AREAS, NAV, TOP, navFor, topFor } from "../src/nav";
 import { applyMode, storedMode } from "../src/theme";
 import { exampleAdmin } from "../../../packages/client/test/support/admin.js";
 import type { FakeAdmin } from "../../../packages/client/test/support/admin.js";
-import { PEOPLE, button, freshBrowser, link, render, says, sees, seesLink, signedInAs, startFake, visit, waitFor } from "./support";
+import { PEOPLE, button, freshBrowser, link, render, says, sees, signedInAs, startFake, type, visit, waitFor } from "./support";
 import type { FakeDeployment } from "./support";
 
 let fake: FakeDeployment | null = null;
@@ -40,20 +41,96 @@ const rail = (): HTMLElement => document.querySelector<HTMLElement>("nav.rail")!
 const heading = (): string => document.querySelector("h1")?.textContent ?? "";
 
 describe("the shell", () => {
-  it("groups the map as Oversee, then Watch, Configure, Operate and Govern, and says who is signed in to which plane", async () => {
+  // #1570: the map by the administrator's task, Check access and the Overview above it.
+  it("puts Check access and the Overview above the groups, then Look up, Set up, Run, Oversee and Govern, and says who is signed in to which plane", async () => {
     await open();
     const groups = [...rail().querySelectorAll(".group > .screen")].map((g) => g.textContent);
-    expect(groups).toEqual(["Oversee", "Watch", "Configure", "Operate", "Govern"]);
-    for (const area of ["Artifacts", "Memory", "Overview", "Sessions", "Profiles", "Toolkits", "Pods", "Budgets", "Teams", "Client versions", "Organisation", "Audit"]) {
-      await seesLink(area, rail());
-    }
+    expect(groups).toEqual(["Look up", "Set up", "Run", "Oversee", "Govern"]);
+    expect([...rail().querySelectorAll(".top-slot a")].map((a) => a.textContent)).toEqual(["Check access", "Overview"]);
+    expect(link("Check access", rail())!.classList.contains("ask"), "the question is a button; the Overview an entry").toBe(true);
+    expect(link("Overview", rail())!.classList.contains("ask")).toBe(false);
+    // Every entry of every group, in the issue's order.
+    const entries = [...rail().querySelectorAll(".group a")].map((a) => a.textContent);
+    expect(entries).toEqual([
+      "Sessions",
+      "Teams",
+      "Identity",
+      "Profiles",
+      "Toolkits",
+      "Integrations",
+      "Triggers",
+      "Pods",
+      "Provisioners and hosts",
+      "Budgets",
+      "Connections",
+      "Artifacts",
+      "Memory",
+      "Runs and review",
+      "Feedback",
+      "Sign-in",
+      "Policy and settings",
+      "Client versions",
+      "Organisation",
+      "News",
+      "Audit",
+    ]);
     await sees("Alice", rail());
     await sees("alice@example.com", rail());
     await sees("platform admin", rail());
     await sees(`fake · ${new URL(fake!.plane.baseUrl).host}`, rail());
-    // It opens on the Overview, the first area of the map.
+    // It opens on the Overview.
     await waitFor(() => heading() === "Overview", "the Overview");
     expect(link("Overview", rail())!.getAttribute("aria-current")).toBe("page");
+  });
+
+  it("says in one sentence what every entry holds, as its tooltip", async () => {
+    await open();
+    for (const a of rail().querySelectorAll<HTMLAnchorElement>(".top-slot a, .group a")) {
+      expect(a.title, `${a.textContent} has no sentence`).toMatch(/\S.*\.$/);
+    }
+    // The map says it of every area, shown or not.
+    for (const area of AREAS) expect(area.about, area.id).toMatch(/\S.*\.$/);
+    expect(new Set(AREAS.map((a) => a.id)).size).toBe(AREAS.length);
+  });
+
+  it("narrows the map to the entries the search names, says so when none is, and clears on Escape", async () => {
+    await open();
+    const find = rail().querySelector<HTMLInputElement>("input.find")!;
+    expect(find.getAttribute("aria-label")).toBe("Find a page by its name or what it holds");
+    type(find, "aud");
+    await waitFor(() => [...rail().querySelectorAll(".group a")].length === 1, "one entry left");
+    expect([...rail().querySelectorAll(".group > .screen")].map((g) => g.textContent)).toEqual(["Govern"]);
+    await waitFor(() => link("Audit", rail()), "Audit, the one entry");
+    expect(rail().querySelector(".top-slot")).toBeNull();
+    // By what an entry holds as well as its name: a toolkit is where MCP servers are published.
+    type(find, "mcp servers");
+    await waitFor(() => link("Toolkits", rail()) && !link("Audit", rail()), "the entries whose sentence names MCP servers");
+    type(find, "no such page");
+    await waitFor(() => says("No page is named that.", rail()), "the empty answer");
+    expect(rail().querySelectorAll(".group a")).toHaveLength(0);
+    find.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await waitFor(() => [...rail().querySelectorAll(".group a")].length === 21, "the whole map again");
+    expect(find.value).toBe("");
+  });
+
+  it("shows a team admin the areas their role has, in the same order, and nothing of the platform's", async () => {
+    await open(PEOPLE.bob);
+    expect([...rail().querySelectorAll(".top-slot a")].map((a) => a.textContent)).toEqual(["Check access", "Overview"]);
+    expect([...rail().querySelectorAll(".group a")].map((a) => a.textContent)).toEqual(
+      navFor("team_admin").flatMap((g) => g.areas.map((a) => a.label)),
+    );
+    for (const hidden of ["Pods", "Provisioners and hosts", "Connections", "Sign-in", "News"]) expect(link(hidden, rail()), hidden).toBeNull();
+    expect(topFor("member")).toEqual([]);
+    expect(navFor("member").flatMap((g) => g.areas.map((a) => a.id))).toEqual(["sessions", "artifacts", "memory", "clients"]);
+  });
+
+  it("resolves every area's address to its own screen, so a renamed group moves no link", async () => {
+    await open();
+    for (const area of [...TOP, ...NAV.flatMap((g) => g.areas)]) {
+      visit(`#/${area.id}`);
+      await waitFor(() => heading() === area.label && link(area.label, rail())?.getAttribute("aria-current") === "page", `${area.label} at #/${area.id}`);
+      expect(says("There is no such page")).toBe(false);
+    }
   });
 
   it("folds the map behind one button at a narrow width, and folds it again once an area is chosen", async () => {
@@ -74,7 +151,7 @@ describe("the shell", () => {
     expect(css.slice(0, css.indexOf("@media (max-width: 760px)"))).toMatch(/\.rail \.menu\s*\{[^}]*display:\s*none/);
   });
 
-  it("opens Memory, the first group's second area, and points at no other console", async () => {
+  it("opens Memory, Oversee's second area, and points at no other console", async () => {
     await open();
     link("Memory", rail())!.click();
     await waitFor(() => heading() === "Memory", "the area");

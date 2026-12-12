@@ -1,8 +1,12 @@
-// The console's frame: the map down the side, Check access above the groups, then Oversee,
-// Watch, Configure, Operate and Govern, a member's own four areas among them; the screen's
-// place and name across the top; and at the
-// foot of the map who is signed in, as which role, to which plane, with the light and dark
-// switch and the way out.
+// The console's frame: the map down the side, a search over it, Check access and the
+// Overview above the groups, then Look up, Set up, Run, Oversee and Govern, a member's own
+// four areas among them; the screen's place and name across the top; and at the foot of the
+// map who is signed in, as which role, to which plane, with the light and dark switch and
+// the way out. The map stays in view while the screen scrolls, and every entry of it is in
+// view at once at the width and height of a laptop.
+//
+// The search narrows the map to the entries whose name or sentence holds the words typed,
+// from the map alone: it asks the plane for nothing, and Escape clears it.
 //
 // At a narrow width the map goes above the screen, folded behind one button, so the screen
 // a person opened is what they see first rather than eighteen links; choosing an area
@@ -15,7 +19,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { JSX } from "react";
-import { area, groupOf, navFor, startFor, topFor } from "../nav";
+import { area, found, groupOf, navFor, startFor, topFor } from "../nav";
 import type { Role } from "../nav";
 import { href, useRoute } from "../route";
 import type { Route } from "../route";
@@ -112,6 +116,11 @@ export function Shell(): JSX.Element {
   const screen = `${here.page}/${here.team ?? ""}/${here.tab ?? ""}/${within.join("/")}`;
   const [openOn, setOpenOn] = useState<string | null>(null);
   const open = openOn === screen;
+  // What the search above the map narrows it to; the whole map while nothing is typed.
+  const [query, setQuery] = useState("");
+  const [topShown] = found([{ areas: top }], query);
+  const groupsShown = found(nav, query);
+  const nothingFound = query.trim() !== "" && !topShown && groupsShown.length === 0;
 
   useEffect(() => {
     globalThis.document.title = `${title} · Troupe console`;
@@ -155,16 +164,34 @@ export function Shell(): JSX.Element {
           </button>
         </div>
         <div className="map" id="console-map">
-          {top.length > 0 && (
+          <input
+            type="search"
+            className="find"
+            aria-label="Find a page by its name or what it holds"
+            placeholder="Find a page"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setQuery("");
+            }}
+            autoComplete="off"
+            spellCheck={false}
+          />
+          {topShown && (
             <div className="top-slot">
-              {top.map((a) => (
-                <a key={a.id} href={href({ page: a.id })} aria-current={a.id === here.page ? "page" : undefined} title={a.about}>
+              {topShown.areas.map((a) => (
+                <a key={a.id} className={a.ask ? "ask" : undefined} href={href({ page: a.id })} aria-current={a.id === here.page ? "page" : undefined} title={a.about}>
                   {a.label}
                 </a>
               ))}
             </div>
           )}
-          {nav.map((g) => (
+          {nothingFound && (
+            <p className="hint none" role="status">
+              No page is named that.
+            </p>
+          )}
+          {groupsShown.map((g) => (
             <div key={g.label} className="group">
               <span className="screen">{g.label}</span>
               {g.areas.map((a) => (

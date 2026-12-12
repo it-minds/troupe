@@ -214,7 +214,7 @@ defmodule Troupe.CLI.Remote do
       %{"fingerprint" => offered} ->
         say.(
           "it now offers the key #{offered} instead, which is not trusted: check it with the " <>
-            "plane's administrators (the console shows it on Configure → Integrations), then " <>
+            "plane's administrators (the console shows it on Set up → Integrations), then " <>
             "run troupe plane-key accept #{offered}"
         )
 

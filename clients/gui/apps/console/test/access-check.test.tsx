@@ -87,7 +87,7 @@ describe("Check access", () => {
     expect(entry.getAttribute("aria-current")).toBe("page");
     // Above the groups, not within one.
     expect(entry.closest(".group")).toBeNull();
-    expect(rail().querySelector(".top-slot + .group .screen")?.textContent).toBe("Oversee");
+    expect(rail().querySelector(".top-slot + .group .screen")?.textContent).toBe("Look up");
     await waitFor(() => document.querySelector("h1")?.textContent === "Check access", "the page");
     await sees("5 sessions; of jira's 2 tools, 0 allowed for every session, 2 ask a person first in at least one, 0 refused in at least one");
     await waitFor(() => rows().length === 5, "the grid");
