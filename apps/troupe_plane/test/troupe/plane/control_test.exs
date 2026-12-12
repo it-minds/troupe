@@ -11,6 +11,7 @@ defmodule Troupe.Plane.ControlTest do
   use Troupe.Plane.DataCase, async: false
 
   alias Troupe.Plane.{
+    Admin,
     Artifacts,
     Audit,
     Bundles,
@@ -421,6 +422,147 @@ defmodule Troupe.Plane.ControlTest do
                call(mine, "session.memory.put", %{"session_id" => "s-ada-m", "epoch" => 7, "append" => "Late."})
 
       assert Repo.aggregate(Memory.Document, :count) == 0
+    end
+  end
+
+  # Issue #1564: what the gate on a pod decided about a session's MCP tool calls, one audit
+  # row per call in the owner's name, with the server, the tool, the verdict and when, and
+  # never an argument or a result.
+  describe "session.mcp_calls" do
+    @hidden "NOT-FOR-THE-AUDIT"
+
+    test "one row per call with its verdict, listed by the session, and the chain verifies over them",
+         %{port: port} do
+      worker = enrolled(port, "dev-token", "troupe-w-dev-0")
+      answer_index(worker, [])
+
+      [pod] = Fleet.list_workers("dev")
+      ada = person("ada-calls@example.test", [])
+      {:ok, _} = Sessions.create(%{id: "s-calls", owner_subject: ada.subject, profile: "dev"})
+      {:ok, _} = started_on("s-calls", pod)
+
+      calls = [
+        %{
+          "server" => "jira",
+          "tool" => "create_issue",
+          "verdict" => "allowed",
+          "agent" => "root",
+          "at" => "2026-12-12T10:00:00Z",
+          "arguments" => %{"title" => @hidden}
+        },
+        %{
+          "server" => "jira",
+          "tool" => "comment",
+          "verdict" => "asked",
+          "answer" => "allow",
+          "agent" => "helper",
+          "at" => "2026-12-12T10:00:01Z"
+        },
+        %{
+          "server" => "jira",
+          "tool" => "delete_issue",
+          "verdict" => "refused",
+          "agent" => "root",
+          "at" => "2026-12-12T10:00:02Z",
+          "result" => @hidden
+        }
+      ]
+
+      assert {:ok, %{"recorded" => 3, "dropped" => 0}} =
+               call(worker, "session.mcp_calls", %{"session_id" => "s-calls", "calls" => calls})
+
+      # Newest first, as the audit lists; here oldest first, as the turn made them.
+      rows = Enum.reverse(Audit.list(subject_id: "s-calls"))
+      assert [allowed, asked, refused] = rows
+
+      for row <- rows do
+        assert row.action == "session.mcp_call"
+        assert row.subject_kind == "session"
+        assert row.actor == ada.subject
+        assert row.on_behalf_of == ada.subject
+      end
+
+      assert allowed.detail == %{
+               "server" => "jira",
+               "tool" => "create_issue",
+               "verdict" => "allowed",
+               "agent" => "root",
+               "at" => "2026-12-12T10:00:00Z"
+             }
+
+      assert %{"verdict" => "asked", "answer" => "allow", "agent" => "helper"} = asked.detail
+      assert %{"verdict" => "refused"} = refused.detail
+      refute Map.has_key?(refused.detail, "answer")
+      refute inspect(rows) =~ @hidden
+
+      # `admin.audit.list` narrowed by the subject is the three rows, and the chain holds.
+      {:ok, _platform} = Identity.upsert_group(%{external_id: "platform", display_name: "platform"})
+      Application.put_env(:troupe_plane, :platform_admin_group, "platform")
+      on_exit(fn -> Application.delete_env(:troupe_plane, :platform_admin_group) end)
+      root = Admin.actor_for(person("root-calls@example.test", ["platform"]))
+      assert {:ok, listed} = Admin.audit_list(root, subject_id: "s-calls")
+      assert Enum.map(listed, & &1.detail["verdict"]) == ["refused", "asked", "allowed"]
+
+      assert %{result: :ok, checked: checked} = Audit.verify()
+      assert checked >= 3
+    end
+
+    test "a sensitive session's calls are recorded the same way, as a notification, and left-out calls are said",
+         %{port: port} do
+      worker = enrolled(port, "dev-token", "troupe-w-dev-0")
+      answer_index(worker, [])
+
+      [pod] = Fleet.list_workers("dev")
+      bo = person("bo-calls@example.test", [])
+      {:ok, session} = Sessions.create(%{id: "s-sensitive-calls", owner_subject: bo.subject, profile: "dev"})
+      {:ok, _} = started_on("s-sensitive-calls", pod)
+      {:ok, _} = Sessions.Sensitive.mark(session, bo)
+
+      notify(worker, "session.mcp_calls", %{
+        "session_id" => "s-sensitive-calls",
+        "calls" => [
+          %{"server" => "vault", "tool" => "read_secret", "verdict" => "allowed", "agent" => "root", "at" => "2026-12-12T11:00:00Z"},
+          %{"server" => "vault", "verdict" => "allowed"}
+        ],
+        "truncated" => 7
+      })
+
+      rows =
+        eventually(fn ->
+          rows = Enum.reverse(Audit.list(subject_id: "s-sensitive-calls"))
+          if Enum.any?(rows, &(&1.action == "session.mcp_calls_dropped")), do: rows
+        end)
+
+      assert [%{action: "session.sensitive"}, recorded, dropped] = rows
+      assert recorded.action == "session.mcp_call"
+      assert recorded.actor == bo.subject
+      assert %{"server" => "vault", "tool" => "read_secret", "verdict" => "allowed"} = recorded.detail
+
+      # The call with no tool was skipped, not guessed at; the seven left out are one row.
+      assert dropped.action == "session.mcp_calls_dropped"
+      assert dropped.subject_kind == "session"
+      assert dropped.detail == %{"count" => 7}
+      assert %{result: :ok} = Audit.verify()
+    end
+
+    test "a session this pod does not hold is refused and nothing is written", %{port: port} do
+      mine = enrolled(port, "dev-token", "troupe-w-dev-0")
+      answer_index(mine, [])
+      theirs = enrolled(port, "dev-token", "troupe-w-dev-1")
+      answer_index(theirs, [])
+
+      [_here, other] = Enum.sort_by(Fleet.list_workers("dev"), & &1.pod_name)
+      cy = person("cy-calls@example.test", [])
+      {:ok, _} = Sessions.create(%{id: "s-theirs-calls", owner_subject: cy.subject, profile: "dev"})
+      {:ok, _} = started_on("s-theirs-calls", other)
+
+      assert {:error, %{"message" => "not_found"}} =
+               call(mine, "session.mcp_calls", %{
+                 "session_id" => "s-theirs-calls",
+                 "calls" => [%{"server" => "jira", "tool" => "comment", "verdict" => "allowed"}]
+               })
+
+      assert Audit.list(subject_id: "s-theirs-calls") == []
     end
   end
 
@@ -1312,6 +1454,16 @@ defmodule Troupe.Plane.ControlTest do
       %{"error" => error} -> {:error, error}
       other -> {:error, other}
     end
+  end
+
+  # What a pod says without waiting for an answer: a notification, no id. What it caused is
+  # read from the plane's state, eventually.
+  defp notify(worker, method, params) do
+    :ok =
+      :gen_tcp.send(worker.socket, [
+        Jason.encode!(%{"jsonrpc" => "2.0", "method" => method, "params" => params}),
+        "\n"
+      ])
   end
 
   # The next push of one kind, skipping the others. `jwks.updated` arrives the moment a
