@@ -231,6 +231,117 @@ label code {
   color: var(--text-label);
 }
 
+/* -- a session's access: verdict chips, the layer trace, the chain strip, provenance ---- */
+
+/* A verdict in a table cell: the status bordered in its own colour, square. */
+.status.chip {
+  display: inline-block;
+  padding: 3px var(--space-2);
+  border: var(--bw-hairline) solid currentColor;
+}
+.status.chip.running {
+  border-color: var(--running-bd);
+  background: var(--running-bg);
+}
+.status.chip.waiting {
+  border-color: var(--waiting-bd);
+  background: var(--waiting-bg);
+}
+.status.chip.denied {
+  border-color: var(--denied-bd);
+  background: var(--denied-bg);
+}
+
+/* The seven layers, one row each: mark, layer, what it said, where it was read from. */
+.trace {
+  padding: var(--space-4) var(--space-5);
+  border: var(--bw-hairline) solid var(--border-strong);
+  background: var(--bg-panel);
+}
+.trace .layer {
+  display: grid;
+  grid-template-columns: 24px 160px minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: baseline;
+  padding: var(--space-2) 0;
+  border-top: var(--bw-hairline) solid var(--border-hairline);
+  font: var(--t-ui-small);
+}
+.trace .layer:first-child {
+  border-top: 0;
+}
+.trace .mark {
+  font: var(--t-ui);
+  font-weight: 600;
+}
+.trace .layer b {
+  color: var(--text-primary);
+}
+.trace .layer .value {
+  overflow-wrap: anywhere;
+}
+.trace .hint {
+  display: block;
+  margin-top: var(--space-3);
+}
+
+/* Where a value was read from, as the plane names it; its kind on hover. */
+.provenance {
+  font: var(--t-micro);
+  letter-spacing: var(--tracking-micro);
+  color: var(--text-label);
+  text-align: right;
+  white-space: nowrap;
+}
+.provenance.toolkit {
+  color: var(--dormant-fg);
+}
+.provenance.live {
+  color: var(--running-fg);
+}
+a.provenance {
+  color: var(--link);
+}
+
+/* The chain a session runs on, a step each, the steps a row of hairlined cells. */
+.chain {
+  display: flex;
+  flex-wrap: wrap;
+  border: var(--bw-hairline) solid var(--border-hairline);
+  background: var(--bg-panel);
+}
+.chain .step {
+  flex: 1 1 120px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-right: var(--bw-hairline) solid var(--border-hairline);
+  color: var(--text-body);
+}
+.chain .step:last-child {
+  border-right: 0;
+}
+.chain a.step:hover {
+  text-decoration: none;
+  background: var(--bg-hover);
+}
+.chain .label {
+  font: var(--t-micro);
+  letter-spacing: var(--tracking-micro);
+  text-transform: uppercase;
+  color: var(--text-label);
+}
+.chain .value {
+  font: var(--t-ui-small);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.chain .value .muted {
+  font-weight: 400;
+}
+
 /* -- sign-in and the whole-screen states ------------------------------------- */
 
 .signin {
