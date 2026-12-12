@@ -84,6 +84,8 @@ export interface AdminSessionRow {
    * audit trail; empty where it was never asked, absent from an older plane.
    */
   proposals?: AdminSessionProposal[];
+  /** The pod an active session is on, by name; null for none (an active row on no pod is one the scaler counts). Absent from an older plane. */
+  pod?: string | null;
   [k: string]: unknown;
 }
 

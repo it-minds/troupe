@@ -1,10 +1,11 @@
-// Sessions: every session an administrator may see, as `admin.sessions.list` describes it
-// (owner, profile, state, what it holds, whether it is pinned) and never what was said in
-// it; searched, filtered and paged; and erased behind `admin.session.erase.preview`, typed
-// by the session's own id.
+// Sessions: every session an administrator may see, as `admin.sessions.list` describes it,
+// one line a row (title or id, owner, agent, state, last active) and never what was said in
+// it; searched, filtered and paged; the rest of the row (what it holds, whether it is
+// pinned, GitHub, reruns asked) read in the session's sheet, which a row opens; erased from
+// the sheet behind `admin.session.erase.preview`, typed by the session's own id.
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { PEOPLE, button, field, freshBrowser, opener, says, sees, seesButton, startFake, type, waitFor } from "./support";
+import { PEOPLE, button, field, freshBrowser, opener, says, sees, seesButton, seesEnabled, seesField, startFake, type, waitFor } from "./support";
 import type { FakeDeployment } from "./support";
 
 let fake: FakeDeployment;
@@ -21,8 +22,19 @@ afterEach(async () => {
 
 const rows = (): HTMLTableRowElement[] => [...document.querySelectorAll<HTMLTableRowElement>("table.sessions tbody tr")];
 const row = (id: string): HTMLTableRowElement | null => rows().find((r) => says(id, r)) ?? null;
+const sheet = (): HTMLElement | null => document.querySelector<HTMLElement>("aside.sheet");
 
 const { open, close } = opener(() => fake);
+
+/** Click a row's title and answer the session's sheet. */
+async function openSheet(id: string): Promise<HTMLElement> {
+  (await waitFor(() => button(id, row(id)!), `the row ${id}`)).click();
+  return waitFor(() => sheet(), "the sheet");
+}
+
+/** The sheet's On GitHub field, once it says `text`. */
+const onGitHub = (within: HTMLElement, text: string): Promise<HTMLElement> =>
+  waitFor(() => [...within.querySelectorAll<HTMLElement>(".fields dd li")].find((li) => says(text, li)), `the repository ${text}`);
 
 /** The move's To, once it lists `agent` among those the profile offers. */
 /** A filter's select once it offers `value`, which a read of its own fills in. */
@@ -39,31 +51,38 @@ const offering = (agent: string): Promise<HTMLSelectElement> =>
   }, `the agents offered, ${agent} among them`);
 
 describe("sessions", () => {
-  it("lists every session a platform admin may see, newest first, with owner, profile, state, size and pin", async () => {
+  it("lists every session a platform admin may see, newest first, one line each with owner, agent and state; what it holds and its pin are in its sheet", async () => {
     await open("#/sessions");
     await waitFor(() => row("s-7f3a9c21"), "the sessions");
     expect(rows()).toHaveLength(10);
     await sees("s-7f3a9c21", rows()[0]!);
     const pinned = row("s-7f3a9c22")!;
-    await sees("dan@example.com", pinned);
     await sees("Asleep", pinned);
-    await sees("pinned by dan@example.com", pinned);
+    await sees("build", pinned);
     // The owner by name, as the plane's identity record has it, the subject on hover.
     expect(pinned.querySelector("td[title='dan@example.com']")?.textContent).toBe("Dan");
-    await sees("171.7 MiB", () => row("s-7f3a9c21"));
+    expect(pinned.querySelectorAll("td")).toHaveLength(5);
+    expect(says("pinned", pinned)).toBe(false);
     await sees("Metadata only");
+    const opened = await openSheet("s-7f3a9c22");
+    await sees("pinned by dan@example.com", opened);
+    await sees("2.3 MiB", opened);
+    await sees("171.7 MiB", opened);
   });
 
   // Whether the harness offered a session a rerun, when and what its owner answered
-  // (troupe #1355), from the audit trail; a session never asked says no.
+  // (troupe #1355), from the audit trail, in the sheet; a session never asked says no.
   it("says whether a session was offered a rerun, when, and what was answered", async () => {
     await open("#/sessions");
-    await waitFor(() => row("s-7f3a9c21"), "the sessions");
-    await sees("asked 2026-10-12 · not now", row("s-7f3a9c21")!);
-    await sees("asked for 2026-10-12 · not answered", row("s-7f3a9c22")!);
-    const cell = [...row("s-7f3a9c21")!.querySelectorAll("td span")].find((e) => e.textContent === "asked 2026-10-12 · not now");
-    expect(cell?.getAttribute("title")).toBe("Asked 2026-10-12 09:14 UTC about art-weekly: not now (2026-10-12 09:20 UTC)");
-    expect(says("asked", row("s-7f3a9c23")!)).toBe(false);
+    const asked = await openSheet("s-7f3a9c21");
+    await sees("Asked 2026-10-12 09:14 UTC about art-weekly: not now (2026-10-12 09:20 UTC)", asked);
+    (await seesButton("Close", asked)).click();
+    const askedFor = await openSheet("s-7f3a9c22");
+    await sees("Asked for 2026-10-12 16:58 UTC about art-deals: not answered", askedFor);
+    (await seesButton("Close", askedFor)).click();
+    const never = await openSheet("s-7f3a9c23");
+    await sees("Rerun asked", never);
+    expect(says("Asked", never)).toBe(false);
   });
 
   // A running pod session whose last turn read an older version of its memory
@@ -88,38 +107,34 @@ describe("sessions", () => {
     await waitFor(() => says('No session matches "nobody-at-all"'), "the empty search");
   });
 
-  it("shows what a session did on GitHub: its draft pull request as a link, or its branch, and that it stopped", async () => {
+  it("shows in the sheet what a session did on GitHub: its draft pull request as a link, or its branch, and that it stopped", async () => {
     await open("#/sessions");
-    await waitFor(() => row("s-7f3a9c24"), "the sessions");
-    const fixed = row("s-7f3a9c24")!;
-    const link = fixed.querySelector<HTMLAnchorElement>("a[href]")!;
-    expect(link.getAttribute("href")).toBe("https://github.example.com/example-org/widgets/pull/7");
-    await sees("#7", fixed);
-    await sees("troupe/issue-7-fix-login", fixed);
-    await sees("stopped after its red CI rounds", fixed);
-    const pushed = row("s-7f3a9c23")!;
-    await sees("9e8d7c6", pushed);
-    await sees("troupe/session-s-7f3a9c23", pushed);
-    expect(pushed.querySelector("a[href]")).toBeNull();
-    await sees("—", () => row("s-7f3a9c21"));
+    const fixed = await openSheet("s-7f3a9c24");
+    const widgets = await onGitHub(fixed, "example-org/widgets");
+    expect(widgets.querySelector<HTMLAnchorElement>("a[href]")?.getAttribute("href")).toBe("https://github.example.com/example-org/widgets/pull/7");
+    await sees("#7", widgets);
+    await sees("troupe/issue-7-fix-login", widgets);
+    await sees("stopped after its red CI rounds", widgets);
+    (await seesButton("Close", fixed)).click();
+    const pushed = await openSheet("s-7f3a9c23");
+    const gadgets = await onGitHub(pushed, "example-org/gadgets");
+    await sees("9e8d7c6", gadgets);
+    await sees("troupe/session-s-7f3a9c23", gadgets);
+    expect(gadgets.querySelector("a[href]")).toBeNull();
   });
 
-  // A session holding several repositories (troupe #1207): the first in the row, every
-  // other one under "+N more", each with its own branch and last commit.
-  it("shows every repository a session holds, the first in the row and the rest under +N more", async () => {
+  // A session holding several repositories (troupe #1207): each listed in the sheet with
+  // its own branch and last commit.
+  it("lists every repository a session holds in its sheet", async () => {
     await open("#/sessions");
-    await waitFor(() => row("s-7f3a9c23"), "the sessions");
-    const several = row("s-7f3a9c23")!;
-    await sees("example-org/gadgets", several);
-    await sees("+1 more", several);
-    const more = several.querySelector("details")!;
-    expect(more.querySelector("summary")!.textContent).not.toContain("example-org/docs");
-    await sees("example-org/docs", several);
-    await sees("0b9a8f7", several);
-    // One repository and nothing pushed says so, with no +N.
-    const one = row("s-7f3a9c24")!;
-    await sees("example-org/widgets", one);
-    expect(says("more", one)).toBe(false);
+    const several = await openSheet("s-7f3a9c23");
+    await onGitHub(several, "example-org/gadgets");
+    const docs = await onGitHub(several, "example-org/docs");
+    await sees("0b9a8f7", docs);
+    (await seesButton("Close", several)).click();
+    // None says so with a dash.
+    const none = await openSheet("s-7f3a9c21");
+    await waitFor(() => [...none.querySelectorAll(".fields > div")].find((d) => d.querySelector("dt")?.textContent === "On GitHub")?.querySelector("dd")?.textContent === "—", "no repository");
   });
 
   it("shows a team admin their own team's sessions and none of another's", async () => {
@@ -129,26 +144,29 @@ describe("sessions", () => {
     expect(row("s-7f3a9c21")).toBeNull();
   });
 
-  it("erases a session behind what it holds and the forks that survive it, confirmed by its id", async () => {
+  it("erases a session from its sheet's menu behind what it holds and the forks that survive it, confirmed by its id in a modal", async () => {
     await open("#/sessions");
     await waitFor(() => row("s-7f3a9c22"), "the sessions");
-    button("Erase", row("s-7f3a9c22")!)!.click();
-    await waitFor(() => says("What will happen") && says("s-7f3a9c25"), "the preview, with the fork that survives");
-    await sees("1 fork survives");
-    await sees("Its key is destroyed");
+    expect(button("Erase", row("s-7f3a9c22")!)).toBeNull();
+    const opened = await openSheet("s-7f3a9c22");
+    (await seesButton("More actions", opened)).click();
+    (await seesButton("Erase", opened)).click();
+    const modal = await waitFor(() => document.querySelector<HTMLElement>('.modal[role="dialog"]'), "the modal");
+    await waitFor(() => says("What will happen", modal) && says("s-7f3a9c25", modal), "the preview, with the fork that survives");
+    await sees("1 fork survives", modal);
+    await sees("Its key is destroyed", modal);
     // The owner by name, from the preview's own answer.
-    await sees("can recover what Dan's session said");
-    expect((await seesButton("Erase s-7f3a9c22")).disabled).toBe(true);
-    type(field("Type s-7f3a9c22 to confirm")!, "s-7f3a9c2");
-    expect((await seesButton("Erase s-7f3a9c22")).disabled).toBe(true);
-    type(field("Type s-7f3a9c22 to confirm")!, "s-7f3a9c22");
-    await waitFor(() => !button("Erase s-7f3a9c22")!.disabled, "the confirmation");
+    await sees("can recover what Dan's session said", modal);
+    expect((await seesButton("Erase s-7f3a9c22", modal)).disabled).toBe(true);
+    type(await seesField("Type s-7f3a9c22 to confirm", modal), "s-7f3a9c2");
+    expect((await seesButton("Erase s-7f3a9c22", modal)).disabled).toBe(true);
+    type(await seesField("Type s-7f3a9c22 to confirm", modal), "s-7f3a9c22");
     expect(fake.admin.sessions.find((s) => s.id === "s-7f3a9c22")!.state).toBe("dormant");
-    button("Erase s-7f3a9c22")!.click();
+    (await seesEnabled("Erase s-7f3a9c22", modal)).click();
 
     await waitFor(() => says("Recorded in the audit as session.erase on s-7f3a9c22"), "the audit's note");
     expect(fake.admin.sessions.find((s) => s.id === "s-7f3a9c22")!.state).toBe("erased");
-    await waitFor(() => row("s-7f3a9c22") === null, "the list without it");
+    await waitFor(() => row("s-7f3a9c22") === null && sheet() === null, "the list without it, the sheet closed");
     await waitFor(() => row("s-7f3a9c25"), "the session left in the list");
   });
 
@@ -166,8 +184,9 @@ describe("sessions", () => {
   });
   // A session parked because its pod would not run it as its agent (troupe #1267): each row
   // says the agent it runs as, the parked one that its agent is gone; the list narrows by
-  // agent at the plane; and narrowed to a profile and an agent, every session there moves to
-  // another agent the profile offers, the parked one asleep again.
+  // agent at the plane; the parked one is moved from its sheet's menu; and narrowed to a
+  // profile and an agent, every session there moves to another agent the profile offers,
+  // the parked one asleep again.
   it("says each session's agent, narrows by agent, and moves a profile's sessions off a gone one", async () => {
     await open("#/sessions");
     await waitFor(() => row("s-7f3a9c26"), "the sessions");
@@ -182,8 +201,10 @@ describe("sessions", () => {
     type(field("Agent")!, "");
     await waitFor(() => rows().length === 10, "every session again");
 
-    // Its row's Move moves this one session.
-    button("Move", row("s-7f3a9c26")!)!.click();
+    // Its sheet's menu moves this one session.
+    const parkedSheet = await openSheet("s-7f3a9c26");
+    (await seesButton("More actions", parkedSheet)).click();
+    (await seesButton("Move to another agent", parkedSheet)).click();
     await waitFor(() => says("s-7f3a9c26 ran as pr-reviewer, which dev no longer offers"), "the move of one");
     type(await offering("build"), "build");
     (await seesButton("Move s-7f3a9c26 to build")).click();

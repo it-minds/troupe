@@ -105,15 +105,21 @@ describe("Your sessions", () => {
 });
 
 describe("every session", () => {
-  it("marks a sensitive session's row, and says no for one that is not", async () => {
+  it("marks a sensitive session in its sheet, and says no for one that is not", async () => {
     await deployment();
     fake.admin.sessions.find((s) => s.id === "s-7f3a9c21")!.sensitive = BY_CALL;
     await open("#/sessions");
     const rows = (): HTMLTableRowElement[] => [...document.querySelectorAll<HTMLTableRowElement>("table.sessions tbody tr")];
-    const marked = await waitFor(() => rows().find((r) => r.textContent?.includes("s-7f3a9c21")), "the row");
-    const mark = await waitFor(() => [...marked.querySelectorAll<HTMLElement>("span[title]")].find((s) => s.textContent === "sensitive"), "the mark");
+    const opens = (id: string) => rows().find((r) => r.textContent?.includes(id))?.querySelector("button");
+    (await waitFor(() => opens("s-7f3a9c21"), "the row")).click();
+    const sheet = await waitFor(() => document.querySelector<HTMLElement>("aside.sheet"), "the sheet");
+    const mark = await waitFor(() => [...sheet.querySelectorAll<HTMLElement>(".sheet-head span[title]")].find((s) => s.textContent === "sensitive"), "the mark");
     expect(mark.title).toContain("mcp.records.lookup read from it");
-    await sees("Sensitive", () => document.querySelector("table.sessions thead"));
+    await sees("Sensitive", () => sheet.querySelector(".fields"));
+    (await seesButton("Close", sheet)).click();
+    (await waitFor(() => opens("s-7f3a9c23"), "the other row")).click();
+    const plain = await waitFor(() => document.querySelector<HTMLElement>("aside.sheet"), "the other sheet");
+    await waitFor(() => [...plain.querySelectorAll(".fields > div")].find((d) => d.querySelector("dt")?.textContent === "Sensitive")?.querySelector("dd")?.textContent === "no", "no mark");
   });
 });
 
