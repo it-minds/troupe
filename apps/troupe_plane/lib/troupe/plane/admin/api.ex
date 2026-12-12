@@ -1715,6 +1715,75 @@ defmodule Troupe.Plane.Admin.API do
       ]
     },
     %Method{
+      name: "admin.session.access",
+      function: :session_access,
+      summary:
+        "Which tools one session can reach, each with a verdict (allowed, ask or refused) and the seven layers that decided it: 1 the server is in the toolkit this session's team grant leaves it; 2 the toolkit's tool list for the server names it; 3 its pod may reach the server's host (the profile's egress and the cluster policy); 4 whose identity the server sees (the profile's token, the owner's own connected credential, or the profile's client, which needs an mcpIdentities entry); 5 the agent's own permission for it, its tools list then its word or the tool's default; 6 the profile's rules, the strictest that covers it, and in words that no person's own rules apply on a pod; 7 whether the session is sensitive and what the profile refuses once it is. The strictest layer wins, as the pod's gate judges a call. tools: [{server (built_in for the harness's own), tool, verdict, decided_by, layers: [{n, layer, mark ok|ask|no|na, value, source}]}]; servers: every server the toolkit carries, with host, credential, whether offered, and its tool list or all (a server listing none by name has no tool rows: the plane learns them only by calling it from a pod, admin.mcp.call without a tool); summary counts; sensitive: {now, since, by, how, refused_once: the tools refused once it turns sensitive}; read: {toolkit: {channel, version, hash, at}, profile: {name, generation, updated_at}, at}, what the answer was composed from; own_rules: none_on_platform. as_of last_turn (the default) reads the toolkit the last turn ran with; where the row records none, the answer is as now and reason says so. Nothing of the session's content. A team administrator reads their teams' sessions and is answered not_found for another's; a private session is invalid_params, since it runs on its owner's computer under their own configuration.",
+      risk: :read,
+      role: :admin,
+      arguments: [
+        %Argument{
+          name: "session_id",
+          type: :string,
+          required: true,
+          description: "The session's id."
+        },
+        %Argument{
+          name: "as_of",
+          type: :string,
+          values: ~w(last_turn now),
+          description:
+            "last_turn: the toolkit the session's last turn ran with (the default). now: what it would load if it woke."
+        }
+      ]
+    },
+    %Method{
+      name: "admin.access.check",
+      function: :access_check,
+      summary:
+        "Many sessions against one MCP server (or built_in for the harness's own tools): tools, the server's tools as the sessions' toolkits list them; sessions: [{session_id, title, owner, owner_name, profile, agent, toolkit: {version, hash, standing current|behind|unknown}, sensitive, verdicts}], one verdict per tool in the order of tools, each composed as admin.session.access composes it; answer, one sentence over the matrix; exceptions first: [{kind behind|sensitive|differs, text, session_ids}], behind for sessions whose toolkit is older than the channel's current, sensitive for sensitive ones with the tools refused for them, differs for sessions whose verdicts are not the profile's plain answer (its default agent on the current toolkit, no grant narrowing, not sensitive) with why; unread: sessions the plane could not compose for, with the reason; read: {at, profiles: [{name, generation, updated_at, channel, current_version, current_hash}]}. Pod sessions only. A team administrator's matrix is their teams' sessions.",
+      risk: :read,
+      role: :admin,
+      arguments: [
+        %Argument{
+          name: "filter",
+          type: :object,
+          description: "Which sessions, all optional.",
+          properties: [
+            %Argument{name: "team", type: :string, description: "Narrow to one team, by name."},
+            %Argument{name: "profile", type: :string, description: "Narrow to one profile."},
+            %Argument{name: "owner", type: :string, description: "Narrow to one owner, by subject."},
+            %Argument{
+              name: "session_ids",
+              type: :array,
+              description: "Narrow to these sessions, by id."
+            },
+            %Argument{
+              name: "state",
+              type: :string,
+              values: ~w(active_asleep all),
+              description:
+                "active_asleep: sessions that can still run, active and dormant (the default). all: every state but erased."
+            },
+            %Argument{name: "limit", type: :integer, description: "How many sessions at most (200)."}
+          ]
+        },
+        %Argument{
+          name: "server",
+          type: :string,
+          required: true,
+          description: "One of the toolkit's MCP servers, by name, or built_in for the harness's own tools."
+        },
+        %Argument{
+          name: "as_of",
+          type: :string,
+          values: ~w(last_turn now),
+          description:
+            "last_turn: the toolkit each session's last turn ran with (the default). now: what each would load if it woke."
+        }
+      ]
+    },
+    %Method{
       name: "admin.audit.list",
       function: :audit_list,
       summary:
@@ -2636,7 +2705,7 @@ defmodule Troupe.Plane.Admin.API do
   defp invoke(%Method{} = method, params, actor) do
     case missing(method, params) do
       [] ->
-        arguments = Enum.map(Method.argument_names(method), &argument(&1, params))
+        arguments = Enum.map(method.arguments, &argument(&1, params))
         Kernel.apply(Admin, method.function, [actor | arguments])
 
       missing ->
@@ -2672,22 +2741,22 @@ defmodule Troupe.Plane.Admin.API do
   # are plain values. A keyword list for the former because that is what the context
   # takes, and a context that took maps would be awkward for the CLI. A `profile`, a
   # `principal`, a `trigger` or the GitHub `app` is the whole params map when it is not
-  # nested, so a client may send the object flat or under its name.
-  defp argument("filter", params), do: options(params["filter"] || params)
-  defp argument("attrs", params), do: params["attrs"] || %{}
-  defp argument("profile", params), do: params["profile"] || params
-  defp argument("principal", params), do: params["principal"] || params
-  defp argument("trigger", params), do: params["trigger"] || params
-  defp argument("app", params), do: params["app"] || params
-  defp argument("content", params), do: params["content"] || %{}
-  defp argument(name, params), do: params[name]
+  # nested, so a client may send the object flat or under its name. A filter reads the keys
+  # its own declaration names, so the schema and what is read cannot differ.
+  defp argument(%Argument{name: "filter", properties: properties}, params),
+    do: options(params["filter"] || params, Enum.map(properties || [], & &1.name))
 
-  # The filter's own declaration, so that the schema and what is read cannot differ.
-  @known_options Enum.map(@filter_properties, & &1.name)
+  defp argument(%Argument{name: "attrs"}, params), do: params["attrs"] || %{}
+  defp argument(%Argument{name: "profile"}, params), do: params["profile"] || params
+  defp argument(%Argument{name: "principal"}, params), do: params["principal"] || params
+  defp argument(%Argument{name: "trigger"}, params), do: params["trigger"] || params
+  defp argument(%Argument{name: "app"}, params), do: params["app"] || params
+  defp argument(%Argument{name: "content"}, params), do: params["content"] || %{}
+  defp argument(%Argument{name: name}, params), do: params[name]
 
-  defp options(params) when is_map(params) do
-    for {key, value} <- params, key in @known_options, do: {String.to_existing_atom(key), value}
+  defp options(params, known) when is_map(params) do
+    for {key, value} <- params, key in known, do: {String.to_existing_atom(key), value}
   end
 
-  defp options(_params), do: []
+  defp options(_params, _known), do: []
 end
