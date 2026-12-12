@@ -359,6 +359,10 @@ a.provenance {
   background: var(--bg-selected);
   box-shadow: inset var(--bw-marker) 0 0 var(--accent);
 }
+/* One line a row: the sheet has the rest. */
+.sessions td {
+  white-space: nowrap;
+}
 .sessions button.title {
   font: var(--t-body);
   letter-spacing: 0;
@@ -518,6 +522,7 @@ a.provenance {
   background: var(--bg-selected);
 }
 .tools button.tool {
+  white-space: nowrap;
   font: var(--t-code);
   letter-spacing: 0;
   text-transform: none;
