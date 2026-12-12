@@ -57,8 +57,8 @@ last used and whether it still works.
    service for new sessions. The new MCP variable is a new StatefulSet revision, which waits
    for the restart below.
 4. Check the server from the profile after the change, or when a person reports that a tool
-   fails: `admin.mcp.call {profile, server, tool?, arguments?}`, or *Call a tool* on the
-   profile's page in the console. A pod of the profile calls it as its sessions would and
+   fails: `admin.mcp.call {profile, server, tool?, arguments?}`, or *Test a call* on the
+   profile's Access tab in the console. A pod of the profile calls it as its sessions would and
    says each step with its time: the credential (for `client_credentials`, the token's
    claims, never the token), the connection, `tools/list` and `tools/call`, stopping at the
    step that fails. Without `tool` it stops after `tools/list`. A tool the server does not

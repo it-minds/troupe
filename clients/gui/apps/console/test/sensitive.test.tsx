@@ -202,7 +202,7 @@ describe("the profile editor", () => {
 
   it("reads them on the profile, the GitHub caps' defaults where it says none", async () => {
     await deployment();
-    await open("#/profiles/dev");
+    await open("#/profiles/dev/access");
     await sees("Sensitive sessions");
     await sees("None: no call marks a session here sensitive");
     await sees("Repositories a session may hold");
@@ -212,7 +212,7 @@ describe("the profile editor", () => {
 
   it("edits them behind the plane's preview, refusing rules that mark with nothing refused, and reads them back", async () => {
     await deployment();
-    await open("#/profiles/dev");
+    await open("#/profiles/dev/access");
     (await waitFor(() => button("Change dev"), "dev")).click();
     await waitFor(() => field("Sharing a sensitive session"), "the editor");
     const fieldset = (legend: string) => [...document.querySelectorAll<HTMLFieldSetElement>("fieldset.rule-action")].find((f) => f.querySelector("legend")?.textContent?.startsWith(legend))!;

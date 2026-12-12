@@ -31,7 +31,7 @@ const heads = (): string[] =>
 const steps = (): string[] => [...document.querySelectorAll('ol[aria-label="Each step of the call"] > li')].map((li) => li.textContent ?? "");
 
 async function listTools(profile: string, server: string): Promise<void> {
-  await open(`#/profiles/${profile}`);
+  await open(`#/profiles/${profile}/access`);
   type(await seesField("Server", (await waitFor(section, "Call a tool"))!), server);
   (await seesEnabled(`List ${server}'s tools`)).click();
   await seesField("Tool");
@@ -65,7 +65,7 @@ describe("calling a profile's tool as the profile", () => {
   });
 
   it("stops the list at the step that failed and says why", async () => {
-    await open("#/profiles/dev");
+    await open("#/profiles/dev/access");
     type(await seesField("Server", (await waitFor(section, "Call a tool"))!), "wiki");
     (await seesEnabled("List wiki's tools")).click();
     await sees("It stopped at the credential.");
@@ -94,7 +94,7 @@ describe("calling a profile's tool as the profile", () => {
   });
 
   it("explains a server called as the person who runs the session", async () => {
-    await open("#/profiles/heavy");
+    await open("#/profiles/heavy/access");
     type(await seesField("Server", (await waitFor(section, "Call a tool"))!), "calendar");
     (await seesEnabled("List calendar's tools")).click();
     await sees("is called as the person who runs the session, so it is not called from here");
@@ -110,7 +110,7 @@ describe("calling a profile's tool as the profile", () => {
   });
 
   it("says when no pod of the profile is up", async () => {
-    await open("#/profiles/build-box");
+    await open("#/profiles/build-box/access");
     await waitFor(section, "Call a tool");
     (await seesEnabled("List jira's tools")).click();
     await sees("No pod to call from");

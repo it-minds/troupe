@@ -5,7 +5,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { budgetMicros, draftOf, keptOf, llmWithoutEndpoint } from "../src/views/Profiles";
-import { PEOPLE, button, field, freshBrowser, link, opener, recordCalls, says, sees, seesButton, seesEnabled, seesField, startFake, type, visit, waitFor } from "./support";
+import { PEOPLE, button, field, freshBrowser, link, opener, opens, recordCalls, says, sees, seesButton, seesEnabled, seesField, startFake, type, visit, waitFor } from "./support";
 import { PROVIDER_TYPES } from "../../../packages/client/test/support/provider-types.js";
 import type { FakeDeployment } from "./support";
 
@@ -60,42 +60,80 @@ describe("the profile list", () => {
 describe("a profile", () => {
   it("reads every field of its spec, those the editor has no field for and those it has never heard of included", async () => {
     await open("#/profiles/dev");
-    await waitFor(() => heading() === "dev" && says("What the cluster policy makes of it"), "dev");
-    // The fields the editor writes.
+    await waitFor(() => heading() === "dev" && says("Who may use it"), "dev");
+    await sees("granted to core");
+    // The model and what runs it, on Runtime; the fields the editor writes among them.
+    visit("#/profiles/dev/runtime");
     await sees("https://llm-gw.example.com/v1");
     await sees("qwen3.6-35b");
     await sees("llm-gateway · api-key");
-    await sees("llm-gw.example.com, mcp.example.com");
     await sees("fast-ssd");
-    // Those it has none for: prices, a server's credential settings, identities, GitHub.
     await sees("glm-5.2: 0.5 in, 1.5 out");
+    await sees("v2, on every pod");
+    await sees("troupe-w-dev-1");
+    // One no section reads, as it is; and what the plane writes, apart: each behind a fold.
+    await opens("Everything else in its spec");
+    await sees("sandboxHints.tmpfs");
+    await opens("Written by the plane");
+    await sees("sessionsPerPod");
+    // The reach, GitHub, a server's credential settings and the identities, on Access.
+    visit("#/profiles/dev/access");
+    await sees("llm-gw.example.com, mcp.example.com");
+    await sees("contents: write, pull_requests: write, checks: read");
+    await opens("Its own servers' settings");
     await sees("credentialMode: profile");
     await sees('secretRef: {"name":"jira-mcp","key":"token"}');
+    await opens("Who it is at MCP servers");
     await sees("troupe-dev");
     // A subject of the identity's own, the assertion's iss and sub, beside its client.
     await sees("troupe-dev · as sys-dev");
     await sees("wiki.read");
-    await sees("contents: write, pull_requests: write, checks: read");
-    // One no section reads, as it is; and what the plane writes, apart.
-    await sees("Everything else in its spec");
-    await sees("sandboxHints.tmpfs");
-    await sees("Written by the plane");
-    await sees("sessionsPerPod");
-    await sees("granted to core");
-    await sees("troupe-w-dev-1");
-    await sees("v2, on every pod");
+  });
+
+  it("answers the first questions in six tiles, each saying where its answer came from, and the chain it runs on", async () => {
+    await open("#/profiles/dev");
+    await waitFor(() => heading() === "dev" && says("Who may use it"), "dev");
+    const tiles = [...document.querySelectorAll<HTMLElement>(".tiles .tile")];
+    expect(tiles.map((t) => t.querySelector("h3")?.textContent)).toEqual(["Who may use it", "What runs", "What it can reach", "As whom", "Rules", "Spend this month"]);
+    expect(tiles.map((t) => t.querySelector(".provenance")?.textContent)).toEqual(["set here", "toolkit v2", "set here", "set here", "default", "live"]);
+    expect(tiles.map((t) => t.querySelector(".answer")?.textContent)).toEqual(["core", "2 agents, 1 skill", "2 MCP servers", "Its own client at wiki", "None of its own", "$0.00 spent"]);
+    await sees("Every value says where it comes from");
+    const chain = document.querySelector<HTMLElement>('nav.chain[aria-label="Where dev runs"]')!;
+    expect([...chain.querySelectorAll(".step .label")].map((l) => l.textContent)).toEqual(["Granted to", "Profile", "Toolkit", "Pods", "Sessions"]);
+    await sees("stable v2", () => chain);
+    await sees("2 of 2 pods · all on v2", () => chain);
+    await sees("2 active · 2 asleep", () => chain);
+    expect(link("Granted tocore", chain)!.getAttribute("href")).toBe("#/teams/core/access");
+    expect(link("Toolkitstable v2", chain)!.getAttribute("href")).toBe("#/bundles/stable/2");
+    expect(link("Pods2 of 2 pods", chain)!.getAttribute("href")).toBe("#/profiles/dev/runtime");
+    expect([...document.querySelectorAll('nav.tabs[aria-label="dev\'s tabs"] a')].map((a) => a.textContent)).toEqual(["Overview", "Access", "Agents and skills", "Runtime", "Usage", "History"]);
+  });
+
+  it("puts its problems before the tiles, each with the tab that holds the fix", async () => {
+    fake.admin.profiles.find((p) => p.name === "ux")!.unpriced = { calls: 14, tokens: 182_400 };
+    await open("#/profiles/ux");
+    await waitFor(() => heading() === "ux" && says("Who may use it"), "ux");
+    const problems = await waitFor(() => document.querySelector<HTMLElement>(".banner.problems"), "the problems");
+    await sees("2 problems", () => problems);
+    await sees("had no price", () => problems);
+    expect(link("See its usage", problems)!.getAttribute("href")).toBe("#/profiles/ux/usage");
+    expect(link("See the servers", problems)!.getAttribute("href")).toBe("#/profiles/ux/access");
   });
 
   it("says which server the toolkit calls as the profile that it names no identity for", async () => {
     await open("#/profiles/ux");
-    await waitFor(() => heading() === "ux" && says("Who it is at MCP servers"), "ux");
+    await waitFor(() => heading() === "ux" && says("Who may use it"), "ux");
     await sees("mcp server wiki is called with client credentials, and the profile gives it no identity in mcpIdentities");
+    visit("#/profiles/ux/access");
+    await opens("Who it is at MCP servers");
+    await sees("It calls no server as itself with client credentials.");
+    visit("#/profiles/ux/runtime");
     await sees("kept off these pods");
   });
 
   it("says which agents exist on it, as its spec.agents rule reads, and carries the rule through a save", async () => {
-    await open("#/profiles/ux");
-    await waitFor(() => heading() === "ux" && says("Agents"), "ux");
+    await open("#/profiles/ux/agents");
+    await waitFor(() => heading() === "ux" && says("Its agents"), "ux");
     await sees("all but build, implementer");
     expect(keptOf({ agents: { deny: ["build"] }, orgMount: true })).toEqual({ agents: { deny: ["build"] } });
   });
@@ -104,18 +142,19 @@ describe("a profile", () => {
   it("says when calls of this month had no price, and how to give them one", async () => {
     fake.admin.profiles.find((p) => p.name === "ux")!.unpriced = { calls: 14, tokens: 182_400 };
     await open("#/profiles/ux");
-    await waitFor(() => heading() === "ux" && says("What runs"), "ux");
+    await waitFor(() => heading() === "ux" && says("Who may use it"), "ux");
     await sees("14 calls and 182,400 tokens of this period had no price: set llm.prices on the profile, or let the gateway report the cost.");
     close();
 
     await open("#/profiles/dev");
-    await waitFor(() => heading() === "dev" && says("What runs"), "dev");
+    await waitFor(() => heading() === "dev" && says("Who may use it"), "dev");
     expect(says("had no price")).toBe(false);
   });
 
   it("says what the cluster says of it, a CA its namespace does not have yet included", async () => {
-    await open("#/profiles/ux");
-    await waitFor(() => heading() === "ux" && says("What the cluster says"), "ux");
+    await open("#/profiles/ux/runtime");
+    await opens("Cluster checks");
+    await sees("What the cluster says");
     await sees("PlaneCAMissing");
     await sees("the namespace has no troupe-plane-ca yet");
     await sees("14 resources reconciled");
@@ -151,20 +190,22 @@ describe("a profile applied to the cluster directly", () => {
 
   it("is read from its resource, saying what only a row keeps, and offers no change", async () => {
     await open("#/profiles/fixing");
-    await waitFor(() => heading() === "fixing" && says("What runs"), "fixing");
+    await waitFor(() => heading() === "fixing" && says("Who may use it"), "fixing");
     await sees("fixing is read from the cluster: it was applied there directly and the plane keeps no row for it.");
     await sees("0 pods reporting");
-    await sees("big");
     await sees("not kept: the plane has no row for it");
-    await sees("Not judged here: the plane judges what it writes");
-    expect(says("no ceiling: its sessions spend")).toBe(false);
-    expect(says("The cluster policy allows this profile.")).toBe(false);
+    expect(says("No ceiling: its sessions spend")).toBe(false);
     expect(button("Change fixing")).toBeNull();
     expect(button("Delete fixing")).toBeNull();
+    visit("#/profiles/fixing/runtime");
+    await sees("big");
+    await opens("Cluster checks");
+    await sees("Not judged here: the plane judges what it writes");
+    expect(says("The cluster policy allows this profile.")).toBe(false);
 
     close();
     await open("#/profiles/dev");
-    await waitFor(() => heading() === "dev" && says("What runs"), "dev");
+    await waitFor(() => heading() === "dev" && says("Who may use it"), "dev");
     expect(says("is read from the cluster")).toBe(false);
     expect(says("not kept: the plane has no row for it")).toBe(false);
     await seesButton("Change dev");
@@ -395,6 +436,7 @@ describe("the editor", () => {
     await waitFor(() => says("Recorded in the audit as profile.put on dev"), "the audit's note");
     const github = fake.admin.profiles.find((p) => p.name === "dev")!.spec!["github"] as Record<string, unknown>;
     expect(github).toMatchObject({ allowPublic: true, denyPaths: ["secrets/"], maxPushes: 4 });
+    visit("#/profiles/dev/access");
     await waitFor(() => says("pushes and pull requests allowed"), "dev read again");
     await sees("secrets/, and");
     await sees(".env, .env.*, *.pem");
@@ -402,7 +444,7 @@ describe("the editor", () => {
 
   // #965: a profile refuses its sessions' proposals to shared memory; absent is the setting's.
   it("switches memory proposals off for a profile's sessions, behind the plane's preview", async () => {
-    await open("#/profiles/dev");
+    await open("#/profiles/dev/runtime");
     await waitFor(() => heading() === "dev" && says("Agents may propose memory"), "dev");
     await sees("as the platform setting says");
     button("Change dev")!.click();
@@ -420,7 +462,7 @@ describe("the editor", () => {
 
   // #1080: how much output one model call on the profile's pods asks for, beside the models.
   it("sets the output a model call asks for, behind the plane's preview, and reads it back", async () => {
-    await open("#/profiles/dev");
+    await open("#/profiles/dev/runtime");
     await waitFor(() => heading() === "dev" && says("Output per model call"), "dev");
     await sees("Troupe's default, 8192 tokens");
     button("Change dev")!.click();
@@ -586,8 +628,8 @@ describe("a profile that extends another", () => {
     const published = await fake.admin.call(PEOPLE.alice.subject, "admin.bundle.publish", { channel: "data", content: { schema: 1, agents: [analyst], skills: [], mcp_servers: [clash, warehouse] } });
     expect("result" in published).toBe(true);
     await fake.admin.call(PEOPLE.alice.subject, "admin.profile.put", { profile: { ...dataTeam, spec: { ...dataTeam.spec, configBundleChannel: "data" } } });
-    await open("#/profiles/data-team");
-    await waitFor(() => heading() === "data-team" && says("The toolkit its pods load"), "data-team's toolkit");
+    await open("#/profiles/data-team/agents");
+    await opens("The toolkit its pods load: composed");
     await sees("One toolkit, composed by the plane from stable (dev's) and data (data-team's)");
     const from = (name: string) => [...document.querySelectorAll<HTMLTableRowElement>("table.bundle-in-effect tbody tr")].find((r) => (r.cells[1]?.textContent ?? "") === name)?.cells[2]?.textContent;
     expect(from("pr-reviewer")).toBe("dev on stable");
@@ -603,7 +645,7 @@ describe("a profile that extends another", () => {
 
   it("has a monthly budget set, previewed and audited, and below its parent's only", async () => {
     await fake.admin.call(PEOPLE.alice.subject, "admin.profile.put", { profile: dataTeam });
-    await open("#/profiles/dev");
+    await open("#/profiles/dev/usage");
     await waitFor(() => heading() === "dev" && says("Monthly budget"), "dev");
     await sees("no ceiling: its sessions spend what their people and teams have");
 
@@ -619,8 +661,12 @@ describe("a profile that extends another", () => {
     expect(fake.admin.profiles.find((p) => p.name === "dev")!.budget_micros).toBe(500_000_000);
     expect(fake.admin.profiles.find((p) => p.name === "data-team")!.budget_micros).toBe(500_000_000);
 
-    visit("#/profiles/data-team");
+    visit("#/profiles/data-team/usage");
     await waitFor(() => heading() === "data-team" && says("$500.00 a month, from dev"), "data-team's budget, from dev");
+    await sees("from dev", () => document.querySelector(".fields .provenance"));
+    visit("#/profiles/data-team");
+    await waitFor(() => says("Spend this month"), "data-team's tiles");
+    await sees("the cap is dev's");
 
     // Higher than dev's: refused, in the plane's words, before anything is written.
     (await waitFor(() => button("Change data-team"), "data-team")).click();
@@ -635,9 +681,10 @@ describe("a profile that extends another", () => {
   it("has its parent's refusal of memory proposals, which the preview says it cannot undo", async () => {
     fake.admin.profiles.find((p) => p.name === "dev")!.spec!["memoryProposals"] = false;
     await fake.admin.call(PEOPLE.alice.subject, "admin.profile.put", { profile: { ...dataTeam, spec: { ...dataTeam.spec, memoryProposals: true } } });
-    await open("#/profiles/data-team");
+    await open("#/profiles/data-team/runtime");
     await waitFor(() => heading() === "data-team" && says("Agents may propose memory"), "data-team");
     await sees("refused for its sessions, as dev says");
+    await sees("from dev", () => [...document.querySelectorAll(".fields > div")].find((d) => d.textContent?.includes("Agents may propose memory")) ?? null);
 
     button("Change data-team")!.click();
     const switched = (await waitFor(() => field("Agents may propose memory"), "the editor")) as HTMLSelectElement;
@@ -652,7 +699,7 @@ describe("a profile that extends another", () => {
   it("has its parent's output cap, which the preview says a higher one of its own cannot raise", async () => {
     (fake.admin.profiles.find((p) => p.name === "dev")!.spec!["llm"] as Record<string, unknown>)["maxTokens"] = 16000;
     await fake.admin.call(PEOPLE.alice.subject, "admin.profile.put", { profile: dataTeam });
-    await open("#/profiles/data-team");
+    await open("#/profiles/data-team/runtime");
     await waitFor(() => heading() === "data-team" && says("at most 16000 tokens"), "data-team");
 
     button("Change data-team")!.click();
@@ -688,8 +735,10 @@ describe("a plane in gitops mode", () => {
     expect(button("New profile")).toBeNull();
 
     visit("#/profiles/dev");
-    await waitFor(() => heading() === "dev" && says("What is below is what the plane read, at generation 7."), "dev, locked");
-    await sees("Held in a repository");
+    await waitFor(() => heading() === "dev" && says("Held in a repository · generation 7"), "dev, locked");
+    const chip = document.querySelector<HTMLAnchorElement>("a.status.chip")!;
+    expect(chip.getAttribute("href")).toBe("https://git.example.com/platform/troupe.git");
+    expect(chip.title).toContain("a change to it is a commit there");
     expect(button("Change dev")).toBeNull();
     expect(button("Delete dev")).toBeNull();
 
@@ -709,13 +758,87 @@ describe("a plane in gitops mode", () => {
   });
 });
 
+// #1568: the page is layered: a tab a kind of fact, a fold for what is asked for seldom,
+// a sheet for one thing's text, and nothing the flat page said is gone.
+describe("a profile's tabs", () => {
+  const card = (agent: string): HTMLElement | null => document.querySelector<HTMLElement>(`article.agent-card[aria-label="${agent}"]`);
+  const dialog = (): HTMLElement | null => document.querySelector<HTMLElement>('[role="dialog"]');
+  const foldWith = (words: string): HTMLButtonElement | null => [...document.querySelectorAll<HTMLButtonElement>("button.fold-summary")].find((b) => b.textContent?.includes(words)) ?? null;
+
+  it("keeps the first view to the tiles and the chain: no table, no field list, until a tab is opened", async () => {
+    await open("#/profiles/dev");
+    await waitFor(() => heading() === "dev" && says("Spend this month"), "dev");
+    // at once: the tiles are drawn by the render the wait saw, and a table would be with them.
+    expect(document.querySelectorAll(".page table, .page dl.fields")).toHaveLength(0);
+    expect(document.querySelectorAll(".tiles .tile")).toHaveLength(6);
+    expect(link("Access")!.getAttribute("href")).toBe("#/profiles/dev/access");
+  });
+
+  it("draws the agents as cards, opens one's prompt in a sheet, and folds the built-ins it does not offer", async () => {
+    await open("#/profiles/dev/agents");
+    const reviewer = await waitFor(() => card("pr-reviewer"), "pr-reviewer's card");
+    await sees("Reviews a pull request against the checklist.", () => reviewer);
+    await sees("primary · delegates to docs-writer", () => reviewer);
+    await sees("Skills: none of its own · model: the session's", () => reviewer);
+    await sees("toolkit v2", () => reviewer);
+    await sees("Shipped with Troupe", () => card("build"));
+    await sees("Skills in its toolkit: review-checklist");
+    (await seesButton("Read its prompt", reviewer)).click();
+    const sheet = await waitFor(dialog, "the sheet");
+    await sees("pr-reviewer's prompt", () => sheet);
+    await sees("You review pull requests.", () => sheet);
+    (await seesButton("Close", sheet)).click();
+    await waitFor(() => !dialog(), "the sheet closed");
+    // Troupe's other built-ins are there to read, behind a fold, with a copy offered for each.
+    const builtins = await waitFor(() => foldWith("not offered here"), "the built-ins' fold");
+    // at once: the fold is drawn by the render the wait saw, and what it holds is not in the page until it opens.
+    expect(card("implementer")).toBeNull();
+    builtins.click();
+    await sees("Copy implementer into stable");
+    (await seesButton("Read its prompt", await waitFor(() => card("implementer"), "implementer's card"))).click();
+    await sees("implementer's prompt", () => dialog());
+  });
+
+  it("lists its history: the toolkit's versions, its own changes with the diff, and its grants", async () => {
+    await fake.admin.call(PEOPLE.alice.subject, "admin.profile.put", { profile: { name: "dev", image: "registry.example.com/troupe/worker:0.17.0-beta", max_sessions: 20 } });
+    await open("#/profiles/dev/history");
+    await sees("Toolkit stable v2 published by alice@example.com: 2 agents, 1 skill, 2 servers");
+    expect(link("v2's content")!.getAttribute("href")).toBe("#/bundles/stable/2");
+    await sees("Granted to core by Alice");
+    expect(link("core's access")!.getAttribute("href")).toBe("#/teams/core/access");
+    await sees("Alice changed it: max_sessions");
+    await opens("Show the diff");
+    await sees("max_sessions: 20");
+    const when = [...document.querySelectorAll<HTMLTableRowElement>("table.history tbody tr")].map((r) => r.cells[0]!.textContent!);
+    expect([...when].sort().reverse()).toEqual(when);
+  });
+
+  it("says in the chain which toolkit the pods are on, and in the problems where they are behind it", async () => {
+    await open("#/profiles/heavy");
+    await waitFor(() => heading() === "heavy" && says("Spend this month"), "heavy");
+    const chain = document.querySelector<HTMLElement>("nav.chain")!;
+    await sees("canary v1", () => chain);
+    await sees("1 of 2 pods · all on v1", () => chain);
+    expect(document.querySelector(".banner.problems")).toBeNull();
+    close();
+
+    // A publish the pods have not loaded yet: the chain says how many are behind, the problems say so with the pods' tab.
+    await fake.admin.call(PEOPLE.alice.subject, "admin.bundle.publish", { channel: "canary", content: { schema: 1, agents: [], skills: [], mcp_servers: [] } });
+    await open("#/profiles/heavy");
+    await waitFor(() => heading() === "heavy" && says("Spend this month"), "heavy again");
+    await sees("1 of 2 pods · 1 behind", () => document.querySelector("nav.chain"));
+    await sees("1 pod is not on v2 yet.", () => document.querySelector(".banner.problems"));
+    expect(link("See the pods", document.querySelector(".banner.problems")!)!.getAttribute("href")).toBe("#/profiles/heavy/runtime");
+  });
+});
+
 describe("a profile's permission rules", () => {
   const ruleRow = (action: string, n: number): HTMLElement | null => document.querySelector<HTMLElement>(`form.profile-editor [aria-label="${action} rule ${n}"]`);
   const inEffect = (action: string): HTMLElement | null => document.querySelector<HTMLElement>(`ul.rules-in-effect[aria-label="${action} rules"]`);
   const ruleCell = (text: string): HTMLTableRowElement | undefined => [...document.querySelectorAll<HTMLTableRowElement>("table.where-from tbody tr")].find((r) => (r.cells[1]?.textContent ?? "") === text);
 
   it("are added in the editor, a malformed one refused at its field in the plane's words, and saved through the preview", async () => {
-    await open("#/profiles/dev");
+    await open("#/profiles/dev/access");
     await waitFor(() => heading() === "dev" && says("Permission rules"), "dev");
     await sees("None: the organisation's rules and each person's own decide.");
 
@@ -742,6 +865,8 @@ describe("a profile's permission rules", () => {
     expect(spec["sandboxHints"]).toEqual({ tmpfs: "1Gi" });
     await waitFor(() => inEffect("deny"), "the rule on dev's page");
     expect(inEffect("deny")!.textContent).toBe("deny shell(curl)");
+    visit("#/profiles/dev/runtime");
+    await opens("Everything else in its spec");
     await sees("sandboxHints.tmpfs");
   });
 
@@ -760,11 +885,15 @@ describe("a profile's permission rules", () => {
     fake.admin.profiles.find((p) => p.name === "dev")!.spec!["permissions"] = { deny: ["shell(curl)"] };
     await fake.admin.call(PEOPLE.alice.subject, "admin.profile.put", { profile: { name: "data-team", extends: "dev", spec: { egress: { fqdns: ["wiki.example.com"] } } } });
     await open("#/profiles/data-team");
-    await waitFor(() => heading() === "data-team" && inEffect("deny"), "data-team's rules");
-    expect(inEffect("deny")!.textContent).toBe("deny shell(curl) — from dev");
-    expect(link("dev", inEffect("deny")!)!.getAttribute("href")).toBe("#/profiles/dev");
+    await waitFor(() => heading() === "data-team" && ruleCell("shell(curl)"), "data-team's fields");
     expect(ruleCell("shell(curl)")!.cells[0]!.textContent).toBe("spec.permissions.deny");
     expect(ruleCell("shell(curl)")!.cells[2]!.textContent).toBe("dev");
+    // The tile says whose the rules are; the Access tab says each with the profile it came from.
+    await sees("from dev", () => [...document.querySelectorAll(".tile")].find((t) => t.querySelector("h3")?.textContent === "Rules") ?? null);
+    visit("#/profiles/data-team/access");
+    await waitFor(() => inEffect("deny"), "data-team's rules");
+    expect(inEffect("deny")!.textContent).toBe("deny shell(curl) — from dev");
+    expect(link("dev", inEffect("deny")!)!.getAttribute("href")).toBe("#/profiles/dev");
 
     // Its editor holds what it wrote: dev's rule is said, and is no row it could remove.
     button("Change data-team")!.click();

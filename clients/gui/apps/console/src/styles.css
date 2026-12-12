@@ -2621,3 +2621,219 @@ table.access-grid .who-line .sensitive {
     grid-template-columns: 1fr;
   }
 }
+
+/* -- the profile page, layered (troupe #1568): tiles, folds, the sheet, the legend ------- */
+
+/* The answer tiles: a grid of hairlined cells, three to a row at the page's width. */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  border: var(--bw-hairline) solid var(--border-hairline);
+  margin-bottom: var(--space-4);
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border-right: var(--bw-hairline) solid var(--border-hairline);
+  border-bottom: var(--bw-hairline) solid var(--border-hairline);
+  background: var(--bg-panel);
+}
+.tile.waiting {
+  border-left: var(--bw-marker) solid var(--waiting-bd);
+}
+.tile.denied {
+  border-left: var(--bw-marker) solid var(--denied-bd);
+}
+.tile .label {
+  font: var(--t-micro);
+  letter-spacing: var(--tracking-micro);
+  text-transform: uppercase;
+  color: var(--text-label);
+}
+.tile .answer {
+  font: var(--t-ui);
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.tile .context {
+  font: var(--t-ui-small);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.tile .foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin-top: auto;
+  padding-top: var(--space-2);
+}
+.tile .foot .more {
+  font: var(--t-ui-small);
+}
+
+/* A fold: its summary a plain button with a glyph; what it holds indented under it. */
+.fold {
+  margin: var(--space-3) 0;
+}
+.fold-summary {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: var(--t-ui-small);
+  color: var(--text-secondary);
+  cursor: pointer;
+  text-align: left;
+}
+.fold-summary:hover {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+.fold-summary .glyph {
+  display: inline-block;
+  width: 1em;
+  color: var(--text-label);
+}
+.fold-body {
+  margin-top: var(--space-3);
+  padding-left: var(--space-4);
+  border-left: var(--bw-hairline) solid var(--border-hairline);
+}
+
+/* The sheet: a panel at the right edge over a dimmed page, as wide as a reading measure. */
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: var(--scrim);
+}
+.sheet {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(640px, 100%);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-panel);
+  border-left: var(--bw-hairline) solid var(--border-strong);
+  box-shadow: var(--sh-overlay);
+}
+.sheet > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-bottom: var(--bw-hairline) solid var(--border-hairline);
+}
+.sheet > header h2 {
+  font: var(--t-subheading);
+  overflow-wrap: anywhere;
+}
+.sheet-body {
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: var(--space-4) var(--space-5);
+}
+.sheet-body pre {
+  margin: 0;
+  font: var(--t-code);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The problems before the tiles: a count in the waiting colour, each with its way out. */
+.banner.problems {
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: var(--bw-hairline) solid var(--waiting-bd);
+  border-left-width: var(--bw-marker);
+  background: var(--waiting-bg);
+}
+.banner.problems ul {
+  margin: var(--space-2) 0 0;
+}
+.banner.problems li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-1) 0;
+  font: var(--t-ui-small);
+}
+
+/* The legend, once, under the tabs; the tabs' counts in the tab's own colour. */
+.legend {
+  margin: 0 0 var(--space-4);
+}
+.legend .provenance {
+  text-align: left;
+}
+.tabs a .count {
+  font-weight: 400;
+}
+
+/* The page's head under the shell's own: the object sentence, then the state line with the
+   gitops chip and the actions on it, then the chain strip. */
+.profile-head .lead {
+  margin-bottom: var(--space-3);
+}
+.profile-head .team-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.profile-head .team-meta .status.chip.dormant {
+  border-color: var(--dormant-bd);
+  background: var(--dormant-bg);
+}
+.profile-head .chain {
+  margin: var(--space-3) 0 0;
+}
+
+/* The head's actions sit at the end of the state line. */
+.profile-head .head-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+/* An agent as a card: its name and mode in the head, its lines under, its ways in at the foot. */
+.agent-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+}
+.agent-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border: var(--bw-hairline) solid var(--border-hairline);
+  background: var(--bg-panel);
+}
+.agent-card.muted {
+  color: var(--text-muted);
+}
+.agent-card > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.agent-card > header .name {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.agent-card p {
+  margin: 0;
+}
+.agent-card .actions {
+  margin-top: var(--space-2);
+}
