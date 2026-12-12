@@ -1873,6 +1873,139 @@ export interface McpCall {
   reason?: string;
 }
 
+/** One of the seven layers that decided a tool's verdict. */
+export interface AccessLayer {
+  /** 1 to 7, in the order the trace shows them. */
+  n: number;
+  layer: "toolkit_server" | "toolkit_tools" | "reach" | "identity" | "agent" | "rules" | "sensitive";
+  mark: "ok" | "ask" | "no" | "na";
+  /** What the layer says, in words. */
+  value: string;
+  /** What it was read from: `toolkit v3`, `profile dev`, `agent build`, `team eng`, `session`, `cluster policy`, `harness`. */
+  source: string;
+}
+
+/** One tool's row: the verdict, who decided it, and the seven layers. */
+export interface AccessTool {
+  /** The MCP server's name, or `built_in` for the harness's own tools. */
+  server: string;
+  tool: string;
+  verdict: "allowed" | "ask" | "refused";
+  /** The deciding layer in words, e.g. `every layer allows`, `profile rule: ask mcp(tracker.get)`, `the toolkit's tool list leaves it out`; suffixed `; marks the session sensitive` or `; refused once sensitive` where that holds. */
+  decided_by: string;
+  layers: AccessLayer[];
+}
+
+/** A server the toolkit carries, as the session's reading sees it. */
+export interface AccessServer {
+  server: string;
+  host: string | null;
+  credential: "profile" | "person" | "client_credentials";
+  /** Whether the team's grant leaves it to this session. */
+  offered: boolean;
+  /** `grant` where not offered, else null. */
+  why: string | null;
+  /** The toolkit's list, or `all` where it lists none by name. */
+  tools: string[] | "all";
+  /** False for a server whose tools the plane cannot enumerate (`admin.mcp.call` without a tool lists them). */
+  listed: boolean;
+}
+
+/** What the answer was composed from. */
+export interface AccessRead {
+  /** The toolkit read: null where the channel has nothing published. `at` is the turn's time for `last_turn`, null for `now`. */
+  toolkit: { channel: string; version: number; hash: string; at: string | null } | null;
+  profile: { name: string; generation: number | null; updated_at: string | null };
+  /** When the plane read it. */
+  at: string;
+}
+
+/** What `admin.session.access` answers. */
+export interface SessionAccess {
+  session_id: string;
+  /** The agent the session runs as; the profile's default where the row names none. */
+  agent: string | null;
+  /** The reading given: `now` also where `last_turn` was asked and the row records no turn (then `reason` says why). */
+  as_of: "last_turn" | "now";
+  reason: string | null;
+  read: AccessRead;
+  sensitive: {
+    now: boolean;
+    since: string | null;
+    by: string | null;
+    how: string | null;
+    /** The tools refused once the session turns sensitive, `server.tool` or a built-in's name. */
+    refused_once: string[];
+  };
+  summary: { servers: number; allowed: number; ask: number; refused: number };
+  servers: AccessServer[];
+  tools: AccessTool[];
+  /** No person's own rules apply on a pod; the layer-6 value says so in words too. */
+  own_rules: "none_on_platform";
+}
+
+/** One session's row in an access check: the verdicts in the order of the answer's `tools`. */
+export interface AccessCheckRow {
+  session_id: string;
+  title: string | null;
+  owner: string;
+  /** The owner's name where the plane has one that is not the subject again. */
+  owner_name?: string | null;
+  profile: string;
+  agent: string | null;
+  as_of: "last_turn" | "now";
+  reason: string | null;
+  /** The toolkit the row was judged on, and where it stands against the channel's current; null where nothing is published. */
+  toolkit: { version: number; hash: string; standing: "current" | "behind" | "unknown" } | null;
+  sensitive: boolean;
+  verdicts: Array<"allowed" | "ask" | "refused">;
+}
+
+export interface AccessException {
+  kind: "behind" | "sensitive" | "differs";
+  text: string;
+  session_ids: string[];
+}
+
+/** What `admin.access.check` answers. */
+export interface AccessCheck {
+  server: string;
+  as_of: "last_turn" | "now";
+  /** The columns: the server's tools as the sessions' toolkits list them (or a rule or agent names), the harness's own for `built_in`. */
+  tools: string[];
+  /** False where some session's toolkit lists the server's tools as `all`. */
+  tools_listed: boolean;
+  /** One sentence over the matrix. */
+  answer: string;
+  exceptions: AccessException[];
+  sessions: AccessCheckRow[];
+  /** Sessions the plane could not compose for (private, or a profile it has no record of), with why. */
+  unread: Array<{ session_id: string; reason: string }>;
+  read: {
+    at: string;
+    profiles: Array<{
+      name: string;
+      generation: number | null;
+      updated_at: string | null;
+      channel: string | null;
+      current_version: number | null;
+      current_hash: string | null;
+    }>;
+  };
+}
+
+export interface AccessCheckFilter {
+  team?: string;
+  profile?: string;
+  /** By subject. */
+  owner?: string;
+  session_ids?: string[];
+  /** `active_asleep` (the default: active and dormant) or `all` (every state but erased). */
+  state?: "active_asleep" | "all";
+  limit?: number;
+}
+
+
 /** What `admin.profile.agents` answers. */
 export interface ProfileAgents {
   profile: string;
@@ -1966,6 +2099,23 @@ export class AdminApi {
    */
   mcpCall(params: { profile: string; server: string; tool?: string; arguments?: Record<string, unknown>; confirm?: string }): Promise<McpCall> {
     return this.rpc<McpCall>("admin.mcp.call", { ...params });
+  }
+
+  /**
+   * Which tools one session can reach, each with a verdict and the seven layers that decided
+   * it; `as_of` is `last_turn` (the default) or `now`. Both roles; a team admin for their
+   * teams' sessions. Nothing of the session's content.
+   */
+  sessionAccess(params: { session_id: string; as_of?: "last_turn" | "now" }): Promise<SessionAccess> {
+    return this.rpc<SessionAccess>("admin.session.access", { ...params });
+  }
+
+  /**
+   * Many sessions against one server (`built_in` for the harness's own tools): the matrix
+   * with the exceptions first. Pod sessions only.
+   */
+  accessCheck(params: { filter?: AccessCheckFilter; server: string; as_of?: "last_turn" | "now" }): Promise<AccessCheck> {
+    return this.rpc<AccessCheck>("admin.access.check", { filter: params.filter ?? {}, server: params.server, as_of: params.as_of });
   }
 
   /**
