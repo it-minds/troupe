@@ -342,6 +342,240 @@ a.provenance {
   font-weight: 400;
 }
 
+/* -- the session sheet: the list stays put, the sheet opens beside it ----------------- */
+
+.sessions-page.with-sheet {
+  max-width: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(420px, 640px);
+  gap: var(--space-5);
+  align-items: start;
+}
+.sessions-page.with-sheet .list {
+  min-width: 0;
+  max-width: 1040px;
+}
+.sessions tr[aria-selected="true"] td {
+  background: var(--bg-selected);
+  box-shadow: inset var(--bw-marker) 0 0 var(--accent);
+}
+/* One line a row: the sheet has the rest. */
+.sessions td {
+  white-space: nowrap;
+}
+.sessions button.title {
+  font: var(--t-body);
+  letter-spacing: 0;
+  text-transform: none;
+  text-align: left;
+  color: var(--link);
+}
+.sessions button.title .mono {
+  color: inherit;
+}
+.sheet {
+  position: sticky;
+  top: var(--space-4);
+  max-height: calc(100dvh - 2 * var(--space-4));
+  overflow: auto;
+  background: var(--bg-raised);
+  border: var(--bw-hairline) solid var(--border-strong);
+  box-shadow: var(--sh-overlay);
+}
+.sheet-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-5) 0;
+}
+.sheet-head .who {
+  min-width: 0;
+}
+.sheet-head h2 {
+  margin: var(--space-1) 0;
+  font: var(--t-heading);
+  overflow-wrap: anywhere;
+}
+.sheet-head .meta {
+  margin: 0;
+}
+.sheet .micro {
+  font: var(--t-micro);
+  letter-spacing: var(--tracking-micro);
+  text-transform: uppercase;
+  color: var(--text-label);
+}
+.sheet .micro code {
+  text-transform: none;
+  letter-spacing: 0;
+}
+.sheet .micro .status {
+  display: inline;
+}
+.sheet-head .actions {
+  flex: none;
+  margin: 0;
+}
+.sheet-head .actions button {
+  min-width: var(--touch-target);
+}
+.sheet-menu {
+  position: relative;
+}
+.sheet-menu [role="menu"] {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 5;
+  min-width: 240px;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-raised);
+  border: var(--bw-hairline) solid var(--border-strong);
+  box-shadow: 6px 6px 0 var(--bg-shadow);
+}
+.sheet-menu [role="menuitem"] {
+  min-height: var(--touch-target);
+  padding: 0 var(--space-4);
+  border: 0;
+  background: transparent;
+  text-align: left;
+  color: var(--text-body);
+}
+.sheet-menu button[role="menuitem"]:hover {
+  background: var(--bg-hover);
+}
+.sheet-menu .menu-link {
+  display: flex;
+  align-items: center;
+}
+.sheet .chain {
+  margin: var(--space-4) var(--space-5) 0;
+}
+.sheet-tabs {
+  display: flex;
+  margin: var(--space-4) var(--space-5) 0;
+  border-bottom: var(--bw-hairline) solid var(--border-hairline);
+}
+.sheet-tabs [role="tab"] {
+  min-height: 40px;
+  padding: 0 var(--space-4);
+  border: 0;
+  background: transparent;
+  font: var(--t-ui);
+  color: var(--text-secondary);
+}
+.sheet-tabs [role="tab"]:hover {
+  background: var(--bg-hover);
+}
+.sheet-tabs [role="tab"][aria-selected="true"] {
+  color: var(--text-primary);
+  box-shadow: inset 0 calc(-1 * var(--bw-marker)) 0 var(--accent);
+}
+.sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5) var(--space-6);
+}
+.sheet-body .fields {
+  margin: 0;
+}
+.sheet-body .note,
+.sheet-body .lead {
+  margin: 0;
+}
+.sheet-body .actions {
+  margin: 0;
+}
+.as-of {
+  display: inline-flex;
+  align-self: flex-start;
+  border: var(--bw-hairline) solid var(--border-strong);
+}
+.as-of button {
+  min-height: 32px;
+  border: 0;
+  font: var(--t-micro);
+  letter-spacing: var(--tracking-micro);
+  text-transform: uppercase;
+}
+.as-of button[aria-pressed="true"] {
+  background: var(--text-body);
+  color: var(--text-inverse);
+}
+.access-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+}
+.access-head .lead {
+  flex: 1 1 320px;
+}
+.tools tr {
+  cursor: pointer;
+}
+.tools tr[aria-selected="true"] td {
+  background: var(--bg-selected);
+}
+.tools button.tool {
+  white-space: nowrap;
+  font: var(--t-code);
+  letter-spacing: 0;
+  text-transform: none;
+  text-align: left;
+  color: var(--text-primary);
+}
+.why header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.why header .screen {
+  margin: 0;
+}
+.test-call .screen {
+  margin-bottom: var(--space-3);
+}
+
+/* A change asked for from the sheet is confirmed over the page, in the preview's own shape. */
+.modal-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: var(--space-8) var(--space-4);
+  overflow: auto;
+  background: var(--scrim);
+}
+.modal {
+  width: min(760px, 100%);
+  padding: var(--space-5);
+  background: var(--bg-canvas);
+  border: var(--bw-hairline) solid var(--border-strong);
+  box-shadow: 8px 8px 0 var(--bg-shadow);
+}
+.modal .preview {
+  margin: 0;
+}
+
+@media (max-width: 1120px) {
+  .sessions-page.with-sheet {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sheet {
+    position: static;
+    max-height: none;
+  }
+}
+
 /* -- sign-in and the whole-screen states ------------------------------------- */
 
 .signin {
