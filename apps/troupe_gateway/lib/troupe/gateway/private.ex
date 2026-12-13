@@ -105,7 +105,7 @@ defmodule Troupe.Gateway.Private do
   alias Troupe.ObjectStore.Signed
   alias Troupe.Protocol.Event
   alias Troupe.Session.Log
-  alias Troupe.Sessions.{Context, Lifespan, Sealer, Storage}
+  alias Troupe.Sessions.{Context, Index, Lifespan, Sealer, Storage}
 
   require Logger
 
@@ -434,13 +434,15 @@ defmodule Troupe.Gateway.Private do
       {name, kms_options} = Keyword.pop(key_manager, :name)
       owner = {:person, name || Plane.subject(plane)}
       kms = Keyword.get(opts, :kms, KMS.adapter())
+      versions = 1..(row["key_version"] || 1)//1
+      each_until_error(versions, &fetch_generation(kms, owner, session_id, &1, kms_options))
+    end
+  end
 
-      Enum.reduce_while(1..(row["key_version"] || 1)//1, {:ok, []}, fn version, {:ok, acc} ->
-        case kms.fetch(owner, KMS.generation(session_id, version), kms_options) do
-          {:ok, key} -> {:cont, {:ok, [key | acc]}}
-          {:error, reason} -> {:halt, {:error, {:key_unreadable, version, reason}}}
-        end
-      end)
+  defp fetch_generation(kms, owner, session_id, version, kms_options) do
+    case kms.fetch(owner, KMS.generation(session_id, version), kms_options) do
+      {:ok, key} -> {:ok, key}
+      {:error, reason} -> {:error, {:key_unreadable, version, reason}}
     end
   end
 
@@ -448,22 +450,37 @@ defmodule Troupe.Gateway.Private do
   # session: a segment from an epoch the session moved past was written by a device that
   # had already lost it.
   defp sealed_events(store, session_id, keys) do
-    with {:ok, all} <- Storage.list_segments(store, session_id) do
-      all
-      |> Storage.live_segments()
-      |> Enum.reduce_while({:ok, []}, fn segment, {:ok, acc} ->
-        case Storage.read_segment(store, session_id, keys, segment.key) do
-          {:ok, events} -> {:cont, {:ok, acc ++ events}}
-          {:error, reason} -> {:halt, {:error, {:unreadable_segment, segment.key, reason}}}
-        end
-      end)
+    with {:ok, all} <- Storage.list_segments(store, session_id),
+         {:ok, read} <- each_until_error(Storage.live_segments(all), &read_segment(store, session_id, keys, &1)) do
+      {:ok, List.flatten(read)}
+    end
+  end
+
+  defp read_segment(store, session_id, keys, segment) do
+    case Storage.read_segment(store, session_id, keys, segment.key) do
+      {:ok, events} -> {:ok, events}
+      {:error, reason} -> {:error, {:unreadable_segment, segment.key, reason}}
+    end
+  end
+
+  # Each item's answer, in order, or the first refusal.
+  defp each_until_error(items, fun) do
+    Enum.reduce_while(items, {:ok, []}, fn item, {:ok, acc} ->
+      case fun.(item) do
+        {:ok, value} -> {:cont, {:ok, [value | acc]}}
+        {:error, _reason} = error -> {:halt, error}
+      end
+    end)
+    |> case do
+      {:ok, reversed} -> {:ok, Enum.reverse(reversed)}
+      error -> error
     end
   end
 
   # Where this session's log is: under its own state directory first, then any the daemon
   # keeps sessions in, found as an erasure finds it.
   defp log_path(session) do
-    case Log.locate(session.id, [Map.get(session, :state_dir) | Troupe.Sessions.Index.roots()]) do
+    case Log.locate(session.id, [Map.get(session, :state_dir) | Index.roots()]) do
       nil -> {:error, :no_log}
       path -> {:ok, path}
     end

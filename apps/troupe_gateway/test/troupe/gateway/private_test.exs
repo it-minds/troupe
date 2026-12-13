@@ -1045,11 +1045,11 @@ defmodule Troupe.Gateway.PrivateTest do
 
       # Nor does one asked with the restore, where nothing diverged: nothing is kept aside.
       assert {:ok, %{"epoch" => 2, "aside" => nil}} =
-               Client.call(client, "session.claim", %{
-                 claim
-                 | "command_id" => Client.command_id(),
-                   "restore" => true
-               })
+               Client.call(
+                 client,
+                 "session.claim",
+                 Map.merge(claim, %{"command_id" => Client.command_id(), "restore" => true})
+               )
 
       assert FakePlane.row(ctx.plane.state, id)["epoch"] == 2
 
