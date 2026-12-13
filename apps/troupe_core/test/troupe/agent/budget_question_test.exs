@@ -172,11 +172,13 @@ defmodule Troupe.Agent.BudgetQuestionTest do
     Process.sleep(3_500)
     Troupe.answer(sid, "budget-1", "always")
 
-    # The clock runs out after a few more calls, not on the answer: counted, the wait
-    # alone would have spent it, and the question would come back before another call.
+    # The clock runs out after more calls, not on the answer: counted, the wait alone would
+    # have spent it, and the question would come back before another call, at the one call
+    # made so far. How many more fit in the clock is the machine's to say (#1553): on a
+    # loaded one, a single 300 ms call and its tool have taken the 3 s.
     asked = await_question(sid, "budget-2", 20_000)
     assert asked["question"] =~ "working time"
-    assert Fake.call_count(fake) >= 3
+    assert Fake.call_count(fake) >= 2
 
     [started] = Enum.filter(events_of_type(sid, :budget_ask_started), &(&1.data["dimension"] == "wall"))
     assert started.data["detail"] =~ ~r/^working time \d+s\/3s/
