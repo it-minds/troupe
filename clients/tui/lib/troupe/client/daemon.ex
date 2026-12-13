@@ -1438,22 +1438,33 @@ defmodule Troupe.Client.Daemon do
 
   def open_session(_origin, _sid, _mode, _opts), do: {:error, :unsupported}
 
-  # A private session another device sealed last, taken over by this machine's daemon
-  # (root Decision 785). A refusal is said in the words the desktop app says it in.
+  # A private session another device sealed last, taken over by this machine's daemon,
+  # where this machine's copy holds what the plane has. Where it does not, the refusal is
+  # `{:diverged, sentence}`, and the sentence offers what `restore: true` does: the plane's
+  # copy restored over this one, which is kept aside, never deleted, and the claim made
+  # again (root #1052). A refusal is said in the words the desktop app says it in.
   @impl true
-  def claim_session({:local, _workspace}, sid) do
-    case Link.call("session.claim", %{session_id: sid, command_id: Troupe.Remote.RPC.command_id()}) do
+  def claim_session({:local, _workspace}, sid, opts) do
+    params = %{session_id: sid, command_id: Troupe.Remote.RPC.command_id()}
+
+    params =
+      if Keyword.get(opts, :restore, false), do: Map.put(params, :restore, true), else: params
+
+    case Link.call("session.claim", params) do
       {:ok, %{} = claimed} -> {:ok, claimed}
       {:error, reason} -> {:error, claim_refusal(reason)}
     end
   end
 
-  def claim_session(_origin, _sid), do: {:error, :unsupported}
+  def claim_session(_origin, _sid, _opts), do: {:error, :unsupported}
 
   # `Link` says an error as `message: reason`.
   defp claim_refusal("conflict: diverged"),
     do:
-      "another device sealed events this computer's copy does not have, so it stays with that device"
+      {:diverged,
+       "another device sealed events this computer's copy does not have, so it stays with " <>
+         "that device; c again restores the plane's copy over this computer's, which is " <>
+         "kept aside, and claims it"}
 
   defp claim_refusal("stale_version" <> _), do: "another device claimed it first"
   defp claim_refusal("not_found: erased"), do: "it has been erased"

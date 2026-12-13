@@ -1376,7 +1376,7 @@ defmodule Troupe.Client.Remote do
 
   # A private session is claimed by the daemon that would seal it, not through a plane.
   @impl true
-  def claim_session(_origin, _sid), do: {:error, :unsupported}
+  def claim_session(_origin, _sid, _opts), do: {:error, :unsupported}
 
   @impl true
   def whoami({:remote, plane}) do

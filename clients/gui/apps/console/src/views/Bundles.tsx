@@ -901,43 +901,50 @@ function Contents({ bundle }: { bundle: BundleDetail }): JSX.Element {
 function Adoption({ bundle, isCurrent }: { bundle: BundleDetail; isCurrent: boolean }): JSX.Element {
   const { role } = useConsole();
   if (bundle.adoption.length === 0) return <Empty title="No profile follows this channel" />;
+  // Behind the current version is a consequence a reader should see, not only a hash: the
+  // plane tells each such pod this version, and until it is loaded their sessions are on
+  // the older tool list.
+  const behind = isCurrent ? bundle.adoption.reduce((n, a) => n + (a.stale ?? []).length, 0) : 0;
   return (
-    <div className="scroll">
-      <table className="adoption">
-        <thead>
-          <tr>
-            <th>Profile</th>
-            <th className="num">Pods</th>
-            <th>Report this version</th>
-            <th>Behind</th>
-          </tr>
-        </thead>
-        <tbody>
-          {bundle.adoption.map((a) => {
-            const name = String(a.profile ?? "");
-            const stale = a.stale ?? [];
-            return (
-              <tr key={name}>
-                <td>{role === "platform_admin" ? <a href={href({ page: "profiles", path: [name] })}>{name}</a> : name}</td>
-                <td className="num">{show(a.pods ?? 0)}</td>
-                <td>{(a.current ?? []).length ? (a.current ?? []).join(", ") : <span className="muted">none</span>}</td>
-                <td>
-                  {stale.length
-                    ? stale.map((s) => `${s.pod} (on ${show(s.reported)})`).join(", ")
-                    : isCurrent
-                      ? (
-                          <Status kind="running" glyph="●">
-                            none
-                          </Status>
-                        )
-                      : "—"}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <>
+      {behind > 0 && <p className="hint">{count(behind, "pod is", "pods are")} behind: the plane has told {behind === 1 ? "it" : "them"} this version, and until it is loaded the sessions placed there are offered an older tool list.</p>}
+      <div className="scroll">
+        <table className="adoption">
+          <thead>
+            <tr>
+              <th>Profile</th>
+              <th className="num">Pods</th>
+              <th>Report this version</th>
+              <th>Behind</th>
+            </tr>
+          </thead>
+          <tbody>
+            {bundle.adoption.map((a) => {
+              const name = String(a.profile ?? "");
+              const stale = a.stale ?? [];
+              return (
+                <tr key={name}>
+                  <td>{role === "platform_admin" ? <a href={href({ page: "profiles", path: [name] })}>{name}</a> : name}</td>
+                  <td className="num">{show(a.pods ?? 0)}</td>
+                  <td>{(a.current ?? []).length ? (a.current ?? []).join(", ") : <span className="muted">none</span>}</td>
+                  <td>
+                    {stale.length
+                      ? stale.map((s) => `${s.pod} (on ${show(s.reported)})`).join(", ")
+                      : isCurrent
+                        ? (
+                            <Status kind="running" glyph="●">
+                              none
+                            </Status>
+                          )
+                        : "—"}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 

@@ -285,10 +285,13 @@ describe("a private session", () => {
 
   it("is said in the same words wherever it is listed", () => {
     assert.deepEqual(
-      (["current", "behind", "paused", "erasure_pending"] as const).map((s) => syncWords(s).label),
-      ["Synced", "Syncing", "Not syncing", "Waiting to be erased"],
+      (["current", "behind", "paused", "local_only", "erasure_pending"] as const).map((s) => syncWords(s).label),
+      ["Synced", "Syncing", "Not syncing", "Not syncing", "Waiting to be erased"],
     );
+    assert.equal(syncWords("local_only").detail, "Under Local only; nothing is sealed until a client not in Local only gives it work");
+    assert.equal(claimable(daemonRow({ kind: "private", sync: "local_only" })), false);
     assert.equal(syncState("erasure_pending"), "erasure_pending");
+    assert.equal(syncState("local_only"), "local_only");
     assert.equal(syncState(undefined), null);
   });
 

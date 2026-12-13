@@ -180,6 +180,13 @@ nothing running goes dormant on its own a while after you stop looking at it, ev
 it waits on your answer, so it does not keep the daemon up; answering later wakes it, and
 the turn carries on.
 
+A private session another of your devices sealed last is listed as on that device, and
+you claim it to go on with it here (`c` in the terminal's picker, *Claim* in the desktop
+app). Where that device sealed events this computer's copy never had, the claim is refused
+rather than make two histories of one session; you may then have the plane's copy restored
+over this one (`c` again, *Restore and claim*): this computer's copy is kept aside under
+the session's own folder, `diverged/`, and goes only when the session is erased.
+
 ## Local only
 
 **Local only** is a promise the daemon keeps, not only the client: the desktop app's
@@ -187,7 +194,10 @@ the turn carries on.
 ([settings](configuration-settings.md)), tells the daemon when the client connects. For the
 sessions that client runs the daemon then calls no plane: `remember` to your own memory is
 refused and offers the repository's, a session is not offered for steering, and it reads
-the memory this machine already holds, as its first `instructions_loaded` says. While every
+the memory this machine already holds, as its first `instructions_loaded` says. A private
+session such a client gives work stops sealing to the plane from that turn and is listed
+*not syncing*, under Local only; it is sealed again, what happened meanwhile included, once
+a client not in Local only gives it work. While every
 client attached is in Local only, the daemon's own checks with the plane wait too.
 
 ## Steering from another device

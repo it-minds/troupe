@@ -599,9 +599,16 @@ export function App(): JSX.Element {
   }
 
   // A private session another device holds, taken over by this computer's daemon, and the
-  // list asked again so its row says how it stands now (troupe Decision 785).
+  // list asked again so its row says how it stands now; with `restore`, the plane's copy
+  // restored over this computer's first, where the two diverged (troupe #1052).
   const thisComputer = daemon.client;
-  const claim = thisComputer ? (id: string) => thisComputer.claimSession(id).then(() => refresh()) : undefined;
+  const claim = thisComputer
+    ? (id: string, opts?: { restore?: boolean }) =>
+        thisComputer.claimSession(id, opts ?? {}).then((claimed) => {
+          refresh();
+          return claimed.aside ?? null;
+        })
+    : undefined;
 
   if (auth && firstSignIn && !lookPicked) {
     return (

@@ -101,7 +101,7 @@ interface Session {
   /** The task list, as the last `todo_updated` in its log left it. */
   todos?: Array<{ id: string; content: string; status: string }>;
   /** How a private session's sealing stands here, as `session.list` says it. */
-  sync?: "current" | "behind" | "paused" | "elsewhere" | "erasure_pending";
+  sync?: "current" | "behind" | "paused" | "elsewhere" | "local_only" | "erasure_pending";
   /** The other device that holds a private one, where `sync` is `elsewhere`. */
   device?: string | null;
   /** The session this one is a branch of. */
@@ -583,6 +583,8 @@ export class FakeDaemon {
   readonly createdLifespan: Array<string | null> = [];
   /** The sessions `session.claim` took over, oldest first. */
   readonly claims: string[] = [];
+  /** The claims that had the plane's copy restored over this computer's first (troupe #1052). */
+  readonly restored: string[] = [];
   /**
    * Invitations into this computer's private sessions, as the daemon makes them through
    * the plane (troupe #765): by session, the people and their roles, and every key version
@@ -1640,14 +1642,18 @@ evoked where nothing is set and there was a sign-in. */
         if (session.sync === "erasure_pending") {
           return reply(ws, id, null, { code: -32005, message: "not_found", data: { session_id: sessionId, reason: "erased" } });
         }
-        // The other device sealed events this copy does not have.
-        if (this.claimsDiverge) {
+        // The other device sealed events this copy does not have, unless the person asked
+        // for the plane's copy restored over this one first (troupe #1052).
+        const restore = params["restore"] === true;
+        if (this.claimsDiverge && !restore) {
           return reply(ws, id, null, { code: -32006, message: "conflict", data: { session_id: sessionId, reason: "diverged" } });
         }
+        const aside = this.claimsDiverge && restore ? `${session.workspace}/.troupe/sessions/${sessionId}/diverged/20261213T160000.000Z/events.jsonl` : null;
+        if (aside) this.restored.push(sessionId);
         this.claims.push(sessionId);
         session.sync = "current";
         session.device = null;
-        return reply(ws, id, { session_id: sessionId, device: "this-laptop", epoch: 2, sync: "current" });
+        return reply(ws, id, { session_id: sessionId, device: "this-laptop", epoch: 2, sync: "current", aside });
       }
 
       // A private session's invitations, from the machine that seals it (troupe #765).

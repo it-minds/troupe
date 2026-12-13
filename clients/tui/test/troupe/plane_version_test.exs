@@ -127,6 +127,28 @@ defmodule Troupe.PlaneVersionTest do
     GenServer.stop(pid, :normal)
   end
 
+  # The connection tries again with backoff, and each attempt's handshake is out for a
+  # round trip. The status used to lose its error for that moment (#1575), and HQ said the
+  # plane was unreachable every few seconds.
+  test "the refusal stands while the connection tries again" do
+    {remote, url} = start_remote!(transport: :http)
+    login!(remote, url)
+
+    FakeRemote.client_versions(remote, %{
+      "tui" => %{"minimum" => "99.0.0", "recommended" => "99.0.1"}
+    })
+
+    detach_all()
+    {:ok, origin} = Client.connect_plane(url)
+    refused = eventually(fn -> refused(Client.fleet_status(origin)) end)
+
+    handshake_out!(remote)
+    assert Client.fleet_status(origin) == refused
+    assert refused.update_required =~ "This plane needs troupe 99.0.0 or later"
+    refute refused.up?
+    FakeRemote.release(remote)
+  end
+
   test "a blocked version is refused though it is above the minimum" do
     {remote, url} = start_remote!(transport: :http)
     login!(remote, url)
@@ -249,6 +271,12 @@ defmodule Troupe.PlaneVersionTest do
       assert why =~ "the plane's refusal of this version from #{url} is not signed"
       assert status.update_required == nil
       refute status.up?
+
+      # Tried again, as every failed handshake is, and why it failed stands while the next
+      # attempt is out (#1575).
+      handshake_out!(remote)
+      assert Client.fleet_status(origin) == status
+      FakeRemote.release(remote)
     end
 
     test "a plane that signs nothing is said so at sign-in, and its policy taken as it is" do
@@ -265,6 +293,26 @@ defmodule Troupe.PlaneVersionTest do
       assert_received {:said, line}
       assert line =~ "signs nothing it tells clients"
     end
+  end
+
+  # A refused status, once the handshake has been answered: for `eventually`.
+  defp refused(status), do: if(is_binary(status.update_required), do: status)
+
+  # Holds the plane's answers to `initialize` and waits for the connection's next attempt
+  # to be out: from here until `FakeRemote.release/1` the client is handshaking.
+  defp handshake_out!(remote) do
+    tried = initializes(remote)
+    FakeRemote.stall(remote, "initialize")
+    eventually(fn -> initializes(remote) > tried end)
+    :ok
+  end
+
+  # The terminal's own handshakes, not the embedded daemon's, which links at sign-in.
+  defp initializes(remote) do
+    Enum.count(FakeRemote.calls(remote), fn
+      {"initialize", %{"client_info" => %{"name" => "troupe"}}} -> true
+      _call -> false
+    end)
   end
 
   defp local_session! do

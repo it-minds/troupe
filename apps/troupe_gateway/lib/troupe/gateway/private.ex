@@ -66,7 +66,8 @@ defmodule Troupe.Gateway.Private do
   its sealer and from what the plane last said of it when the daemon asked, which it does
   at a link and at every seal: another device sealed it last, or it is waiting to be
   erased. A session another device holds is sealed here once the person claims it
-  (`take_over/2`, `session.claim`; Decision 785).
+  (`take_over/2`, `session.claim`): where a session lives is the person's say, as archiving
+  and erasing it are.
 
   ## When somebody else links
 
@@ -75,19 +76,42 @@ defmodule Troupe.Gateway.Private do
   sessions, and those nobody owns: a session made while one person was linked is theirs,
   and registering it with another person's token would put it under that person's name at
   the plane and their key at the key manager. It waits for its owner's next link (issue
-  #386, Decision 784).
+  #386).
+
+  ## Under Local only
+
+  A client in Local only promised its person that nothing they do there reaches a plane,
+  and the daemon keeps it for the sessions that client runs (`Troupe.Gateway.LocalOnly`).
+  A private session that client gives work stops sealing from that turn (`pause/1`): what
+  came before the mark is sealed, under the promise that held then, and the sealer goes;
+  the listing says `local_only`, and a link leaves the session alone as it does another
+  person's. It is sealed again, from where the plane has it, once a client not in Local
+  only gives it work (`carry_on/1`), what happened under Local only with it: a private
+  session's storage is the plane's copy, and taking it out of Local only is the person's
+  choice to keep it there.
+
+  ## When the copies disagree
+
+  A claim is refused `diverged` where another device sealed events this copy does not hold:
+  sealing this copy after them would make two histories. The person may
+  have the plane's copy restored over this one first (`restore/2`, `session.claim` with
+  `restore: true`): this copy is kept aside under the session's own directory, never
+  deleted, the sealed copy is read back with the owner's own key and written as the log,
+  and the claim then goes as any does.
   """
 
-  alias Troupe.Gateway.{Invites, Plane}
+  alias Troupe.Gateway.{Invites, LocalOnly, Plane}
   alias Troupe.KMS
   alias Troupe.ObjectStore.Signed
   alias Troupe.Protocol.Event
-  alias Troupe.Sessions.{Context, Lifespan, Sealer}
+  alias Troupe.Session.Log
+  alias Troupe.Sessions.{Context, Index, Lifespan, Sealer, Storage}
 
   require Logger
 
   # What the plane last said of a session that is not being sealed here, by id:
-  # `:erasure_pending`, or `{:elsewhere, device}`. Owned by `Private.Sealers`.
+  # `:erasure_pending`, or `{:elsewhere, device}`; or `:local_only`, which is what this
+  # daemon's own client said of it. Owned by `Private.Sealers`.
   @heard __MODULE__.Heard
 
   # How long a listing waits for a sealer to say how far it has got. A sealer answers
@@ -122,7 +146,7 @@ defmodule Troupe.Gateway.Private do
   """
   @spec stop(String.t()) :: :ok
   def stop(session_id) do
-    case Registry.whereis_name({__MODULE__.Registry, session_id}) do
+    case sealer_of(session_id) do
       :undefined ->
         :ok
 
@@ -131,6 +155,14 @@ defmodule Troupe.Gateway.Private do
         DynamicSupervisor.terminate_child(__MODULE__.Sealers, pid)
         :ok
     end
+  end
+
+  # The sealer of a session, or `:undefined`: none, or no sealers at all (a daemon that has
+  # not started them, a test that starts no daemon).
+  defp sealer_of(session_id) do
+    if Process.whereis(__MODULE__.Registry),
+      do: Registry.whereis_name({__MODULE__.Registry, session_id}),
+      else: :undefined
   end
 
   # A sealer may have stopped on its own since it was looked up: another device holds the
@@ -143,9 +175,7 @@ defmodule Troupe.Gateway.Private do
 
   @doc "Whether this session is being sealed here. A local session is not."
   @spec sealing?(String.t()) :: boolean()
-  def sealing?(session_id) do
-    Registry.whereis_name({__MODULE__.Registry, session_id}) != :undefined
-  end
+  def sealing?(session_id), do: sealer_of(session_id) != :undefined
 
   @doc """
   Take a session over on this device, bumping the epoch past whatever held it.
@@ -181,6 +211,8 @@ defmodule Troupe.Gateway.Private do
   * `"paused"`: not sealing: no client has handed the daemon a token since it started or
     since the person signed out, the plane was not there, or the session was archived. A
     link with a token carries it on.
+  * `"local_only"`: not sealing: a client in Local only gave it work, and nothing of it
+    reaches the plane until a client not in Local only does.
 
   The first two are what the plane said when the daemon last asked, at a link or a seal,
   and not asked again for a listing.
@@ -190,12 +222,50 @@ defmodule Troupe.Gateway.Private do
     case heard(session_id) do
       :erasure_pending -> {"erasure_pending", nil}
       {:elsewhere, device} -> {"elsewhere", device}
+      :local_only -> {"local_only", nil}
       nil -> {sealing(session_id), nil}
     end
   end
 
+  @doc """
+  A private session put under its client's Local only: what happened before the mark is
+  sealed now, under the promise that held then, the sealer stops, and the listing says
+  `local_only` until a client not in Local only gives it work (`carry_on/1`). Nothing for a
+  session that is not private, nor for one the plane is erasing, which stays listed so.
+  """
+  @spec pause(String.t()) :: :ok
+  def pause(session_id) do
+    if sealing?(session_id) or private?(session_id) do
+      stop(session_id)
+      if heard(session_id) != :erasure_pending, do: hear(session_id, :local_only)
+    end
+
+    :ok
+  end
+
+  @doc """
+  A private session taken out of Local only, by a client not in it giving it work: listed
+  as its sealing stands again, and sealed from where the plane has it where a token is held,
+  as a link carries it on (`resume/1`). What happened under Local only is in the log on
+  this disk and is sealed with the rest.
+  """
+  @spec carry_on(String.t(), keyword()) :: :ok
+  def carry_on(session_id, opts \\ []) do
+    plane = Keyword.get(opts, :plane, Plane)
+    if heard(session_id) == :local_only, do: forget(session_id)
+
+    with %{kind: "private"} = session <- Troupe.get_session(session_id),
+         true <- Plane.linked?(plane) do
+      {:ok, _resumed} = resume(Keyword.put(opts, :sessions, [session]))
+    end
+
+    :ok
+  end
+
+  defp private?(session_id), do: match?(%{kind: "private"}, Troupe.get_session(session_id))
+
   defp sealing(session_id) do
-    case Registry.whereis_name({__MODULE__.Registry, session_id}) do
+    case sealer_of(session_id) do
       :undefined -> "paused"
       pid -> pid |> pending() |> sealing_word()
     end
@@ -299,9 +369,141 @@ defmodule Troupe.Gateway.Private do
   end
 
   defp stop_sealer(session_id) do
-    case Registry.whereis_name({__MODULE__.Registry, session_id}) do
+    case sealer_of(session_id) do
       :undefined -> :ok
       pid -> DynamicSupervisor.terminate_child(__MODULE__.Sealers, pid)
+    end
+  end
+
+  @doc """
+  Take a private session over on this device as `take_over/2` does, and where that is
+  refused `diverged`, restore the plane's copy over this one first, at the person's word
+  (`session.claim` with `restore: true`). The session here stops; this copy is kept aside
+  under the session's own directory, `diverged/<time>/events.jsonl`, which goes with the
+  session when it is erased and at no other time; every live segment of the sealed copy is
+  read back with the owner's own keys, every generation of them, and written as the log;
+  and the claim is made again, which now finds the event the row names. Read first and
+  moved only once read, so a plane or a key manager that could not be reached leaves this
+  copy as it was. Answers the row and where this copy was kept, `nil` where nothing had
+  diverged and the claim went as any does.
+  """
+  @spec restore(%{id: String.t(), workspace: String.t() | nil}, keyword()) ::
+          {:ok, map(), Path.t() | nil} | {:error, term()}
+  def restore(%{id: session_id} = session, opts \\ []) do
+    plane = Keyword.get(opts, :plane, Plane)
+
+    case take_over(session, opts) do
+      {:error, :diverged} ->
+        with {:ok, row} <- plane_row(plane, session_id),
+             {:ok, aside} <- restore_copy(session, row, plane, opts),
+             {:ok, taken} <- take_over(session, opts) do
+          {:ok, taken, aside}
+        end
+
+      {:ok, row} ->
+        {:ok, row, nil}
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
+
+  # The sealed copy, read back whole before anything here is touched.
+  defp restore_copy(session, row, plane, opts) do
+    store = Keyword.get_lazy(opts, :store, fn -> store(session.id, plane) end)
+
+    with {:ok, keys} <- owner_keys(plane, session.id, row, opts),
+         {:ok, events} <- sealed_events(store, session.id, keys),
+         {:ok, path} <- log_path(session),
+         _stopped = Troupe.stop_session(session.id),
+         {:ok, aside} <- set_aside(path),
+         :ok <- File.write(path, Enum.map(events, &[Jason.encode_to_iodata!(&1), ?\n]), [:exclusive]) do
+      Logger.info(
+        "troupe: #{session.id} was restored from the plane's copy (#{length(events)} events); " <>
+          "this computer's own copy is kept at #{aside}"
+      )
+
+      {:ok, aside}
+    end
+  end
+
+  # Every generation of the session's key, with the owner's own sign-in at the key manager:
+  # a segment is sealed under one of them, and a reader with several tries each.
+  defp owner_keys(plane, session_id, row, opts) do
+    with {:ok, key_manager} <- key_manager(opts).(plane, session_id) do
+      {name, kms_options} = Keyword.pop(key_manager, :name)
+      owner = {:person, name || Plane.subject(plane)}
+      kms = Keyword.get(opts, :kms, KMS.adapter())
+      versions = 1..(row["key_version"] || 1)//1
+      each_until_error(versions, &fetch_generation(kms, owner, session_id, &1, kms_options))
+    end
+  end
+
+  defp fetch_generation(kms, owner, session_id, version, kms_options) do
+    case kms.fetch(owner, KMS.generation(session_id, version), kms_options) do
+      {:ok, key} -> {:ok, key}
+      {:error, reason} -> {:error, {:key_unreadable, version, reason}}
+    end
+  end
+
+  # The live chain of segments, the highest epoch winning at each step, as a pod restores a
+  # session: a segment from an epoch the session moved past was written by a device that
+  # had already lost it.
+  defp sealed_events(store, session_id, keys) do
+    with {:ok, all} <- Storage.list_segments(store, session_id),
+         {:ok, read} <- each_until_error(Storage.live_segments(all), &read_segment(store, session_id, keys, &1)) do
+      {:ok, List.flatten(read)}
+    end
+  end
+
+  defp read_segment(store, session_id, keys, segment) do
+    case Storage.read_segment(store, session_id, keys, segment.key) do
+      {:ok, events} -> {:ok, events}
+      {:error, reason} -> {:error, {:unreadable_segment, segment.key, reason}}
+    end
+  end
+
+  # Each item's answer, in order, or the first refusal.
+  defp each_until_error(items, fun) do
+    Enum.reduce_while(items, {:ok, []}, fn item, {:ok, acc} ->
+      case fun.(item) do
+        {:ok, value} -> {:cont, {:ok, [value | acc]}}
+        {:error, _reason} = error -> {:halt, error}
+      end
+    end)
+    |> case do
+      {:ok, reversed} -> {:ok, Enum.reverse(reversed)}
+      error -> error
+    end
+  end
+
+  # Where this session's log is: under its own state directory first, then any the daemon
+  # keeps sessions in, found as an erasure finds it.
+  defp log_path(session) do
+    case Log.locate(session.id, [Map.get(session, :state_dir) | Index.roots()]) do
+      nil -> {:error, :no_log}
+      path -> {:ok, path}
+    end
+  end
+
+  # This copy, moved whole into `diverged/<time>/` beside where it was, with the side file
+  # that described it dropped. Nothing is written over: a second restore in the same
+  # instant gets a directory of its own.
+  defp set_aside(path) do
+    stamp = DateTime.utc_now() |> DateTime.truncate(:millisecond) |> DateTime.to_iso8601(:basic)
+    dir = Path.join([Path.dirname(path), "diverged", stamp])
+
+    dir =
+      if File.exists?(dir),
+        do: dir <> "-" <> Integer.to_string(System.unique_integer([:positive])),
+        else: dir
+
+    aside = Path.join(dir, "events.jsonl")
+
+    with :ok <- File.mkdir_p(dir),
+         :ok <- File.rename(path, aside) do
+      _ = File.rm(Log.Offsets.side_file(path))
+      {:ok, aside}
     end
   end
 
@@ -423,7 +625,9 @@ defmodule Troupe.Gateway.Private do
 
   Only the linked person's: a session whose `owner` is somebody else is left alone, the
   plane is asked nothing about it, and the log says how many of whose. One with no owner
-  was made while nobody was linked, and is carried on by the link that comes.
+  was made while nobody was linked, and is carried on by the link that comes. One under a
+  client's Local only is left alone too, and asked nothing about: it is sealed again once a
+  client not in Local only gives it work (`carry_on/1`).
 
   Answers the sessions now sealing here.
   """
@@ -436,7 +640,7 @@ defmodule Troupe.Gateway.Private do
     {theirs, others} =
       opts
       |> Keyword.get_lazy(:sessions, &private_sessions/0)
-      |> Enum.reject(&sealing?(&1.id))
+      |> Enum.reject(&(sealing?(&1.id) or under_local_only?(&1.id)))
       |> Enum.split_with(&(Map.get(&1, :owner) in [nil, subject]))
 
     left_alone(others, subject)
@@ -473,6 +677,16 @@ defmodule Troupe.Gateway.Private do
 
   defp private_sessions do
     for %{kind: "private"} = session <- Troupe.list_live_sessions(), do: session
+  end
+
+  # Said once, in the listing: the mark stays until a client not in Local only gives it work.
+  defp under_local_only?(session_id) do
+    if LocalOnly.session?(session_id) do
+      hear(session_id, :local_only)
+      true
+    else
+      false
+    end
   end
 
   # Once a link, and only where there is something to say: how many of whose, and never a
