@@ -140,6 +140,12 @@ export const RELEASES: readonly ReleaseNotes[] = [
         "refs": []
       },
       {
+        "tag": "security",
+        "headline": "Mint 1.12.0",
+        "detail": "The HTTP client in both locks is raised past the six advisories on Mint 1.11.0, one of them critical (CVE-2026-144982), with castore 1.0.22.",
+        "refs": []
+      },
+      {
         "tag": "admin",
         "headline": "One migration",
         "detail": "`sessions` gains three nullable columns for the last turn's toolkit version, hash and time; a plane rolled back to before it runs as it did.",
