@@ -2539,8 +2539,11 @@ defmodule Troupe.UI.TUI.Server do
     end
   end
 
-  # `c` takes a private session another device sealed last over on this machine (root
-  # Decision 785), and the list is taken again so its row says how it stands now.
+  # `c` takes a private session another device sealed last over on this machine, and the
+  # list is taken again so its row says how it stands now. Where the claim was refused as
+  # diverged, the picker remembers the offer, and `c` on the same row again has the plane's
+  # copy restored over this computer's (kept aside) and the session claimed: the person's
+  # choice, never made for them.
   defp sessions_key(%Key{code: "c"}, state) do
     {entries, cursor} = View.sessions_view(state)
 
@@ -2549,9 +2552,11 @@ defmodule Troupe.UI.TUI.Server do
         state
 
       entry ->
-        if View.claimable?(entry),
-          do: claim(state, entry),
-          else: notice(state, "#{entry.id} is not held by another device; nothing to claim")
+        cond do
+          View.restore_offered?(state, entry) -> restore_and_claim(state, entry)
+          View.claimable?(entry) -> claim(state, entry)
+          true -> notice(state, "#{entry.id} is not held by another device; nothing to claim")
+        end
     end
   end
 
@@ -2564,11 +2569,36 @@ defmodule Troupe.UI.TUI.Server do
         |> reopen_sessions()
         |> notice("claimed #{entry.id}: this computer holds it now")
 
+      {:error, {:diverged, sentence}} ->
+        state
+        |> put_in([:sessions, :restore], entry.id)
+        |> notice("could not claim #{entry.id}: #{sentence}")
+
       {:error, reason} ->
         notice(state, "could not claim #{entry.id}: #{claim_reason(reason)}")
     end
   end
 
+  defp restore_and_claim(state, entry) do
+    state = %{state | sessions: Map.delete(state.sessions, :restore)}
+
+    case Client.claim_session(entry.origin, entry.id, restore: true) do
+      {:ok, claimed} ->
+        state
+        |> reopen_sessions()
+        |> notice("claimed #{entry.id}: this computer holds it now" <> kept_aside(claimed))
+
+      {:error, reason} ->
+        notice(state, "could not restore #{entry.id}: #{claim_reason(reason)}")
+    end
+  end
+
+  defp kept_aside(%{"aside" => path}) when is_binary(path),
+    do: "; its earlier copy here is kept at #{path}"
+
+  defp kept_aside(_claimed), do: ""
+
+  defp claim_reason({:diverged, sentence}), do: sentence
   defp claim_reason(reason) when is_binary(reason), do: reason
   defp claim_reason(reason), do: inspect(reason)
 

@@ -295,6 +295,35 @@ defmodule Troupe.Gateway.LocalOnlyTest do
            end)
   end
 
+  # #1052: `session.create` marks the id before the start, so a prompt's first turn is under
+  # Local only; a start that fails must take the mark back with it.
+  test "a session.create that fails leaves no Local only mark behind", ctx do
+    assert {:error, %{message: "invalid_params"}} =
+             Client.call(ctx.local, "session.create", %{
+               "command_id" => Client.command_id(),
+               "workspace" => Path.join(ctx.workspace, "not-here")
+             })
+
+    assert %{sessions: sessions} = :sys.get_state(LocalOnly)
+    assert sessions == %{}
+  end
+
+  # #1052: a claim registers the session at the plane and seals it from here.
+  test "a session under Local only cannot be claimed", ctx do
+    %{session: session} = session(ctx, [{:text, "one"}])
+    turn(ctx.local, session.id, "hello")
+    assert LocalOnly.session?(session.id)
+
+    assert {:error, %{message: "forbidden", data: data}} =
+             Client.call(ctx.plain, "session.claim", %{
+               "command_id" => Client.command_id(),
+               "session_id" => session.id
+             })
+
+    assert data["local_only"] == true
+    assert data["reason"] =~ "under Local only"
+  end
+
   test "client.mode on puts the sessions the client has open under Local only, and off takes them out",
        ctx do
     %{session: session} = session(ctx, [{:text, "one"}])

@@ -128,12 +128,13 @@ export const PRIVATE_OFFER_SENTENCE =
  * Decision 785); only private sessions have one, and it is about the copy, not the
  * session. `current` is sealed through its last event, `behind` is sealing with events
  * still to seal, `paused` is not sealing until this computer is handed a sign-in again,
- * `elsewhere` is another device's until it is claimed here (`device` names it), and
- * `erasure_pending` is erased, with its key not destroyed yet.
+ * `elsewhere` is another device's until it is claimed here (`device` names it),
+ * `local_only` is not sealing because a client in Local only gave it work (troupe #1052),
+ * and `erasure_pending` is erased, with its key not destroyed yet.
  */
-export type SyncState = "current" | "behind" | "paused" | "elsewhere" | "erasure_pending";
+export type SyncState = "current" | "behind" | "paused" | "elsewhere" | "local_only" | "erasure_pending";
 
-const SYNC_STATES: readonly SyncState[] = ["current", "behind", "paused", "elsewhere", "erasure_pending"];
+const SYNC_STATES: readonly SyncState[] = ["current", "behind", "paused", "elsewhere", "local_only", "erasure_pending"];
 
 /** A source's `sync`, or null for one this client does not know: it says nothing rather than something wrong. */
 export function syncState(value: unknown): SyncState | null {
@@ -157,6 +158,8 @@ export function syncWords(state: SyncState, device?: string | null): { label: st
         label: device ? `On ${device}` : "On another device",
         detail: `${device ?? "Another device"} sealed it last; claim it to seal it from this computer`,
       };
+    case "local_only":
+      return { label: "Not syncing", detail: "Under Local only; nothing is sealed until a client not in Local only gives it work" };
     case "erasure_pending":
       return { label: "Waiting to be erased", detail: "Erased; its key is not destroyed yet" };
   }

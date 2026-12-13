@@ -50,6 +50,41 @@ defmodule Troupe.PrivateSessionsTest do
     assert url
   end
 
+  # root #1052: a claim the daemon refuses as diverged offers the restore, and `c` again
+  # asks for it; here the plane serves no sealed copy, so the restore is refused in turn and
+  # this computer's copy is left as it was.
+  test "a diverged claim offers to restore the plane's copy, and c again asks for it" do
+    {remote, _url, sid, ws} = private_session!()
+    before = length(Client.events(sid))
+
+    # Another device sealed past what this copy holds: the row names an event not here.
+    FakeRemote.hold(remote, sid, %{
+      "device" => "ada-laptop",
+      "epoch" => 2,
+      "last_seq" => 999,
+      "head_hash" => "sha256:elsewhere"
+    })
+
+    reattach()
+    eventually(fn -> listed(ws, sid).sync == "elsewhere" end)
+
+    {pid, session} = start_tui(sid)
+    type(pid, "/resume")
+    press(pid, "enter")
+    eventually(fn -> screen_text(pid, session) =~ "c claims it here" end)
+
+    press(pid, "c")
+    eventually(fn -> screen_text(pid, session) =~ "could not claim #{sid}" end)
+    assert screen_text(pid, session) =~ "c again restores the plane's copy"
+    assert user_state(pid).sessions.restore == sid
+
+    press(pid, "c")
+    eventually(fn -> screen_text(pid, session) =~ "could not restore #{sid}" end)
+    refute Map.has_key?(user_state(pid).sessions, :restore)
+    assert FakeRemote.registered(remote)[sid]["device"] == "ada-laptop"
+    assert length(Client.events(sid)) == before
+  end
+
   test "the picker says one waiting to be erased, and c has nothing to claim" do
     {remote, _url, sid, ws} = private_session!()
 

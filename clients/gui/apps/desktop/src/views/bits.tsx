@@ -167,6 +167,7 @@ const SYNC_STATUS: Record<SyncState, Status> = {
   behind: "queued",
   paused: "offline",
   elsewhere: "readonly",
+  local_only: "offline",
   erasure_pending: "denied",
 };
 

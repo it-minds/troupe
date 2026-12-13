@@ -125,6 +125,10 @@ defmodule Troupe.OnlyMeTest do
     assert View.kept(Enum.find(rows, &(&1.id == team))) == ""
     # A sealed session keeps its own word, and one somebody invited the person into is not theirs.
     assert View.kept(%{kind: "private", sync: nil}) == "private"
+    # One under Local only is not syncing, in the same words as one paused (root #1052).
+    assert View.kept(%{kind: "private", sync: "local_only"}) == "private · not syncing"
+    assert elem(View.sync_words("local_only", nil), 1) =~ "under Local only"
+    refute View.claimable?(%{kind: "private", sync: "local_only"})
     refute View.only_you?(%{kind: "team", visibility: "private", your_role: "collaborator"})
   end
 

@@ -31,6 +31,7 @@ import {
   scheduledMark,
   sensitiveMark,
 } from "@troupe/client";
+import { TroupeRpcError } from "@troupe/client";
 import type { FleetRow, Lifespan, SessionKind } from "@troupe/client";
 import type { Archived, Marks } from "../hooks";
 import { useNarrow } from "../narrow";
@@ -38,6 +39,13 @@ import { NavSheet } from "../sheet";
 import { archiveItem, Cost, RowStatus, statusOf, Sync, Unread, When, Where } from "./bits";
 import { inviteLine, presenceWords } from "./Remote";
 import { RenameField } from "./Rename";
+
+/**
+ * Take a private session over on this computer: the daemon's `session.claim`, with the
+ * plane's copy restored over this computer's first where `restore` is asked. Answers where
+ * this computer's copy was kept, or null where nothing was moved.
+ */
+export type ClaimFn = (id: string, opts?: { restore?: boolean }) => Promise<string | null>;
 
 export function Sessions({
   rows,
@@ -56,8 +64,12 @@ export function Sessions({
   onOpen: (id: string) => void;
   /** Go and cast a troupe: the start screen is the shell's, not the list's. */
   onStart: () => void;
-  /** Take a private session another device holds over on this computer; absent with no daemon to ask. */
-  onClaim?: ((id: string) => Promise<void>) | undefined;
+  /**
+   * Take a private session another device holds over on this computer; absent with no
+   * daemon to ask. With `restore`, the plane's copy is restored over this computer's first
+   * where the two diverged (troupe #1052), and the answer names where this computer's was kept.
+   */
+  onClaim?: ClaimFn | undefined;
   /** The archived sessions, asked for when the filter chooses them, and archiving from a row's ⋯; absent where nothing archives. */
   archived?: Archived | undefined;
   /** Rename a session and keep it at the top, from its row's ⋯: its owner's alone. */
@@ -66,13 +78,23 @@ export function Sessions({
   lifespans?: ((kind: SessionKind) => boolean) | undefined;
 }): JSX.Element {
   const [claimError, setClaimError] = useState<string | null>(null);
+  // The row whose claim was refused as diverged: its button offers the restore until the
+  // person takes it or claims another row. The choice is theirs, never made for them.
+  const [restorable, setRestorable] = useState<string | null>(null);
+  const [kept, setKept] = useState<string | null>(null);
   const claim = onClaim
-    ? async (id: string): Promise<void> => {
+    ? async (id: string, opts?: { restore?: boolean }): Promise<string | null> => {
         setClaimError(null);
+        setKept(null);
         try {
-          await onClaim(id);
+          const aside = await onClaim(id, opts);
+          setRestorable(null);
+          if (aside) setKept(aside);
+          return aside;
         } catch (e) {
           setClaimError(claimRefusal(e));
+          setRestorable(e instanceof TroupeRpcError && e.data?.["reason"] === "diverged" ? id : null);
+          return null;
         }
       }
     : undefined;
@@ -266,7 +288,16 @@ export function Sessions({
 
       {claimError && (
         <div className="banner error" role="alert">
-          <p>It was not claimed here. {claimError}.</p>
+          <p>
+            It was not claimed here. {claimError}.
+            {restorable && " Restore and claim puts the plane's copy over this computer's, which is kept aside, never deleted."}
+          </p>
+        </div>
+      )}
+
+      {kept && (
+        <div className="banner readonly" role="status">
+          <p>Claimed here from the plane's copy. This computer's earlier copy is kept at {kept}.</p>
         </div>
       )}
 
@@ -316,13 +347,13 @@ export function Sessions({
             {waiting.length > 0 && (
               <section className="group waiting">
                 <h3>Waiting for you</h3>
-                <Rows rows={waiting} onOpen={onOpen} onClaim={claim} onArchive={archive} mark={mark} />
+                <Rows rows={waiting} onOpen={onOpen} onClaim={claim} restorable={restorable} onArchive={archive} mark={mark} />
               </section>
             )}
             {rest.length > 0 && (
               <section className="group">
                 {waiting.length > 0 && <h3>Everything else</h3>}
-                <Rows rows={rest} onOpen={onOpen} onClaim={claim} onArchive={archive} mark={mark} />
+                <Rows rows={rest} onOpen={onOpen} onClaim={claim} restorable={restorable} onArchive={archive} mark={mark} />
               </section>
             )}
           </>
@@ -341,12 +372,15 @@ function Rows({
   rows,
   onOpen,
   onClaim,
+  restorable,
   onArchive,
   mark,
 }: {
   rows: FleetRow[];
   onOpen: (id: string) => void;
-  onClaim?: ((id: string) => Promise<void>) | undefined;
+  onClaim?: ClaimFn | undefined;
+  /** The row whose claim was refused as diverged, whose button offers the restore (troupe #1052). */
+  restorable?: string | null | undefined;
   /** Archive a session (`true`) or put an archived one back, from the row's ⋯: offered on the rows the person owns. Never rejects. */
   onArchive?: ((row: FleetRow, on: boolean) => Promise<void>) | undefined;
   /**
@@ -427,7 +461,7 @@ function Rows({
                 <When iso={r.lastActiveAt} />
               </span>
             </button>
-            {claim && <Claim row={r} onClaim={onClaim} />}
+            {claim && <Claim row={r} onClaim={onClaim} restore={restorable === r.id} />}
             {(marked || archive) && (
               <RowMenu
                 row={r}
@@ -445,23 +479,29 @@ function Rows({
 }
 
 /**
- * Take a private session another device holds over on this computer (troupe Decision
- * 785). Beside the row rather than in it: the row opens the session, and a button inside
- * a button is neither.
+ * Take a private session another device holds over on this computer. Beside the row
+ * rather than in it: the row opens the session, and a button inside a button is neither.
+ * After a claim refused as diverged it is Restore and claim: the plane's copy over this
+ * computer's, kept aside (troupe #1052).
  */
-function Claim({ row, onClaim }: { row: FleetRow; onClaim: (id: string) => Promise<void> }): JSX.Element {
+function Claim({ row, onClaim, restore }: { row: FleetRow; onClaim: ClaimFn; restore: boolean }): JSX.Element {
   const [busy, setBusy] = useState(false);
+  const other = row.device ?? "the other device";
   return (
     <button
       className="claim"
       disabled={busy}
-      title={`Seal it from this computer from now on; ${row.device ?? "the other device"} stops sealing it`}
+      title={
+        restore
+          ? `Keep this computer's copy aside, restore the plane's copy over it, and seal it from this computer from now on; ${other} stops sealing it`
+          : `Seal it from this computer from now on; ${other} stops sealing it`
+      }
       onClick={() => {
         setBusy(true);
-        void onClaim(row.id).finally(() => setBusy(false));
+        void onClaim(row.id, restore ? { restore: true } : undefined).finally(() => setBusy(false));
       }}
     >
-      {busy ? "Claiming" : "Claim"}
+      {busy ? (restore ? "Restoring" : "Claiming") : restore ? "Restore and claim" : "Claim"}
     </button>
   );
 }

@@ -718,6 +718,14 @@ defmodule Troupe.UI.TUI.View do
       else: " detail — Enter resumes this session "
   end
 
+  @doc """
+  Whether `c` on this row restores the plane's copy over this computer's and claims it: a
+  claim of it was refused as diverged, and the picker remembers the offer for the row.
+  """
+  @spec restore_offered?(map(), map() | nil) :: boolean()
+  def restore_offered?(%{sessions: %{restore: id}}, %{id: id}) when is_binary(id), do: true
+  def restore_offered?(_state, _entry), do: false
+
   # Whether the picker lists the archived sessions (`/sessions archived`) rather than the rest.
   defp archived_list?(%{sessions: %{} = sessions}), do: Map.get(sessions, :archived, false)
   defp archived_list?(_state), do: false
@@ -780,6 +788,11 @@ defmodule Troupe.UI.TUI.View do
     holder = device || "another device"
     {"on " <> holder, holder <> " sealed it last; claim it to seal it from this computer"}
   end
+
+  def sync_words("local_only", _device),
+    do:
+      {"not syncing",
+       "under Local only; nothing is sealed until a client not in Local only gives it work"}
 
   def sync_words("erasure_pending", _device),
     do: {"waiting to be erased", "erased; its key is not destroyed yet"}

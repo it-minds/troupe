@@ -34,8 +34,10 @@ defmodule Troupe.Client do
 
   `kind` is `"local"`, `"private"` or a plane's `"team"`. A private one carries its
   `sync` as the daemon says it (root Decision 785): `"current"`, `"behind"`, `"paused"`,
-  `"elsewhere"` (another device holds it, `device` names it, and `claim_session/2` takes
-  it over) or `"erasure_pending"`; a plane's private row says only the last.
+  `"elsewhere"` (another device holds it, `device` names it, and `claim_session/3` takes
+  it over), `"local_only"` (a client in Local only gave it work, and nothing of it reaches
+  the plane until a client not in Local only does) or `"erasure_pending"`; a plane's
+  private row says only the last.
 
   `archived` is whether its owner archived it: a listing leaves an archived session out
   unless asked for archived ones (`sessions/2` with `archived: true`), which lists only them.
@@ -209,7 +211,7 @@ defmodule Troupe.Client do
   @callback create_session(origin(), map()) :: {:ok, session_id()} | {:error, term()}
   @callback open_session(origin(), session_id(), :read | :activate, keyword()) ::
               {:ok, session_id()} | {:error, term()}
-  @callback claim_session(origin(), session_id()) :: {:ok, map()} | {:error, term()}
+  @callback claim_session(origin(), session_id(), keyword()) :: {:ok, map()} | {:error, term()}
   @callback whoami(origin()) :: {:ok, map()} | {:error, term()}
   @callback fleet_status(origin()) :: map()
   @callback subscribe_fleet(origin()) :: :ok | {:error, term()}
@@ -926,12 +928,14 @@ defmodule Troupe.Client do
     do: impl_for(origin).open_session(origin, sid, mode, opts)
 
   @doc """
-  Take a private session another device sealed last over on this machine (root Decision
-  785): the daemon claims it at the plane and seals it from here. The answer is the
-  daemon's, with the `device` and `epoch` the plane's row now has.
+  Take a private session another device sealed last over on this machine: the daemon
+  claims it at the plane and seals it from here. The answer is the daemon's, with the
+  `device` and `epoch` the plane's row now has. `restore: true` has the plane's copy
+  restored over this machine's first where the two diverged, this machine's kept aside
+  (the answer's `aside` names where); the refusal `{:diverged, sentence}` is what offers it.
   """
-  @spec claim_session(origin(), session_id()) :: {:ok, map()} | {:error, term()}
-  def claim_session(origin, sid), do: impl_for(origin).claim_session(origin, sid)
+  @spec claim_session(origin(), session_id(), keyword()) :: {:ok, map()} | {:error, term()}
+  def claim_session(origin, sid, opts \\ []), do: impl_for(origin).claim_session(origin, sid, opts)
 
   @spec whoami(origin()) :: {:ok, map()} | {:error, term()}
   def whoami(origin), do: impl_for(origin).whoami(origin)

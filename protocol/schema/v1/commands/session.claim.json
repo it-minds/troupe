@@ -6,6 +6,9 @@
     "command_id": {
       "type": "string"
     },
+    "restore": {
+      "type": "boolean"
+    },
     "session_id": {
       "type": "string"
     }

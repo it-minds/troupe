@@ -20,13 +20,19 @@ defmodule Troupe.Gateway.LocalOnly do
   is refused with a sentence that offers the repository, an offer for steering is refused,
   and what its turns read is left out of the report the memory poll carries; it reads the
   memory this machine already holds, and says so once in `instructions_loaded`
-  (`Troupe.LocalOnly`). While every attached client is in Local only, the daemon's own polls
-  of the plane (the memory, the version policy) wait. The daemon's own sign-in for sessions
-  other clients offered (`Troupe.Gateway.Remote`) is not touched.
+  (`Troupe.LocalOnly`). A private session stops sealing to the plane the moment it is put
+  under Local only, and seals again once it leaves (`Troupe.Gateway.Private.pause/1`,
+  `carry_on/1`): what a Local-only client does in it stays in the log on this disk until a
+  client not in Local only gives the session work, which is the person's choice to keep it
+  at the plane. While every attached client is in Local only, the daemon's own polls of the
+  plane (the memory, the version policy) wait. The daemon's own sign-in for sessions other
+  clients offered (`Troupe.Gateway.Remote`) is not touched.
 
   Held in memory: a restarted daemon has no client attached, and the next client to give a
   session work says again what it is.
   """
+
+  alias Troupe.Gateway.Private
 
   use GenServer
 
@@ -42,16 +48,36 @@ defmodule Troupe.Gateway.LocalOnly do
   Turning it off takes the sessions this client put under it back out.
   """
   @spec client(pid(), boolean(), [String.t()]) :: :ok
-  def client(pid, local_only?, open \\ []) when is_pid(pid) and is_boolean(local_only?),
-    do: call({:client, pid, local_only?, open}, :ok)
+  def client(pid, local_only?, open \\ []) when is_pid(pid) and is_boolean(local_only?) do
+    {entered, left} = call({:client, pid, local_only?, open}, {[], []})
+    Enum.each(entered, &Private.pause/1)
+    Enum.each(left, &Private.carry_on/1)
+    :ok
+  end
 
   @doc """
   A client gave `session_id` work, or created it: the session is under Local only where that
-  client is in it, and out of it where it is not.
+  client is in it, and out of it where it is not. Done before the work, so a private
+  session's sealer has stopped before the turn's first event, and has started again before
+  the first event of a turn a client not in Local only gives it.
   """
   @spec worked(pid(), String.t()) :: :ok
-  def worked(pid, session_id) when is_pid(pid) and is_binary(session_id),
-    do: call({:worked, pid, session_id}, :ok)
+  def worked(pid, session_id) when is_pid(pid) and is_binary(session_id) do
+    case call({:worked, pid, session_id}, :unchanged) do
+      :entered -> Private.pause(session_id)
+      :left -> Private.carry_on(session_id)
+      :unchanged -> :ok
+    end
+  end
+
+  @doc """
+  A create that failed after its session was marked (`worked/2` runs before the start, so a
+  prompt's first turn is under the client's Local only): the id never became a session, and
+  the mark goes with the refusal rather than staying in the map for good.
+  """
+  @spec never_started(String.t()) :: :ok
+  def never_started(session_id) when is_binary(session_id),
+    do: call({:never_started, session_id}, :ok)
 
   @doc """
   A run of a schedule on this computer (`Troupe.Schedules.Clock`): under Local only from
@@ -104,6 +130,8 @@ defmodule Troupe.Gateway.LocalOnly do
     {:ok, %{clients: %{}, sessions: %{}}}
   end
 
+  # Answers the sessions that came under Local only and those that left it, for the caller
+  # to act on outside this process: stopping a sealer seals first, which is a plane call.
   @impl GenServer
   def handle_call({:client, pid, on?, open}, _from, state) do
     state = watch(state, pid)
@@ -114,20 +142,34 @@ defmodule Troupe.Gateway.LocalOnly do
         do: Enum.reduce(open, state.sessions, &Map.put(&2, &1, pid)),
         else: Map.reject(state.sessions, fn {_session, by} -> by == pid end)
 
-    {:reply, :ok, %{state | sessions: sessions}}
+    entered = for id <- Map.keys(sessions), not Map.has_key?(state.sessions, id), do: id
+    left = for id <- Map.keys(state.sessions), not Map.has_key?(sessions, id), do: id
+    {:reply, {entered, left}, %{state | sessions: sessions}}
   end
 
   def handle_call({:worked, pid, session_id}, _from, state) do
+    was? = Map.has_key?(state.sessions, session_id)
+
     sessions =
       if local_only?(state, pid),
         do: Map.put(state.sessions, session_id, pid),
         else: Map.delete(state.sessions, session_id)
 
-    {:reply, :ok, %{state | sessions: sessions}}
+    change =
+      case {was?, Map.has_key?(sessions, session_id)} do
+        {false, true} -> :entered
+        {true, false} -> :left
+        _same -> :unchanged
+      end
+
+    {:reply, change, %{state | sessions: sessions}}
   end
 
   def handle_call({:scheduled, session_id}, _from, state),
     do: {:reply, :ok, %{state | sessions: Map.put(state.sessions, session_id, :schedule)}}
+
+  def handle_call({:never_started, session_id}, _from, state),
+    do: {:reply, :ok, %{state | sessions: Map.delete(state.sessions, session_id)}}
 
   def handle_call({:client?, pid}, _from, state), do: {:reply, local_only?(state, pid), state}
 

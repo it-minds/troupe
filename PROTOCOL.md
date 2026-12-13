@@ -173,7 +173,11 @@ forwarded `admin.memory.*`, `profile.get` and a private
 `session.create`, and gives an offered session no work; `session.invite`, `session.uninvite`,
 `session.invites` and `session.read_sealed` are `forbidden` to it and for a session under it,
 and so are the daemon's `artifact.*` (an agent's `publish_artifact` there is refused too); `me.memory.status` answers what the
-copy holds without asking the plane. While every client attached is in Local only, the
+copy holds without asking the plane. A private session under it stops sealing to the plane
+from the turn that put it there: what came before is sealed, its `sync` says `local_only`,
+a link leaves it alone, and `session.claim` on it is `forbidden`; once a client not in
+Local only gives it work it is sealed again from where the plane has it, what happened
+under Local only included (#1052). While every client attached is in Local only, the
 daemon's own polls of the plane (`me.memory`, the version policy) wait. A client from before
 it sends neither, and is in none.
 
@@ -893,6 +897,7 @@ elsewhere is current (Decision 785); it is `null` for any other session:
 | `paused` | not sealing: no client has handed the daemon a plane token since it started or since the person signed out, the plane was not there, or the session was archived; the next link with a token carries it on (`identity.link`) |
 | `elsewhere` | another device sealed it last, and it is that device's until it is claimed here (`session.claim`); `device` names it where the plane did |
 | `erasure_pending` | somebody erased it and the plane has not yet destroyed its key (Decision 756) |
+| `local_only` | not sealing: a client in Local only gave it work, and nothing of it reaches the plane until a client not in Local only does (#1052) |
 
 `elsewhere` and `erasure_pending` are what the plane said when the daemon last asked, at a
 link with a token or a seal; a listing does not ask it. `device` is `null` but for
@@ -965,9 +970,9 @@ directory it knows is `not_found`, and nothing is said erased.
 
 #### `session.claim`
 ```json
-{"command_id": "c-4", "session_id": "s-9f"}
+{"command_id": "c-4", "session_id": "s-9f", "restore": false}
 ```
-→ `{"session_id", "device", "epoch", "sync"}`
+→ `{"session_id", "device", "epoch", "sync", "aside"}`
 
 Takes a private session another device sealed last over on this one, the daemon's only
 (Decision 785): a pod holds no private session. The daemon reads the plane's row, claims
@@ -980,12 +985,19 @@ seal is refused before it writes anything under the session's prefix, and it sto
 Only where this machine's copy holds what the plane has: the event at the row's
 `last_seq` is in the log here with the row's `head_hash`. Otherwise it is `conflict` with
 `reason: "diverged"`, and nothing changes: the other device sealed events this copy does
-not have, and sealing this copy after them would make the session two histories. Also
-`not_found` with `reason: "erased"` for a session somebody erased or is erasing, or
-`"not_registered"` for one the plane has no row for (a link with a token registers it);
-`stale_version` where another device claimed it first; `unavailable` with `reason:
-"unlinked"` where no client has handed the daemon a plane token; and `invalid_params`
-for a session that is not private.
+not have, and sealing this copy after them would make the session two histories. The
+person may have the plane's copy restored over this one first, `restore: true` (#1052):
+the session here is stopped, this computer's copy is moved whole into `diverged/<time>/`
+under the session's own directory, where it stays until the session is erased, the sealed
+copy is read back under the person's own key and written as the log, and the claim is
+made again; `aside` names where this copy was kept, `null` where nothing had diverged and
+the claim went as any does. A plane or a key manager that cannot be reached leaves this
+copy as it was. Also `not_found` with `reason: "erased"` for a session somebody erased or
+is erasing, or `"not_registered"` for one the plane has no row for (a link with a token
+registers it); `stale_version` where another device claimed it first; `unavailable` with
+`reason: "unlinked"` where no client has handed the daemon a plane token; `forbidden` with
+`local_only: true` for a session under Local only; and `invalid_params` for a session
+that is not private.
 
 #### `session.invite`, `session.uninvite`, `session.invites`, `session.read_sealed`
 ```json
