@@ -29,7 +29,11 @@ defmodule Troupe.Worker.BundlesTest do
       }
     ],
     "mcp_servers" => [
-      %{"name" => "jira", "url" => "https://mcp.jira.example/mcp", "tools" => ["get_issue"]}
+      %{
+        "name" => "jira",
+        "url" => "https://mcp.jira.example/mcp",
+        "tools" => ["get_issue", "comment"]
+      }
     ]
   }
 
@@ -186,6 +190,73 @@ defmodule Troupe.Worker.BundlesTest do
     assert Bundles.current(bundles).hash == context.hash
   end
 
+  # The pod was not running when v3 was published, so it restarted with v2 current and
+  # handed v2's servers to its registry. The first session pinned to v3 lands before the
+  # plane's announcement is applied.
+  test "a session pinned to a version newer than the current one makes it current", context do
+    older = older_version()
+    older_hash = Bundle.hash(older)
+    mcp = fake_mcp()
+
+    bundles =
+      start(context,
+        mcp: mcp,
+        fetch: fn
+          %{"hash" => ^older_hash} -> {:ok, fetched(older, older_hash, 2)}
+          _ -> {:ok, fetched(@document, context.hash, 3)}
+        end
+      )
+
+    announced = %{"channel" => "stable", "version" => 2, "bundle_hash" => older_hash}
+    assert {:ok, _} = Bundles.announce(bundles, announced)
+    assert_receive {:servers, ^mcp, [%{"name" => "jira", "tools" => ["get_issue"]}]}
+
+    pin = %{version: 3, hash: context.hash, channel: "stable"}
+    assert {:ok, dir} = Bundles.ensure(bundles, pin)
+    assert File.dir?(Path.join(dir, "skills"))
+
+    hash = context.hash
+    assert %{hash: ^hash, version: 3} = Bundles.current(bundles)
+    assert Bundles.current_hash() == hash
+    assert_receive {:servers, ^mcp, [%{"name" => "jira", "tools" => ["get_issue", "comment"]}]}
+
+    # The index says so too, so a restart comes back on v3.
+    assert Jason.decode!(File.read!(Path.join(context.state_dir, "bundles/index.json")))["current"] ==
+             hash
+  end
+
+  test "two pods offer a session on one version the same tools, whichever it lands on", context do
+    older = older_version()
+    older_hash = Bundle.hash(older)
+
+    fetch = fn
+      %{"hash" => ^older_hash} -> {:ok, fetched(older, older_hash, 2)}
+      _ -> {:ok, fetched(@document, context.hash, 3)}
+    end
+
+    # Pod 0 heard the v3 publish; pod 1 was down for it and restarted on v2, on its own volume.
+    {mcp_0, mcp_1} = {fake_mcp(), fake_mcp()}
+    pod_0 = start(context, mcp: mcp_0, fetch: fetch)
+    assert {:ok, _} = Bundles.announce(pod_0, announcement(context))
+
+    pod_1_dir = Path.join(context.state_dir, "pod-1")
+    pod_1 = start(%{context | state_dir: pod_1_dir}, mcp: mcp_1, fetch: fetch)
+    older_announcement = %{"channel" => "stable", "version" => 2, "bundle_hash" => older_hash}
+    assert {:ok, _} = Bundles.announce(pod_1, older_announcement)
+
+    assert_receive {:servers, ^mcp_0, offered_on_0}
+    assert_receive {:servers, ^mcp_1, offered_on_1}
+    refute offered_on_0 == offered_on_1
+
+    pin = %{version: 3, hash: context.hash, channel: "stable"}
+    assert {:ok, _} = Bundles.ensure(pod_0, pin)
+    assert {:ok, _} = Bundles.ensure(pod_1, pin)
+
+    assert_receive {:servers, ^mcp_1, now_on_1}
+    assert now_on_1 == offered_on_0
+    assert Bundles.current(pod_1).hash == context.hash
+  end
+
   test "the index survives a restart", context do
     fetch = fn _ -> {:ok, fetched(@document, context.hash, 3)} end
     {id, bundles} = start_named(context, fetch: fetch)
@@ -215,7 +286,7 @@ defmodule Troupe.Worker.BundlesTest do
     pid =
       start_supervised!(
         Supervisor.child_spec(
-          {Bundles, [name: nil, state_dir: context.state_dir, mcp: nil] ++ opts},
+          {Bundles, Keyword.merge([name: nil, state_dir: context.state_dir, mcp: nil], opts)},
           id: id,
           restart: :temporary
         )
@@ -226,6 +297,41 @@ defmodule Troupe.Worker.BundlesTest do
 
   defp announcement(context) do
     %{"channel" => "stable", "version" => 3, "bundle_hash" => context.hash}
+  end
+
+  # The version before `@document`: no skill, an agent that names none, and the server
+  # with one tool fewer. A version whose agent named a skill it lacked would be refused.
+  defp older_version do
+    @document
+    |> Map.put("skills", [])
+    |> Map.put("agents", [%{"name" => "reviewer", "definition" => "You review."}])
+    |> put_in(["mcp_servers", Access.at(0), "tools"], ["get_issue"])
+  end
+
+  # Stands in for the MCP registry: it takes the servers it is handed, tells the test which
+  # and answers their tool names, as the registry answers after discovery.
+  defp fake_mcp do
+    start_supervised!(
+      Supervisor.child_spec(
+        {__MODULE__.FakeMCP, self()},
+        id: {:fake_mcp, System.unique_integer([:positive])}
+      )
+    )
+  end
+
+  defmodule FakeMCP do
+    use GenServer
+
+    def start_link(test), do: GenServer.start_link(__MODULE__, test)
+
+    @impl GenServer
+    def init(test), do: {:ok, test}
+
+    @impl GenServer
+    def handle_call({:put_servers, configs}, _from, test) do
+      send(test, {:servers, self(), configs})
+      {:reply, {:ok, Enum.flat_map(configs, &List.wrap(&1["tools"]))}, test}
+    end
   end
 
   # What the plane answers `bundle.fetch` with.

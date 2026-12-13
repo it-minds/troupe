@@ -336,6 +336,13 @@ defmodule Troupe.Plane.EffectiveBundleTest do
       data_pod = FakePod.enrol(context.port, "data-team-token", "troupe-w-data-team-0")
       assert standard_pod.worker_id && data_pod.worker_id
 
+      # The child's pod enrolled with nothing loaded after its composed bundle was published,
+      # so it is told that version as it enrols; the parent's channel has nothing yet.
+      composed = Bundles.current(Fleet.get_profile("data-team").config_bundle_channel)
+      assert [%{"bundle_hash" => at_enrolment}] = collect_pushes(1)
+      assert at_enrolment == composed.hash
+      refute_receive {:pushed, "config.updated", _}, 300
+
       # The parent's channel: its own pods get its bundle, and the child's get theirs, which
       # now has the parent's in it.
       {:ok, parent} = Bundles.publish("standard-channel", standard_bundle())
