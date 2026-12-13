@@ -91,6 +91,12 @@ defmodule Troupe.Plane.Sessions.Session do
     # yet: the version, and who asked. Cleared when a pod starts the session on it.
     field(:bundle_raise_to, :integer)
     field(:bundle_raise_by, :string)
+    # The bundle the session's last turn on a pod ran with, as the pod said it when the turn
+    # began, and when: moved on by its next turn, never a history
+    # (`Troupe.Plane.Sessions.Toolkit`). Null for a session that has had no turn on a pod.
+    field(:turn_bundle_version, :integer)
+    field(:turn_bundle_hash, :string)
+    field(:turn_bundle_at, :utc_datetime_usec)
     # How long it lasts: `throwaway` is erased by the plane's sweep a set time after it last
     # worked, asleep with nothing waiting (`Troupe.Plane.Sessions.Lifespan`); `normal` is
     # cleared away only by its owner or an administrator; `persistent` is never cleared away

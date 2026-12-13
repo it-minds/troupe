@@ -157,6 +157,21 @@ defmodule Troupe.Worker.Sessions do
     :exit, _gone -> nil
   end
 
+  @doc """
+  The bundle a session's tree runs on here, `%{version, hash}`, which its turns name to the
+  plane; `nil` where the session is not up here or is pinned to nothing. A raise applied at
+  the root's rest moves it with the tree.
+  """
+  @spec bundle(String.t()) :: %{version: pos_integer(), hash: String.t() | nil} | nil
+  def bundle(session_id) do
+    case whereis(session_id) do
+      nil -> nil
+      pid -> Manager.status(pid).bundle
+    end
+  catch
+    :exit, _gone -> nil
+  end
+
   @doc "Tell a session it has been fenced, if this pod has it."
   @spec fence(String.t(), pos_integer()) :: :ok
   def fence(session_id, epoch) do

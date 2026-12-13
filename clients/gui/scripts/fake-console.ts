@@ -35,7 +35,7 @@
 // to core and clinics, and its picker finds Dana, whom dev covers.
 
 import { readFileSync } from "node:fs";
-import { exampleAdmin } from "../packages/client/test/support/admin.js";
+import { exampleAdmin, exampleMcpCalls } from "../packages/client/test/support/admin.js";
 import { FakeIdp } from "../packages/client/test/support/idp.js";
 import { FakePlane, GREETING_VIEW, SAMPLE_PICTURE, artifact } from "../packages/client/test/support/plane.js";
 import { FakeWorker } from "../packages/client/test/support/worker.js";
@@ -56,6 +56,7 @@ idp.corsOrigins = origins;
 idp.redirectSubject = as;
 const worker = await FakeWorker.start();
 const admin = exampleAdmin();
+admin.audit.push(...exampleMcpCalls());
 admin.holdMs = Number(process.env["HOLD_MS"] ?? 250);
 // UNPRICED=dev: this month 14 of the dev profile's calls had no price, counted against the
 // teams granted it, so its page and Overview say so.

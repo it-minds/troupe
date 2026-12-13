@@ -76,6 +76,13 @@ administer (the team, its triggers, principals and sessions) and none about the 
 whole; a platform admin reads them all. `admin.audit.verify` checks the trail's integrity
 and answers the first row that does not verify, with its reason.
 
+A pod session's MCP tool calls are rows too: `session.mcp_call` on the session, in its
+owner's name, with the server, the tool, the verdict (`allowed`, `asked` with the answer,
+`refused`), the agent and the call's time, and never the arguments or the result. A pod
+reports a turn's calls in one message when the turn ends, at most 500 of them; where a turn
+made more, one `session.mcp_calls_dropped` row says how many were left out. Narrow by
+`subject_id` to read one session's calls; a sensitive session's are recorded the same way.
+
 ## 5. Logs
 
 `TROUPE_LOG_FORMAT=json` on the **plane** gives one JSON object per line with `request_id`

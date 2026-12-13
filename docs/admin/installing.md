@@ -167,7 +167,7 @@ one, is **Break glass** on the console's sign-in screen
 2. **Policy and settings**: save it, and the ceilings every team inherits.
 3. **Teams**: turn a provider group into a team.
 4. **Profiles**: write a worker profile.
-5. **Configuration bundles**: publish what a session on it gets, reading the diff first.
+5. **Toolkits**: publish what a session on it gets, reading the diff first.
 6. **Teams**: grant the profile to the team.
 7. **Identity**: a service principal for work nobody starts by hand.
 8. **Triggers**: a schedule that fires as it.

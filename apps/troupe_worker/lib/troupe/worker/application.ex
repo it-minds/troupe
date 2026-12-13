@@ -54,6 +54,7 @@ defmodule Troupe.Worker.Application do
       Troupe.Worker.MCP,
       Troupe.Worker.Bundles,
       Troupe.Worker.Usage,
+      Troupe.Worker.MCPCalls,
       Troupe.Worker.Disk.Watch
     ] ++ link() ++ [Troupe.Worker.Harness]
   end

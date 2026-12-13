@@ -69,6 +69,7 @@ defmodule Troupe.Plane.Control.Connection do
     Views
   }
 
+  alias Troupe.Plane.Audit.MCPCalls
   alias Troupe.Plane.Control.{Connections, Refusals, Replay, TLS}
   alias Troupe.Plane.Fleet.Bundle
   alias Troupe.Plane.Identity.User
@@ -917,6 +918,18 @@ defmodule Troupe.Plane.Control.Connection do
     end
   end
 
+  # What the gate on this pod decided about a session's MCP tool calls in one turn: one
+  # audit row each in the owner's name, with the server, the tool, the verdict and when, and
+  # never the arguments or the result, which stay in the session's log. A pod reports only
+  # for a session it holds, as it writes memory only for one; no epoch, since a call a pod
+  # made before it was fenced was still made.
+  defp dispatch("session.mcp_calls", params, state) do
+    case session_of(params["session_id"], state.worker) do
+      %Session{} = session -> {:ok, MCPCalls.record(session, params), state}
+      nil -> {:error, Error.new(:not_found, %{session_id: params["session_id"]}), state}
+    end
+  end
+
   # An agent of a session on this pod publishing an artifact (`publish_artifact`) for the
   # session's owner. As for the owner's memory, whose it is is read off the session row, so
   # a pod publishes only for the person whose session it holds, counted against the
@@ -1066,10 +1079,14 @@ defmodule Troupe.Plane.Control.Connection do
   # name, version and hash and never their text. The plane keeps that as what the turn runs
   # under and, where the session is behind the versions in force, answers with them, for the
   # pod to give the session before the turn starts: a `session.memory` lost between two
-  # turns leaves no turn on the versions before it.
+  # turns leaves no turn on the versions before it. The same ask names the bundle the turn
+  # runs with (`bundle: {version, hash}`), kept on the session's row as what its last turn
+  # had; a session pinned to nothing names none.
   defp dispatch("session.memory.read", params, state) do
     with %Session{} = session <- session_of(params["session_id"], state.worker),
          :ok <- at_epoch(session, params["epoch"]) do
+      :ok = Sessions.Toolkit.turn(session, params["bundle"])
+
       case Memory.turn(session, params["documents"]) do
         {:current, _documents} -> {:ok, %{"session_id" => session.id, "current" => true}, state}
         {:behind, documents} -> {:ok, %{"session_id" => session.id, "current" => false, "memory" => documents}, state}

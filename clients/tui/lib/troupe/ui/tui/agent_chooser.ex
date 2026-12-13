@@ -320,7 +320,7 @@ defmodule Troupe.UI.TUI.AgentChooser do
     do:
       row["editable_reason"] ||
         "#{name} comes from the profile's bundle: an administrator changes it on the console's " <>
-          "Configure → Configuration bundles (ask one if you are not), or n makes an agent of " <>
+          "Set up → Toolkits (ask one if you are not), or n makes an agent of " <>
           "your own from it"
 
   defp start(chooser) do

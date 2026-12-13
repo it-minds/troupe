@@ -57,8 +57,8 @@ last used and whether it still works.
    service for new sessions. The new MCP variable is a new StatefulSet revision, which waits
    for the restart below.
 4. Check the server from the profile after the change, or when a person reports that a tool
-   fails: `admin.mcp.call {profile, server, tool?, arguments?}`, or *Call a tool* on the
-   profile's page in the console. A pod of the profile calls it as its sessions would and
+   fails: `admin.mcp.call {profile, server, tool?, arguments?}`, or *Test a call* on the
+   profile's Access tab in the console. A pod of the profile calls it as its sessions would and
    says each step with its time: the credential (for `client_credentials`, the token's
    claims, never the token), the connection, `tools/list` and `tools/call`, stopping at the
    step that fails. Without `tool` it stops after `tools/list`. A tool the server does not
@@ -66,6 +66,21 @@ last used and whether it still works.
    audited as `mcp.call` without the arguments or the answer, and the answer is kept
    nowhere. A `person` server is explained, not called, and a profile with no pod up says
    so: start a session on it, or keep a pod warm, and call again.
+5. Ask what a session can reach, without calling anything:
+   `admin.session.access {session_id, as_of?}` names every tool the session could use, the
+   harness's own and each server's listed ones, with a verdict (`allowed`, `ask`, `refused`)
+   and the seven layers that decided it: the server in the toolkit under the team's grant,
+   the toolkit's tool list, the pod's reach to the host, whose identity the server sees, the
+   agent's own permission, the profile's rules (no person's own rules apply on a pod), and
+   the sensitive state. `as_of` is `last_turn` (the toolkit the last turn ran with, where
+   the row records one) or `now` (what it would load if it woke). For many sessions against
+   one server, `admin.access.check {filter, server, as_of?}` is the matrix with the
+   exceptions first: sessions behind the current toolkit, sensitive ones, and those whose
+   answer differs from the profile's plain one. Both say what they were composed from
+   (toolkit version and hash, profile generation, time of reading) and nothing of a
+   session's content. A team administrator reads their teams' sessions. In the console, the
+   matrix is **Check access**, above the map's groups: the sessions, the server, the
+   exceptions first, the grid, an export and a link ([console.md](console.md#what-it-does)).
 
 ## Drain, restart, scale
 

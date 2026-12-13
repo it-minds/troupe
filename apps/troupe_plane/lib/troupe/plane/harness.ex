@@ -2807,9 +2807,14 @@ defmodule Troupe.Plane.Harness do
     {:error, Error.new(:invalid_params, %{reason: "agent is a name", agent: other})}
   end
 
-  # The profile's default among the agents it offers: `build` where it is one, as it always
-  # was, else the first, the bundle's own first primary; `nil` where it offers none.
-  defp default_agent(agents) do
+  @doc """
+  The profile's default among the agents it offers: `build` where it is one, as it always
+  was, else the first, the bundle's own first primary; `nil` where it offers none. An
+  administrator's reading of a session's access runs it as this where the row names none,
+  as an activation would.
+  """
+  @spec default_agent([String.t()]) :: String.t() | nil
+  def default_agent(agents) do
     if "build" in agents, do: "build", else: List.first(agents)
   end
 
@@ -5192,10 +5197,14 @@ defmodule Troupe.Plane.Harness do
   defp pinned_offering(session, entitlements),
     do: ProfileView.offering_at(session.profile, running_version(session), entitlements)
 
-  # The version `bundle_params/1` pins this activation to, by the same resolution: the
-  # pinned one while it is live, the current one where it was retired or its owner raised
-  # it, and the pinned number where nothing is published to resolve to.
-  defp running_version(%Session{profile: profile, bundle_version: pinned} = session) do
+  @doc """
+  The version `bundle_params/1` pins this activation to, by the same resolution: the
+  pinned one while it is live, the current one where it was retired or its owner raised
+  it, and the pinned number where nothing is published to resolve to. Public so an
+  administrator's reading of what a session would load now resolves as its next wake will.
+  """
+  @spec running_version(Session.t()) :: integer() | nil
+  def running_version(%Session{profile: profile, bundle_version: pinned} = session) do
     case Fleet.get_profile(profile) do
       %{} = row ->
         case resolve_pin(session, row) do

@@ -58,7 +58,7 @@ defmodule Troupe.Plane.Admin do
     Signing
   }
 
-  alias Troupe.Plane.Admin.{MCPCall, NotificationChannels}
+  alias Troupe.Plane.Admin.{MCPCall, NotificationChannels, SessionAccess}
   alias Troupe.Plane.Control.TLS
   alias Troupe.Plane.Fleet.{Bundle, Extends, History, Provisioner, Scaler, SizeClass, Sweeper, Worker}
   alias Troupe.Plane.GitHub.Issue, as: GitHubIssue
@@ -2331,6 +2331,9 @@ defmodule Troupe.Plane.Admin do
       sessions = Sessions.for_admin(actor, team_ids(actor), opts)
       # Whether each running pod session's last turn read the memory in force for it now.
       standing = Memory.standing(sessions)
+      # The bundle each session's last turn on a pod ran with, and whether that is its
+      # channel's current one now; nothing for a session that has had no turn on a pod.
+      toolkit = Sessions.Toolkit.standing(sessions)
       pods = Fleet.pod_names(Enum.map(sessions, & &1.worker_id))
       # Whether the harness offered each a rerun, when, and what its owner answered.
       asked = Troupe.Plane.Proposals.asked(Enum.map(sessions, & &1.id))
@@ -2340,6 +2343,7 @@ defmodule Troupe.Plane.Admin do
        |> Enum.map(
          &(session_summary(&1)
            |> Map.put(:memory, standing[&1.id])
+           |> Map.put(:toolkit, toolkit[&1.id])
            # The pod an active session is on, by name, and `nil` for none: an `active` row
            # on no pod is one the scaler counts and no pod runs.
            |> Map.put(:pod, pods[&1.worker_id])
@@ -4741,6 +4745,56 @@ defmodule Troupe.Plane.Admin do
   def mcp_call(actor, profile, server, tool \\ nil, arguments \\ nil, confirm \\ nil) do
     with :ok <- require_platform_admin(actor),
          do: MCPCall.call(actor, profile, server, tool, arguments, confirm)
+  end
+
+  @doc """
+  Which tools one session can reach: the harness's built-ins and each MCP server's listed
+  tools, each with a verdict (`allowed`, `ask`, `refused`) and the seven layers that decided
+  it, as of its last turn (`last_turn`, the default) or of what it would load if it woke
+  (`now`). Composed by `Troupe.Plane.Admin.SessionAccess` from what the plane hands a pod;
+  nothing of the session's content. A team administrator reads their teams' sessions, as
+  `sessions_list/2` draws them, and is answered not-found for another's.
+  """
+  @spec session_access(actor(), String.t(), String.t() | nil) :: result()
+  def session_access(actor, session_id, as_of \\ nil) do
+    with :ok <- require_admin(actor),
+         {:ok, session} <- fetch_session(actor, session_id),
+         do: SessionAccess.session(session, as_of)
+  end
+
+  @doc """
+  Many sessions against one server (`built_in` for the harness's own): a row per session
+  with each tool's verdict, the exceptions first (behind the current toolkit, sensitive,
+  differing from the profile's plain answer). `filter` narrows as `sessions_list/2` does
+  (`team`, `profile`, `limit`), and further by `owner`, by `session_ids`, and by `state`:
+  `active_asleep` (the default: active and dormant) or `all`. Pod sessions only: a private
+  session runs on its owner's computer under their own configuration, which the plane does
+  not read.
+  """
+  @spec access_check(actor(), keyword(), String.t(), String.t() | nil) :: result()
+  def access_check(actor, filter, server, as_of \\ nil) do
+    with :ok <- require_admin(actor),
+         {:ok, opts} <- team_filter(actor, filter),
+         {:ok, opts} <- access_states(opts) do
+      {owner, opts} = Keyword.pop(opts, :owner)
+      {ids, opts} = Keyword.pop(opts, :session_ids)
+
+      sessions =
+        Sessions.for_admin(actor, team_ids(actor), [{:kind, "team"} | opts])
+        |> Enum.filter(&((is_nil(owner) or &1.owner_subject == owner) and (not is_list(ids) or &1.id in ids)))
+
+      SessionAccess.check(sessions, server, as_of)
+    end
+  end
+
+  # The access check's `state` word as the session filter's states: the sessions that can
+  # still run (active and asleep) unless asked for all.
+  defp access_states(opts) do
+    case Keyword.pop(opts, :state, "active_asleep") do
+      {"active_asleep", opts} -> {:ok, [{:state, ["active", "dormant"]} | opts]}
+      {"all", opts} -> {:ok, opts}
+      {other, _opts} -> {:error, Error.new(:invalid_params, %{field: "state", reason: "state is active_asleep or all", state: other})}
+    end
   end
 
   defp host_of(url) when is_binary(url) do

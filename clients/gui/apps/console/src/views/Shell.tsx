@@ -1,7 +1,12 @@
-// The console's frame: the map down the side, Oversee, Watch, Configure, Operate and Govern,
-// a member's own four areas among them; the screen's place and name across the top; and at the
-// foot of the map who is signed in, as which role, to which plane, with the light and dark
-// switch and the way out.
+// The console's frame: the map down the side, a search over it, Check access and the
+// Overview above the groups, then Look up, Set up, Run, Oversee and Govern, a member's own
+// four areas among them; the screen's place and name across the top; and at the foot of the
+// map who is signed in, as which role, to which plane, with the light and dark switch and
+// the way out. The map stays in view while the screen scrolls, and every entry of it is in
+// view at once at the width and height of a laptop.
+//
+// The search narrows the map to the entries whose name or sentence holds the words typed,
+// from the map alone: it asks the plane for nothing, and Escape clears it.
 //
 // At a narrow width the map goes above the screen, folded behind one button, so the screen
 // a person opened is what they see first rather than eighteen links; choosing an area
@@ -14,7 +19,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { JSX } from "react";
-import { area, groupOf, navFor, startFor } from "../nav";
+import { area, found, groupOf, navFor, startFor, topFor } from "../nav";
 import type { Role } from "../nav";
 import { href, useRoute } from "../route";
 import type { Route } from "../route";
@@ -22,6 +27,7 @@ import { useConsole } from "../console";
 import { shownMode, useMode } from "../theme";
 import { hostOf } from "@troupe/client";
 import { Wordmark } from "./brand";
+import { AccessCheck } from "./AccessCheck";
 import { ArtifactLink, ArtifactOpen, ArtifactPage, Artifacts, artifactPlace } from "./Artifacts";
 import { Audit } from "./Audit";
 import { Budgets } from "./Budgets";
@@ -79,8 +85,9 @@ export function Shell(): JSX.Element {
   const route = useMemo(() => moved(asked), [asked]);
   const [mode, setMode] = useMode();
   const nav = navFor(signed.role);
+  const top = topFor(signed.role);
   // An area this role is not shown is not reachable by its address either.
-  const here = nav.some((g) => g.areas.some((a) => a.id === route.page)) ? route : START;
+  const here = top.some((a) => a.id === route.page) || nav.some((g) => g.areas.some((a) => a.id === route.page)) ? route : START;
   const current = area(here.page)!;
   const within = here.path ?? [];
   const title = here.team ?? titleWithin(here.page, within, signed.role) ?? current.label;
@@ -109,6 +116,11 @@ export function Shell(): JSX.Element {
   const screen = `${here.page}/${here.team ?? ""}/${here.tab ?? ""}/${within.join("/")}`;
   const [openOn, setOpenOn] = useState<string | null>(null);
   const open = openOn === screen;
+  // What the search above the map narrows it to; the whole map while nothing is typed.
+  const [query, setQuery] = useState("");
+  const [topShown] = found([{ areas: top }], query);
+  const groupsShown = found(nav, query);
+  const nothingFound = query.trim() !== "" && !topShown && groupsShown.length === 0;
 
   useEffect(() => {
     globalThis.document.title = `${title} · Troupe console`;
@@ -152,11 +164,38 @@ export function Shell(): JSX.Element {
           </button>
         </div>
         <div className="map" id="console-map">
-          {nav.map((g) => (
+          <input
+            type="search"
+            className="find"
+            aria-label="Find a page by its name or what it holds"
+            placeholder="Find a page"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setQuery("");
+            }}
+            autoComplete="off"
+            spellCheck={false}
+          />
+          {topShown && (
+            <div className="top-slot">
+              {topShown.areas.map((a) => (
+                <a key={a.id} className={a.ask ? "ask" : undefined} href={href({ page: a.id })} aria-current={a.id === here.page ? "page" : undefined} title={a.about}>
+                  {a.label}
+                </a>
+              ))}
+            </div>
+          )}
+          {nothingFound && (
+            <p className="hint none" role="status">
+              No page is named that.
+            </p>
+          )}
+          {groupsShown.map((g) => (
             <div key={g.label} className="group">
               <span className="screen">{g.label}</span>
               {g.areas.map((a) => (
-                <a key={a.id} href={href({ page: a.id })} aria-current={a.id === here.page ? "page" : undefined}>
+                <a key={a.id} href={href({ page: a.id })} aria-current={a.id === here.page ? "page" : undefined} title={a.about}>
                   {a.label}
                 </a>
               ))}
@@ -223,6 +262,8 @@ function BreakGlassBanner({ until }: { until: number | null }): JSX.Element {
 function titleWithin(page: string, path: string[], role: Role): string | null {
   const [first, second] = path;
   if (!first) return null;
+  // The check's address is the question asked, not a screen within the area.
+  if (page === "access") return null;
   if (page === "bundles") return second && /^\d+$/.test(second) ? `${first} v${second}` : first;
   if (page === "triggers") return second ?? null;
   if (page === "runs") return "A run";
@@ -236,12 +277,14 @@ function titleWithin(page: string, path: string[], role: Role): string | null {
 /** Whether what is within an area is only one of its tabs, which needs no way back to the area. */
 function tabOnly(page: string, path: string[]): boolean {
   if (page === "artifacts") return "tab" in artifactPlace(path);
+  if (page === "access") return true;
   return page === "sessions" && path.length === 1 && path[0] === "mine";
 }
 
 function Screen({ route }: { route: Route }): JSX.Element {
   const { role } = useConsole();
   const [first, second] = route.path ?? [];
+  if (route.page === "access") return <AccessCheck path={route.path ?? []} />;
   if (route.page === "profiles") return first && role === "platform_admin" ? <Profile name={first} key={first} /> : <Profiles />;
   if (route.page === "bundles" && first && second && /^\d+$/.test(second)) return <Version channel={first} version={Number(second)} key={`${first}/${second}`} />;
   if (route.page === "bundles" && first && (second === "agent" || second === "copy") && route.path?.[2])

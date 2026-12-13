@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import { openInNewTab } from "../src/console";
-import { PEOPLE, button, field, freshBrowser, link, opener, recordCalls, render, says, sees, seesButton, seesField, seesLink, startFake, type, visit, waitFor } from "./support";
+import { PEOPLE, button, field, freshBrowser, opener, recordCalls, render, says, sees, seesButton, seesField, seesLink, startFake, type, visit, waitFor } from "./support";
 import type { FakeDeployment } from "./support";
 import { exampleAdmin } from "../../../packages/client/test/support/admin.js";
 import { TINY_PNG, artifact } from "../../../packages/client/test/support/plane.js";
@@ -359,13 +359,13 @@ describe("artifacts' storage", () => {
     await sees("Old versions of an artifact kept", group);
   });
 
-  it("keeps the Artifacts area first, in Oversee, for an administrator and a member alike", async () => {
+  it("keeps the Artifacts area first in Oversee, for an administrator and a member alike", async () => {
     await open("#/overview", PEOPLE.bob);
-    const first = () => rail().querySelector(".group");
-    await waitFor(() => first()?.querySelector(".screen")?.textContent === "Oversee" && link("Artifacts", first()!), "Artifacts in the first group");
+    const oversee = () => [...rail().querySelectorAll(".group")].find((g) => g.querySelector(".screen")?.textContent === "Oversee") ?? null;
+    await waitFor(() => oversee()?.querySelector("a")?.textContent === "Artifacts", "Artifacts first in Oversee");
     close();
     await open("#/artifacts", PEOPLE.carol);
-    await waitFor(() => first()?.querySelector(".screen")?.textContent === "Oversee" && link("Artifacts", first()!), "Artifacts in a member's first group");
+    await waitFor(() => oversee()?.querySelector("a")?.textContent === "Artifacts", "Artifacts first in a member's Oversee");
     // A member's first tab is their own: there is no Every artifact for them.
     await waitFor(() => tabs()[0] === "Mine", "Mine first");
     expect(tabs()).not.toContain("Every artifact");

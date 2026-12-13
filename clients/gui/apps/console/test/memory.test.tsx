@@ -170,7 +170,7 @@ describe("memory", () => {
   });
 
   it("edits a worker profile's memory on the profile's page", async () => {
-    visit("#/profiles/dev");
+    visit("#/profiles/dev/agents");
     await signedInAs(fake, PEOPLE.alice);
     unmount = render(<App />).unmount;
 
@@ -274,7 +274,7 @@ describe("memory", () => {
     dev.extends = "base";
     fake.admin.memory.set("profile/base", [{ version: 2, text: "Every pod: sign every commit.", changed_by: "root@example.test", changed_at: "2026-10-20T09:00:00Z" }]);
 
-    visit("#/profiles/dev");
+    visit("#/profiles/dev/agents");
     await signedInAs(fake, PEOPLE.alice);
     unmount = render(<App />).unmount;
 

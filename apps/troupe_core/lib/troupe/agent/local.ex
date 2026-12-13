@@ -77,7 +77,7 @@ defmodule Troupe.Agent.Local do
     cond do
       definition.source == :bundle ->
         "#{definition.name} comes from the profile's bundle: an administrator changes it on " <>
-          "the console's Configure → Configuration bundles; ask one if you are not"
+          "the console's Set up → Toolkits; ask one if you are not"
 
       opts[:pod] ->
         @on_a_pod

@@ -54,6 +54,14 @@ defmodule Troupe.Protocol.AgentCheck do
   @scoped_tools ~w(skill goal_complete publish_artifact artifact_state propose_rerun git_push
                    pr_open pr_comment pr_checks)
 
+  # The tools that ask a person first unless an agent or a rule says otherwise: the ones
+  # that write outside the session's own files, run a command, reach the web, or hand
+  # something on. Every other tool of the two lists runs without asking. The plane composes
+  # a session's access from this where it has no harness to ask; core's test holds each
+  # entry to the tool module's own default.
+  @ask_first ~w(write_file edit_file shell publish import web_fetch onboard_write
+                publish_artifact git_push pr_open pr_comment pr_checks)
+
   @type finding :: %{field: String.t(), message: String.t()}
   @type result :: %{ok: boolean(), errors: [finding()], warnings: [finding()]}
   @type tagged :: {:error, finding()} | {:warning, finding()}
@@ -65,6 +73,20 @@ defmodule Troupe.Protocol.AgentCheck do
   @doc "The tools a session may have beyond the harness's own list, by name."
   @spec scoped_tools() :: [String.t()]
   def scoped_tools, do: @scoped_tools
+
+  @doc """
+  What a tool does about a call where neither its agent nor a rule says: `:ask` for the
+  ones that write outside the session, run a command, reach the web or hand something on;
+  `:auto` for the rest. A name that is no tool of the harness's answers `nil`.
+  """
+  @spec default_permission(String.t()) :: :auto | :ask | nil
+  def default_permission(tool) when is_binary(tool) do
+    cond do
+      tool in @ask_first -> :ask
+      tool in @harness_tools or tool in @scoped_tools -> :auto
+      true -> nil
+    end
+  end
 
   @doc """
   Check a definition's text. `name:` is the name it would be saved under (checked when

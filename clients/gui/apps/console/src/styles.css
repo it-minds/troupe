@@ -231,6 +231,351 @@ label code {
   color: var(--text-label);
 }
 
+/* -- a session's access: verdict chips, the layer trace, the chain strip, provenance ---- */
+
+/* A verdict in a table cell: the status bordered in its own colour, square. */
+.status.chip {
+  display: inline-block;
+  padding: 3px var(--space-2);
+  border: var(--bw-hairline) solid currentColor;
+}
+.status.chip.running {
+  border-color: var(--running-bd);
+  background: var(--running-bg);
+}
+.status.chip.waiting {
+  border-color: var(--waiting-bd);
+  background: var(--waiting-bg);
+}
+.status.chip.denied {
+  border-color: var(--denied-bd);
+  background: var(--denied-bg);
+}
+
+/* The seven layers, one row each: mark, layer, what it said, where it was read from. */
+.trace {
+  padding: var(--space-4) var(--space-5);
+  border: var(--bw-hairline) solid var(--border-strong);
+  background: var(--bg-panel);
+}
+.trace .layer {
+  display: grid;
+  grid-template-columns: 24px 160px minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: baseline;
+  padding: var(--space-2) 0;
+  border-top: var(--bw-hairline) solid var(--border-hairline);
+  font: var(--t-ui-small);
+}
+.trace .layer:first-child {
+  border-top: 0;
+}
+.trace .mark {
+  font: var(--t-ui);
+  font-weight: 600;
+}
+.trace .layer b {
+  color: var(--text-primary);
+}
+.trace .layer .value {
+  overflow-wrap: anywhere;
+}
+.trace .hint {
+  display: block;
+  margin-top: var(--space-3);
+}
+
+/* Where a value was read from, as the plane names it; its kind on hover. */
+.provenance {
+  font: var(--t-micro);
+  letter-spacing: var(--tracking-micro);
+  color: var(--text-label);
+  text-align: right;
+  white-space: nowrap;
+}
+.provenance.toolkit {
+  color: var(--dormant-fg);
+}
+.provenance.live {
+  color: var(--running-fg);
+}
+a.provenance {
+  color: var(--link);
+}
+
+/* The chain a session runs on, a step each, the steps a row of hairlined cells. */
+.chain {
+  display: flex;
+  flex-wrap: wrap;
+  border: var(--bw-hairline) solid var(--border-hairline);
+  background: var(--bg-panel);
+}
+.chain .step {
+  flex: 1 1 120px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-right: var(--bw-hairline) solid var(--border-hairline);
+  color: var(--text-body);
+}
+.chain .step:last-child {
+  border-right: 0;
+}
+.chain a.step:hover {
+  text-decoration: none;
+  background: var(--bg-hover);
+}
+.chain .label {
+  font: var(--t-micro);
+  letter-spacing: var(--tracking-micro);
+  text-transform: uppercase;
+  color: var(--text-label);
+}
+.chain .value {
+  font: var(--t-ui-small);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.chain .value .muted {
+  font-weight: 400;
+}
+
+/* -- the session sheet: the list stays put, the sheet opens beside it ----------------- */
+
+.sessions-page.with-sheet {
+  max-width: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(420px, 640px);
+  gap: var(--space-5);
+  align-items: start;
+}
+.sessions-page.with-sheet .list {
+  min-width: 0;
+  max-width: 1040px;
+}
+.sessions tr[aria-selected="true"] td {
+  background: var(--bg-selected);
+  box-shadow: inset var(--bw-marker) 0 0 var(--accent);
+}
+/* One line a row: the sheet has the rest. */
+.sessions td {
+  white-space: nowrap;
+}
+.sessions button.title {
+  font: var(--t-body);
+  letter-spacing: 0;
+  text-transform: none;
+  text-align: left;
+  color: var(--link);
+}
+.sessions button.title .mono {
+  color: inherit;
+}
+.sheet {
+  position: sticky;
+  top: var(--space-4);
+  max-height: calc(100dvh - 2 * var(--space-4));
+  overflow: auto;
+  background: var(--bg-raised);
+  border: var(--bw-hairline) solid var(--border-strong);
+  box-shadow: var(--sh-overlay);
+}
+.sheet-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-5) 0;
+}
+.sheet-head .who {
+  min-width: 0;
+}
+.sheet-head h2 {
+  margin: var(--space-1) 0;
+  font: var(--t-heading);
+  overflow-wrap: anywhere;
+}
+.sheet-head .meta {
+  margin: 0;
+}
+.sheet .micro {
+  font: var(--t-micro);
+  letter-spacing: var(--tracking-micro);
+  text-transform: uppercase;
+  color: var(--text-label);
+}
+.sheet .micro code {
+  text-transform: none;
+  letter-spacing: 0;
+}
+.sheet .micro .status {
+  display: inline;
+}
+.sheet-head .actions {
+  flex: none;
+  margin: 0;
+}
+.sheet-head .actions button {
+  min-width: var(--touch-target);
+}
+.sheet-menu {
+  position: relative;
+}
+.sheet-menu [role="menu"] {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 5;
+  min-width: 240px;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-raised);
+  border: var(--bw-hairline) solid var(--border-strong);
+  box-shadow: 6px 6px 0 var(--bg-shadow);
+}
+.sheet-menu [role="menuitem"] {
+  min-height: var(--touch-target);
+  padding: 0 var(--space-4);
+  border: 0;
+  background: transparent;
+  text-align: left;
+  color: var(--text-body);
+}
+.sheet-menu button[role="menuitem"]:hover {
+  background: var(--bg-hover);
+}
+.sheet-menu .menu-link {
+  display: flex;
+  align-items: center;
+}
+.sheet .chain {
+  margin: var(--space-4) var(--space-5) 0;
+}
+.sheet-tabs {
+  display: flex;
+  margin: var(--space-4) var(--space-5) 0;
+  border-bottom: var(--bw-hairline) solid var(--border-hairline);
+}
+.sheet-tabs [role="tab"] {
+  min-height: 40px;
+  padding: 0 var(--space-4);
+  border: 0;
+  background: transparent;
+  font: var(--t-ui);
+  color: var(--text-secondary);
+}
+.sheet-tabs [role="tab"]:hover {
+  background: var(--bg-hover);
+}
+.sheet-tabs [role="tab"][aria-selected="true"] {
+  color: var(--text-primary);
+  box-shadow: inset 0 calc(-1 * var(--bw-marker)) 0 var(--accent);
+}
+.sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5) var(--space-6);
+}
+.sheet-body .fields {
+  margin: 0;
+}
+.sheet-body .note,
+.sheet-body .lead {
+  margin: 0;
+}
+.sheet-body .actions {
+  margin: 0;
+}
+.as-of {
+  display: inline-flex;
+  align-self: flex-start;
+  border: var(--bw-hairline) solid var(--border-strong);
+}
+.as-of button {
+  min-height: 32px;
+  border: 0;
+  font: var(--t-micro);
+  letter-spacing: var(--tracking-micro);
+  text-transform: uppercase;
+}
+.as-of button[aria-pressed="true"] {
+  background: var(--text-body);
+  color: var(--text-inverse);
+}
+.access-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+}
+.access-head .lead {
+  flex: 1 1 320px;
+}
+.tools tr {
+  cursor: pointer;
+}
+.tools tr[aria-selected="true"] td {
+  background: var(--bg-selected);
+}
+.tools button.tool {
+  white-space: nowrap;
+  font: var(--t-code);
+  letter-spacing: 0;
+  text-transform: none;
+  text-align: left;
+  color: var(--text-primary);
+}
+.why header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.why header .screen {
+  margin: 0;
+}
+.test-call .screen {
+  margin-bottom: var(--space-3);
+}
+
+/* A change asked for from the sheet is confirmed over the page, in the preview's own shape. */
+.modal-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: var(--space-8) var(--space-4);
+  overflow: auto;
+  background: var(--scrim);
+}
+.modal {
+  width: min(760px, 100%);
+  padding: var(--space-5);
+  background: var(--bg-canvas);
+  border: var(--bw-hairline) solid var(--border-strong);
+  box-shadow: 8px 8px 0 var(--bg-shadow);
+}
+.modal .preview {
+  margin: 0;
+}
+
+@media (max-width: 1120px) {
+  .sessions-page.with-sheet {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sheet {
+    position: static;
+    max-height: none;
+  }
+}
+
 /* -- sign-in and the whole-screen states ------------------------------------- */
 
 .signin {
@@ -337,13 +682,20 @@ label code {
   min-height: 100vh;
 }
 
+/* The map stays in view while the screen scrolls; every entry of it fits a laptop's 900px at
+   once, and below that the map scrolls on its own rather than pushing the foot out of reach. */
 .rail {
   flex: 0 0 var(--rail-width);
   display: flex;
   flex-direction: column;
-  padding: var(--space-5) 0 var(--space-5);
+  padding: var(--space-3) 0 var(--space-2);
   background: var(--bg-panel);
   border-right: var(--bw-hairline) solid var(--border-hairline);
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  height: 100vh;
+  overflow-y: auto;
 }
 .rail .top {
   display: flex;
@@ -352,8 +704,19 @@ label code {
   gap: var(--space-3);
 }
 .rail .home {
-  padding: 0 var(--space-5) var(--space-4);
+  padding: 0 var(--space-5) var(--space-3);
   color: inherit;
+}
+/* The search over the map, first in it. */
+.rail .find {
+  margin: 0 var(--space-5) var(--space-2);
+  min-height: 28px;
+  padding: 0 var(--space-2);
+  font: var(--t-ui-small);
+}
+.rail .hint.none {
+  margin: 0;
+  padding: var(--space-1) var(--space-5);
 }
 /* The map's fold, at a narrow width only. */
 .rail .menu {
@@ -368,22 +731,25 @@ label code {
   text-decoration: none;
 }
 .rail .group {
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-1);
 }
 .rail .group .screen {
-  margin: var(--space-2) 0 var(--space-1);
+  margin: var(--space-1) 0 0;
   padding: 0 var(--space-5);
-  font-size: 17px;
+  font-size: 15px;
 }
-.rail .group a {
+.rail .group a,
+.rail .top-slot a:not(.ask) {
   display: block;
-  padding: 5px var(--space-5) 5px calc(var(--space-5) - var(--bw-marker));
+  padding: 2px var(--space-5) 2px calc(var(--space-5) - var(--bw-marker));
   border-left: var(--bw-marker) solid transparent;
   font: var(--t-ui);
-  font-size: 14px;
+  font-size: 13px;
+  line-height: 1.25;
   color: var(--text-secondary);
 }
-.rail .group a:hover {
+.rail .group a:hover,
+.rail .top-slot a:not(.ask):hover {
   background: var(--bg-hover);
   text-decoration: none;
 }
@@ -396,7 +762,8 @@ label code {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.rail .group a[aria-current="page"] {
+.rail .group a[aria-current="page"],
+.rail .top-slot a:not(.ask)[aria-current="page"] {
   border-left-color: var(--accent);
   background: var(--bg-canvas);
   color: var(--text-primary);
@@ -404,11 +771,11 @@ label code {
 
 .rail .who {
   margin-top: auto;
-  padding: var(--space-4) var(--space-5) 0;
+  padding: var(--space-2) var(--space-5) 0;
   border-top: var(--bw-hairline) solid var(--border-hairline);
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 0;
 }
 .rail .who .person {
   font: var(--t-name);
@@ -433,7 +800,7 @@ label code {
 .rail .who-actions {
   display: flex;
   gap: var(--space-2);
-  margin: var(--space-2) 0;
+  margin: var(--space-1) 0;
 }
 .rail .who-actions button {
   min-height: 28px;
@@ -674,36 +1041,8 @@ button.danger {
   margin-bottom: var(--space-4);
 }
 
-/* -- overview -------------------------------------------------------------- */
+/* -- overview: what needs attention, one row per cause ---------------------- */
 
-.metrics {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  border: var(--bw-hairline) solid var(--border-hairline);
-  margin-bottom: var(--space-4);
-}
-.metric {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-4);
-  border-right: var(--bw-hairline) solid var(--border-hairline);
-}
-.metric .label {
-  font: var(--t-micro);
-  letter-spacing: var(--tracking-micro);
-  text-transform: uppercase;
-  color: var(--text-label);
-}
-.metric .value {
-  font: var(--t-title);
-  color: var(--text-primary);
-  font-variant-numeric: tabular-nums;
-}
-.metric .context {
-  font: var(--t-ui-small);
-  color: var(--text-secondary);
-}
 ul.attention {
   margin: 0;
   padding: 0;
@@ -1095,7 +1434,7 @@ ul.plain li {
   color: var(--diff-add-fg);
 }
 
-/* -- configure: profiles, bundles and triggers --------------------------------- */
+/* -- configure: profiles, toolkits and triggers -------------------------------- */
 
 textarea {
   width: 100%;
@@ -1372,6 +1711,9 @@ pre.manifest {
     padding: var(--space-3) 0;
     border-right: 0;
     border-bottom: var(--bw-hairline) solid var(--border-hairline);
+    position: static;
+    height: auto;
+    overflow: visible;
   }
   .rail .home {
     padding: 0 var(--space-4);
@@ -2170,4 +2512,525 @@ pre.manifest {
   flex-wrap: wrap;
   gap: var(--space-2);
   margin-top: var(--space-2);
+}
+
+/* -- Check access ------------------------------------------------------------- */
+
+/* Above the map's groups: a question asked across the whole console, drawn as the primary
+   action is, so it is found before the groups are read. */
+.rail .top-slot {
+  padding: 0 0 var(--space-2);
+}
+/* A question asked across the map is a button; the Overview beside it is an entry like the groups'. */
+.rail .top-slot a.ask {
+  display: block;
+  margin: 0 var(--space-5) var(--space-2);
+  padding: 7px var(--space-3);
+  text-align: center;
+  font: var(--t-ui);
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text-inverse);
+  background: var(--accent);
+  border: var(--bw-hairline) solid var(--accent);
+}
+.rail .top-slot a.ask:hover {
+  text-decoration: none;
+  background: var(--link-hover);
+  border-color: var(--link-hover);
+}
+.rail .top-slot a.ask[aria-current="page"] {
+  box-shadow: 4px 4px 0 var(--bg-shadow);
+}
+.access-check .toolbar.filters textarea {
+  min-width: 320px;
+}
+/* The servers, chosen as a profile's periods are: the one asked is filled and stands on the shadow. */
+.server-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+.server-tabs button.chip {
+  min-height: 32px;
+}
+.server-tabs button.chip[aria-selected="false"],
+.server-tabs button.chip[aria-selected="false"]:hover {
+  background: none;
+}
+.server-tabs button.chip[aria-selected="true"] {
+  color: var(--text-inverse);
+  background: var(--text-body);
+  border-color: transparent;
+  box-shadow: 3px 3px 0 var(--bg-shadow);
+}
+.card.answer {
+  margin-bottom: var(--space-4);
+}
+.card.answer .answer-line {
+  margin: var(--space-2) 0 0;
+  max-width: var(--measure-reading);
+  font: var(--t-ui);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+/* An exception: its kind, its sentence, and the way to the sessions it names. */
+ul.exceptions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+}
+ul.exceptions li {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: baseline;
+  padding: var(--space-2) var(--space-3);
+  border: var(--bw-hairline) solid var(--queued-bd);
+  background: var(--queued-bg);
+}
+ul.exceptions li .chip {
+  justify-self: start;
+}
+table.access-grid tr.clickable {
+  cursor: pointer;
+}
+table.access-grid .session-title {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+table.access-grid .who-line .sensitive {
+  color: var(--denied-fg);
+}
+.actions.evidence {
+  align-items: center;
+  border-top: var(--bw-hairline) solid var(--border-hairline);
+  padding-top: var(--space-4);
+}
+.actions.evidence .hint {
+  flex: 1 1 320px;
+}
+@media (max-width: 760px) {
+  ul.exceptions li {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* -- the profile page, layered (troupe #1568): tiles, folds, the sheet, the legend ------- */
+
+/* The answer tiles: a grid of hairlined cells, three to a row at the page's width. */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  border: var(--bw-hairline) solid var(--border-hairline);
+  margin-bottom: var(--space-4);
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border-right: var(--bw-hairline) solid var(--border-hairline);
+  border-bottom: var(--bw-hairline) solid var(--border-hairline);
+  background: var(--bg-panel);
+}
+.tile.waiting {
+  border-left: var(--bw-marker) solid var(--waiting-bd);
+}
+.tile.denied {
+  border-left: var(--bw-marker) solid var(--denied-bd);
+}
+.tile .label {
+  font: var(--t-micro);
+  letter-spacing: var(--tracking-micro);
+  text-transform: uppercase;
+  color: var(--text-label);
+}
+.tile .answer {
+  font: var(--t-ui);
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.tile .context {
+  font: var(--t-ui-small);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.tile .foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin-top: auto;
+  padding-top: var(--space-2);
+}
+.tile .foot .more {
+  font: var(--t-ui-small);
+}
+
+/* A fold: its summary a plain button with a glyph; what it holds indented under it. */
+.fold {
+  margin: var(--space-3) 0;
+}
+.fold-summary {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: var(--t-ui-small);
+  color: var(--text-secondary);
+  cursor: pointer;
+  text-align: left;
+}
+.fold-summary:hover {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+.fold-summary .glyph {
+  display: inline-block;
+  width: 1em;
+  color: var(--text-label);
+}
+.fold-body {
+  margin-top: var(--space-3);
+  padding-left: var(--space-4);
+  border-left: var(--bw-hairline) solid var(--border-hairline);
+}
+
+/* The sheet: a panel at the right edge over a dimmed page, as wide as a reading measure. */
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: var(--scrim);
+}
+.sheet {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(640px, 100%);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-panel);
+  border-left: var(--bw-hairline) solid var(--border-strong);
+  box-shadow: var(--sh-overlay);
+}
+.sheet > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-bottom: var(--bw-hairline) solid var(--border-hairline);
+}
+.sheet > header h2 {
+  font: var(--t-subheading);
+  overflow-wrap: anywhere;
+}
+.sheet-body {
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: var(--space-4) var(--space-5);
+}
+.sheet-body pre {
+  margin: 0;
+  font: var(--t-code);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The problems before the tiles: a count in the waiting colour, each with its way out. */
+.banner.problems {
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: var(--bw-hairline) solid var(--waiting-bd);
+  border-left-width: var(--bw-marker);
+  background: var(--waiting-bg);
+}
+.banner.problems ul {
+  margin: var(--space-2) 0 0;
+}
+.banner.problems li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-1) 0;
+  font: var(--t-ui-small);
+}
+
+/* The legend, once, under the tabs; the tabs' counts in the tab's own colour. */
+.legend {
+  margin: 0 0 var(--space-4);
+}
+.legend .provenance {
+  text-align: left;
+}
+.tabs a .count {
+  font-weight: 400;
+}
+
+/* The page's head under the shell's own: the object sentence, then the state line with the
+   gitops chip and the actions on it, then the chain strip. */
+.profile-head .lead {
+  margin-bottom: var(--space-3);
+}
+.profile-head .team-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.profile-head .team-meta .status.chip.dormant {
+  border-color: var(--dormant-bd);
+  background: var(--dormant-bg);
+}
+.profile-head .chain {
+  margin: var(--space-3) 0 0;
+}
+
+/* The head's actions sit at the end of the state line. */
+.profile-head .head-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+/* An agent as a card: its name and mode in the head, its lines under, its ways in at the foot. */
+.agent-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+}
+.agent-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border: var(--bw-hairline) solid var(--border-hairline);
+  background: var(--bg-panel);
+}
+.agent-card.muted {
+  color: var(--text-muted);
+}
+.agent-card > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.agent-card > header .name {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.agent-card p {
+  margin: 0;
+}
+.agent-card .actions {
+  margin-top: var(--space-2);
+}
+
+/* -- the overview (troupe #1570): what needs you grouped by cause, the fleet in one table -- */
+
+/* Four tiles in one row at a desktop's width, two on a narrower one. */
+.overview .tiles {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+/* A cause's label carries its count (`Memory proposals · 2`), so the column is wider than a state word's. */
+.overview ul.attention li {
+  grid-template-columns: 200px minmax(0, 1fr) auto;
+}
+/* The causes, with Ask the plane as a panel beside them where the plane's model may be asked. */
+.attention-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+  margin-bottom: var(--space-5);
+}
+.attention-row.with-ask {
+  grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
+}
+.attention-row .card.ask {
+  margin-bottom: 0;
+}
+ul.attention li .what {
+  min-width: 0;
+}
+ul.attention li .what .fold {
+  margin: var(--space-1) 0 0;
+}
+ul.attention li .what .fold-body ul.plain li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 2px 0;
+  font: var(--t-ui-small);
+}
+/* What changed: the newest audit rows that matter, each with where to look. */
+ul.changes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: var(--bw-hairline) solid var(--border-hairline);
+}
+ul.changes li {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: var(--bw-hairline) solid var(--border-hairline);
+  font: var(--t-ui-small);
+}
+ul.changes li > :first-child {
+  white-space: nowrap;
+}
+ul.changes li:last-child {
+  border-bottom: 0;
+}
+.changes-foot {
+  margin: var(--space-2) 0 var(--space-5);
+}
+.overview .fold {
+  margin: var(--space-3) 0 var(--space-4);
+}
+@media (max-width: 1120px) {
+  .overview .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .attention-row.with-ask {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  ul.changes li {
+    grid-template-columns: 1fr;
+    gap: var(--space-1);
+  }
+}
+
+/* -- the toolkit page (troupe #1569): the state line, the cards, the chips, the history --- */
+
+/* Under the sentence: who follows the channel and how far its pods have the version. */
+.toolkit-page .toolkit-state {
+  margin-top: calc(-1 * var(--space-3));
+}
+.toolkit-page .team-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* The agents and the servers as cards, two to a row at the page's width, hairlined and flush. */
+.toolkit-page .cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+}
+.toolkit-page .cards .card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  text-align: left;
+  font: var(--t-body);
+  color: var(--text-body);
+}
+/* An agent's card is a button: it opens the sheet. The chosen one carries the marker. */
+.toolkit-page button.card {
+  min-height: 0;
+  cursor: pointer;
+}
+.toolkit-page button.card:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+.toolkit-page .card.selected {
+  border-color: var(--accent);
+  box-shadow: inset var(--bw-marker) 0 0 var(--accent);
+}
+.toolkit-page .card .head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+.toolkit-page .card .head b {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: var(--t-name);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.toolkit-page .card .meta {
+  flex: 0 1 auto;
+  max-width: 55%;
+  font: var(--t-micro);
+  letter-spacing: var(--tracking-micro);
+  text-transform: uppercase;
+  color: var(--text-label);
+  text-align: right;
+}
+.toolkit-page .card .desc {
+  font: var(--t-ui-small);
+  overflow-wrap: anywhere;
+}
+.toolkit-page .card .hint,
+.toolkit-page .card .offers {
+  margin: 0;
+}
+
+/* A server's tools: one chip each, in the tool's own case, in the running colour. */
+.toolkit-page .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.toolkit-page .chip.tool {
+  font: var(--t-code-small);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--running-fg);
+  background: var(--running-bg);
+  border-color: var(--running-bd);
+}
+
+/* The history's rows: a version's changes as lines in its cell. */
+.toolkit-page .versions td.changed {
+  max-width: 36em;
+}
+.toolkit-page ul.changes li {
+  padding: var(--space-half) 0;
+  border: 0;
+  font: var(--t-ui-small);
+  overflow-wrap: anywhere;
+}
+
+/* The sheet's way into the repository, drawn as its neighbour button is. */
+.toolkit-page .actions a.button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 var(--space-4);
+  border: var(--bw-hairline) solid var(--border-strong);
+  color: var(--text-body);
+  text-decoration: none;
+}
+.toolkit-page .actions a.button:hover {
+  background: var(--bg-hover);
+}
+.toolkit-page .sheet-body .fields {
+  margin-bottom: var(--space-4);
 }

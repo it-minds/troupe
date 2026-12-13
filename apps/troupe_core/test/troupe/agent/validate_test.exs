@@ -41,6 +41,17 @@ defmodule Troupe.Agent.ValidateTest do
              Enum.map(Troupe.Tools.builtins(), &elem(&1, 0))
   end
 
+  # The plane says what a session's tools do about a call with no harness to ask, so the
+  # protocol carries each built-in's default; this holds that table to the modules' own.
+  test "the protocol's default permission for each of the harness's tools is the module's" do
+    for {name, _mode} <- Troupe.Tools.builtins() do
+      {:ok, module} = Troupe.Tools.fetch(name)
+      assert AgentCheck.default_permission(name) == Troupe.Tool.default_permission(module), name
+    end
+
+    assert AgentCheck.default_permission("no_such_tool") == nil
+  end
+
   # A tool a host installs only where it can (`publish_artifact` where artifacts are
   # reachable, `propose_rerun` where a proposal is made) is no built-in, so the list above
   # leaves it out; the protocol's scoped list must name it, or a right bundle is flagged.

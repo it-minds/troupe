@@ -176,7 +176,7 @@ defmodule Troupe.Client.OwnTriggers do
   @spec put_not_known() :: String.t()
   def put_not_known,
     do:
-      "this plane does not take a trigger of your own yet; a team administrator can make one, on the console's Configure → Triggers"
+      "this plane does not take a trigger of your own yet; a team administrator can make one, on the console's Set up → Triggers"
 
   @doc "What a document left empty in the editor makes."
   @spec left_empty(boolean()) :: String.t()
@@ -255,13 +255,13 @@ defmodule Troupe.Client.OwnTriggers do
   @spec run_not_known() :: String.t()
   def run_not_known,
     do:
-      "this plane does not run a trigger of yours by hand yet; a team administrator can, on the console's Configure → Triggers"
+      "this plane does not run a trigger of yours by hand yet; a team administrator can, on the console's Set up → Triggers"
 
   @doc "What a plane from before them says to `/triggers` and `/trigger`."
   @spec not_known() :: String.t()
   def not_known,
     do:
-      "this plane does not let you change your own triggers yet; a team administrator can, on the console's Configure → Triggers"
+      "this plane does not let you change your own triggers yet; a team administrator can, on the console's Set up → Triggers"
 
   @doc "Why a session on this computer has no triggers to list."
   @spec not_here() :: String.t()

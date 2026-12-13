@@ -353,7 +353,7 @@ defmodule Troupe.UI.TUI.Agents do
       {:refused,
        get_in(page.details, [name, "editable_reason"]) ||
          "#{name} is the profile's bundle's: an administrator changes it on the console's " <>
-           "Configure → Configuration bundles; ask one if you are not"}
+           "Set up → Toolkits; ask one if you are not"}
 
   defp not_bundle(_page, _row), do: :ok
 

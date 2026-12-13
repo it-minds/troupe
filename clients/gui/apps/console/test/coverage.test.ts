@@ -12,7 +12,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { NAV } from "../src/nav";
+import { NAV, TOP } from "../src/nav";
 
 const gui = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const repo = resolve(gui, "../..");
@@ -65,8 +65,17 @@ function placements(): Array<{ fn: string; area: string }> {
 /** The plane's copy of this console's map: its five groups and their areas, in order. */
 function planeAreas(): Array<{ group: string; areas: string[] }> {
   const text = readFileSync(join(plane, "console.ex"), "utf8");
-  return [...text.matchAll(/@(oversee|watch|configure|operate|govern)\s+~w\(([^)]*)\)a/g)].map((m) => ({ group: m[1]!, areas: m[2]!.trim().split(/\s+/) }));
+  return [...text.matchAll(/@(look_up|set_up|run|oversee|govern)\s+~w\(([^)]*)\)a/g)].map((m) => ({ group: m[1]!, areas: m[2]!.trim().split(/\s+/) }));
 }
+
+/** The plane's copy of the slot above the groups. */
+function planeTop(): string[] {
+  const text = readFileSync(join(plane, "console.ex"), "utf8");
+  return /@top\s+~w\(([^)]*)\)a/.exec(text)?.[1]?.trim().split(/\s+/) ?? [];
+}
+
+/** A group's label as the plane names its attribute: `Look up` is `look_up`. */
+const attribute = (label: string): string => label.toLowerCase().replace(/ /g, "_");
 
 describe("the console covers the plane's administrative surface", () => {
   it("reads the plane's table, the client and its own sources, so the checks below mean something", () => {
@@ -89,8 +98,10 @@ describe("the console covers the plane's administrative surface", () => {
 
   it("draws the same map the plane places its methods on", () => {
     const groups = planeAreas();
-    expect(groups.map((g) => g.group), "Admin.Console's groups could not be read").toEqual(["oversee", "watch", "configure", "operate", "govern"]);
-    expect(groups.map((g) => ({ group: g.group, areas: g.areas }))).toEqual(NAV.map((g) => ({ group: g.label.toLowerCase(), areas: g.areas.map((a) => a.id) })));
+    expect(groups.map((g) => g.group), "Admin.Console's groups could not be read").toEqual(["look_up", "set_up", "run", "oversee", "govern"]);
+    expect(groups.map((g) => ({ group: g.group, areas: g.areas }))).toEqual(NAV.map((g) => ({ group: attribute(g.label), areas: g.areas.map((a) => a.id) })));
+    // And the slot above them, in the same order.
+    expect(planeTop(), "Admin.Console's top slot could not be read, or differs from the console's").toEqual(TOP.map((a) => a.id));
   });
 
   it("keeps every placement the plane makes: called from a screen here", () => {

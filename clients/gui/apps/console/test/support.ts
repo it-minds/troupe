@@ -110,6 +110,18 @@ export function seesField(label: string, within: ParentNode = document): Promise
 }
 
 /** The link whose words begin with `label`. */
+/** The button that opens a fold whose summary begins with `summary`, its glyph left out. */
+export function fold(summary: string, within: ParentNode = document): HTMLButtonElement | null {
+  return [...within.querySelectorAll<HTMLButtonElement>("button.fold-summary")].find((b) => (b.textContent ?? "").replace(/^[\s▸▾]+/, "").startsWith(summary)) ?? null;
+}
+
+/** Wait for the fold whose summary begins with `summary`, and open it. */
+export async function opens(summary: string, within: ParentNode = document): Promise<HTMLButtonElement> {
+  const b = await waitFor(() => fold(summary, within), `the fold "${summary}"`);
+  if (b.getAttribute("aria-expanded") !== "true") b.click();
+  return b;
+}
+
 export function link(label: string, within: ParentNode = document): HTMLAnchorElement | null {
   return [...within.querySelectorAll("a")].find((a) => (a.textContent ?? "").trim().startsWith(label)) ?? null;
 }
