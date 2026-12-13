@@ -8,6 +8,164 @@ import type { ReleaseNotes } from "./releaseNotes.js";
 
 export const RELEASES: readonly ReleaseNotes[] = [
   {
+    "version": "0.63.0-beta",
+    "date": "2026-12-12",
+    "title": "Sessions first: what each can reach and why, in a console laid out by task",
+    "summary": "The administrator's console is rebuilt around one question: can this session use that tool, and why. The plane now answers it. Every turn of a session on a pod names the toolkit it ran with, every MCP tool call a session makes is a row in the audit, and two new reads compose a session's access from what the plane handed its pod, layer by layer, for one session or for many against one server. The console draws those answers: a session opens in a sheet beside its list, a Check access page answers for a team on one screen and exports the evidence, the profile and toolkit pages answer first and explain on request, and the menu is ordered by the administrator's task. The console says toolkit where the protocol says configuration bundle.",
+    "entries": [
+      {
+        "tag": "new",
+        "headline": "Ask what one session can reach, and why",
+        "detail": "`admin.session.access` names every tool a session could use, the harness's own and each server's, with a verdict and the seven layers that decided it: the toolkit and its tool list, the pod's reach, whose identity the server sees, the agent's permission, the profile's rules, and whether the session is sensitive. It reads the toolkit the last turn ran with, or what the session would load now, and says which. Nothing of what a session said is read.",
+        "refs": [
+          1563
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "And which sessions could call a server's tools",
+        "detail": "`admin.access.check` is the matrix of many sessions against one server, exceptions first: sessions behind the current toolkit, sensitive ones, and those whose answer differs from the profile's.",
+        "refs": [
+          1563
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "A session's MCP tool calls are in the audit",
+        "detail": "Every MCP tool call a pod session makes is a row on the session in its owner's name: the server, the tool, whether the harness allowed it, asked first and the answer, or refused it, the agent and when; never the arguments or the result. A pod reports a turn's calls in one message, at most 500 of them, and says when it left some out. A sensitive session's are recorded the same way.",
+        "refs": [
+          1564
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "A session opens in a sheet beside its list",
+        "detail": "The chain it runs on (agent, profile, the toolkit its last turn loaded, pod, host), its summary, what it can call and why as the plane judges it layer by layer, what the audit holds of it, and what the plane says it spent. What it can call is exported as the plane's answer verbatim and as a printable page. Session rows are one line each; Erase moved into the sheet's menu and confirms in a modal.",
+        "refs": [
+          1566
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "A Check access page",
+        "detail": "Above the menu's groups, for platform and team administrators: pick sessions (everyone's, a team's, a profile's, a person's or a pasted list), their state and whether to read each session's last turn or now, then a server, and the plane answers in one sentence, the exceptions first, then a sessions-by-tools grid with a verdict a tool, a row opening the session's sheet; a session answered as of now where its last turn was asked is marked with the reason. Export the answer as JSON or the grid as CSV with each row's toolkit version and hash, or copy a link that carries the question.",
+        "refs": [
+          1567
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "An agent's sheet on the toolkit page",
+        "detail": "A card opens the agent's model, cap on calls, subagents, tool permissions, prompt, who may run it and the sessions running as it; the profile page's agent and copy links land there, and the builder opens from the sheet.",
+        "refs": [
+          1569
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "List its tools",
+        "detail": "On a toolkit's MCP server card, a platform administrator has a pod of a following profile list what the server offers beyond the toolkit's tool list, recorded in the audit as a test call is.",
+        "refs": [
+          1569
+        ]
+      },
+      {
+        "tag": "improved",
+        "headline": "A session says which toolkit version its last turn ran with",
+        "detail": "Each turn of a session on a pod names the configuration bundle it runs with, and the session list carries the version, its hash, when the turn began, and whether that is the channel's current one.",
+        "refs": [
+          1562
+        ]
+      },
+      {
+        "tag": "improved",
+        "headline": "A profile's page answers first and explains on request",
+        "detail": "It opens on the chain the profile runs on (who may use it, its toolkit at which version, its pods and whether they are on it, its sessions) and six tiles for the first questions, its problems above them with where each is fixed; six tabs keep what was set, what the plane derived, what is live and what a session is given apart, and every value says where it came from: set here, the toolkit, a default, or live. Nothing the old page said is gone.",
+        "refs": [
+          1568
+        ]
+      },
+      {
+        "tag": "improved",
+        "headline": "A toolkit's page shows what the channel holds now",
+        "detail": "Who follows it and how many pods are on the current version, then its agents, MCP servers and skills as cards and a table, with each server's tools as chips, a missing skill description marked as a problem, and the version history folded below with what each version changed.",
+        "refs": [
+          1569
+        ]
+      },
+      {
+        "tag": "improved",
+        "headline": "The console's menu is ordered by what you came to do",
+        "detail": "Look up (Sessions, Teams, Identity), Set up (Profiles, Toolkits, Integrations, Triggers), Run (Pods, Provisioners and hosts, Budgets, Connections), Oversee (Artifacts, Memory, Runs and review, Feedback) and Govern (Sign-in, Policy and settings, Client versions, Organisation, News, Audit), with Check access and the Overview above them and a search box that narrows the menu to the pages whose name or description has the words typed. Every entry fits a 900-pixel-high window; every page keeps its address.",
+        "refs": [
+          1570
+        ]
+      },
+      {
+        "tag": "improved",
+        "headline": "The overview groups what needs attention by cause",
+        "detail": "One row per cause, worst first: a cause with one thing says it and links where it is fixed; one with several says the sum, folds the things under it and links once to the page that fixes them all. Under that, the fleet in one table (each profile's toolkit channel and version and whether its pods have it, its pods, its sessions, the teams granted it) and the newest changes from the audit, each linking to the page that reads it.",
+        "refs": [
+          1570
+        ]
+      },
+      {
+        "tag": "changed",
+        "headline": "The console says Toolkit where it said Configuration bundle",
+        "detail": "The menu's Configure → Toolkits, a channel's pages, the profile page and the pods' tables name the versioned agents, skills and MCP servers a profile's pods load a toolkit; the `ConfigBundle` resource, the `admin.bundle.*` methods and the audit's `bundle.*` actions keep their names.",
+        "refs": [
+          1565
+        ]
+      },
+      {
+        "tag": "changed",
+        "headline": "Sentences that send you to the console name its new groups",
+        "detail": "`Look up → Sessions` and `Set up → Toolkits` where the harness, the TUI and the desktop said `Watch → Sessions` and `Configure → Configuration bundles`.",
+        "refs": [
+          1570
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A pod a scale-down removed no longer counts in the overview's pod totals",
+        "detail": "",
+        "refs": [
+          1570
+        ]
+      },
+      {
+        "tag": "security",
+        "headline": "Decimal 3.2.1 and HPAX 1.1.1",
+        "detail": "Both locks are raised past the advisories on Decimal 3.2.0 and HPAX 1.1.0.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "One migration",
+        "detail": "`sessions` gains three nullable columns for the last turn's toolkit version, hash and time; a plane rolled back to before it runs as it did.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "No CRD change",
+        "detail": "",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "New protocol methods and one message",
+        "detail": "`admin.session.access` and `admin.access.check`; a plane before this release answers `method_not_found`, and the console shows the pages only where the plane serves them. A pod sends `session.mcp_calls` once a turn; an older plane ignores it. Two new audit actions, `session.mcp_call` and `session.mcp_calls_dropped`.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "No new setting, no new grant",
+        "detail": "",
+        "refs": []
+      }
+    ]
+  },
+  {
     "version": "0.62.0-beta",
     "date": "2026-12-10",
     "title": "Field bugs closed, trigger runs are temporary, and people send feedback",
