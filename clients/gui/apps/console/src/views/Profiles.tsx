@@ -345,7 +345,7 @@ function problemsOf(f: Facts): Problem[] {
   const bundle = detail.bundle;
   if (bundle && bundle["adopted?"] === false && typeof bundle.published === "number") {
     const stale = Array.isArray(bundle.stale) ? bundle.stale.length : 0;
-    out.push({ text: `${count(stale, "pod is", "pods are")} not on v${bundle.published} yet.`, href: tabHref(name, "runtime"), fix: "See the pods" });
+    out.push({ text: `${count(stale, "pod is", "pods are")} not on v${bundle.published} yet: sessions landing there are offered an older tool list until ${stale === 1 ? "it loads" : "they load"} the version the plane sent.`, href: tabHref(name, "runtime"), fix: "See the pods" });
   }
   const verdict = detail.policy;
   if (verdict && !verdict["allowed?"]) {
@@ -1037,6 +1037,9 @@ function RuntimeTab({ f, view, retry }: { f: Facts; view: Load<ProfileView>; ret
   const written = leaves(spec).filter(([path]) => under(path, PLANE_WRITTEN));
   const verdict = detail.policy;
   const missing = (p["missing_guarantees"] ?? []) as string[];
+  // The pods not on the toolkit's current version, by name: each is told that version by
+  // the plane and offers sessions an older tool list until it has loaded it.
+  const behind = new Set((Array.isArray(detail.bundle?.stale) ? detail.bundle.stale : []).map((s) => String((s as { pod?: unknown }).pod ?? "")));
   const bundle = detail.bundle;
   const room = (said: ReactNode): ReactNode => (notKept.has("room") ? NOT_KEPT : tagged(said, "live"));
   return (
@@ -1189,6 +1192,7 @@ function RuntimeTab({ f, view, retry }: { f: Facts; view: Load<ProfileView>; ret
                   <td className="mono">{show(pod.version)}</td>
                   <td className="mono" title="The hash of the toolkit the pod loaded">
                     {show(pod.bundle_hash)}
+                    {behind.has(pod.pod) && <span className="hint"> · behind v{show(detail.bundle?.published)}: offers sessions an older tool list until it loads the version the plane sent</span>}
                   </td>
                 </tr>
               ))}
