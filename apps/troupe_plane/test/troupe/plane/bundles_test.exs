@@ -74,6 +74,55 @@ defmodule Troupe.Plane.BundlesTest do
       refute_receive {:pushed, ^ux, "config.updated", _}, 500
     end
 
+    # The pod was scaled down when v1 was published, or restarted on the version its volume
+    # held, so it never heard the push. What it says it runs at enrolment is compared with
+    # the channel's current version, and it is told the one it missed.
+    test "a pod that enrols behind its channel's current version is told it", context do
+      assert {:ok, bundle} = Bundles.publish("stable", %{"agents" => ["build"]}, announce: false)
+
+      behind = fake_pod(context.port, "dev-token", "troupe-w-dev-0", bundle_hash: "sha256:the-old-one")
+      assert_receive {:pushed, ^behind, "config.updated", params}, 5_000
+      assert params["bundle_hash"] == bundle.hash
+      assert params["version"] == bundle.version
+      assert params["channel"] == "stable"
+
+      # A pod with nothing on its volume is behind too; one that enrols on the current
+      # version is left alone, and so is one whose channel has nothing published.
+      empty = fake_pod(context.port, "dev-token", "troupe-w-dev-1")
+      assert_receive {:pushed, ^empty, "config.updated", %{"version" => 1}}, 5_000
+
+      current = fake_pod(context.port, "dev-token", "troupe-w-dev-2", bundle_hash: bundle.hash)
+      ux = fake_pod(context.port, "ux-token", "troupe-w-ux-0", bundle_hash: "sha256:whatever")
+      refute_receive {:pushed, ^current, "config.updated", _}, 500
+      refute_receive {:pushed, ^ux, "config.updated", _}, 200
+    end
+
+    test "a heartbeat behind the current version is told it, once a minute", context do
+      was = Application.get_env(:troupe_plane, :retell_bundle_ms)
+      on_exit(fn -> restore_env(:retell_bundle_ms, was) end)
+      Application.put_env(:troupe_plane, :retell_bundle_ms, 400)
+
+      assert {:ok, v1} = Bundles.publish("stable", %{"agents" => ["build"]}, announce: false)
+      pod = fake_pod(context.port, "dev-token", "troupe-w-dev-0", bundle_hash: v1.hash)
+      refute_receive {:pushed, ^pod, "config.updated", _}, 200
+
+      # Published while the pod's connection was down, so no broadcast reached it.
+      assert {:ok, v2} = Bundles.publish("stable", %{"agents" => ["build", "plan"]}, announce: false)
+      heartbeat(pod, v1.hash)
+      assert_receive {:pushed, ^pod, "config.updated", %{"version" => 2} = params}, 5_000
+      assert params["bundle_hash"] == v2.hash
+
+      # Still behind at the next heartbeat: not told again until it has had a minute to
+      # apply what it was told, then told again, and left alone once it reports v2.
+      heartbeat(pod, v1.hash)
+      refute_receive {:pushed, ^pod, "config.updated", _}, 200
+      Process.sleep(400)
+      heartbeat(pod, v1.hash)
+      assert_receive {:pushed, ^pod, "config.updated", %{"version" => 2}}, 5_000
+      heartbeat(pod, v2.hash)
+      refute_receive {:pushed, ^pod, "config.updated", _}, 500
+    end
+
     test "adoption names the pods that have not caught up" do
       assert {:ok, bundle} = Bundles.publish("stable", %{"agents" => ["build"]}, announce: false)
 
@@ -973,22 +1022,27 @@ defmodule Troupe.Plane.BundlesTest do
     })
   end
 
-  defp fake_pod(port, token, pod_name) do
+  # A pod that enrols as `pod_name`, claiming the bundle hash in `opts` if any, and forwards
+  # every push as `{:pushed, pod_name, method, params}`.
+  defp fake_pod(port, token, pod_name, opts \\ []) do
     test = self()
     {:ok, socket} = :gen_tcp.connect(~c"127.0.0.1", port, [:binary, active: false, packet: :raw])
 
+    claims = %{
+      "token" => FakePod.token(token),
+      "pod_name" => pod_name,
+      "capacity" => 4,
+      "disk_total_bytes" => 1_000_000
+    }
+
+    claims =
+      case Keyword.get(opts, :bundle_hash) do
+        nil -> claims
+        hash -> Map.put(claims, "bundle_hash", hash)
+      end
+
     request =
-      Jason.encode!(%{
-        "jsonrpc" => "2.0",
-        "id" => 0,
-        "method" => "enrol",
-        "params" => %{
-          "token" => FakePod.token(token),
-          "pod_name" => pod_name,
-          "capacity" => 4,
-          "disk_total_bytes" => 1_000_000
-        }
-      })
+      Jason.encode!(%{"jsonrpc" => "2.0", "id" => 0, "method" => "enrol", "params" => claims})
 
     :ok = :gen_tcp.send(socket, [request, ?\n])
     {:ok, _line} = :gen_tcp.recv(socket, 0, 5_000)
@@ -998,8 +1052,22 @@ defmodule Troupe.Plane.BundlesTest do
     send(pid, :ready)
     ExUnit.Callbacks.on_exit(fn -> :gen_tcp.close(socket) end)
 
+    # So the test can speak as the pod afterwards (`heartbeat/2`): a socket is written to
+    # from any process, and the one that reads it is the serving process above.
+    Process.put({:pod_socket, pod_name}, socket)
     pod_name
   end
+
+  # A heartbeat as the pod's link sends one: a notification claiming the hash it runs.
+  defp heartbeat(pod_name, bundle_hash) do
+    socket = Process.get({:pod_socket, pod_name})
+    params = %{"capacity" => 4, "active_sessions" => 0, "bundle_hash" => bundle_hash}
+    notification = %{"jsonrpc" => "2.0", "method" => "heartbeat", "params" => params}
+    :ok = :gen_tcp.send(socket, [Jason.encode!(notification), ?\n])
+  end
+
+  defp restore_env(key, nil), do: Application.delete_env(:troupe_plane, key)
+  defp restore_env(key, value), do: Application.put_env(:troupe_plane, key, value)
 
   defp serve(socket, test, pod_name) do
     receive do

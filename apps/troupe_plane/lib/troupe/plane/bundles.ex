@@ -450,8 +450,9 @@ defmodule Troupe.Plane.Bundles do
   Tell every pod on this channel that there is a new version.
 
   A notification rather than a request: a pod that is busy, restarting or briefly
-  unreachable picks the change up on its next heartbeat comparison, and a publish that
-  blocked on the slowest pod in the fleet would make publishing a risk.
+  unreachable is told again by its own connection, at enrolment and at the heartbeat
+  that reports it behind (`owed/2`), and a publish that blocked on the slowest pod in
+  the fleet would make publishing a risk.
 
   The push names the version and its hash; the pod fetches the document over
   `bundle.fetch` and verifies it against the hash before applying it. `mcp_servers`
@@ -461,16 +462,43 @@ defmodule Troupe.Plane.Bundles do
   """
   @spec announce(Bundle.t()) :: :ok
   def announce(%Bundle{} = bundle) do
-    params = %{
+    params = announcement(bundle)
+
+    bundle.channel
+    |> profiles_on()
+    |> Enum.each(&Router.broadcast(&1, "config.updated", params))
+  end
+
+  @doc "What `config.updated` carries for a version: the one shape, whoever sends it."
+  @spec announcement(Bundle.t()) :: map()
+  def announcement(%Bundle{} = bundle) do
+    %{
       "channel" => bundle.channel,
       "version" => bundle.version,
       "bundle_hash" => bundle.hash,
       "mcp_servers" => Map.get(bundle.content, "mcp_servers", [])
     }
+  end
 
-    bundle.channel
-    |> profiles_on()
-    |> Enum.each(&Router.broadcast(&1, "config.updated", params))
+  @doc """
+  The version a pod on `channel` that reports `hash` is owed, or `nil` when it is current.
+
+  A pod runs the MCP servers and tool lists of the version it last made current, pod-wide,
+  and only an announcement moves them. One that was not connected at the publish never
+  heard it, and one that restarted serves whatever its volume's index named; both report
+  a hash that is not the channel's current one, and the plane, which alone knows the
+  current version, owes them the announcement they missed. A pod on a version the channel
+  has since retired is owed the current one for the same reason: nothing new starts on
+  what it serves. A channel with nothing published, or no channel, owes nothing.
+  """
+  @spec owed(String.t() | nil, String.t() | nil) :: Bundle.t() | nil
+  def owed(nil, _hash), do: nil
+
+  def owed(channel, hash) do
+    case current(channel) do
+      %Bundle{hash: ^hash} -> nil
+      bundle -> bundle
+    end
   end
 
   @doc "Profiles following a channel, from the fleet's own record of what each one runs."

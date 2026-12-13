@@ -96,12 +96,17 @@ defmodule Troupe.Plane.Control.Connection do
   # How often a plaintext connection refused from one address is said in the log.
   @refusal_said_every_ms 60_000
 
+  # How long a pod told of its channel's current version is left to apply it before its
+  # heartbeat, still behind, has it told again.
+  @retell_bundle_ms 60_000
+
   @enforce_keys [:socket]
   defstruct [
     :socket,
     :identity,
     :worker,
     :tls_dir,
+    :told_bundle,
     require_tls: false,
     transport: :gen_tcp,
     mode: :unknown,
@@ -388,7 +393,8 @@ defmodule Troupe.Plane.Control.Connection do
 
         reconcile_index(worker)
 
-        {:ok, state}
+        # And the bundle it should be running, where the one it enrolled with is not it.
+        {:ok, tell_current_bundle(state)}
 
       {:error, reason} ->
         write(state, {:error, id, error_for(reason)})
@@ -458,7 +464,7 @@ defmodule Troupe.Plane.Control.Connection do
     }
 
     case Fleet.heartbeat(state.worker, attrs) do
-      {:ok, worker} -> {:ok, %{"ok" => true}, %{state | worker: worker}}
+      {:ok, worker} -> {:ok, %{"ok" => true}, tell_current_bundle(%{state | worker: worker})}
       {:error, reason} -> {:error, Error.new(:internal_error, %{reason: inspect(reason)}), state}
     end
   end
@@ -1320,6 +1326,34 @@ defmodule Troupe.Plane.Control.Connection do
     end
   end
 
+  # A pod that was not connected when its channel published never heard `config.updated`,
+  # and one that restarted serves the version its volume's index names: until it is told,
+  # its sessions are offered an older bundle's MCP servers and tool lists while their
+  # `agent_started` names the version they were pinned to. So the hash a pod reports, at
+  # enrolment and in every heartbeat, is compared with its channel's current version, and a
+  # pod behind is sent the announcement it missed, the same push a publish sends. Once a
+  # minute per version while it stays behind: a pod that cannot fetch the document, or
+  # refuses it, says so in its own log, and is not asked again every five seconds.
+  defp tell_current_bundle(%{worker: worker} = state) do
+    case Bundles.owed(channel_of(worker), worker.bundle_hash) do
+      nil ->
+        state
+
+      %Bundle{} = bundle ->
+        if told_recently?(state.told_bundle, bundle.hash) do
+          state
+        else
+          write(state, {:notification, "config.updated", Bundles.announcement(bundle)})
+          %{state | told_bundle: {bundle.hash, System.monotonic_time(:millisecond)}}
+        end
+    end
+  end
+
+  defp told_recently?({hash, at}, hash),
+    do: System.monotonic_time(:millisecond) - at < retell_bundle_ms()
+
+  defp told_recently?(_told, _hash), do: false
+
   # Every rung, not only the team's. A release that gave back the team's slice and left
   # the person's held would make somebody's own cap drift upward with every session they
   # ever put to sleep, and nothing would say so until they could not start one.
@@ -1490,6 +1524,9 @@ defmodule Troupe.Plane.Control.Connection do
 
   defp index_every_ms, do: Application.get_env(:troupe_plane, :index_every_ms, @index_every_ms)
   defp index_grace_ms, do: Application.get_env(:troupe_plane, :index_grace_ms, @index_grace_ms)
+
+  defp retell_bundle_ms,
+    do: Application.get_env(:troupe_plane, :retell_bundle_ms, @retell_bundle_ms)
 
   defp orphans(worker, held, placed_before) do
     on_pod = MapSet.new(held, &(is_map(&1) && &1["id"]))

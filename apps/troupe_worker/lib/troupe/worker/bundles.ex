@@ -15,7 +15,12 @@ defmodule Troupe.Worker.Bundles do
   the MCP servers inline for one release, and those are applied when the fetch fails,
   so a plane that is briefly unreachable costs the pod nothing it did not already lack.
   What the pod is running is reported back in every heartbeat as `bundle_hash`, which is
-  what turns the plane's adoption view from "always stale" into a fact.
+  what turns the plane's adoption view from "always stale" into a fact, and what the plane
+  compares with the channel's current version: a pod that reports an older one, because it
+  was not connected at the publish or restarted on what its volume held, is sent the
+  announcement it missed. A session pinned to a newer version than the current one makes
+  that version current as it is fetched, so no session is served an older version's
+  servers while the announcement is on its way.
 
   The index — which version of which channel lives in which directory — is kept in
   `bundles/index.json` beside the directories, so a restarted pod knows what it has
@@ -205,7 +210,7 @@ defmodule Troupe.Worker.Bundles do
 
   def handle_call({:ensure, pin}, _from, state) do
     case install(state, normalise(pin)) do
-      {:ok, entry, _parsed, state} -> {:reply, {:ok, entry.dir}, state}
+      {:ok, entry, parsed, state} -> {:reply, {:ok, entry.dir}, catch_up(state, entry, parsed)}
       {:error, reason, state} -> {:reply, {:error, reason}, state}
     end
   end
@@ -397,6 +402,39 @@ defmodule Troupe.Worker.Bundles do
     if state.current == entry.hash,
       do: state,
       else: %{state | current: entry.hash} |> persist() |> publish_current()
+  end
+
+  # A session pinned to a version of this pod's channel newer than the one it has made
+  # current was placed here before the pod heard of that version: it was not connected at
+  # the publish, or the plane's word at enrolment has not been applied yet. Left as it is,
+  # the session would be offered the older version's MCP servers and tool lists while its
+  # `agent_started` named the newer. The document is verified and on disk, so it becomes
+  # current as an announcement would have made it. An older pin does not: a session kept
+  # on an older version is what versions exist for.
+  defp catch_up(state, entry, parsed) do
+    if newer_than_current?(state, entry) do
+      Logger.info(
+        "troupe worker: bundle #{entry.hash} (#{entry.channel} v#{entry.version}) is newer " <>
+          "than the current one and was pinned by a session: made current"
+      )
+
+      state = make_current(state, entry)
+      hand_to_mcp(state, parsed)
+      state
+    else
+      state
+    end
+  end
+
+  defp newer_than_current?(state, entry) do
+    case state.current && Map.get(state.index, state.current) do
+      nil ->
+        is_integer(entry.version)
+
+      %{channel: channel, version: current} ->
+        entry.channel == channel and is_integer(entry.version) and is_integer(current) and
+          entry.version > current
+    end
   end
 
   # Only a bundle that is actually on disk is claimed. An index that names a current

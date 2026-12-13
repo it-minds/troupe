@@ -127,8 +127,10 @@ publish keeps. A profile created on a channel, or moved onto one, gets the
 channel's current servers with that write, not at its next publish. History is append-only;
 a rollback is a new version with the old content. Pods fetch the version over the control
 channel, verify the hash and materialise `bundles/<hash>/{agents, skills, bundle.json}`; one
-that missed the push catches up at its next heartbeat. `admin.bundle.get` shows per profile
-which pods are `current`, `ahead` or `stale`. `admin.bundle.validate`,
+that missed the push, because it was scaled down or restarted on the version its volume held,
+is sent it again when it enrols and at the heartbeat that reports it behind, once a minute
+until it has loaded it. Until then the sessions placed on it are offered the older version's
+tool list. `admin.bundle.get` shows per profile which pods are `current`, `ahead` or `stale`. `admin.bundle.validate`,
 `admin.bundle.preview` and `admin.mcp.check` run the checks without publishing.
 
 A publish moves **no running or sleeping session**: each keeps its pinned version until its
