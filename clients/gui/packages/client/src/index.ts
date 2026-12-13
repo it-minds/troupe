@@ -61,8 +61,8 @@ export {
   whoCanOpen,
 } from "./newSession.js";
 export type { AutoPick, MessageTokens, NewSessionWhere, ProfileRoom, ProfileRoomRow, TokenNames } from "./newSession.js";
-export { ALLOW_ALWAYS, RELAYED_ALLOW_SESSION, UPLOAD_ARTIFACT, UPLOAD_EXPECTED_HASH, SessionView, createLocalSession, turnCompleted, uploadConflict } from "./session.js";
-export type { ApprovalDecision, ArtifactAttached, FsConflict, FsUploaded, SessionViewHooks, TurnResult } from "./session.js";
+export { ALLOW_ALWAYS, RELAYED_ALLOW_SESSION, UPLOAD_ARTIFACT, UPLOAD_BYTES, UPLOAD_EXPECTED_HASH, SessionView, createLocalSession, turnCompleted, uploadConflict } from "./session.js";
+export type { ApprovalDecision, ArtifactAttached, FsConflict, FsUploaded, SessionViewHooks, TurnResult, UploadBody } from "./session.js";
 export { AuthSession, PlaneUnreachableError, memoryReachedMarks, memoryTokenStore, unregisteredRedirect, webTokenStore } from "./auth.js";
 export type { AuthSessionOptions, ReachedMarks, SignInProgress, TokenStore, UnreachableContext } from "./auth.js";
 export { beginRedirect, completeRedirect, hasRedirectAnswer, scrubRedirect, idpMetadata, pkcePair } from "./pkce.js";
@@ -358,7 +358,7 @@ export type {
   RemoteOffer,
   RemotePerson,
 } from "./fleet.js";
-export { ArtifactApi, accessChanges, accessWaiting, artifactAccessWords, audienceOf, audienceTeams, offeredTeams, publishAnswer, blockedKindWords, blockedWords, ownerWords, teamOwned, textBytes, visibilityWords } from "./artifacts.js";
+export { ArtifactApi, accessChanges, accessWaiting, artifactAccessWords, audienceOf, audienceTeams, offeredTeams, publishAnswer, base64Of, blockedKindWords, blockedWords, ownerWords, teamOwned, textBytes, visibilityWords } from "./artifacts.js";
 export type { ArtifactAccess, ArtifactAccessChange, ArtifactAccessPerson, ArtifactAccessTeam, ArtifactAccessWaiting, ArtifactReaders } from "./artifacts.js";
 export { besideRows, renderEntries, replacedBy, topicKey, writtenBy } from "./entries.js";
 export type { EntryDraft, EntryLevel, InEffect, MemoryEntry, MemoryInEffect } from "./entries.js";

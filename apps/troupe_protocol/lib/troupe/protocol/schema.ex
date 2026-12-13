@@ -1298,11 +1298,13 @@ defmodule Troupe.Protocol.Schema do
       # folder `path` names (`session:/` where none is). With `content`, `expected_hash` is
       # the file's hash as the client read it: a file that holds anything else is not
       # written over, and the answer is `conflict` with what it holds. `idempotency_key`
-      # sent again with the same upload answers what the first answered.
+      # sent again with the same upload answers what the first answered. `bytes` is the
+      # base64 of any file, in place of `content`, its text: one of the two.
       "fs.upload" => %{
         "session_id" => required(:string),
         "path" => optional(:string),
         "content" => optional(:string),
+        "bytes" => optional(:string),
         "expected_hash" => optional(:string),
         "idempotency_key" => optional(:string),
         "artifact" => optional(:string),

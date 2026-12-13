@@ -84,6 +84,27 @@ defmodule Troupe.Protocol.Words do
   def plural(_n, one, nil), do: one <> "s"
   def plural(_n, _one, many), do: many
 
+  @units ["KiB", "MiB", "GiB", "TiB"]
+
+  @doc """
+  A size in bytes as a person reads it: `0 bytes`, `1 byte`, `1023 bytes`, `1.5 KiB`,
+  `2 MiB`. Binary units, as the plane's limits are set and a disk is measured; one decimal
+  place, left out when it is `0`. The desktop app's `bytes` says the same.
+  """
+  @spec size(non_neg_integer()) :: String.t()
+  def size(n) when n < 1024, do: count(n, "byte")
+
+  def size(n) do
+    {scaled, unit} = scale(n / 1024, @units)
+    "#{tenths(round(scaled * 10))} #{unit}"
+  end
+
+  # Up a unit while the value, as it would be shown, still reads as 1024 or more.
+  defp scale(value, [_unit | more]) when more != [] and round(value * 10) / 10 >= 1024,
+    do: scale(value / 1024, more)
+
+  defp scale(value, [unit | _more]), do: {value, unit}
+
   @doc """
   Items joined as a sentence lists them: `""`, `a`, `a and b`, `a, b and c`.
   """

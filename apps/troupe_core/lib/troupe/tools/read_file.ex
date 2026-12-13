@@ -11,6 +11,7 @@ defmodule Troupe.Tools.ReadFile do
   @behaviour Troupe.Tool
 
   alias Troupe.{Config, Scratch, Tool, Workspace}
+  alias Troupe.Protocol.Words
   alias Troupe.Tools.{Output, Stale}
 
   @default_limit 2_000
@@ -49,9 +50,16 @@ defmodule Troupe.Tools.ReadFile do
          {:ok, contents} <- read(resolved) do
       # What the agent's next write of the file is held to, a range read as much as a whole.
       :ok = Stale.seen(ctx, resolved, contents)
-      offset = max(Tool.fetch_int(args, "offset", 1), 1)
-      limit = max(Tool.fetch_int(args, "limit", @default_limit), 1)
-      {:ok, render(contents, offset, limit, ctx.config)}
+
+      # A file that is not text has no lines to number, and its bytes drawn as characters are
+      # nothing the model can read: it is named with its size, and the shell works on it.
+      if String.valid?(contents) do
+        offset = max(Tool.fetch_int(args, "offset", 1), 1)
+        limit = max(Tool.fetch_int(args, "limit", @default_limit), 1)
+        {:ok, render(contents, offset, limit, ctx.config)}
+      else
+        {:ok, "#{path} is not text: #{Words.count(byte_size(contents), "byte")}; use the shell to work on it"}
+      end
     end
   end
 

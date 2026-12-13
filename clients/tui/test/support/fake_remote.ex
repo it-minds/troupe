@@ -869,6 +869,11 @@ defmodule Troupe.FakeRemote do
   defp refused?(:worker, "fs.upload", %{"artifact" => artifact}) when is_binary(artifact),
     do: false
 
+  # `bytes`, base64 of a file that is not text, in place of `content`: one of the two, as
+  # the dispatch takes them.
+  defp refused?(:worker, "fs.upload", %{"bytes" => bytes} = params) when is_binary(bytes),
+    do: not is_binary(params["path"]) or is_binary(params["content"])
+
   defp refused?(:worker, method, params) when is_map_key(@required, method),
     do: not (Enum.all?(@required[method], &is_binary(params[&1])) and edit?(method, params))
 
@@ -1628,7 +1633,15 @@ defmodule Troupe.FakeRemote do
       append(state, id, "fs_changed", %{"path" => params["path"]}, command_id: params["command_id"])
 
     push(state, id, notification(id, event))
-    {{:ok, %{"path" => params["path"], "bytes" => byte_size(params["content"])}}, state}
+
+    # The size answered is the file's: its text, or its base64 decoded.
+    size =
+      case params do
+        %{"bytes" => bytes} -> byte_size(Base.decode64!(bytes))
+        %{"content" => content} -> byte_size(content)
+      end
+
+    {{:ok, %{"path" => params["path"], "bytes" => size}}, state}
   end
 
   # A daemon taking a private session over from another device (root Decision 785): one

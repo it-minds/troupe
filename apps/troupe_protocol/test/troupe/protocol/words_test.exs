@@ -90,6 +90,19 @@ defmodule Troupe.Protocol.WordsTest do
     end
   end
 
+  describe "size/1" do
+    test "is in binary units, one decimal place, the nought left out, as the desktop app says it" do
+      assert Words.size(0) == "0 bytes"
+      assert Words.size(1) == "1 byte"
+      assert Words.size(1023) == "1023 bytes"
+      assert Words.size(1024) == "1 KiB"
+      assert Words.size(1536) == "1.5 KiB"
+      assert Words.size(1024 * 1024 - 1) == "1 MiB"
+      assert Words.size(3_355_443) == "3.2 MiB"
+      assert Words.size(3 * 1024 * 1024 * 1024) == "3 GiB"
+    end
+  end
+
   describe "and_list/1" do
     test "joins as a sentence lists" do
       assert Words.and_list([]) == ""

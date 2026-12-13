@@ -21,8 +21,10 @@ import {
   PlaneOwn,
   RELAYED_ALLOW_SESSION,
   UPLOAD_ARTIFACT,
+  UPLOAD_BYTES,
   archiveRefusal,
   markRefusal,
+  base64Of,
   bytes,
   configKey,
   errorText,
@@ -3276,8 +3278,10 @@ interface Attachment {
   kind: "file" | "folder" | "artifact";
   /** The name it lands under, `session:/<name>`, the folder's path, or the artifact's title. */
   name: string;
-  /** Its text, for a file. */
+  /** Its text, for a file that is text. */
   content?: string;
+  /** The base64 of its bytes, for a file that is not text (troupe #1594). */
+  bytes?: string;
   /** The artifact and its version, for an `artifact`. */
   artifact?: { id: string; version: number | undefined };
   /** What it is, in a few words: its size, or the artifact it came from. */
@@ -3291,20 +3295,32 @@ function tokens(n: number): string {
   return n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k` : String(n);
 }
 
+/** What a message carries around a file, the method, the path and the hash: kept clear of the server's limit. */
+const FRAME_BYTES = 4096;
+
 /**
- * A picked or dropped file as text: an upload carries text only, as the terminal client's
- * `/upload` does, and one larger than the server takes in a message is refused unread.
+ * A picked or dropped file: its text where it is UTF-8, else the base64 of its bytes, as the
+ * terminal client's `/upload` sends them, where the server takes `bytes` (troupe #1594); a
+ * server from before it has no spelling for them, and the file is refused. One larger than
+ * the server takes in a message is refused unread. Base64 is a third larger than the file, so
+ * a file that is not text fits in three quarters of the message's room, and the refusal says
+ * that, the file's limit, not the message's.
  */
-async function readAttachment(file: File, max: number | undefined): Promise<Attachment> {
-  // What a message carries around the file, kept clear of the server's limit.
-  if (max !== undefined && file.size > max - 4096) throw new Error(`${file.name} is larger than this session takes in one message (${bytes(max)})`);
-  let content: string;
+async function readAttachment(file: File, max: number | undefined, bytesTaken: boolean): Promise<Attachment> {
+  const room = max === undefined ? undefined : max - FRAME_BYTES;
+  if (room !== undefined && file.size > room) throw new Error(`${file.name} is larger than this session takes in one message (${bytes(max)})`);
+  const data = new Uint8Array(await file.arrayBuffer());
+  const id = `a${++attached}`;
+  const name = baseName(file.name);
   try {
-    content = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+    const content = new TextDecoder("utf-8", { fatal: true }).decode(data);
+    return { id, kind: "file", name, content, about: bytes(file.size) };
   } catch {
-    throw new Error(`${file.name} is not UTF-8 text; an upload carries text only`);
+    if (!bytesTaken) throw new Error(`${file.name} is not UTF-8 text; an upload carries text only`);
+    const limit = room === undefined ? undefined : Math.floor((room * 3) / 4);
+    if (limit !== undefined && data.length > limit) throw new Error(`${file.name} is larger than this session takes in one upload (${bytes(limit)} for a file that is not text)`);
+    return { id, kind: "file", name, bytes: base64Of(data), about: bytes(file.size) };
   }
-  return { id: `a${++attached}`, kind: "file", name: baseName(file.name), content, about: bytes(file.size) };
 }
 
 function baseName(path: string): string {
@@ -3510,7 +3526,7 @@ function Composer({
   const attach = useCallback(
     async (list: FileList | File[]): Promise<void> => {
       setError(null);
-      const read = await Promise.allSettled([...list].map((f) => readAttachment(f, view.view?.maxMessageBytes)));
+      const read = await Promise.allSettled([...list].map((f) => readAttachment(f, view.view?.maxMessageBytes, view.view?.capabilities[UPLOAD_BYTES] === true)));
       const ok = read.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
       const refused = read.flatMap((r) => (r.status === "rejected" ? [errorText(r.reason)] : []));
       if (ok.length > 0) setFiles((had) => [...had, ...ok]);
@@ -3587,7 +3603,13 @@ function Composer({
           continue;
         }
         const target = `session:/${f.name}`;
-        await v.fsUpload(target, f.content ?? "");
+        // A file that is not text goes as its bytes, and the line says its size.
+        if (f.bytes !== undefined) {
+          await v.fsUpload(target, { bytes: f.bytes });
+          lines.push(`uploaded ${f.name} (${f.about}) to ${target}`);
+          continue;
+        }
+        await v.fsUpload(target, { content: f.content ?? "" });
         lines.push(`uploaded ${f.name} to ${target}`);
       }
       const message = [words, lines.join("\n")].filter(Boolean).join("\n\n");
@@ -3735,7 +3757,7 @@ function Composer({
                   <span className="ico">↑</span>
                   <span>
                     <span className="t">Upload files</span>
-                    <span className="d">Text files, into the workspace with your message. Or drop them anywhere on the window</span>
+                    <span className="d">Files, into the workspace with your message. Or drop them anywhere on the window</span>
                   </span>
                 </button>
                 {/* Where the session's server fetches an artifact from the plane itself, a

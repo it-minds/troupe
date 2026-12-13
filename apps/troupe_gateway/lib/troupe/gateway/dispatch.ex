@@ -656,10 +656,15 @@ defmodule Troupe.Gateway.Dispatch do
   # holds, the compare and the write one step. An `idempotency_key` sent again with the same
   # upload answers what the first answered and writes nothing; a pod and a daemon keep a
   # session's keys an hour, in memory.
+  #
+  # The file travels as `content`, its text, or as `bytes`, the base64 of any file, one of
+  # the two: decoded once here, and the same binary goes to the same write, so the hash
+  # answered, `expected_hash` and the key's "same bytes" are all over what is written and
+  # never over its spelling on the wire. A pod runs this dispatch too.
   defp handle("fs.upload", params, context) do
     with {:ok, session_id} <- fetch(params, "session_id"),
          {:ok, path} <- fetch(params, "path"),
-         {:ok, content} <- fetch(params, "content"),
+         {:ok, content} <- upload_body(params),
          {:ok, expected} <- optional_string(params, "expected_hash"),
          {:ok, key} <- optional_string(params, "idempotency_key"),
          {:ok, workspace} <- workspace_of(session_id),
@@ -3137,6 +3142,30 @@ defmodule Troupe.Gateway.Dispatch do
       value when is_binary(value) and value != "" -> {:ok, value}
       _other -> {:error, Error.new(:invalid_params, %{field: key, reason: "#{key} must be a non-empty string"})}
     end
+  end
+
+  # What an upload writes: `content` as it is, or `bytes` decoded; both or neither name
+  # `bytes`, the field a client from before it never sends.
+  defp upload_body(%{"content" => content, "bytes" => bytes}) when is_binary(content) and is_binary(bytes) do
+    {:error,
+     Error.new(:invalid_params, %{field: "bytes", reason: "content and bytes together; an upload carries one of them"})}
+  end
+
+  defp upload_body(%{"bytes" => bytes}) when is_binary(bytes) and bytes != "" do
+    case Base.decode64(bytes, ignore: :whitespace) do
+      {:ok, decoded} -> {:ok, decoded}
+      :error -> {:error, Error.new(:invalid_params, %{field: "bytes", reason: "bytes is not base64"})}
+    end
+  end
+
+  defp upload_body(%{"content" => _} = params), do: fetch(params, "content")
+
+  defp upload_body(_params) do
+    {:error,
+     Error.new(:invalid_params, %{
+       field: "bytes",
+       reason: "an upload carries content, the file's text, or bytes, its base64; neither was sent"
+     })}
   end
 
   defp parse_topic(topic) do

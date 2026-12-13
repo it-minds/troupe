@@ -642,7 +642,9 @@ defmodule Troupe.Commands do
         availability: "tui",
         detail:
           "The file is read on this machine and written to session:/<name>, the directory " <>
-            "the session works in. On the platform that is the session's own, gone when it is " <>
+            "the session works in. Any file: text goes as text, anything else (a zip, a " <>
+            "picture) as its bytes, up to three quarters of what the session's server takes " <>
+            "in one message. On the platform that is the session's own, gone when it is " <>
             "erased, and a worker never sees this machine's disk. In a local session it is " <>
             "the checkout: git sees the file, other sessions there see it, and erasing the " <>
             "session leaves it.",

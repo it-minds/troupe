@@ -300,6 +300,18 @@ may push and when it stops are [the fix loop's rules](../admin/github-runs.md#th
 Each push and pull request link is in the transcript, and Backstage shows each
 repository's branch, last commit and pull request.
 
+## A file you hand a session
+
+`/upload <path>` in the terminal, or a file dropped on the desktop app's window or picked
+with the message box's **+**, puts the file into the session's workspace at
+`session:/<name>` before your message goes, and the message says where it landed. Any
+file goes: a text file as its text, anything else, a zip or a picture, as its bytes, and
+the line then says its size ("uploaded export.zip (3.2 MiB) to session:/export.zip"). A
+file that is not text is bounded by three quarters of what the session's server takes in
+one message, 12 MiB on the platform; the refusal says the limit. The agent's `read_file`
+names such a file with its size rather than reading it as lines; its shell unpacks or
+inspects it.
+
 ## A file you and the agent both change
 
 A file you put into a session, with `/upload` in the terminal or by adding it to a message

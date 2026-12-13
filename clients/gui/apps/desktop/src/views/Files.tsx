@@ -206,7 +206,7 @@ export function Files({
       const v = now.current.view;
       if (!v) throw new Error("The session is not attached.");
       try {
-        const w = await v.fsUpload(p, content);
+        const w = await v.fsUpload(p, { content });
         setRefused((r) => (r?.path === w.path ? null : r));
         return { saved: { path: w.path, hash: w.hash ?? "" } };
       } catch (e) {
@@ -261,7 +261,7 @@ export function Files({
   const keepMine = async (r: Refused): Promise<void> => {
     if (!view) return;
     try {
-      const w = await view.fsUpload(r.path, r.mine, { over: r.hash });
+      const w = await view.fsUpload(r.path, { content: r.mine }, { over: r.hash });
       bridge.current?.fileSettled(w.path, w.hash ?? "", r.mine, false);
       setRefused(null);
       setSaid(`Saved your version of ${w.path} over the session's change.`);

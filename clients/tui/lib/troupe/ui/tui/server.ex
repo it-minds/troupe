@@ -2231,7 +2231,10 @@ defmodule Troupe.UI.TUI.Server do
          :ok <- Client.upload_fits(sid, size),
          {:ok, content} <- File.read(local),
          :ok <- Client.fs_upload(sid, target, content) do
-      {:ok, "uploaded #{path} to #{target}"}
+      # A file that is not text went as its bytes, and the line says its size.
+      if String.valid?(content),
+        do: {:ok, "uploaded #{path} to #{target}"},
+        else: {:ok, "uploaded #{path} (#{Words.size(size)}) to #{target}"}
     else
       {:error, reason} when is_atom(reason) -> {:error, "#{path}: #{:file.format_error(reason)}"}
       {:error, reason} -> {:error, "#{path} not uploaded: #{to_message(reason)}"}
