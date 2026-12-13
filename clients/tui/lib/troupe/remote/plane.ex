@@ -40,6 +40,8 @@ defmodule Troupe.Remote.Plane do
           required(:principal) => map() | nil,
           required(:scopes) => [String.t()],
           required(:server_info) => map() | nil,
+          # Why the last handshake failed, held while the next is out; nil once one is
+          # served.
           required(:error) => term() | nil,
           # What the plane's `initialize` said about this version (Decision 868), where
           # it said anything: the policy, and `action`.
@@ -300,13 +302,17 @@ defmodule Troupe.Remote.Plane do
 
   # Over `POST` there is no session to initialise, and every call carries its own
   # token. The handshake is the plane's `initialize`, a call like any other: it proves
-  # the token, names the principal and says what the plane makes of this version
-  # (Decision 868). A plane from before that has none, and `me` is the handshake there
-  # (Decision 93).
+  # the token, names the principal and says what the plane makes of this version. A
+  # plane from before the version policy has none, and `me` is the handshake there.
+  #
+  # The last failure stands while the handshake is out, over either transport: a
+  # reconnect is tried every few seconds for as long as the plane refuses this version or
+  # cannot be reached, and its round trip is not a moment in which the plane is neither.
+  # Cleared when a handshake is served (`initialized/2`), replaced when one fails.
   defp do_connect(%{transport: :http} = state) do
     case Tokens.access_token(state.plane_url, name: state.tokens) do
       {:ok, _token} ->
-        state = %{state | status: :handshaking, error: nil}
+        state = %{state | status: :handshaking}
         post_request(state, {:internal, :initialize}, "initialize", handshake_params())
 
       {:error, reason} ->
@@ -317,7 +323,7 @@ defmodule Troupe.Remote.Plane do
   defp do_connect(state) do
     with {:ok, token} <- Tokens.access_token(state.plane_url, name: state.tokens),
          {:ok, socket} <- Socket.connect(state.url, [{"authorization", "Bearer " <> token}]) do
-      state = %{state | socket: socket, status: :handshaking, error: nil}
+      state = %{state | socket: socket, status: :handshaking}
 
       send_request(
         state,

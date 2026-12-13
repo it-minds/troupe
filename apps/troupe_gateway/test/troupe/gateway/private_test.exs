@@ -788,7 +788,10 @@ defmodule Troupe.Gateway.PrivateTest do
 
       assert {:ok, _identity} = Client.call(client, "identity.link", link)
 
-      assert eventually(fn -> acknowledgements(ctx.plane.state, id) != [] end)
+      # Applied once the plane has deleted the objects and recorded this device, not once
+      # it was asked to: the link's apply runs on, and the plane deletes within the call.
+      assert eventually(fn -> applied?(ctx.plane.state, id) end)
+      assert [_once] = acknowledgements(ctx.plane.state, id)
       assert Troupe.get_session(id) == nil
       assert {:ok, []} = ObjectStore.list_versions(store, "sessions/#{id}/")
 
@@ -1154,7 +1157,8 @@ defmodule Troupe.Gateway.PrivateTest do
       # The key manager is back, and the next link finishes it: this copy, and the objects.
       FakePlane.refuse_keys(ctx.plane.state, false)
       assert {:ok, _identity} = Client.call(client, "identity.link", link_params(ctx))
-      assert eventually(fn -> acknowledgements(ctx.plane.state, id) != [] end)
+      assert eventually(fn -> applied?(ctx.plane.state, id) end)
+      assert [_once] = acknowledgements(ctx.plane.state, id)
       assert FakePlane.row(ctx.plane.state, id)["state"] == "erased"
       assert {:ok, []} = ObjectStore.list_versions(store, "sessions/#{id}/")
       assert listed(client, id) == nil
@@ -1514,6 +1518,11 @@ defmodule Troupe.Gateway.PrivateTest do
     for {"session.erased", %{"session_id" => ^session_id} = params} <- FakePlane.calls(state),
         do: params
   end
+
+  # The erasure applied at the plane: a device recorded against the row, which the fake
+  # plane does once the session's objects are deleted, as the plane does. A `session.erased`
+  # in its calls is only the daemon asking, which is before.
+  defp applied?(state, session_id), do: FakePlane.row(state, session_id)["applied_by"] != []
 
   defp asked_for_erasures(state, asked \\ 0) do
     for {"session.erasures", params} <- Enum.drop(FakePlane.calls(state), asked), do: params

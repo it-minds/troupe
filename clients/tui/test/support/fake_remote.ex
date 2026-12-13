@@ -245,6 +245,18 @@ defmodule Troupe.FakeRemote do
   def fail_next(remote, method, code, message \\ "injected", opts \\ []),
     do: GenServer.call(remote, {:fail_next, method, code, message, opts})
 
+  @doc """
+  Holds every answer to `method` from now on, as a plane slow to answer would: the call is
+  recorded in `calls/1` and dispatched, and its answer waits until `release/1`. What a
+  client's status says while a call is out is read in between.
+  """
+  @spec stall(pid(), String.t()) :: :ok
+  def stall(remote, method), do: GenServer.call(remote, {:stall, method})
+
+  @doc "Lets every held answer go, and holds nothing more."
+  @spec release(pid()) :: :ok
+  def release(remote), do: GenServer.call(remote, :release)
+
   @doc "Tells subscribers of a session that their subscription is gone."
   @spec resync(pid(), String.t()) :: :ok
   def resync(remote, session_id), do: GenServer.call(remote, {:resync, session_id})
@@ -437,6 +449,9 @@ defmodule Troupe.FakeRemote do
       signing: nil,
       unsigned_refusals: false,
       release_url: nil,
+      # The methods `stall/2` holds the answers of, and the connection handlers holding one.
+      stalled: MapSet.new(),
+      held: [],
       exchange?: Keyword.get(opts, :exchange, true),
       plane_tokens: MapSet.new(),
       # Seconds a plane token from `/auth/exchange` is good for.
@@ -655,6 +670,17 @@ defmodule Troupe.FakeRemote do
   def handle_call(:unsigned_refusals, _from, state),
     do: {:reply, :ok, %{state | unsigned_refusals: true}}
 
+  def handle_call({:stall, method}, _from, state),
+    do: {:reply, :ok, %{state | stalled: MapSet.put(state.stalled, method)}}
+
+  def handle_call(:release, _from, state) do
+    for pid <- state.held, do: send(pid, :go)
+    {:reply, :ok, %{state | stalled: MapSet.new(), held: []}}
+  end
+
+  def handle_call({:held, pid}, _from, state),
+    do: {:reply, :ok, %{state | held: [pid | state.held]}}
+
   def handle_call({:state, session_id, session_state}, _from, state),
     do: {:reply, :ok, put_in(state.sessions[session_id][:state], session_state)}
 
@@ -706,7 +732,7 @@ defmodule Troupe.FakeRemote do
             else: failures
 
         reply = if data, do: {:error, code, message, data}, else: {:error, code, message}
-        {:reply, reply, %{state | failures: failures}}
+        {:reply, stalled(state, method, reply), %{state | failures: failures}}
 
       {nil, _failures} ->
         {reply, state} =
@@ -721,7 +747,7 @@ defmodule Troupe.FakeRemote do
               dispatch(state, kind, method, params, pid)
           end
 
-        {:reply, reply, state}
+        {:reply, stalled(state, method, reply), state}
     end
   end
 
@@ -773,8 +799,20 @@ defmodule Troupe.FakeRemote do
     end
   end
 
-  def handle_call({:http, method, path, headers, body}, _from, state),
-    do: http(state, method, path, headers, body)
+  def handle_call({:http, method, path, headers, body}, _from, state) do
+    {:reply, answer, state} = http(state, method, path, headers, body)
+    {:reply, stalled(state, rpc_method(path, body), answer), state}
+  end
+
+  # The method a `POST /rpc` calls, for `stall/2`; nil for anything else.
+  defp rpc_method("/rpc", body) do
+    case Jason.decode(body) do
+      {:ok, %{"method" => method}} -> method
+      _other -> nil
+    end
+  end
+
+  defp rpc_method(_path, _body), do: nil
 
   # The client's answer to a `tool.invoke` this server sent.
   @impl true
@@ -3206,7 +3244,9 @@ defmodule Troupe.FakeRemote do
         if websocket?(headers) do
           handshake(socket, path, headers, owner)
         else
-          {status, body} = GenServer.call(owner, {:http, method, path, headers, body})
+          {status, body} =
+            owner |> GenServer.call({:http, method, path, headers, body}) |> held(owner)
+
           respond(socket, status, Jason.encode!(body))
           :gen_tcp.close(socket)
         end
@@ -3215,6 +3255,24 @@ defmodule Troupe.FakeRemote do
         :gen_tcp.close(socket)
     end
   end
+
+  # An answer `stall/2` holds, wrapped for the connection handler to wait on.
+  defp stalled(state, method, answer) do
+    if MapSet.member?(state.stalled, method), do: {:stall, answer}, else: answer
+  end
+
+  # An answer `stall/2` holds: waited for until `release/1`, or until the remote is gone.
+  defp held({:stall, answer}, owner) do
+    :ok = GenServer.call(owner, {:held, self()})
+    ref = Process.monitor(owner)
+
+    receive do
+      :go -> answer
+      {:DOWN, ^ref, :process, _pid, _reason} -> exit(:normal)
+    end
+  end
+
+  defp held(answer, _owner), do: answer
 
   defp handshake(socket, path, headers, owner) do
     kind = if String.starts_with?(path, "/worker"), do: :worker, else: :plane
@@ -3290,7 +3348,7 @@ defmodule Troupe.FakeRemote do
         params = Map.get(request, "params", %{})
 
         reply =
-          case GenServer.call(owner, {:rpc, kind, method, params, self()}) do
+          case owner |> GenServer.call({:rpc, kind, method, params, self()}) |> held(owner) do
             {:ok, result} ->
               %{"jsonrpc" => "2.0", "id" => id, "result" => result}
 
