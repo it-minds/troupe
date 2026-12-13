@@ -96,10 +96,43 @@ describe("a private session in the list", () => {
     button("Claim", entry("/home/ada/letters")!)!.click();
 
     const alert = await waitFor(() => document.querySelector<HTMLElement>(".banner.error[role=alert]"), "the refusal");
-    expect(alert.textContent).toBe(
+    expect(alert.textContent).toContain(
       "It was not claimed here. Another device sealed events this computer's copy does not have, so it stays with that device.",
     );
     expect(pills("/home/ada/letters")).toContain("On ada-laptop");
-    await seesButton("Claim", entry("/home/ada/letters")!);
+    // The refusal offers the restore, and the row's button becomes it (troupe #1052).
+    expect(alert.textContent).toContain("Restore and claim puts the plane's copy over this computer's, which is kept aside");
+    await seesButton("Restore and claim", entry("/home/ada/letters")!);
+  });
+
+  // troupe #1052: the person's choice, asked for after the refusal; the daemon says where
+  // this computer's copy was kept, and the list says so.
+  it("restores the plane's copy over this computer's and claims, at the person's word", async () => {
+    daemon.claimsDiverge = true;
+    const letters = daemon.seed("/home/ada/letters", { kind: "private", sync: "elsewhere", device: "ada-laptop" });
+
+    unmount = render(<App />).unmount;
+    await waitFor(() => entry("/home/ada/letters"), "the session in the list");
+    button("Claim", entry("/home/ada/letters")!)!.click();
+    await waitFor(() => document.querySelector(".banner.error[role=alert]"), "the refusal");
+    expect(daemon.restored).toEqual([]);
+
+    (await seesButton("Restore and claim", entry("/home/ada/letters")!)).click();
+    await waitFor(() => daemon.restored.includes(letters.id), "the restore sent to the daemon");
+    const kept = await waitFor(() => document.querySelector<HTMLElement>(".banner[role=status]"), "where the copy was kept");
+    expect(kept.textContent).toContain("This computer's earlier copy is kept at /home/ada/letters/.troupe/sessions/");
+    expect(document.querySelector(".banner.error[role=alert]")).toBeNull();
+    await waitFor(() => pills("/home/ada/letters").includes("Synced"), "the row sealed here");
+    expect(button("Claim", entry("/home/ada/letters")!)).toBeNull();
+  });
+
+  it("says a session under Local only is not syncing, in the same words as one paused", async () => {
+    daemon.seed("/home/ada/drafts", { kind: "private", sync: "local_only" });
+
+    unmount = render(<App />).unmount;
+    await waitFor(() => entry("/home/ada/drafts"), "the session in the list");
+    const pill = [...entry("/home/ada/drafts")!.querySelectorAll<HTMLElement>(".pill")].find((p) => p.textContent?.includes("Not syncing"));
+    expect(pill?.title).toBe("Under Local only; nothing is sealed until a client not in Local only gives it work");
+    expect(button("Claim", entry("/home/ada/drafts")!)).toBeNull();
   });
 });

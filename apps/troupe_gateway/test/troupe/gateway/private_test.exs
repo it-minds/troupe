@@ -17,7 +17,7 @@ defmodule Troupe.Gateway.PrivateTest do
   import ExUnit.CaptureLog
   import Troupe.Eventually
 
-  alias Troupe.Gateway.{Daemon, FakePlane, Plane, Private}
+  alias Troupe.Gateway.{Daemon, FakePlane, LocalOnly, Plane, Private}
   alias Troupe.ObjectStore
   alias Troupe.Protocol.{Client, Endpoint, Event}
   alias Troupe.Session.Log
@@ -695,6 +695,115 @@ defmodule Troupe.Gateway.PrivateTest do
       assert row["last_seq"] == 3
       assert row["epoch"] == context.epoch
     end
+
+    # #1052: a private session a Local-only client gives work seals nothing more to the plane
+    # from that turn. What came before the mark is sealed under the promise that held then,
+    # a link leaves it alone, and it carries on once a client not in Local only gives it work.
+    test "a session put under Local only stops sealing and is left to it at a link, and is sealed again once it leaves",
+         ctx do
+      start_supervised!(LocalOnly)
+      session_id = unique("p")
+      {:ok, sealer, context} = start_private(session_id, ctx)
+      send_event(context, sealer, 1)
+      assert {:ok, %{sealed_through: 1}} = Sealer.seal_now(sealer)
+      send_event(context, sealer, 2)
+
+      # This process is a client in Local only, and gives the session work.
+      :ok = LocalOnly.client(self(), true)
+      :ok = LocalOnly.worked(self(), session_id)
+      refute Private.sealing?(session_id)
+      refute Process.alive?(sealer)
+      assert FakePlane.row(ctx.plane.state, session_id)["last_seq"] == 2
+      assert Private.sync(session_id) == {"local_only", nil}
+
+      # A link leaves it alone, and asks the plane nothing about it.
+      asked = length(FakePlane.calls(ctx.plane.state))
+      assert {:ok, []} = resume(ctx.name, [session_id], Enum.map(1..3, &event/1))
+      assert calls_about(ctx.plane.state, session_id, asked) == []
+      refute Private.sealing?(session_id)
+      assert Private.sync(session_id) == {"local_only", nil}
+
+      # The client leaves Local only: the session is listed as its sealing stands, and the
+      # next link seals it from where the plane has it, what happened meanwhile included.
+      :ok = LocalOnly.client(self(), false)
+      assert Private.sync(session_id) == {"paused", nil}
+      assert {:ok, [^session_id]} = resume(ctx.name, [session_id], Enum.map(1..3, &event/1))
+      assert {:ok, %{sealed_through: 3}} = Sealer.seal_now(sealer_of(session_id))
+      assert FakePlane.row(ctx.plane.state, session_id)["last_seq"] == 3
+    end
+
+    # #1052: the person may have the plane's copy restored over this one, which is kept
+    # aside, and the claim then goes through. Nothing here is touched where the claim would
+    # go through without it.
+    test "a diverged claim goes through once the plane's copy is restored over this one, kept aside",
+         ctx do
+      base = Path.join(System.tmp_dir!(), "troupe-restore-#{System.unique_integer([:positive])}")
+      workspace = Path.join(base, "workspace")
+      on_exit(fn -> File.rm_rf!(base) end)
+      session_id = unique("p")
+      session = %{id: session_id, workspace: workspace, state_dir: base}
+      dir = Troupe.Paths.session_dir(workspace, session_id, base)
+      path = Path.join(dir, "events.jsonl")
+
+      # This device's copy, two events, sealed from here.
+      :ok = Log.write_new(dir, Enum.map(1..2, &event/1))
+      {:ok, sealer, context} = start_private(session_id, ctx)
+      send_event(context, sealer, 1)
+      send_event(context, sealer, 2)
+      assert {:ok, %{sealed_through: 2}} = Sealer.seal_now(sealer)
+      :ok = Private.stop(session_id)
+
+      # Another device of hers claims it and seals a third event this copy never had.
+      other = link_as("ada@example.test", ctx)
+      disk = fn _id, after_seq -> path |> Log.read_file() |> Enum.filter(&(&1.seq > after_seq)) end
+
+      assert {:ok, %{"epoch" => 2, "device" => "the other one"}} =
+               Private.take_over(%{id: session_id, workspace: nil},
+                 plane: other,
+                 device: "the other one",
+                 subscribe: fn _id -> :ok end,
+                 key_manager: fn p, id -> fake_key_manager(p, id) end,
+                 backfill: disk
+               )
+
+      send(sealer_of(session_id), {:troupe_event, session_id, event(3)})
+      assert {:ok, %{sealed_through: 3}} = Sealer.seal_now(sealer_of(session_id))
+      :ok = Private.stop(session_id)
+      assert FakePlane.row(ctx.plane.state, session_id)["last_seq"] == 3
+
+      restore = fn opts ->
+        Private.restore(
+          session,
+          [
+            plane: ctx.name,
+            device: "test-laptop",
+            subscribe: fn _id -> :ok end,
+            key_manager: fn p, id -> fake_key_manager(p, id) end,
+            backfill: disk
+          ] ++ opts
+        )
+      end
+
+      # Without the restore the claim is refused, and this copy is as it was.
+      assert {:error, :diverged} = take_over(ctx.name, session_id, disk.(session_id, 0))
+      assert length(Log.read_file(path)) == 2
+      refute File.dir?(Path.join(dir, "diverged"))
+
+      # With it, this copy is kept aside, the plane's is the log, and the claim goes through.
+      assert {:ok, %{"epoch" => 3, "device" => "test-laptop"}, aside} = restore.([])
+      assert String.starts_with?(aside, Path.join(dir, "diverged"))
+      assert Enum.map(Log.read_file(aside), & &1.seq) == [1, 2]
+      assert Enum.map(Log.read_file(path), & &1.seq) == [1, 2, 3]
+      assert Private.sealing?(session_id)
+      assert FakePlane.row(ctx.plane.state, session_id)["device"] == "test-laptop"
+
+      # Sealing goes on from where the plane had it.
+      send(sealer_of(session_id), {:troupe_event, session_id, event(4)})
+      assert {:ok, %{sealed_through: 4, pending: 0}} = Sealer.seal_now(sealer_of(session_id))
+
+      # Claimed again with nothing diverged, nothing is kept aside.
+      assert {:ok, %{"epoch" => 3}, nil} = restore.([])
+    end
   end
 
   describe "without a plane" do
@@ -931,8 +1040,16 @@ defmodule Troupe.Gateway.PrivateTest do
       # The same command again is the same answer, and a second claim takes nothing more.
       assert {:ok, ^claimed} = Client.call(client, "session.claim", claim)
 
-      assert {:ok, %{"epoch" => 2}} =
+      assert {:ok, %{"epoch" => 2, "aside" => nil}} =
                Client.call(client, "session.claim", %{claim | "command_id" => Client.command_id()})
+
+      # Nor does one asked with the restore, where nothing diverged: nothing is kept aside.
+      assert {:ok, %{"epoch" => 2, "aside" => nil}} =
+               Client.call(
+                 client,
+                 "session.claim",
+                 Map.merge(claim, %{"command_id" => Client.command_id(), "restore" => true})
+               )
 
       assert FakePlane.row(ctx.plane.state, id)["epoch"] == 2
 

@@ -445,6 +445,15 @@ defmodule Troupe.Gateway.Dispatch do
     )
   end
 
+  # A claim registers the session at the plane and seals it from here: nothing of a session
+  # under Local only goes there until a client not in Local only gives it work.
+  defp local_only("session.claim", %{"session_id" => session_id}, _context)
+       when is_binary(session_id) do
+    if LocalOnly.session?(session_id),
+      do: refuse_local_only(LocalOnly.sentence("session.claim")),
+      else: :ok
+  end
+
   defp local_only(method, %{"session_id" => session_id}, context)
        when method in @work and is_binary(session_id),
        do: given_work(session_id, context)
@@ -1449,14 +1458,10 @@ defmodule Troupe.Gateway.Dispatch do
              "syncing" => private? and start_sealing(session.id, resolved.path)
            }}
 
-        {:error, {:function_agent, sentence}} ->
-          {:error, Error.new(:invalid_params, %{field: "profile", reason: sentence})}
-
-        {:error, {kind, _name} = reason} when kind in [:unknown_agent, :not_on_profile] ->
-          {:error, Error.new(:invalid_params, %{field: "profile", reason: start_error(reason)})}
-
         {:error, reason} ->
-          {:error, Error.new(:invalid_params, %{field: "workspace", reason: start_error(reason)})}
+          # Marked before a start that never happened: the mark goes with the refusal.
+          :ok = LocalOnly.never_started(session_id)
+          {:error, not_created(reason)}
       end
     end
   end
@@ -1552,14 +1557,16 @@ defmodule Troupe.Gateway.Dispatch do
   end
 
   # A private session another device sealed last is that device's until the person claims
-  # it here (Decision 764), which a machine whose name changed needs too. Answered once the
-  # plane has said: the row as it now stands, and how sealing stands here.
+  # it here, which a machine whose name changed needs too. Answered once the plane has said:
+  # the row as it now stands, and how sealing stands here. A copy the other device sealed
+  # past is refused `diverged`, unless the person asked for the plane's copy to be restored
+  # over this one first (`restore`), and then `aside` says where this one was kept.
   defp handle("session.claim", params, _context) do
     with {:ok, session_id} <- fetch(params, "session_id"),
          {:ok, session} <- lookup(session_id),
          :ok <- private_session(session) do
-      case Private.take_over(session) do
-        {:ok, row} ->
+      case claim_or_restore(session, params["restore"] == true) do
+        {:ok, row, aside} ->
           {sync, _device} = Private.sync(session_id)
 
           {:ok,
@@ -1567,7 +1574,8 @@ defmodule Troupe.Gateway.Dispatch do
              "session_id" => session_id,
              "device" => row["device"],
              "epoch" => row["epoch"],
-             "sync" => sync
+             "sync" => sync,
+             "aside" => aside
            }}
 
         {:error, reason} ->
@@ -2668,6 +2676,17 @@ defmodule Troupe.Gateway.Dispatch do
   defp worktree_error(reason),
     do: {:error, Error.new(:invalid_params, %{reason: inspect(reason)})}
 
+  # Why a session was not created, as `session.create` says it: which of the things the
+  # client asked for was impossible.
+  defp not_created({:function_agent, sentence}),
+    do: Error.new(:invalid_params, %{field: "profile", reason: sentence})
+
+  defp not_created({kind, _name} = reason) when kind in [:unknown_agent, :not_on_profile],
+    do: Error.new(:invalid_params, %{field: "profile", reason: start_error(reason)})
+
+  defp not_created(reason),
+    do: Error.new(:invalid_params, %{field: "workspace", reason: start_error(reason)})
+
   defp start_error({:not_a_directory, path}), do: "#{path} is not a directory"
   defp start_error({:unknown_agent, name}), do: "there is no agent named #{name} here"
 
@@ -3667,6 +3686,14 @@ defmodule Troupe.Gateway.Dispatch do
   end
 
   defp forkable(_session), do: :ok
+
+  # The claim, or with `restore` the plane's copy over this one first where they diverged:
+  # the row and where this copy was kept, `nil` where it was not moved.
+  defp claim_or_restore(session, true), do: Private.restore(session)
+
+  defp claim_or_restore(session, false) do
+    with {:ok, row} <- Private.take_over(session), do: {:ok, row, nil}
+  end
 
   # Each way a claim is refused, in the protocol's words: not yet a session the plane
   # knows, erased, held by another history than this copy's, lost to another device that

@@ -130,6 +130,11 @@ export interface ClaimResult {
   device: string;
   epoch: number;
   sync: string;
+  /**
+   * Where this computer's own copy was kept when the plane's was restored over it (troupe
+   * #1052); null where nothing had diverged. Absent from a daemon before it.
+   */
+  aside?: string | null;
 }
 
 export interface Worktree {
@@ -793,8 +798,8 @@ export class DaemonClient implements OwnPlane {
    * Decision 785): the daemon claims it at the plane and seals it from here. Refused with
    * `conflict` where the other device sealed events this computer's copy does not hold.
    */
-  claimSession(sessionId: string): Promise<ClaimResult> {
-    return this.command<ClaimResult>("session.claim", { session_id: sessionId });
+  claimSession(sessionId: string, opts: { restore?: boolean } = {}): Promise<ClaimResult> {
+    return this.command<ClaimResult>("session.claim", opts.restore ? { session_id: sessionId, restore: true } : { session_id: sessionId });
   }
 
   /**
@@ -1517,6 +1522,7 @@ export function claimRefusal(e: unknown): string {
   if (e instanceof TroupeRpcError) {
     const reason = e.data?.["reason"];
     if (reason === "diverged") return "Another device sealed events this computer's copy does not have, so it stays with that device";
+    if (e.data?.["local_only"] === true) return "It is under Local only, so nothing of it goes to the plane until a client not in Local only gives it work";
     if (e.code === -32007) return "Another device claimed it first";
     if (reason === "erased") return "It has been erased";
     if (reason === "not_registered") return "It is not registered yet; it is once this computer is signed in";
