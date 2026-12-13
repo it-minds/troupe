@@ -8,6 +8,89 @@ import type { ReleaseNotes } from "./releaseNotes.js";
 
 export const RELEASES: readonly ReleaseNotes[] = [
   {
+    "version": "0.63.1-beta",
+    "date": "2026-12-13",
+    "title": "A pod that missed a publish catches up, and a private session keeps its word",
+    "summary": "A small release for the five bugs that were open after the console redesign. A pod that was not running when a toolkit version was published now runs it all the same, so two sessions on one profile and version are offered the same tools whichever pod they land on. A private session given work under Local only stops sealing to the plane, a claim refused because the two copies diverged can restore the plane's copy, and a terminal signed in to a plane that refuses its version no longer says the plane is unreachable at every reconnect attempt. Three tests that failed under load wait on what they mean.",
+    "entries": [
+      {
+        "tag": "improved",
+        "headline": "The console says what a pod behind its toolkit means",
+        "detail": "The profile's problems, its pods table and a version's adoption say that the sessions placed on such a pod are offered an older tool list until it loads the version the plane sent it.",
+        "refs": [
+          1544
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A pod that was not running when a toolkit version was published runs it all the same",
+        "detail": "The plane compares what a pod reports at enrolment and in every heartbeat with its channel's current version and sends it the version it missed, once a minute while it stays behind, and a session pinned to a newer version than the pod had makes that version current as the pod fetches it. Two sessions on one profile and version are offered the same tools whichever pod they land on, and a withdrawn tool stops being offered within a heartbeat.",
+        "refs": [
+          1544
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A private session given work by a client in Local only stops sealing to the plane from that turn",
+        "detail": "It is listed as not syncing, under Local only, until a client not in Local only gives it work; then it is sealed again, what happened meanwhile included.",
+        "refs": [
+          1052
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A diverged claim can restore the plane's copy",
+        "detail": "A private session whose claim was refused because the two copies diverged can be claimed by restoring the plane's copy over this computer's: the terminal offers it in the refusal, the desktop's Claim becomes Restore and claim. This computer's copy is kept aside under the session's own folder, never deleted.",
+        "refs": [
+          1052
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A session that failed to start no longer stays marked as under Local only",
+        "detail": "",
+        "refs": [
+          1052
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A terminal keeps a refusal on screen while it reconnects",
+        "detail": "Signed in to a plane that refuses its version, the terminal no longer says the plane is unreachable for a moment at every reconnect attempt; the refusal, or why the plane is down, stays until a reconnect is served.",
+        "refs": [
+          1575
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "Three tests wait on what they mean",
+        "detail": "The gateway's private erasure tests wait for the erasure to have been applied, and the budget question's test counts the calls the clock allows; neither fails under load any more.",
+        "refs": [
+          1558,
+          1553
+        ]
+      },
+      {
+        "tag": "admin",
+        "headline": "No migration, no CRD change",
+        "detail": "",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "Two protocol changes",
+        "detail": "`session.claim` takes `restore` and answers `aside`; the private session's `sync` word gains `local_only`. Update the terminal and the desktop with the daemon: an older desktop shows no sync pill for such a session, an older terminal the raw word.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "No new setting, no new grant",
+        "detail": "A worker of an older release meets this plane as before: it applies the `config.updated` it is sent at enrolment like any other.",
+        "refs": []
+      }
+    ]
+  },
+  {
     "version": "0.63.0-beta",
     "date": "2026-12-12",
     "title": "Sessions first: what each can reach and why, in a console laid out by task",
