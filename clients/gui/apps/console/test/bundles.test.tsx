@@ -174,6 +174,21 @@ describe("a version", () => {
     await sees("mcp_servers: jira, wiki");
   });
 
+  it("says what a pod behind the current version means for the sessions placed on it", async () => {
+    // Every dev pod reports v2, so its page says nothing of the kind.
+    await open("#/bundles/stable/2");
+    await waitFor(() => heading() === "stable v2" && rowOf("adoption", "dev"), "stable v2");
+    // at once: the adoption table is drawn by the render the wait saw, and the hint would stand beside it.
+    expect(says("behind: the plane has told")).toBe(false);
+
+    // A publish heavy's pod has not loaded: the version's page names the pod and the consequence.
+    await fake.admin.call(PEOPLE.alice.subject, "admin.bundle.publish", { channel: "canary", content: { schema: 1, agents: [], skills: [], mcp_servers: [] } });
+    await open("#/bundles/canary/2");
+    await waitFor(() => heading() === "canary v2" && rowOf("adoption", "heavy"), "canary v2");
+    await sees("troupe-w-heavy-0 (on sha256:c4a7e9d2)", () => rowOf("adoption", "heavy"));
+    await sees("1 pod is behind: the plane has told it this version, and until it is loaded the sessions placed there are offered an older tool list.");
+  });
+
   it("retires a version, previewed and shown as the audit recorded it", async () => {
     await open("#/bundles/stable/1");
     (await waitFor(() => button("Retire v1"), "v1")).click();

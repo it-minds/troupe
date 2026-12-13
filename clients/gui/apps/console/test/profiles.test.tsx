@@ -827,8 +827,13 @@ describe("a profile's tabs", () => {
     await open("#/profiles/heavy");
     await waitFor(() => heading() === "heavy" && says("Spend this month"), "heavy again");
     await sees("1 of 2 pods · 1 behind", () => document.querySelector("nav.chain"));
-    await sees("1 pod is not on v2 yet.", () => document.querySelector(".banner.problems"));
+    await sees("1 pod is not on v2 yet: sessions landing there are offered an older tool list until it loads the version the plane sent.", () => document.querySelector(".banner.problems"));
     expect(link("See the pods", document.querySelector(".banner.problems")!)!.getAttribute("href")).toBe("#/profiles/heavy/runtime");
+
+    // The pods table says the same of the pod itself, beside the toolkit it reports.
+    await open("#/profiles/heavy/runtime");
+    const row = await waitFor(() => [...document.querySelectorAll<HTMLTableRowElement>("tbody tr")].find((r) => r.cells[0]?.textContent === "troupe-w-heavy-0"), "heavy's pod");
+    await sees("sha256:c4a7e9d2 · behind v2: offers sessions an older tool list until it loads the version the plane sent", row);
   });
 });
 
