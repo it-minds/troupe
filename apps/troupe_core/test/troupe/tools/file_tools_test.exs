@@ -145,6 +145,18 @@ defmodule Troupe.Tools.FileToolsTest do
     test "a missing file is a readable error", %{ctx: ctx} do
       assert {:error, {:enoent, _}} = ReadFile.run(%{"path" => "nope.txt"}, ctx)
     end
+
+    # #1594: a zip handed to the session is read by the agent as one line naming its size,
+    # not as its bytes drawn as characters, line by line.
+    test "a file that is not text is named with its size, not rendered", %{root: root, ctx: ctx} do
+      File.write!(Path.join(root, "export.zip"), <<0x50, 0x4B, 0x03, 0x04, 0xFF, 0xFE, 0x00, 0x0A, 0xC3>>)
+
+      assert {:ok, "export.zip is not text: 9 bytes; use the shell to work on it"} =
+               ReadFile.run(%{"path" => "export.zip", "offset" => 1, "limit" => 2}, ctx)
+
+      File.write!(Path.join(root, "one.bin"), <<0xFF>>)
+      assert {:ok, "one.bin is not text: 1 byte; use the shell to work on it"} = ReadFile.run(%{"path" => "one.bin"}, ctx)
+    end
   end
 
   describe "write_file" do

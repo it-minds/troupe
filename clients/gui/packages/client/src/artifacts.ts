@@ -584,7 +584,11 @@ export interface ArtifactNewLink {
 
 /** The base64 of a string's UTF-8, as a file's bytes travel. */
 export function textBytes(text: string): string {
-  const bytes = new TextEncoder().encode(text);
+  return base64Of(new TextEncoder().encode(text));
+}
+
+/** The base64 of bytes, as a file travels in `artifact.publish` and `fs.upload`. */
+export function base64Of(bytes: Uint8Array): string {
   let binary = "";
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(binary);

@@ -139,18 +139,42 @@ describe("a reply", () => {
 });
 
 describe("the composer", () => {
+  // A file that is not text goes as its bytes (troupe #1594), and the line says its size.
   it("uploads picked files before the message, where /upload puts them, and names them in it", async () => {
     const { composer } = await open();
     pick([new File(["# Notes\n"], "notes.md", { type: "text/markdown" }), new File([new Uint8Array([0xff, 0xfe, 0x00])], "logo.png")]);
-    await waitFor(() => document.querySelector(".composer .file .n")?.textContent === "notes.md", "the file attached");
-    await sees("logo.png is not UTF-8 text; an upload carries text only");
-    expect(document.querySelectorAll(".composer .file")).toHaveLength(1);
+    await waitFor(() => [...document.querySelectorAll(".composer .file .n")].map((n) => n.textContent).join(",") === "notes.md,logo.png", "both files attached");
+    expect([...document.querySelectorAll(".composer .file .s")].map((s) => s.textContent)).toEqual(["8 bytes", "3 bytes"]);
 
     type(composer, "read these");
     button("Send")!.click();
     await waitFor(() => sent().length === 1, "the message");
-    expect(daemon.uploads).toEqual([{ session: expect.any(String), path: "session:/notes.md", content: "# Notes\n" }]);
-    expect(sent()[0]).toBe("read these\n\nuploaded notes.md to session:/notes.md");
+    expect(daemon.uploads).toEqual([
+      { session: expect.any(String), path: "session:/notes.md", content: "# Notes\n" },
+      { session: expect.any(String), path: "session:/logo.png", bytes: "//4A" },
+    ]);
+    expect(sent()[0]).toBe("read these\n\nuploaded notes.md to session:/notes.md\nuploaded logo.png (3 bytes) to session:/logo.png");
+    expect(document.querySelector(".composer .file")).toBeNull();
+  });
+
+  // Base64 is a third larger than the file: a file that is not text fits in three quarters of
+  // the message's room, and the refusal says that limit, the file's, not the message's.
+  it("refuses a file that is not text past three quarters of the message's room, with the file's limit", async () => {
+    await open();
+    // The fake takes 1 MiB in a message: 1044480 bytes of room, 783360 for a file that is not text.
+    pick([new File([new Uint8Array(800_000).fill(0xff)], "big.bin"), new File([new Uint8Array(1_100_000).fill(0xff)], "huge.bin")]);
+    await sees("big.bin is larger than this session takes in one upload (765 KiB for a file that is not text); huge.bin is larger than this session takes in one message (1 MiB)");
+    expect(document.querySelector(".composer .file")).toBeNull();
+  });
+
+  it("refuses a file that is not text where the server takes text only", async () => {
+    await daemon.stop();
+    daemon = new FakeDaemon({ osUser: "ada", capabilities: { blobs: true, tools: true } });
+    await daemon.start();
+    location.hash = `#daemon=${daemon.port}:${daemon.token}`;
+    await open();
+    pick([new File([new Uint8Array([0xff, 0xfe, 0x00])], "logo.png")]);
+    await sees("logo.png is not UTF-8 text; an upload carries text only");
     expect(document.querySelector(".composer .file")).toBeNull();
   });
 

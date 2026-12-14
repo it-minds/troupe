@@ -82,7 +82,9 @@ defmodule Troupe.Tools.NotUtf8Test do
 
     read = completed(sid, "read_file")
     assert read["ok"] == true
-    assert read["content"] == "1\t�PNG�\0�\n2\t�ok\n3\t"
+    # A file that is not text is named with its size (#1594), one line with no byte in it
+    # the log could refuse; the turn ends as it did when its bytes were drawn replaced.
+    assert read["content"] == "blob.bin is not text: 12 bytes; use the shell to work on it"
     turn_ended(sid)
 
     answers_the_next_line(sid, fake, 3)

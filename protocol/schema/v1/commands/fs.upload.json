@@ -6,6 +6,9 @@
     "artifact": {
       "type": "string"
     },
+    "bytes": {
+      "type": "string"
+    },
     "command_id": {
       "type": "string"
     },

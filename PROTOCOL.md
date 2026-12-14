@@ -214,6 +214,7 @@ The server's `capabilities`:
 | `approval_allow_always` | `approval.respond` takes `allow_always`, which writes the person's own rule for the tool (a daemon's; a pod's rules are its worker profile's, and a relayed connection's the laptop's) |
 | `fs_upload_artifact` | `fs.upload` takes `artifact` in place of `content`, and the server fetches the artifact's files from the plane itself (a daemon and a pod) |
 | `fs_upload_expected_hash` | `fs.upload` takes `expected_hash` and refuses a file changed since with `conflict` and what it holds now, takes `idempotency_key`, and answers the `hash` it wrote (a daemon and a pod) |
+| `fs_upload_bytes` | `fs.upload` takes `bytes`, the base64 of any file, in place of `content`, so a file that is not UTF-8 text can be handed to a session (a daemon and a pod) |
 | `checkpoints` | `subscribe` takes `from: "checkpoint"`, and `session.events` pages back through a session's history (a daemon, a pod and a relayed connection) |
 
 `private_sessions` is computed at every `initialize`, never compiled in, and it is what
@@ -1590,6 +1591,17 @@ Needs `control`: putting a file into a workspace is steering the session. The wr
 recorded as an `fs_changed` event, carrying the file's `hash` and `size`, whose actor is
 the client that uploaded it, not the session. `scratch:/` is read-only to it: only the
 agent's `show` and `patch` write the scratchpad.
+
+**Any file** (Decision 1250), where the server named `fs_upload_bytes` at `initialize`:
+`bytes`, the base64 of the file, in place of `content`, its text. One of the two:
+both, neither, or `bytes` that are not base64 are `invalid_params` with `field: "bytes"`.
+The server decodes once and writes the bytes, so the `hash` answered, `expected_hash`
+and an `idempotency_key`'s "same upload" are all over the file, never its base64. The
+message is bounded as every message is, by `limits.max_message_bytes`; base64 is a third
+larger than the file, so a client sends a file that is not text only up to three quarters
+of that, less the frame around it, and says that limit, the file's, when it refuses one. A
+server from before it reads `content` alone and has no spelling for a file that is not
+UTF-8; a client sends such a file nowhere else.
 
 **A write held to what was read** (Decision 1160), where the server named
 `fs_upload_expected_hash` at `initialize`:

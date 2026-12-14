@@ -600,6 +600,8 @@ defmodule Troupe.Gateway.Connection do
       # `fs.upload` takes `expected_hash`, refusing a stale write with `conflict`, and
       # `idempotency_key`.
       "fs_upload_expected_hash" => true,
+      # `fs.upload` takes `bytes`, base64 of any file, in place of `content`.
+      "fs_upload_bytes" => true,
       # `subscribe` takes `from: "checkpoint"` and `session.events` pages back before it.
       "checkpoints" => true
     }
@@ -648,6 +650,8 @@ defmodule Troupe.Gateway.Connection do
       # plane with its sign-in.
       "fs_upload_artifact" => true,
       "fs_upload_expected_hash" => true,
+      # `fs.upload` takes `bytes`, base64 of any file, in place of `content`.
+      "fs_upload_bytes" => true,
       # `subscribe` takes `from: "checkpoint"` and `session.events` pages back before it.
       "checkpoints" => true
     }

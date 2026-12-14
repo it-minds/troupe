@@ -141,6 +141,8 @@ defmodule Troupe.Worker.HarnessAuthTest do
       {:ok, second} = connect(context, token(context, role: "owner", session_id: sid))
 
       assert Client.info(first).capabilities["fs_upload_expected_hash"] == true
+      # #1594: a pod takes `bytes` as a daemon does; the same dispatch serves both.
+      assert Client.info(first).capabilities["fs_upload_bytes"] == true
 
       assert {:ok, _} =
                Client.call(first, "fs.upload", %{"session_id" => sid, "path" => "plan.md", "content" => "as read\n"})

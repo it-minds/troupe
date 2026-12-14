@@ -55,7 +55,17 @@ export const UPLOAD_ARTIFACT = "fs_upload_artifact";
  */
 export const UPLOAD_EXPECTED_HASH = "fs_upload_expected_hash";
 
-/** What `fs.upload` of bytes answers; `hash` from a server that names `UPLOAD_EXPECTED_HASH`. */
+/**
+ * The capability a server names at `initialize` when `fs.upload` takes `bytes`, the base64 of
+ * any file, in place of `content`, its text (troupe #1594). A server from before it has no
+ * spelling for a file that is not UTF-8.
+ */
+export const UPLOAD_BYTES = "fs_upload_bytes";
+
+/** What an upload carries: the file's text, or the base64 of its bytes where it is not text. */
+export type UploadBody = { content: string } | { bytes: string };
+
+/** What `fs.upload` of a file answers; `hash` from a server that names `UPLOAD_EXPECTED_HASH`. */
 export interface FsUploaded {
   path: string;
   bytes: number;
@@ -595,16 +605,18 @@ export class SessionView {
   }
 
   /**
-   * `fs.upload`: a text file into the session's workspace, at `session:/<name>` as the
-   * terminal client's `/upload` puts it: the checkout of a session on a daemon, the
-   * session's own directory on a pod. Needs `control`. Where the server names
-   * `UPLOAD_EXPECTED_HASH`, it carries the hash of what this view last read or wrote of the
-   * file, so one over somebody else's change since is refused with `conflict` (`isConflict`).
-   * `over` is the hash a person chose to write over after such a refusal, having seen what
-   * the file holds at it (`null` where it was gone); it stands in for the one read.
+   * `fs.upload`: a file into the session's workspace, at `session:/<name>` as the terminal
+   * client's `/upload` puts it: the checkout of a session on a daemon, the session's own
+   * directory on a pod. `body` is its text as `content`, or the base64 of its bytes as
+   * `bytes`, which only a server naming `UPLOAD_BYTES` reads. Needs `control`. Where the
+   * server names `UPLOAD_EXPECTED_HASH`, it carries the hash of what this view last read or
+   * wrote of the file, so one over somebody else's change since is refused with `conflict`
+   * (`isConflict`). `over` is the hash a person chose to write over after such a refusal,
+   * having seen what the file holds at it (`null` where it was gone); it stands in for the
+   * one read.
    */
-  async fsUpload(path: string, content: string, opts: { over?: string | null } = {}): Promise<FsUploaded> {
-    const params: Record<string, unknown> = { command_id: this.conn.nextCommandId(), session_id: this.sessionId, path, content };
+  async fsUpload(path: string, body: UploadBody, opts: { over?: string | null } = {}): Promise<FsUploaded> {
+    const params: Record<string, unknown> = { command_id: this.conn.nextCommandId(), session_id: this.sessionId, path, ...body };
     const known = !this.uploadsChecked ? undefined : opts.over !== undefined ? opts.over : this.readHashes.get(fileKey(path));
     if (typeof known === "string") params["expected_hash"] = known;
     const written = await this.conn.call<FsUploaded>("fs.upload", params);
