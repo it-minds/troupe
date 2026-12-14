@@ -34,6 +34,11 @@ defmodule Troupe.NewSessionScreenTest do
 
   defp typed(page, text), do: keys(page, String.graphemes(text))
 
+  defp newline(page) do
+    {:ok, page} = NewSessionPage.key(page, %Key{code: "j", modifiers: ["ctrl"]})
+    page
+  end
+
   defp plane do
     {remote, url} = start_remote!(transport: :http, profiles: FakeRemote.profile_fixtures())
     login!(remote, url)
@@ -279,6 +284,93 @@ defmodule Troupe.NewSessionScreenTest do
 
       assert params["profile"] == "code"
       assert params["agent"] == nil
+    end
+
+    # troupe #1595: `/upload <path>` lines in the box hand files to the session first.
+    test "lists the files /upload lines name under the box, takes them out of the instruction, and starts without a prompt" do
+      {_remote, origin} = plane()
+      ws = tmp_workspace(%{"logo.png" => <<0xFF, 0xFE, 0x00>>, "notes.md" => "# Notes\n"})
+      logo = Path.join(ws, "logo.png")
+      notes = Path.join(ws, "notes.md")
+
+      page =
+        page(origin, where: :platform)
+        |> typed("Describe the logo")
+        |> newline()
+        |> typed("/upload #{logo}")
+        |> newline()
+        |> typed("/upload #{notes}")
+
+      text = NewSessionPage.plain(page)
+      assert text =~ "▤ #{logo}  3 bytes"
+      assert text =~ "▤ #{notes}  8 bytes"
+      assert text =~ "CALLED Describe the logo"
+
+      assert {:start, _page, ^origin, params} =
+               NewSessionPage.key(page, %Key{code: "enter", modifiers: []})
+
+      assert params.prompt == nil
+      assert params.instruction == "Describe the logo"
+      assert params.uploads == [logo, notes]
+
+      # A file that cannot be read is said under the box and blocks the start.
+      missing = Path.join(ws, "gone.zip")
+      page = page(origin, where: :platform) |> typed("/upload #{missing}")
+      assert NewSessionPage.plain(page) =~ "#{missing}  no such file or directory"
+      assert NewSessionPage.resolved(page).blocked
+      assert {:ok, _page} = NewSessionPage.key(page, %Key{code: "enter", modifiers: []})
+
+      # Without files the create carries the prompt as before.
+      assert {:start, _page, ^origin, %{prompt: "plain words"}} =
+               page(origin, where: :platform)
+               |> typed("plain words")
+               |> NewSessionPage.key(%Key{code: "enter", modifiers: []})
+    end
+
+    test "a start with a file creates without a prompt, uploads the file, then sends the instruction with the line" do
+      {remote, url} = start_remote!(transport: :http, profiles: FakeRemote.profile_fixtures())
+      login!(remote, url)
+      {first, _, _ws} = start_session!(script: [{:text_and_tools, "hi", []}])
+      {pid, _session} = start_tui(first)
+      ws = tmp_workspace(%{"logo.png" => <<0xFF, 0xFE, 0x00>>})
+      logo = Path.join(ws, "logo.png")
+
+      type(pid, "/new --remote code")
+      press(pid, "enter")
+      eventually(fn -> user_state(pid).focus == :new_session end)
+
+      type(pid, "Describe the logo")
+      press(pid, "j", ["ctrl"])
+      type(pid, "/upload #{logo}")
+      press(pid, "enter")
+
+      eventually(fn -> user_state(pid).focus == :command end, 10_000)
+
+      sent =
+        eventually(fn ->
+          Enum.find_value(FakeRemote.calls(remote), fn
+            {"input.send", params} -> params["text"]
+            _ -> nil
+          end)
+        end)
+
+      assert sent == "Describe the logo\n\nuploaded #{logo} (3 bytes) to session:/logo.png"
+
+      methods = remote |> FakeRemote.calls() |> Enum.map(&elem(&1, 0))
+      create = Enum.find_index(methods, &(&1 == "session.create"))
+      upload = Enum.find_index(methods, &(&1 == "fs.upload"))
+      input = Enum.find_index(methods, &(&1 == "input.send"))
+      assert create < upload and upload < input
+
+      {"session.create", created} =
+        Enum.find(FakeRemote.calls(remote), &match?({"session.create", _}, &1))
+
+      assert created["prompt"] in [nil, ""]
+      assert created["title"] == "Describe the logo"
+
+      {"fs.upload", uploaded} = Enum.find(FakeRemote.calls(remote), &match?({"fs.upload", _}, &1))
+      assert uploaded["path"] == "session:/logo.png"
+      assert uploaded["bytes"] == Base.encode64(<<0xFF, 0xFE, 0x00>>)
     end
 
     test "with no plane, a --remote profile is said dropped, with what to do" do

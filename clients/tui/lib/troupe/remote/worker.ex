@@ -678,12 +678,15 @@ defmodule Troupe.Remote.Worker do
   # rather than crashing this process on the frame that could not encode them. Base64 is a
   # third larger than the file, so a file that is not text fits in three quarters of the
   # message's room, and one past that is refused with the file's limit, not the message's.
+  # Before `initialize` answered, the server's capabilities are not known: a file that is
+  # not text waits in the queue as its bytes, as a text one does, and a server that does
+  # not take bytes refuses it in its own words (a start with files, troupe #1595).
   def handle_call({:upload, path, content}, from, state) do
     cond do
       String.valid?(content) ->
         upload(state, from, path, %{content: content})
 
-      state.capabilities["fs_upload_bytes"] != true ->
+      state.status == :up and state.capabilities["fs_upload_bytes"] != true ->
         {:reply, {:error, "the file for #{path} is not UTF-8 text; an upload carries text only"},
          state}
 

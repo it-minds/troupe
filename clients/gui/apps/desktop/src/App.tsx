@@ -54,6 +54,7 @@ import { SendFeedback } from "./views/SendFeedback";
 import { ProfilePage, Profiles } from "./views/Profiles";
 import { newSession, SignIn } from "./views/SignIn";
 import { StartSession } from "./views/StartSession";
+import type { Opening } from "./views/attach";
 import { Eye, Mask, Wordmark } from "./views/brand";
 import { useNarrow } from "./narrow";
 import { NavSheet } from "./sheet";
@@ -75,7 +76,7 @@ type Where =
   | { screen: "appearance" }
   | { screen: "notifications" }
   | { screen: "setup" }
-  | { screen: "session"; id: string; kind?: SessionKind; workspace?: string };
+  | { screen: "session"; id: string; kind?: SessionKind; workspace?: string; opening?: Opening };
 
 /** How often an app working offline asks whether the plane is back. */
 const OFFLINE_RETRY_MS = 15_000;
@@ -884,9 +885,9 @@ export function App(): JSX.Element {
               rows={snapshot.rows}
               onClose={() => setWhere({ screen: "sessions" })}
               onProfile={(profile) => setWhere({ screen: "profiles", profile })}
-              onCreated={(id, kind, workspace) => {
+              onCreated={(id, kind, workspace, opening) => {
                 refresh();
-                setWhere({ screen: "session", id, kind, ...(workspace ? { workspace } : {}) });
+                setWhere({ screen: "session", id, kind, ...(workspace ? { workspace } : {}), ...(opening ? { opening } : {}) });
               }}
             />
           )}
@@ -1014,6 +1015,9 @@ export function App(): JSX.Element {
                   refresh();
                   setWhere({ screen: "session", id, kind, ...(workspace ? { workspace } : {}) });
                 }}
+                opening={where.opening}
+                // Sent, or left in the box to send again: either way the app holds it no longer.
+                onOpened={() => setWhere((w) => (w.screen === "session" && w.opening ? { screen: "session", id: w.id, ...(w.kind ? { kind: w.kind } : {}), ...(w.workspace ? { workspace: w.workspace } : {}) } : w))}
               />
             </Opened>
           )}

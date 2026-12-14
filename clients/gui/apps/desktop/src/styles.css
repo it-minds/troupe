@@ -3480,13 +3480,15 @@ details.advanced > summary {
 .composer textarea::placeholder {
   color: var(--text-muted);
 }
-.composer .att {
+.composer .att,
+.ns-composer .att {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   padding: 10px 12px 0;
 }
-.composer .file {
+.composer .file,
+.ns-composer .file {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -3497,22 +3499,26 @@ details.advanced > summary {
   font: var(--t-ui-small);
   color: var(--text-body);
 }
-.composer .file .glyph {
+.composer .file .glyph,
+.ns-composer .file .glyph {
   font: var(--t-code);
   color: var(--p-agent);
 }
-.composer .file .n {
+.composer .file .n,
+.ns-composer .file .n {
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.composer .file .s {
+.composer .file .s,
+.ns-composer .file .s {
   flex: none;
   font: var(--t-micro);
   color: var(--text-muted);
 }
-.composer .file button {
+.composer .file button,
+.ns-composer .file button {
   width: 24px;
   min-width: 24px;
   height: 24px;
@@ -3651,7 +3657,8 @@ details.advanced > summary {
   box-shadow: 5px 5px 0 var(--bg-shadow);
 }
 /* Files dragged over the window. */
-.dock .drop {
+.dock .drop,
+.new-session .drop {
   position: fixed;
   inset: 0;
   z-index: 40;
@@ -3660,7 +3667,8 @@ details.advanced > summary {
   background: color-mix(in srgb, var(--bg-stage) 82%, transparent);
   pointer-events: none;
 }
-.dock .drop > div {
+.dock .drop > div,
+.new-session .drop > div {
   padding: 36px 48px;
   border: 2px dashed var(--running-solid);
   background: var(--bg-panel);

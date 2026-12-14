@@ -21,10 +21,8 @@ import {
   PlaneOwn,
   RELAYED_ALLOW_SESSION,
   UPLOAD_ARTIFACT,
-  UPLOAD_BYTES,
   archiveRefusal,
   markRefusal,
-  base64Of,
   bytes,
   configKey,
   errorText,
@@ -122,6 +120,8 @@ import type { ChosenRepository } from "./Repositories";
 import { CommandPalette } from "./CommandPalette";
 import type { PaletteScreen, Sides } from "./CommandPalette";
 import { Files } from "./Files";
+import { AttachedFiles, DropOverlay, baseName, messageWith, nextAttachmentId, uploadLines, uploadRoom, useAttachments } from "./attach";
+import type { Attachment, Opening } from "./attach";
 import { ParkedPanel } from "./Parked";
 import { PodConfig } from "./PodConfig";
 import { Publish } from "./Publish";
@@ -177,6 +177,8 @@ export function Session({
   onAgents,
   onStarted,
   onProfile,
+  opening,
+  onOpened,
 }: {
   /** The plane, for a team session. Null in local mode. */
   auth: AuthSession | null;
@@ -204,6 +206,13 @@ export function Session({
   onStarted?: ((id: string, kind: SessionKind, workspace?: string) => void) | undefined;
   /** Open the page saying what a plane profile gives a session: a team session's. */
   onProfile?: ((name: string) => void) | undefined;
+  /**
+   * Files attached on the start screen and the instruction written there (troupe #1595):
+   * uploaded as the composer uploads, then sent as the first input, once the view is
+   * attached. `onOpened` says it went, so the app forgets it.
+   */
+  opening?: Opening | undefined;
+  onOpened?: (() => void) | undefined;
 }): JSX.Element {
   // Where it runs decides which socket it is reached over and nothing else about this
   // screen: the transcript, the approvals and the composer are the same protocol either
@@ -998,6 +1007,8 @@ export function Session({
               commands={palette === "composer" ? commands : null}
               onCommands={() => setPalette((p) => (p === "composer" ? null : "composer"))}
               onSent={seenAway}
+              opening={opening}
+              onOpened={onOpened}
             />
           )}
         </div>
@@ -3271,60 +3282,9 @@ function ReplyFoot({
   );
 }
 
-/** A file, an artifact's file or a folder, attached to the message being written. */
-interface Attachment {
-  id: string;
-  /** `artifact`: one the server puts into the workspace itself, fetching it from the plane (troupe #920). */
-  kind: "file" | "folder" | "artifact";
-  /** The name it lands under, `session:/<name>`, the folder's path, or the artifact's title. */
-  name: string;
-  /** Its text, for a file that is text. */
-  content?: string;
-  /** The base64 of its bytes, for a file that is not text (troupe #1594). */
-  bytes?: string;
-  /** The artifact and its version, for an `artifact`. */
-  artifact?: { id: string; version: number | undefined };
-  /** What it is, in a few words: its size, or the artifact it came from. */
-  about: string;
-}
-
-let attached = 0;
-
 /** A token count as the ring says it: `24.1k`. */
 function tokens(n: number): string {
   return n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k` : String(n);
-}
-
-/** What a message carries around a file, the method, the path and the hash: kept clear of the server's limit. */
-const FRAME_BYTES = 4096;
-
-/**
- * A picked or dropped file: its text where it is UTF-8, else the base64 of its bytes, as the
- * terminal client's `/upload` sends them, where the server takes `bytes` (troupe #1594); a
- * server from before it has no spelling for them, and the file is refused. One larger than
- * the server takes in a message is refused unread. Base64 is a third larger than the file, so
- * a file that is not text fits in three quarters of the message's room, and the refusal says
- * that, the file's limit, not the message's.
- */
-async function readAttachment(file: File, max: number | undefined, bytesTaken: boolean): Promise<Attachment> {
-  const room = max === undefined ? undefined : max - FRAME_BYTES;
-  if (room !== undefined && file.size > room) throw new Error(`${file.name} is larger than this session takes in one message (${bytes(max)})`);
-  const data = new Uint8Array(await file.arrayBuffer());
-  const id = `a${++attached}`;
-  const name = baseName(file.name);
-  try {
-    const content = new TextDecoder("utf-8", { fatal: true }).decode(data);
-    return { id, kind: "file", name, content, about: bytes(file.size) };
-  } catch {
-    if (!bytesTaken) throw new Error(`${file.name} is not UTF-8 text; an upload carries text only`);
-    const limit = room === undefined ? undefined : Math.floor((room * 3) / 4);
-    if (limit !== undefined && data.length > limit) throw new Error(`${file.name} is larger than this session takes in one upload (${bytes(limit)} for a file that is not text)`);
-    return { id, kind: "file", name, bytes: base64Of(data), about: bytes(file.size) };
-  }
-}
-
-function baseName(path: string): string {
-  return path.split(/[\\/]/).pop() || path;
 }
 
 /**
@@ -3390,7 +3350,7 @@ function ArtifactPicker({
 
   const pick = async (a: Artifact): Promise<void> => {
     if (!read) {
-      onPick([{ id: `a${++attached}`, kind: "artifact", name: a.title, artifact: { id: a.id, version: a.current ?? a.version }, about: `version ${a.current ?? a.version}` }]);
+      onPick([{ id: nextAttachmentId(), kind: "artifact", name: a.title, artifact: { id: a.id, version: a.current ?? a.version }, about: `version ${a.current ?? a.version}` }]);
       return;
     }
     const daemon = read;
@@ -3404,7 +3364,7 @@ function ArtifactPicker({
       const files = await Promise.all(
         version.files.map(async (f) => {
           const read = await daemon.readArtifact(a.id, f.path, version.n);
-          return { id: `a${++attached}`, kind: "file" as const, name: baseName(f.path), content: read.text, about: `from ${a.title}` };
+          return { id: nextAttachmentId(), kind: "file" as const, name: baseName(f.path), content: read.text, about: `from ${a.title}` };
         }),
       );
       onPick(files);
@@ -3472,6 +3432,8 @@ function Composer({
   commands,
   onCommands,
   onSent,
+  opening,
+  onOpened,
 }: {
   view: SessionHandle;
   daemon: DaemonClient | null;
@@ -3498,13 +3460,17 @@ function Composer({
   /** Open or shut the commands over the composer: `/` on an empty message, or the button. */
   onCommands: () => void;
   onSent: () => void;
+  /** What the start screen attached and wrote, to go first (troupe #1595); `onOpened` once it went. */
+  opening?: Opening | undefined;
+  onOpened?: (() => void) | undefined;
 }): JSX.Element {
   const [draft, setDraft] = useState("");
-  const [files, setFiles] = useState<Attachment[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  // What the server gives an upload is asked as each file is read: the view may attach, or
+  // reattach to another server, while the message is being written.
+  const room = useCallback(() => uploadRoom(view.view), [view.view]);
+  const { files, setFiles, error, setError, attach, remove, dragging } = useAttachments(room);
   const [menu, setMenu] = useState(false);
   const [artifacts, setArtifacts] = useState(false);
-  const [dragging, setDragging] = useState(false);
   const [sending, setSending] = useState(false);
   // What the agent raised when a message could not wake the session, its log unreadable to
   // it: the composer gives way to the offer to wake it past that, until it is taken.
@@ -3523,53 +3489,6 @@ function Composer({
     t.style.height = `${Math.min(t.scrollHeight, Math.round(globalThis.innerHeight * 0.4))}px`;
   }, [draft]);
 
-  const attach = useCallback(
-    async (list: FileList | File[]): Promise<void> => {
-      setError(null);
-      const read = await Promise.allSettled([...list].map((f) => readAttachment(f, view.view?.maxMessageBytes, view.view?.capabilities[UPLOAD_BYTES] === true)));
-      const ok = read.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
-      const refused = read.flatMap((r) => (r.status === "rejected" ? [errorText(r.reason)] : []));
-      if (ok.length > 0) setFiles((had) => [...had, ...ok]);
-      if (refused.length > 0) setError(refused.join("; "));
-    },
-    [view.view],
-  );
-
-  // Files dragged anywhere onto the window attach to the message.
-  useEffect(() => {
-    let depth = 0;
-    const carriesFiles = (e: DragEvent): boolean => Boolean(e.dataTransfer && [...e.dataTransfer.types].includes("Files"));
-    const enter = (e: DragEvent): void => {
-      if (!carriesFiles(e)) return;
-      depth += 1;
-      setDragging(true);
-    };
-    const leave = (): void => {
-      depth = Math.max(0, depth - 1);
-      if (depth === 0) setDragging(false);
-    };
-    const over = (e: DragEvent): void => {
-      if (carriesFiles(e)) e.preventDefault();
-    };
-    const drop = (e: DragEvent): void => {
-      if (!carriesFiles(e)) return;
-      e.preventDefault();
-      depth = 0;
-      setDragging(false);
-      if (e.dataTransfer?.files.length) void attach(e.dataTransfer.files);
-    };
-    globalThis.addEventListener("dragenter", enter);
-    globalThis.addEventListener("dragleave", leave);
-    globalThis.addEventListener("dragover", over);
-    globalThis.addEventListener("drop", drop);
-    return () => {
-      globalThis.removeEventListener("dragenter", enter);
-      globalThis.removeEventListener("dragleave", leave);
-      globalThis.removeEventListener("dragover", over);
-      globalThis.removeEventListener("drop", drop);
-    };
-  }, [attach]);
-
   // The + menu shuts on a press outside it.
   useEffect(() => {
     if (!menu) return;
@@ -3580,41 +3499,19 @@ function Composer({
     return () => document.removeEventListener("mousedown", outside);
   }, [menu]);
 
-  const submit = async (): Promise<void> => {
-    const words = draft.trim();
-    if ((!words && files.length === 0) || sending) return;
+  // A message as it goes: each file into the workspace first, where `/upload` puts it; the
+  // message then says where, in `/upload`'s words, and names a folder by its path. `clear`
+  // empties the box once the files are in, before the words go; `restore` puts back what a
+  // failure left unsent.
+  const deliver = async (words: string, attached: Attachment[], clear: () => void, restore: () => void): Promise<void> => {
     const v = view.view;
     setError(null);
     setSending(true);
     try {
-      // Each file into the workspace first, where `/upload` puts it; the message then says
-      // where, in `/upload`'s words, and names a folder by its path.
-      const lines: string[] = [];
-      for (const f of files) {
-        if (f.kind === "folder") {
-          lines.push(`the folder ${f.name} on this computer`);
-          continue;
-        }
-        if (!v) throw new Error("not attached: the session is not open yet");
-        // The server fetches an artifact's files from the plane itself, and says where each landed.
-        if (f.kind === "artifact" && f.artifact) {
-          const put = await v.fsUploadArtifact(f.artifact.id, f.artifact.version === undefined ? {} : { version: f.artifact.version });
-          for (const p of put.files) lines.push(`uploaded ${p.path} to session:/${p.path}`);
-          continue;
-        }
-        const target = `session:/${f.name}`;
-        // A file that is not text goes as its bytes, and the line says its size.
-        if (f.bytes !== undefined) {
-          await v.fsUpload(target, { bytes: f.bytes });
-          lines.push(`uploaded ${f.name} (${f.about}) to ${target}`);
-          continue;
-        }
-        await v.fsUpload(target, { content: f.content ?? "" });
-        lines.push(`uploaded ${f.name} to ${target}`);
-      }
-      const message = [words, lines.join("\n")].filter(Boolean).join("\n\n");
-      setDraft("");
-      setFiles([]);
+      if (!v && attached.some((f) => f.kind !== "folder")) throw new Error("not attached: the session is not open yet");
+      const lines = v ? await uploadLines(v, attached) : attached.map((f) => `the folder ${f.name} on this computer`);
+      const message = messageWith(words, lines);
+      clear();
       await view.send(message);
       onSent();
     } catch (e) {
@@ -3624,11 +3521,45 @@ function Composer({
       if (repairable(e)) setUnreadable(reasonOf(e));
       else if (changed) setError(`${changed.path} changed in the session since this app last read it, so it was not uploaded and the message was not sent. Open it under Files to see what it holds now.`);
       else setError(errorText(e));
-      setDraft((d) => d || words);
+      restore();
     } finally {
       setSending(false);
     }
   };
+
+  const submit = async (): Promise<void> => {
+    const words = draft.trim();
+    if ((!words && files.length === 0) || sending) return;
+    await deliver(
+      words,
+      files,
+      () => {
+        setDraft("");
+        setFiles(() => []);
+      },
+      () => setDraft((d) => d || words),
+    );
+  };
+
+  // What the start screen attached goes first (troupe #1595), once the view is attached:
+  // the files as picked ones go, then the instruction as the first input with the lines
+  // saying where each landed. Once; a failure leaves the instruction and the files in the
+  // box, to send again, and the app forgets the opening either way.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!opening || !view.view || opened.current) return;
+    opened.current = true;
+    const { files: attached, instruction } = opening;
+    void deliver(
+      instruction,
+      attached,
+      () => undefined,
+      () => {
+        setFiles((had) => (had.length === 0 ? attached : had));
+        setDraft((d) => d || instruction);
+      },
+    ).then(() => onOpened?.());
+  }, [opening, view.view, deliver, onOpened]);
 
   // Woken past each event its agent cannot read, the message that could not wake it goes.
   const wake = async (): Promise<void> => {
@@ -3650,7 +3581,7 @@ function Composer({
   const addFolder = async (): Promise<void> => {
     setMenu(false);
     const path = await pickDirectory?.();
-    if (path) setFiles((had) => [...had, { id: `a${++attached}`, kind: "folder", name: path, about: "folder" }]);
+    if (path) setFiles((had) => [...had, { id: nextAttachmentId(), kind: "folder", name: path, about: "folder" }]);
   };
 
   // What sending does right now, where it is more than Enter: said over the box.
@@ -3702,24 +3633,7 @@ function Composer({
         }}
       >
         {commands}
-        {files.length > 0 && (
-          <div className="att" aria-label="Attached">
-            {files.map((f) => (
-              <span key={f.id} className="file">
-                <span className="glyph" aria-hidden="true">
-                  {f.kind === "folder" ? "▣" : "▤"}
-                </span>
-                <span className="n" title={f.name}>
-                  {f.name}
-                </span>
-                <span className="s">{f.about}</span>
-                <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles((had) => had.filter((x) => x.id !== f.id))}>
-                  ✕
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
+        <AttachedFiles files={files} onRemove={remove} />
         <textarea
           ref={text}
           rows={1}
@@ -3836,11 +3750,7 @@ function Composer({
           onClose={() => setArtifacts(false)}
         />
       )}
-      {dragging && (
-        <div className="drop" aria-hidden="true">
-          <div>Drop files to hand them to the troupe</div>
-        </div>
-      )}
+      {dragging && <DropOverlay />}
     </div>
   );
 }
