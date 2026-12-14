@@ -270,5 +270,48 @@ defmodule Troupe.RemoteUITest do
       assert reason =~ "is not UTF-8 text; an upload carries text only"
       assert [] = for({"fs.upload", p} <- FakeRemote.calls(remote), do: p)
     end
+
+    # #1598: an upload sent before `initialize` answered, as a start with files sends one,
+    # is answered as it would be once the server has said, not as the queue found it. The
+    # fake holds its handshake until the upload is in the queue.
+    test "a file that is not text sent before the handshake waits for the server's word" do
+      {remote, url} = start_remote!(sessions: [fixture()])
+      origin = connect!(remote, url)
+      :ok = FakeRemote.stall(remote, "initialize")
+      {:ok, sid} = Client.open_session(origin, "s-ui", :read)
+      refute Client.capability(sid).up?
+
+      upload =
+        Task.async(fn -> Client.fs_upload(sid, "session:/image.bin", <<0xFF, 0xD8, 0xFF>>) end)
+
+      eventually(fn -> Enum.any?(FakeRemote.calls(remote), &match?({"initialize", _}, &1)) end)
+      refute Client.capability(sid).up?
+      :ok = FakeRemote.release(remote)
+
+      assert {:error, reason} = Task.await(upload)
+      assert reason =~ "is not UTF-8 text; an upload carries text only"
+      assert Client.capability(sid).up?
+      assert [] = for({"fs.upload", p} <- FakeRemote.calls(remote), do: p)
+    end
+
+    test "a file that is not text sent before the handshake goes as bytes once the server names them" do
+      {remote, url} =
+        start_remote!(sessions: [fixture()], capabilities: %{"fs_upload_bytes" => true})
+
+      origin = connect!(remote, url)
+      :ok = FakeRemote.stall(remote, "initialize")
+      {:ok, sid} = Client.open_session(origin, "s-ui", :read)
+
+      upload =
+        Task.async(fn -> Client.fs_upload(sid, "session:/image.bin", <<0xFF, 0xD8, 0xFF>>) end)
+
+      eventually(fn -> Enum.any?(FakeRemote.calls(remote), &match?({"initialize", _}, &1)) end)
+      refute Client.capability(sid).up?
+      :ok = FakeRemote.release(remote)
+
+      assert :ok = Task.await(upload)
+      assert [params] = for({"fs.upload", p} <- FakeRemote.calls(remote), do: p)
+      assert params["bytes"] == Base.encode64(<<0xFF, 0xD8, 0xFF>>)
+    end
   end
 end

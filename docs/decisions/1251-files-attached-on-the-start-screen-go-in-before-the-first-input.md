@@ -42,9 +42,9 @@ once the session was open, in the chat: the start screen took words alone.
    read, which blocks the start; taken out of the instruction. Enter does create, then
    each upload as `/upload` sends it, then the instruction as the first input with the
    same lines. A refused file does not hold the rest back: the session opens, and the
-   curtain line says what did not go. A file that is not text, queued before the
-   session's server has said its capabilities, waits as its bytes; the server refuses it
-   in its own words where it does not take bytes.
+   curtain line says what did not go. A file that is not text, sent before the session's
+   server has said its capabilities, waits as it is and is decided once it has: the same
+   answer whether it arrived before or after the handshake (#1598).
 
 ## Consequences
 
