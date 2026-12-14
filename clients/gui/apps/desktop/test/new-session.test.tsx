@@ -435,3 +435,75 @@ describe("On this computer", () => {
     client.disconnect();
   });
 });
+
+// troupe #1595: the start screen takes files as the chat does. With files the create carries
+// no prompt; the session's screen uploads each as a picked file goes, then sends the
+// instruction as the first input with the chat's lines.
+describe("files attached on the start screen", () => {
+  const pickOnStart = (s: HTMLElement, files: File[]): void => {
+    const input = s.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(input, "files", { value: files, configurable: true });
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  const listed = (s: ParentNode): string[] => [...s.querySelectorAll(".att .file")].map((f) => `${f.querySelector(".n")?.textContent} ${f.querySelector(".s")?.textContent}`);
+
+  it("lists a picked file under the box with its size, takes one off, and the button says Start", async () => {
+    await signedIn();
+    const s = await openStart();
+    expect((await startButton(s)).textContent).toBe("Start empty");
+    expect(s.querySelector('button[aria-label="Attach files"]')).not.toBeNull();
+    pickOnStart(s, [new File(["# Notes\n"], "notes.md"), new File([new Uint8Array([0xff, 0xfe, 0x00])], "logo.png")]);
+    await waitFor(() => listed(s).length === 2, "both files listed");
+    expect(listed(s)).toEqual(["notes.md 8 bytes", "logo.png 3 bytes"]);
+    expect((await startButton(s)).textContent).toBe("Start");
+    s.querySelector<HTMLButtonElement>('button[aria-label="Remove notes.md"]')!.click();
+    await waitFor(() => listed(s).length === 1, "one left");
+    expect(listed(s)).toEqual(["logo.png 3 bytes"]);
+  });
+
+  it("starts here with a file: the create carries no prompt, the file is uploaded, then the instruction goes with the line", async () => {
+    await signedIn();
+    const s = await openStart();
+    await hereIn(s, "/home/alice/project");
+    await waitFor(() => sentence(s).startsWith("Runs on this computer in /home/alice/project as"), "the local sentence");
+    pickOnStart(s, [new File([new Uint8Array([0xff, 0xfe, 0x00])], "logo.png")]);
+    await waitFor(() => listed(s).length === 1, "the file listed");
+    type(ask(s), "Describe the logo");
+    await waitFor(() => called(s).value === "Describe the logo", "the title");
+    (await startButton(s)).click();
+    await waitFor(() => document.querySelector('textarea[aria-label="Message"]'), "the session");
+    const created = daemon.calls.find((c) => c.method === "session.create" && c.params["workspace"] === "/home/alice/project");
+    expect(created?.params).toMatchObject({ title: "Describe the logo" });
+    expect(created?.params).not.toHaveProperty("prompt");
+    await waitFor(() => daemon.calls.some((c) => c.method === "input.send"), "the first input");
+    expect(daemon.uploads).toEqual([{ session: expect.any(String), path: "session:/logo.png", bytes: "//4A" }]);
+    expect(daemon.calls.filter((c) => c.method === "input.send").map((c) => String(c.params["text"]))).toEqual(["Describe the logo\n\nuploaded logo.png (3 bytes) to session:/logo.png"]);
+    // at once: nothing waits in the box to be sent again.
+    expect(document.querySelector(".composer .file")).toBeNull();
+    expect(document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')!.value).toBe("");
+  });
+
+  it("holds the files while the plane finds a place, says so, and sends them with the instruction once the session opens", async () => {
+    const h = await signedIn({ room: { dev: { capacity: 1, active: 1 }, standard: { capacity: 1, active: 1 }, research: { capacity: 1, active: 1 } } });
+    const s = await openStart();
+    await waitFor(() => why(s).startsWith("Full house"), "the full line");
+    pickOnStart(s, [new File([new Uint8Array([0xff, 0xfe, 0x00])], "logo.png")]);
+    await waitFor(() => listed(s).length === 1, "the file listed");
+    type(ask(s), "Describe the logo");
+    expect((await startButton(s)).textContent).toBe("Queue it");
+    (await startButton(s)).click();
+
+    await sees("Waiting for a free place in dev");
+    await sees("The files and your instruction are sent when it starts; keep this window open.");
+    expect([...document.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Stop waiting"))?.textContent).toBe("Stop waiting: it starts by itself when a place frees, without the files and your instruction");
+    const pending = await waitFor(() => [...h.plane.rows.values()].find((r) => r.state === "pending"), "the queued row");
+    expect(document.querySelector('textarea[aria-label="Message"]')).toBeNull();
+
+    h.plane.givePod(pending.id);
+    h.plane.placeWaiting(pending.id);
+    await waitFor(() => document.querySelector('textarea[aria-label="Message"]'), "the session, once placed");
+    await waitFor(() => h.worker.calls.some((c) => c.method === "input.send"), "the first input");
+    expect(h.worker.calls.filter((c) => c.method === "fs.upload").map((c) => c.params["path"])).toEqual(["session:/logo.png"]);
+    expect(h.worker.calls.filter((c) => c.method === "input.send").map((c) => String(c.params["text"]))).toEqual(["Describe the logo\n\nuploaded logo.png (3 bytes) to session:/logo.png"]);
+  });
+});

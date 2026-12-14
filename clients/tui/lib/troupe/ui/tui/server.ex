@@ -819,6 +819,15 @@ defmodule Troupe.UI.TUI.Server do
              new_page: NewSessionPage.failed(page, to_message(reason))
          }, render?: true}
 
+  # What the start screen's files and instruction came to (#1595), once the session is
+  # on screen: only what did not go is said, on the curtain line.
+  def handle_info({:new_session_handed, _sid, nil}, state), do: {:noreply, state}
+
+  def handle_info({:new_session_handed, sid, said}, state) do
+    said = if state.session_id == sid, do: said, else: "#{sid}: #{said}"
+    {:noreply, notice(state, said), render?: true}
+  end
+
   def handle_info(
         {:new_session_wait, ref, _step},
         %{new_task: ref, new_start: %{} = start} = state
@@ -2901,14 +2910,54 @@ defmodule Troupe.UI.TUI.Server do
         do: Map.put(params, :on_wait, on_wait),
         else: params
 
+    # The files the box's `/upload` lines named (#1595) go into the session once it is
+    # made, each as `/upload` sends it, and the instruction follows as the first input
+    # with the lines saying where each landed: the create carried no prompt, since the
+    # first turn would start inside it before the files were there.
+    {uploads, params} = Map.pop(params, :uploads, [])
+    {instruction, params} = Map.pop(params, :instruction, "")
+
     {:ok, _task} =
       Task.start(fn ->
-        send(server, {:new_session_done, ref, Client.create_session(origin, params)})
+        result = Client.create_session(origin, params)
+        send(server, {:new_session_done, ref, result})
+
+        with {:ok, sid} <- result, [_ | _] <- uploads do
+          send(server, {:new_session_handed, sid, hand_over(sid, uploads, instruction)})
+        end
       end)
 
     casting = state.new_page.casting
     {_word, first} = casting |> NewSessionPage.steps() |> hd()
     notice(%{state | new_task: ref, new_start: casting}, "casting: " <> first)
+  end
+
+  # The files into the session, then the instruction with `/upload`'s lines, as the chat's
+  # attach sends a message: what did not go, in a sentence for the curtain line, or nil.
+  # A file refused does not hold the rest back; the session opened all the same.
+  defp hand_over(sid, uploads, instruction) do
+    {landed, refused} =
+      uploads |> Enum.map(&upload(sid, &1)) |> Enum.split_with(&match?({:ok, _}, &1))
+
+    lines = Enum.map(landed, fn {:ok, line} -> line end)
+
+    sent =
+      if lines == [] and String.trim(instruction) == "",
+        do: :ok,
+        else: Client.send_input(sid, "root", attached_message(instruction, lines))
+
+    cond do
+      refused != [] ->
+        said = Enum.map_join(refused, "; ", fn {:error, said} -> said end)
+        "#{said}; the session opened without #{if length(refused) == 1, do: "it", else: "them"}"
+
+      match?({:error, _}, sent) ->
+        {:error, reason} = sent
+        "the instruction was not sent: #{to_message(reason)}"
+
+      true ->
+        nil
+    end
   end
 
   # Which half of the wait the plane says it is in: a place, then the pod it was given

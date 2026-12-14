@@ -206,6 +206,12 @@ plane's error, a profile you may not use. `--private` is this computer's: a plat
 session from this screen is the team's. `@profile`, `#agent`, `/local` and `/platform` typed in the box set the chips and are
 taken out before the agent reads it; in this box `@name` naming a profile is not a file
 path, and `/local` is not a command. CALLED is the first line until you edit it.
+`/upload <path>` on a line of its own hands the file to the session: the files are listed
+under the box, each with its size (or why it cannot be read, which stops the start), and
+Enter sends each into the session's workspace first, then your instruction as its first
+message with `uploaded <file> to session:/<file>` lines under it, as `/upload` and the
+desktop app's attachments say it. A file that is not text goes as its bytes. One refused
+does not stop the rest: the session opens, and the curtain line says what did not go.
 
 Where more than one of your teams may use the profile, the sentence ends `everyone on [which team?]
 can open it` and the team is a fourth chip: Enter asks which team the session is for first (its
