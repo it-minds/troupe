@@ -678,29 +678,14 @@ defmodule Troupe.Remote.Worker do
   # rather than crashing this process on the frame that could not encode them. Base64 is a
   # third larger than the file, so a file that is not text fits in three quarters of the
   # message's room, and one past that is refused with the file's limit, not the message's.
-  # Before `initialize` answered, the server's capabilities are not known: a file that is
-  # not text waits in the queue as its bytes, as a text one does, and a server that does
-  # not take bytes refuses it in its own words (a start with files, troupe #1595).
-  def handle_call({:upload, path, content}, from, state) do
-    cond do
-      String.valid?(content) ->
-        upload(state, from, path, %{content: content})
-
-      state.status == :up and state.capabilities["fs_upload_bytes"] != true ->
-        {:reply, {:error, "the file for #{path} is not UTF-8 text; an upload carries text only"},
-         state}
-
-      is_integer(state.max_message) and byte_size(content) > bytes_room(state.max_message) ->
-        {:reply,
-         {:error,
-          "too large to send: #{mib(byte_size(content))} on disk, and the #{server(state)} " <>
-            "takes a file that is not text of at most #{mib(bytes_room(state.max_message))} " <>
-            "in one upload; nothing was sent"}, state}
-
-      true ->
-        upload(state, from, path, %{bytes: Base.encode64(content)})
-    end
-  end
+  # A file that is not text goes as its bytes where the server names `fs_upload_bytes`,
+  # within three quarters of the message's room less the frame. Before `initialize`
+  # answered neither is known: the file waits in the queue as it is and is decided once the
+  # server has said, so its answer does not turn on whether it arrived before or after the
+  # handshake (troupe #1598: a start's upload, racing the handshake, was taken as bytes
+  # before it and refused after it).
+  def handle_call({:upload, path, content}, from, state),
+    do: upload_any(state, from, path, content)
 
   # An artifact in place of bytes: the session's server fetches its
   # files from the plane itself, and answers where each landed.
@@ -850,6 +835,30 @@ defmodule Troupe.Remote.Worker do
 
   # An upload's frame: the file as `content` or `bytes`, and where the server holds a write
   # to what was read, the hash of what this terminal read or wrote last of the path.
+  defp upload_any(state, from, path, content) do
+    cond do
+      String.valid?(content) ->
+        upload(state, from, path, %{content: content})
+
+      state.status != :up ->
+        activating(state, from, :upload_later, %{path: path, content: content})
+
+      state.capabilities["fs_upload_bytes"] != true ->
+        {:reply, {:error, "the file for #{path} is not UTF-8 text; an upload carries text only"},
+         state}
+
+      is_integer(state.max_message) and byte_size(content) > bytes_room(state.max_message) ->
+        {:reply,
+         {:error,
+          "too large to send: #{mib(byte_size(content))} on disk, and the #{server(state)} " <>
+            "takes a file that is not text of at most #{mib(bytes_room(state.max_message))} " <>
+            "in one upload; nothing was sent"}, state}
+
+      true ->
+        upload(state, from, path, %{bytes: Base.encode64(content)})
+    end
+  end
+
   defp upload(state, from, path, body) do
     params = Map.merge(body, %{path: path, command_id: RPC.command_id()})
 
@@ -1358,8 +1367,16 @@ defmodule Troupe.Remote.Worker do
     state = %{state | head_seq: head, misses: 0, backoff: Backoff.reset(state.backoff)}
 
     state =
-      Enum.reduce(state.waiting, %{state | waiting: []}, fn {from, method, params}, acc ->
-        send_request(acc, from, method, params)
+      Enum.reduce(state.waiting, %{state | waiting: []}, fn
+        # A file that is not text, held until the server had said whether it takes bytes.
+        {from, :upload_later, %{path: path, content: content}}, acc ->
+          case upload_any(acc, from, path, content) do
+            {:reply, reply, acc} -> reply_and(acc, from, reply)
+            {:noreply, acc} -> acc
+          end
+
+        {from, method, params}, acc ->
+          send_request(acc, from, method, params)
       end)
 
     state |> presence() |> offer()

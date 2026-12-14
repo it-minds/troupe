@@ -328,7 +328,14 @@ defmodule Troupe.NewSessionScreenTest do
     end
 
     test "a start with a file creates without a prompt, uploads the file, then sends the instruction with the line" do
-      {remote, url} = start_remote!(transport: :http, profiles: FakeRemote.profile_fixtures())
+      # The fake names `fs_upload_bytes`, as a pod does: the file is not text (#1598).
+      {remote, url} =
+        start_remote!(
+          transport: :http,
+          profiles: FakeRemote.profile_fixtures(),
+          capabilities: %{"fs_upload_bytes" => true}
+        )
+
       login!(remote, url)
       {first, _, _ws} = start_session!(script: [{:text_and_tools, "hi", []}])
       {pid, _session} = start_tui(first)
@@ -354,9 +361,14 @@ defmodule Troupe.NewSessionScreenTest do
           end)
         end)
 
-      assert sent == "Describe the logo\n\nuploaded #{logo} (3 bytes) to session:/logo.png"
-
       methods = remote |> FakeRemote.calls() |> Enum.map(&elem(&1, 0))
+
+      # What went wrong is on the curtain line, in the server's words, and in what the
+      # fake was asked: both said here, since the line alone says only that it did not go.
+      assert sent == "Describe the logo\n\nuploaded #{logo} (3 bytes) to session:/logo.png",
+             "notices: #{inspect(user_state(pid).model.notices)}; calls: #{inspect(methods)}; " <>
+               "worker: #{inspect(Troupe.Remote.Worker.status(user_state(pid).session_id))}"
+
       create = Enum.find_index(methods, &(&1 == "session.create"))
       upload = Enum.find_index(methods, &(&1 == "fs.upload"))
       input = Enum.find_index(methods, &(&1 == "input.send"))
