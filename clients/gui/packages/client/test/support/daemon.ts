@@ -621,8 +621,8 @@ export class FakeDaemon {
   servers: FakeServer[] = [];
   /** Files of the sessions' workspaces `fs.read` answers, by path, beside the scratchpad's. */
   readonly files = new Map<string, string>();
-  /** What `fs.upload` was handed, by session, in order: the path as sent and the text. */
-  readonly uploads: Array<{ session: string; path: string; content: string }> = [];
+  /** What `fs.upload` was handed, by session, in order: the path as sent and the text, or the base64 of a file that is not text. */
+  readonly uploads: Array<{ session: string; path: string; content?: string; bytes?: string }> = [];
   /** Sign-ins by server name (troupe-remote Decision 741); a server with `oauth` and no entry is signed out. */
   signIns: Record<string, FakeAuth> = {};
   /** What the provider says to a sign-out, by server name: 
@@ -805,7 +805,7 @@ evoked where nothing is set and there was a sign-in. */
     this.token = opts.token ?? "daemon-token";
     // A daemon writes a person's lasting rule from an approval and fetches an artifact into a
     // session's workspace from its plane (troupe #920).
-    this.capabilities = opts.capabilities ?? { blobs: true, tools: true, approval_allow_always: true, fs_upload_artifact: true, fs_upload_expected_hash: true, checkpoints: true, lifespans: true };
+    this.capabilities = opts.capabilities ?? { blobs: true, tools: true, approval_allow_always: true, fs_upload_artifact: true, fs_upload_expected_hash: true, fs_upload_bytes: true, checkpoints: true, lifespans: true };
     this.osUser = opts.osUser ?? "ada";
     this.modelSettings = opts.modelSettings ?? true;
     this.overrides = opts.overrides ?? [];
@@ -1988,8 +1988,15 @@ evoked where nothing is set and there was a sign-in. */
           return reply(ws, id, { artifact: found["id"], title: found["title"], version: Number(params["version"] ?? found["current"] ?? found["version"]), files: written });
         }
         const path = String(params["path"] ?? "");
-        const content = String(params["content"] ?? "");
         const relative = path.replace(/^session:\//, "");
+        // `bytes` (troupe #1594) is the base64 of a file that is not text, kept decoded, byte
+        // for character; `content` is text. Both together name `bytes`, as the daemon does.
+        const sentBytes = typeof params["bytes"] === "string" ? params["bytes"] : null;
+        if (sentBytes !== null && typeof params["content"] === "string") {
+          return reply(ws, id, null, { code: -32602, message: "invalid_params", data: { field: "bytes", reason: "content and bytes together; an upload carries one of them" } });
+        }
+        const decoded = sentBytes === null ? null : Buffer.from(sentBytes, "base64");
+        const content = decoded ? decoded.toString("latin1") : String(params["content"] ?? "");
         // With `expected_hash` (troupe #1349), a file that holds anything else is not written
         // over: `conflict` with what it holds now.
         const expected = params["expected_hash"];
@@ -2001,9 +2008,9 @@ evoked where nothing is set and there was a sign-in. */
               : { reason: `${relative} changed since it was read; nothing was written`, path: relative, hash: agentHash(current), size: current.length, content: current };
           return reply(ws, id, null, { code: -32006, message: "conflict", data });
         }
-        this.uploads.push({ session: sessionId, path, content });
+        this.uploads.push(sentBytes === null ? { session: sessionId, path, content } : { session: sessionId, path, bytes: sentBytes });
         this.files.set(relative, content);
-        return reply(ws, id, { path: relative, bytes: new TextEncoder().encode(content).length, hash: agentHash(content) });
+        return reply(ws, id, { path: relative, bytes: decoded ? decoded.length : new TextEncoder().encode(content).length, hash: agentHash(content) });
       }
 
       case "commands.list":

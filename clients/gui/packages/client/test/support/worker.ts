@@ -286,7 +286,7 @@ export class FakeWorker {
           // (troupe #932), which reaches no file of the laptop's.
           capabilities: token.relayed
             ? { blobs: true, tools: true, remote: true, relayed: true, relayed_allow_session: this.relayedAllowSession, checkpoints: true }
-            : { blobs: true, tools: true, fs_upload_artifact: true, checkpoints: true, fs_upload_expected_hash: true },
+            : { blobs: true, tools: true, fs_upload_artifact: true, checkpoints: true, fs_upload_expected_hash: true, fs_upload_bytes: true },
           principal: { subject: token.sub, display_name: token.name, kind: "user" },
           scopes: token.scopes,
           limits: { max_message_bytes: 1_048_576 },
@@ -829,9 +829,16 @@ export class FakeWorker {
         const folder = String(params["path"] ?? "session:/").replace(/^session:\/?/, "");
         if (folder.includes("..")) return reply(ws, id, null, { code: -32004, message: "forbidden" });
         if (typeof params["artifact"] !== "string") {
+          // `bytes` (troupe #1594) is the base64 of a file that is not text, kept decoded, byte
+          // for character, as the fake daemon keeps it; `content` is text. Both together name
+          // `bytes`, as the one dispatch a pod and a daemon run does.
+          const sentBytes = typeof params["bytes"] === "string" ? params["bytes"] : null;
+          if (sentBytes !== null && typeof params["content"] === "string") {
+            return reply(ws, id, null, { code: -32602, message: "invalid_params", data: { field: "bytes", reason: "content and bytes together; an upload carries one of them" } });
+          }
           // Held to what was read (troupe #1349): a file that holds anything else now is not
           // written, and the answer is `conflict` with what it holds.
-          const content = String(params["content"] ?? "");
+          const content = sentBytes === null ? String(params["content"] ?? "") : Buffer.from(sentBytes, "base64").toString("latin1");
           const current = session.files.get(folder);
           const expected = params["expected_hash"];
           if (typeof expected === "string" && (current === undefined || hashOf(current) !== expected)) {

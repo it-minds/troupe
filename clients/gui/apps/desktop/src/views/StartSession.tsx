@@ -58,6 +58,8 @@ import type { AgentRow, Attachment, AuthSession, DaemonClient, FleetRow, Lifespa
 import { useLifespans, useProfiles, useSensitive, useTeams } from "../hooks";
 import { prefs } from "../shell";
 import { useChooseFolder } from "./ChooseFolder";
+import { AttachedFiles, DropOverlay, anyRoom, useAttachments } from "./attach";
+import type { Opening } from "./attach";
 import { Mask } from "./brand";
 import { RepositoryChooser, teamRepositories } from "./Repositories";
 import type { ChosenRepository } from "./Repositories";
@@ -104,9 +106,11 @@ export function StartSession({
   /**
    * With where it was made, which the list may not know yet when the session opens, and
    * for one on this computer the workspace the daemon started it in: its start goes on to
-   * the brief's librarian there.
+   * the brief's librarian there. With files attached (troupe #1595), what the session opens
+   * with: the files and the instruction, which the session's screen uploads and sends as
+   * the first input, since the create carried no prompt.
    */
-  onCreated: (id: string, kind: SessionKind, workspace?: string) => void;
+  onCreated: (id: string, kind: SessionKind, workspace?: string, opening?: Opening) => void;
   /** Open the page saying what a profile gives a session. */
   onProfile?: ((name: string) => void) | undefined;
   /** A profile chosen before the screen opened, from its page: on the platform, as a pick of the chip is. */
@@ -150,6 +154,11 @@ export function StartSession({
   // The GitHub repositories it starts on, where its profile allows GitHub (troupe #1207).
   const [repos, setRepos] = useState<ChosenRepository[]>([]);
   const recentFolders = useRecentFolders(daemon);
+  // Files for the session, as the chat takes them (troupe #1595): dropped anywhere on the
+  // window or picked with +, read before there is a server, which says its own limit when
+  // the session's screen uploads them.
+  const { files, error: attachError, attach, remove, dragging } = useAttachments(anyRoom);
+  const picker = useRef<HTMLInputElement>(null);
 
   const me = auth?.me?.subject ?? null;
   const lastUsed = useMemo(() => {
@@ -229,6 +238,10 @@ export function StartSession({
     why = LOCAL_DOWN_SENTENCE;
     warn = true;
   }
+  if (attachError) {
+    why = attachError;
+    warn = true;
+  }
   if (local && localReady && !folder.trim()) why = why || "Choose the folder it works in.";
   const blocked = local ? localDown || !folder.trim() : !prof || atCeiling;
 
@@ -302,13 +315,17 @@ export function StartSession({
       return;
     }
     const startedTitle = shownTitle.trim();
+    // With files, the create carries no prompt: the first turn would start inside it, before
+    // the files were there. The session's screen uploads them and sends the instruction.
+    const opening: Opening | null = files.length > 0 ? { files, instruction: cleaned } : null;
+    const prompt = opening ? "" : cleaned;
     const base: Casting = {
       title: startedTitle || "Untitled session",
       where,
       folder: folder.trim(),
       profile: prof?.name ?? "",
       agent: as ?? agent,
-      hasText: cleaned.length > 0,
+      hasText: cleaned.length > 0 || opening !== null,
       queued: full,
       done: 0,
       waiting: false,
@@ -317,6 +334,7 @@ export function StartSession({
       id: null,
       kind: null,
       workspace: null,
+      opening,
     };
     setOpen(null);
     setCasting(base);
@@ -351,7 +369,7 @@ export function StartSession({
         {
           agent: as ?? platformDefault,
           title: startedTitle,
-          prompt: cleaned,
+          prompt,
           team: forTeam,
           onlyMe,
           repositories: sentRepos,
@@ -364,7 +382,7 @@ export function StartSession({
         askTeam,
       );
     } else if (daemon) {
-      void castHere(daemon, { workspace: folder.trim(), agent: as, worktree, watch, privately, title: startedTitle, prompt: cleaned, lifespan: lasting }, set);
+      void castHere(daemon, { workspace: folder.trim(), agent: as, worktree, watch, privately, title: startedTitle, prompt, lifespan: lasting }, set);
     }
   };
 
@@ -383,7 +401,7 @@ export function StartSession({
         curtain={curtain}
         seed={seed}
         rows={rows}
-        onRoute={(c) => onCreated(c.id!, c.kind!, c.workspace ?? undefined)}
+        onRoute={(c) => onCreated(c.id!, c.kind!, c.workspace ?? undefined, c.opening ?? undefined)}
         onBack={() => {
           run.current += 1;
           setCasting(null);
@@ -436,6 +454,7 @@ export function StartSession({
             onChange={(e) => setText(e.target.value)}
             placeholder="Rewrite the placement loop in dps.py so it tries corners first. Add @dev or #plan to change how it starts."
           />
+          <AttachedFiles files={files} onRemove={remove} />
 
           <div className="ns-sentence">
             Runs{" "}
@@ -641,14 +660,27 @@ export function StartSession({
                 aria-label="What to call it"
               />
             </label>
+            <button type="button" className="ns-attach" aria-label="Attach files" title="Attach files: they go into the session before your instruction. Or drop them anywhere on the window" onClick={() => picker.current?.click()}>
+              +
+            </button>
             <span className="ns-chord" aria-hidden="true">
               Ctrl ↵ · curtain up
             </span>
             {/* As wide as its widest words, so the row holds still while the label changes. */}
             <button type="submit" className={full ? "ns-start queue" : "ns-start"} disabled={blocked} data-widest="Start empty">
-              <span>{full ? "Queue it" : cleaned ? "Start" : "Start empty"}</span>
+              <span>{full ? "Queue it" : cleaned || files.length > 0 ? "Start" : "Start empty"}</span>
             </button>
           </div>
+          <input
+            ref={picker}
+            type="file"
+            multiple
+            hidden
+            onChange={(e) => {
+              if (e.target.files?.length) void attach(e.target.files);
+              e.target.value = "";
+            }}
+          />
         </form>
 
         <p className="ns-hint">
@@ -694,6 +726,7 @@ export function StartSession({
           </button>
         </div>
       </div>
+      {dragging && <DropOverlay />}
     </section>
   );
 }
@@ -926,6 +959,8 @@ interface Casting {
   id: string | null;
   kind: SessionKind | null;
   workspace: string | null;
+  /** The files attached and the instruction, which the session's screen sends first; null without files. */
+  opening: Opening | null;
 }
 
 type SetCasting = (patch: Partial<Casting>) => void;
@@ -1075,7 +1110,9 @@ function CastingScreen({
   const turned = Boolean(row && row.status && row.status !== "idle");
   const [waited, setWaited] = useState(false);
   const routed = useRef(false);
-  const ready = c.done >= 2 && c.failed === null && (!c.hasText || turned || waited);
+  // With files, the instruction is handed over on the session's screen, so it opens as
+  // soon as the session is made; the files and the words are held here until then.
+  const ready = c.done >= 2 && c.failed === null && (!c.hasText || c.opening !== null || turned || waited);
   const done = ready ? 3 : c.done;
 
   useEffect(() => {
@@ -1129,6 +1166,11 @@ function CastingScreen({
             Could not start: {c.failed}
           </p>
         )}
+        {c.opening && c.waiting && (
+          <p className="ns-why" role="status">
+            The files and your instruction are sent when it starts; keep this window open.
+          </p>
+        )}
         <div className="actions">
           {ready && c.id && (
             <button type="button" className="primary" onClick={() => onRoute(c)}>
@@ -1137,7 +1179,7 @@ function CastingScreen({
           )}
           {(c.failed || c.waiting) && (
             <button type="button" onClick={onBack}>
-              {c.waiting ? "Stop waiting: it starts by itself when a place frees" : "Back to the form"}
+              {c.waiting ? (c.opening ? "Stop waiting: it starts by itself when a place frees, without the files and your instruction" : "Stop waiting: it starts by itself when a place frees") : "Back to the form"}
             </button>
           )}
         </div>

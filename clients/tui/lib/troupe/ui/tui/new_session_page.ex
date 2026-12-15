@@ -39,6 +39,7 @@ defmodule Troupe.UI.TUI.NewSessionPage do
   alias ExRatatui.Text.{Line, Span}
   alias ExRatatui.Widgets.{Block, Paragraph}
   alias Troupe.Client
+  alias Troupe.Protocol.Words
   alias Troupe.UI.{Lines, NewSession}
   alias Troupe.UI.TUI.{Input, Model, Theme}
 
@@ -203,7 +204,9 @@ defmodule Troupe.UI.TUI.NewSessionPage do
   @doc "What the screen would start now: where, the profile and its room, the agent, the line under the sentence."
   @spec resolved(t()) :: map()
   def resolved(page) do
-    {text, _pos} = page.text
+    {typed, _pos} = page.text
+    {uploads, text} = uploads(typed)
+    missing = Enum.find(uploads, & &1.missing)
     {auto, auto_why} = NewSession.auto_pick(page.profiles, page.last_used)
     pre = Enum.find(page.profiles, &(&1["name"] == (page.profile || auto)))
 
@@ -274,6 +277,9 @@ defmodule Troupe.UI.TUI.NewSessionPage do
         page.said ->
           {:warn, page.said}
 
+        missing ->
+          {:warn, "#{missing.path}: #{missing.missing}"}
+
         repos_refused ->
           {:warn, repos_refused}
 
@@ -342,12 +348,47 @@ defmodule Troupe.UI.TUI.NewSessionPage do
       team_choice: team_choice,
       team: team,
       repositories: if(where == :platform, do: page.repositories, else: []),
+      uploads: uploads,
       blocked:
-        if(where == :local,
-          do: local_down,
-          else: profile == nil or at_ceiling or repos_refused != nil
-        )
+        missing != nil or
+          if(where == :local,
+            do: local_down,
+            else: profile == nil or at_ceiling or repos_refused != nil
+          )
     }
+  end
+
+  @doc """
+  The files `/upload <path>` lines in the box name (#1595), each on a line of its own as the
+  command is typed on the command line, and the box without those lines: `{files, text}`.
+  Each file is `path` as typed, `local` where it is read, its `size`, or `missing`, why it
+  cannot be read. The start sends each into the session before the instruction.
+  """
+  @spec uploads(String.t()) :: {[map()], String.t()}
+  def uploads(text) do
+    {lines, kept} = text |> String.split("\n") |> Enum.split_with(&upload_line?/1)
+    {Enum.map(lines, &upload_of/1), Enum.join(kept, "\n")}
+  end
+
+  defp upload_line?(line) do
+    trimmed = String.trim_leading(line)
+    String.starts_with?(trimmed, "/upload ") and String.trim(trimmed) != "/upload"
+  end
+
+  defp upload_of(line) do
+    path = line |> String.trim() |> String.replace_prefix("/upload", "") |> String.trim()
+    local = Path.expand(path)
+
+    case File.stat(local) do
+      {:ok, %File.Stat{type: :regular, size: size}} ->
+        %{path: path, local: local, size: size, missing: nil}
+
+      {:ok, %File.Stat{type: type}} ->
+        %{path: path, local: local, size: nil, missing: "is a #{type}, not a file"}
+
+      {:error, reason} ->
+        %{path: path, local: local, size: nil, missing: to_string(:file.format_error(reason))}
+    end
   end
 
   # A token wins over the chip; `@profile` alone without `/local` means the platform, where
@@ -722,6 +763,8 @@ defmodule Troupe.UI.TUI.NewSessionPage do
   end
 
   defp cast(page, r) do
+    uploads = Enum.map(r.uploads, & &1.path)
+
     casting = %{
       title: if(r.title == "", do: "Untitled session", else: r.title),
       where: r.where,
@@ -729,7 +772,7 @@ defmodule Troupe.UI.TUI.NewSessionPage do
       profile: r.profile_name,
       agent: r.agent,
       named_agent: r.sent_agent,
-      has_text: r.cleaned != "",
+      has_text: r.cleaned != "" or uploads != [],
       queued: r.full,
       done: 0,
       waiting: false,
@@ -739,32 +782,40 @@ defmodule Troupe.UI.TUI.NewSessionPage do
     page = %{page | casting: casting, open: nil}
     title = if r.title == "", do: nil, else: r.title
 
-    case r.where do
-      :local ->
-        {:start, page, {:local, page.folder},
-         %{
-           profile: r.sent_agent,
-           prompt: r.cleaned,
-           title: title,
-           worktree: "never",
-           private: page.private,
-           lifespan: page.lifespan
-         }}
+    # With files (#1595) the create carries no prompt, since the first turn would start
+    # inside it before the files were there: the server sends each file, then the
+    # instruction as the first input, as the chat's attach does.
+    handed =
+      if uploads == [],
+        do: %{prompt: r.cleaned},
+        else: %{prompt: nil, uploads: uploads, instruction: r.cleaned}
 
-      :platform ->
-        {:start, page, page.origin,
-         %{
-           profile: r.profile_name,
-           agent: r.sent_agent,
-           prompt: r.cleaned,
-           title: title,
-           team: r.team || page.team,
-           visibility: NewSession.visibility(page.only_me),
-           lifespan: page.lifespan,
-           sensitive: page.sensitive,
-           repositories: r.repositories
-         }}
-    end
+    params =
+      case r.where do
+        :local ->
+          %{
+            profile: r.sent_agent,
+            title: title,
+            worktree: "never",
+            private: page.private,
+            lifespan: page.lifespan
+          }
+
+        :platform ->
+          %{
+            profile: r.profile_name,
+            agent: r.sent_agent,
+            title: title,
+            team: r.team || page.team,
+            visibility: NewSession.visibility(page.only_me),
+            lifespan: page.lifespan,
+            sensitive: page.sensitive,
+            repositories: r.repositories
+          }
+      end
+
+    origin = if r.where == :local, do: {:local, page.folder}, else: page.origin
+    {:start, page, origin, Map.merge(params, handed)}
   end
 
   ## What the server tells it
@@ -992,7 +1043,7 @@ defmodule Troupe.UI.TUI.NewSessionPage do
       Line.new([])
     ]
 
-    message = message_lines(page)
+    message = message_lines(page) ++ upload_lines(r)
     why = why_line(r)
     picker = picker_lines(page)
 
@@ -1051,6 +1102,25 @@ defmodule Troupe.UI.TUI.NewSessionPage do
     shown
     |> String.split("\n")
     |> Enum.map(&Line.new([Span.new("▌ ", style: marker), Span.new(&1, style: style)]))
+  end
+
+  # The files the box's `/upload` lines name, under it as the desktop app lists them: each
+  # with its size, or why it cannot be read.
+  defp upload_lines(%{uploads: []}), do: []
+
+  defp upload_lines(%{uploads: uploads}) do
+    for file <- uploads do
+      {about, style} =
+        if file.missing,
+          do: {file.missing, Theme.style(:stale)},
+          else: {Words.size(file.size), Theme.style(:muted)}
+
+      Line.new([
+        Span.new("▤ ", style: Theme.style(:accent)),
+        Span.new(file.path, style: Theme.style(nil, [:bold])),
+        Span.new("  " <> about, style: style)
+      ])
+    end
   end
 
   defp sentence(page, r) do
@@ -1183,7 +1253,7 @@ defmodule Troupe.UI.TUI.NewSessionPage do
   defp hint do
     Line.new([
       Span.new(
-        "Type @profile, #agent or /local in the message to change these; they're removed before the troupe reads it.",
+        "Type @profile, #agent or /local in the message to change these; they're removed before the troupe reads it. /upload <path> on a line of its own hands the file to the session first.",
         style: Theme.style(:muted)
       )
     ])

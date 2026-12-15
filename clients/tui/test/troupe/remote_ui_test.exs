@@ -229,5 +229,89 @@ defmodule Troupe.RemoteUITest do
 
       GenServer.stop(pid, :normal)
     end
+
+    # #1594: a file that is not text goes as its bytes where the server names
+    # `fs_upload_bytes`, and the notice says its size; a server from before it refuses as
+    # it did, before anything is sent.
+    test "/upload sends a file that is not text as bytes under the capability, and says its size" do
+      {remote, url} =
+        start_remote!(sessions: [fixture()], capabilities: %{"fs_upload_bytes" => true})
+
+      origin = connect!(remote, url)
+      sid = attach!(origin, "s-ui")
+      eventually(fn -> Client.capability(sid).up? end)
+
+      path = Path.join(System.tmp_dir!(), "troupe-upload-#{System.unique_integer([:positive])}.zip")
+      File.write!(path, <<0x50, 0x4B, 0x03, 0x04, 0xFF, 0xFE>>)
+      on_exit(fn -> File.rm(path) end)
+
+      {pid, screen} = start_tui(sid)
+      type(pid, "/upload " <> path)
+      press(pid, "enter")
+
+      eventually(fn ->
+        screen_text(pid, screen) =~ "uploaded #{path} (6 bytes) to session:/#{Path.basename(path)}"
+      end)
+
+      assert [params] = for({"fs.upload", p} <- FakeRemote.calls(remote), do: p)
+      assert params["bytes"] == Base.encode64(<<0x50, 0x4B, 0x03, 0x04, 0xFF, 0xFE>>)
+      refute Map.has_key?(params, "content")
+
+      GenServer.stop(pid, :normal)
+    end
+
+    test "/upload of a file that is not text is refused by a server without the capability, unsent" do
+      {remote, url} = start_remote!(sessions: [fixture()])
+      origin = connect!(remote, url)
+      sid = attach!(origin, "s-ui")
+      eventually(fn -> Client.capability(sid).up? end)
+
+      assert {:error, reason} = Client.fs_upload(sid, "session:/image.bin", <<0xFF, 0xD8, 0xFF>>)
+      assert reason =~ "is not UTF-8 text; an upload carries text only"
+      assert [] = for({"fs.upload", p} <- FakeRemote.calls(remote), do: p)
+    end
+
+    # #1598: an upload sent before `initialize` answered, as a start with files sends one,
+    # is answered as it would be once the server has said, not as the queue found it. The
+    # fake holds its handshake until the upload is in the queue.
+    test "a file that is not text sent before the handshake waits for the server's word" do
+      {remote, url} = start_remote!(sessions: [fixture()])
+      origin = connect!(remote, url)
+      :ok = FakeRemote.stall(remote, "initialize")
+      {:ok, sid} = Client.open_session(origin, "s-ui", :read)
+      refute Client.capability(sid).up?
+
+      upload =
+        Task.async(fn -> Client.fs_upload(sid, "session:/image.bin", <<0xFF, 0xD8, 0xFF>>) end)
+
+      eventually(fn -> Enum.any?(FakeRemote.calls(remote), &match?({"initialize", _}, &1)) end)
+      refute Client.capability(sid).up?
+      :ok = FakeRemote.release(remote)
+
+      assert {:error, reason} = Task.await(upload)
+      assert reason =~ "is not UTF-8 text; an upload carries text only"
+      assert Client.capability(sid).up?
+      assert [] = for({"fs.upload", p} <- FakeRemote.calls(remote), do: p)
+    end
+
+    test "a file that is not text sent before the handshake goes as bytes once the server names them" do
+      {remote, url} =
+        start_remote!(sessions: [fixture()], capabilities: %{"fs_upload_bytes" => true})
+
+      origin = connect!(remote, url)
+      :ok = FakeRemote.stall(remote, "initialize")
+      {:ok, sid} = Client.open_session(origin, "s-ui", :read)
+
+      upload =
+        Task.async(fn -> Client.fs_upload(sid, "session:/image.bin", <<0xFF, 0xD8, 0xFF>>) end)
+
+      eventually(fn -> Enum.any?(FakeRemote.calls(remote), &match?({"initialize", _}, &1)) end)
+      refute Client.capability(sid).up?
+      :ok = FakeRemote.release(remote)
+
+      assert :ok = Task.await(upload)
+      assert [params] = for({"fs.upload", p} <- FakeRemote.calls(remote), do: p)
+      assert params["bytes"] == Base.encode64(<<0xFF, 0xD8, 0xFF>>)
+    end
   end
 end

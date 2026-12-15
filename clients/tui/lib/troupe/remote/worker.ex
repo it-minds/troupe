@@ -672,26 +672,20 @@ defmodule Troupe.Remote.Worker do
   def handle_call(:repair, from, state),
     do: command(state, from, "session.repair", %{command_id: RPC.command_id()})
 
-  # The contract carries the file as a JSON string (PROTOCOL.md §6), so bytes that are
-  # not UTF-8 have no spelling in it; they are refused here rather than crashing this
-  # process on the frame that could not encode them.
-  def handle_call({:upload, path, content}, from, state) do
-    if String.valid?(content) do
-      params = %{path: path, content: content, command_id: RPC.command_id()}
-
-      params =
-        case state.capabilities["fs_upload_expected_hash"] == true &&
-               state.read_hashes[file_key(path)] do
-          hash when is_binary(hash) -> Map.put(params, :expected_hash, hash)
-          _none -> params
-        end
-
-      activating(state, from, "fs.upload", params)
-    else
-      {:reply, {:error, "the file for #{path} is not UTF-8 text; an upload carries text only"},
-       state}
-    end
-  end
+  # The contract carries the file as a JSON string (PROTOCOL.md §6): `content`, its text,
+  # where it is UTF-8, else `bytes`, its base64, to a server that names `fs_upload_bytes`.
+  # An older server has no spelling for bytes that are not UTF-8, and they are refused here
+  # rather than crashing this process on the frame that could not encode them. Base64 is a
+  # third larger than the file, so a file that is not text fits in three quarters of the
+  # message's room, and one past that is refused with the file's limit, not the message's.
+  # A file that is not text goes as its bytes where the server names `fs_upload_bytes`,
+  # within three quarters of the message's room less the frame. Before `initialize`
+  # answered neither is known: the file waits in the queue as it is and is decided once the
+  # server has said, so its answer does not turn on whether it arrived before or after the
+  # handshake (troupe #1598: a start's upload, racing the handshake, was taken as bytes
+  # before it and refused after it).
+  def handle_call({:upload, path, content}, from, state),
+    do: upload_any(state, from, path, content)
 
   # An artifact in place of bytes: the session's server fetches its
   # files from the plane itself, and answers where each landed.
@@ -838,6 +832,52 @@ defmodule Troupe.Remote.Worker do
       sentence -> reply_and(state, from, {:error, sentence})
     end
   end
+
+  # An upload's frame: the file as `content` or `bytes`, and where the server holds a write
+  # to what was read, the hash of what this terminal read or wrote last of the path.
+  defp upload_any(state, from, path, content) do
+    cond do
+      String.valid?(content) ->
+        upload(state, from, path, %{content: content})
+
+      state.status != :up ->
+        activating(state, from, :upload_later, %{path: path, content: content})
+
+      state.capabilities["fs_upload_bytes"] != true ->
+        {:reply, {:error, "the file for #{path} is not UTF-8 text; an upload carries text only"},
+         state}
+
+      is_integer(state.max_message) and byte_size(content) > bytes_room(state.max_message) ->
+        {:reply,
+         {:error,
+          "too large to send: #{mib(byte_size(content))} on disk, and the #{server(state)} " <>
+            "takes a file that is not text of at most #{mib(bytes_room(state.max_message))} " <>
+            "in one upload; nothing was sent"}, state}
+
+      true ->
+        upload(state, from, path, %{bytes: Base.encode64(content)})
+    end
+  end
+
+  defp upload(state, from, path, body) do
+    params = Map.merge(body, %{path: path, command_id: RPC.command_id()})
+
+    params =
+      case state.capabilities["fs_upload_expected_hash"] == true &&
+             state.read_hashes[file_key(path)] do
+        hash when is_binary(hash) -> Map.put(params, :expected_hash, hash)
+        _none -> params
+      end
+
+    activating(state, from, "fs.upload", params)
+  end
+
+  # What a message carries around the file, kept clear of the server's limit.
+  @frame_bytes 4096
+
+  # The largest file that is not text one message carries: three quarters of the room, as
+  # base64 spells four characters for three bytes.
+  defp bytes_room(limit), do: div((limit - @frame_bytes) * 3, 4)
 
   # A message larger than the server said it takes would be cut off at its socket, and the
   # connection with it, every call waiting on it lost: it is not sent, and the caller
@@ -1327,8 +1367,16 @@ defmodule Troupe.Remote.Worker do
     state = %{state | head_seq: head, misses: 0, backoff: Backoff.reset(state.backoff)}
 
     state =
-      Enum.reduce(state.waiting, %{state | waiting: []}, fn {from, method, params}, acc ->
-        send_request(acc, from, method, params)
+      Enum.reduce(state.waiting, %{state | waiting: []}, fn
+        # A file that is not text, held until the server had said whether it takes bytes.
+        {from, :upload_later, %{path: path, content: content}}, acc ->
+          case upload_any(acc, from, path, content) do
+            {:reply, reply, acc} -> reply_and(acc, from, reply)
+            {:noreply, acc} -> acc
+          end
+
+        {from, method, params}, acc ->
+          send_request(acc, from, method, params)
       end)
 
     state |> presence() |> offer()

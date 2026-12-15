@@ -46,6 +46,8 @@ defmodule Troupe.Gateway.AllowAlwaysTest do
   test "the daemon names the capability", context do
     {:ok, client} = connect(context)
     assert Client.info(client).capabilities["approval_allow_always"] == true
+    # #1594: and that `fs.upload` takes `bytes`, which the same handshake says.
+    assert Client.info(client).capabilities["fs_upload_bytes"] == true
   end
 
   test "everywhere writes the person's rule, allows the call, and the tool runs unasked after", context do

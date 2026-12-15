@@ -68,16 +68,34 @@ defmodule Troupe.WorkerCommandsTest do
     assert File.read!(Path.join(ws, "notes.md")) == "both"
   end
 
-  # The contract carries a file as a JSON string, so bytes that are not UTF-8 have no
-  # spelling in it. They are refused here, before the frame is built, rather than
-  # crashing the connection that would have had to encode them.
-  test "fs.upload refuses a file that is not text, and the connection stays up" do
+  # #1594: a file that is not text has no spelling as a JSON string; to a server that names
+  # `fs_upload_bytes`, as this daemon does, it goes as the base64 of its bytes and lands whole.
+  test "fs.upload sends a file that is not text as its bytes, and it lands whole" do
     {sid, _, ws} = start_session!(script: [])
+    eventually(fn -> Client.capability(sid).up? end)
 
-    assert {:error, reason} = Client.fs_upload(sid, "session:/image.bin", <<0xFF, 0xD8, 0xFF>>)
-    assert reason =~ "not UTF-8"
-    refute File.exists?(Path.join(ws, "image.bin"))
+    assert :ok = Client.fs_upload(sid, "session:/image.bin", <<0xFF, 0xD8, 0xFF>>)
+    assert File.read!(Path.join(ws, "image.bin")) == <<0xFF, 0xD8, 0xFF>>
 
+    assert :ok = Client.fs_upload(sid, "session:/after.txt", "still connected")
+    assert File.read!(Path.join(ws, "after.txt")) == "still connected"
+  end
+
+  # Base64 is a third larger than the file, so a file that is not text fits in three quarters
+  # of the message's room; one past that is refused with the file's limit, not the message's,
+  # and never sent.
+  test "fs.upload refuses a file that is not text past three quarters of the daemon's message, with the file's limit" do
+    {sid, _, ws} = start_session!(script: [])
+    eventually(fn -> Client.capability(sid).up? end)
+
+    big = :binary.copy(<<0xFF>>, 13 * 1024 * 1024)
+    assert {:error, reason} = Client.fs_upload(sid, "session:/big.bin", big)
+    assert reason =~ "13.0 MiB on disk"
+    assert reason =~ "the daemon takes a file that is not text of at most 12.0 MiB in one upload"
+    assert reason =~ "nothing was sent"
+    refute File.exists?(Path.join(ws, "big.bin"))
+
+    assert Client.capability(sid).up?
     assert :ok = Client.fs_upload(sid, "session:/after.txt", "still connected")
     assert File.read!(Path.join(ws, "after.txt")) == "still connected"
   end

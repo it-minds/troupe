@@ -1,6 +1,6 @@
 {
   "name": "@troupe/console",
-  "version": "0.63.1-beta",
+  "version": "0.63.2-beta",
   "license": "Apache-2.0",
   "private": true,
   "type": "module",
