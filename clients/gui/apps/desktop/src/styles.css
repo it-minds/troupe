@@ -7358,11 +7358,16 @@ details.under-hood[open] > summary::before {
    drawers to bring one in or set one up. The status colours are the app's: ready is
    running, needing you is queued, failing is error, following another app is private. */
 .cx-page {
-  min-height: 100%;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: var(--bg-canvas);
   color: var(--text-body);
 }
 .cx-header {
+  flex: none;
   padding: var(--space-6) var(--space-6) 0;
   border-bottom: 1px solid var(--border-hairline);
 }
@@ -7440,19 +7445,39 @@ details.under-hood[open] > summary::before {
   color: var(--text-label);
 }
 .cx-body {
+  flex: 1 1 0;
+  min-height: 0;
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
+  /* Fixed height: a wrapped drawer would be clipped, so the main column shrinks beside it. */
+  flex-wrap: nowrap;
+  align-items: stretch;
 }
 .cx-main {
   flex: 999 1 560px;
   min-width: 0;
-  padding: var(--space-5) var(--space-6) var(--space-8);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* What stays in sight while the list scrolls: the notice a change earned, how the read
+   failed, and the folder the screen is also reading. */
+.cx-fixed {
+  flex: none;
+  padding: var(--space-5) var(--space-6) var(--space-4);
+}
+/* The one region that scrolls: the shell's `main` clips, so each screen says where. */
+.cx-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--space-6) var(--space-8);
 }
 .cx-drawer {
   flex: 1 1 380px;
   max-width: 480px;
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
   border-left: 1px solid var(--border-hairline);
   background: var(--bg-panel);
   padding: var(--space-5);
@@ -7464,13 +7489,27 @@ details.under-hood[open] > summary::before {
   .cx-header {
     padding: var(--space-5) var(--space-4) 0;
   }
+  /* Stacked, the page scrolls as a whole: the drawer has nowhere to stand beside the list. */
+  .cx-page {
+    display: block;
+    overflow-y: auto;
+  }
+  .cx-body,
   .cx-main {
-    padding: var(--space-4) var(--space-4) var(--space-7);
+    display: block;
+  }
+  .cx-fixed {
+    padding: var(--space-4) var(--space-4) var(--space-3);
+  }
+  .cx-scroll {
+    overflow: visible;
+    padding: 0 var(--space-4) var(--space-7);
   }
   .cx-drawer {
     border-left: 0;
     border-top: 1px solid var(--border-hairline);
     max-width: none;
+    overflow: visible;
     padding: var(--space-4);
   }
 }

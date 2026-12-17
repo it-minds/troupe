@@ -8,13 +8,19 @@ ExUnit.after_suite(fn _result -> Logger.configure(level: level) end)
 # other end of the socket, and a plane needs a database. Started here rather than in a
 # case template because nothing else here wants one, and absent quietly because the rest
 # of the suite does not depend on it. The database is this checkout's own, made and
-# migrated as the plane's suite makes it.
+# migrated as the plane's suite makes it, and that answer decides whether the repo is
+# there at all: the tests that want it ask `Process.whereis/1` and say what is missing,
+# which the repo's own start cannot say — it answers `{:ok, pid}` with no database, which
+# left every one of those messages unreachable and the tests waiting on a connection.
 Code.require_file("../../troupe_plane/test/support/test_database.exs", __DIR__)
-_ = Troupe.Plane.TestDatabase.ensure()
 
-case Troupe.Plane.Repo.start_link(pool: Ecto.Adapters.SQL.Sandbox) do
-  {:ok, _pid} -> Ecto.Adapters.SQL.Sandbox.mode(Troupe.Plane.Repo, :manual)
-  {:error, _reason} -> :ok
+case Troupe.Plane.TestDatabase.ensure() do
+  :ok ->
+    {:ok, _pid} = Troupe.Plane.Repo.start_link(pool: Ecto.Adapters.SQL.Sandbox)
+    Ecto.Adapters.SQL.Sandbox.mode(Troupe.Plane.Repo, :manual)
+
+  {:error, _reason} ->
+    :ok
 end
 
 # Taking a real plane down, for the handful of tests that bring one up. A script, so

@@ -99,7 +99,7 @@ export function ConnectScreen({ client, workspace: initial }: { client: DaemonCl
       ) : (
         <>
           <Head onImport={null} onManual={null} />
-          <p className="note cx-main">Your servers are kept by this computer&apos;s daemon, which is not connected. This computer, in the rail, says why and finds it.</p>
+          <p className="note cx-fixed">Your servers are kept by this computer&apos;s daemon, which is not connected. This computer, in the rail, says why and finds it.</p>
         </>
       )}
     </div>
@@ -264,80 +264,84 @@ function Connect({ client, initialProject }: { client: DaemonClient; initialProj
         }
       />
       <div className="cx-body">
-        <main className="cx-main">
-          {toast && (
-            <div className="cx-notice" role="status">
-              <span aria-hidden="true" className="cx-ok">
-                ✓
-              </span>
-              <span className="cx-grow">{toast}</span>
-              <button type="button" aria-label="Dismiss" className="cx-quiet" onClick={() => setToast(null)}>
-                ✕
-              </button>
+        <div className="cx-main">
+          <div className="cx-fixed">
+            {toast && (
+              <div className="cx-notice" role="status">
+                <span aria-hidden="true" className="cx-ok">
+                  ✓
+                </span>
+                <span className="cx-grow">{toast}</span>
+                <button type="button" aria-label="Dismiss" className="cx-quiet" onClick={() => setToast(null)}>
+                  ✕
+                </button>
+              </div>
+            )}
+            <Failed error={readError ?? error} />
+            <div className="cx-project">
+              <span>Also show a project&apos;s own servers and skills</span>
+              <input type="text" value={project} onChange={(e) => setProject(e.target.value)} placeholder="~/dev/my-project" spellCheck={false} aria-label="Project folder" />
             </div>
-          )}
-          <Failed error={readError ?? error} />
-          <div className="cx-project">
-            <span>Also show a project&apos;s own servers and skills</span>
-            <input type="text" value={project} onChange={(e) => setProject(e.target.value)} placeholder="~/dev/my-project" spellCheck={false} aria-label="Project folder" />
           </div>
-          {loading && !data && <Loading what="Reading your servers and skills…" />}
-          {data && tab === "servers" && (
-            <>
-              {servers.length === 0 && (
-                <div className="cx-empty">
-                  <p className="cx-empty-title">No servers yet</p>
-                  <p className="cx-muted">
-                    Servers give your agents tools like your issue tracker, your time sheets or a database. Start with the ones you already set up in Claude Code or Cursor.
-                  </p>
-                </div>
-              )}
-              <ul className="cx-rows">
-                {servers.map((server) => (
-                  <ServerRow
-                    key={`${server.layer}:${server.name}`}
-                    client={client}
-                    server={server}
-                    live={live[server.name]}
-                    busy={checking.has(server.name)}
-                    project={ws}
-                    open={open === server.name}
-                    onToggle={() => setOpen(open === server.name ? null : server.name)}
-                    onCheck={() => void check(server)}
-                    onSignIn={() => void signIn(server)}
-                    onSignOut={() => void signOut(server)}
-                    onPause={() => void pause(server)}
-                    onRemove={() => void remove(server)}
-                    onEdit={() => setDrawer({ kind: "manual", server })}
-                    onSecret={(key, value) => keepSecret(server, key, value)}
-                    onTools={(about) => setLive((l) => ({ ...l, [server.name]: { ...(l[server.name] ?? server), about } }))}
-                  />
-                ))}
-              </ul>
-              {data.warnings.length > 0 && (
-                <ul className="note">
-                  {data.warnings.map((w) => (
-                    <li key={w}>{w}</li>
+          <div className="cx-scroll">
+            {loading && !data && <Loading what="Reading your servers and skills…" />}
+            {data && tab === "servers" && (
+              <>
+                {servers.length === 0 && (
+                  <div className="cx-empty">
+                    <p className="cx-empty-title">No servers yet</p>
+                    <p className="cx-muted">
+                      Servers give your agents tools like your issue tracker, your time sheets or a database. Start with the ones you already set up in Claude Code or Cursor.
+                    </p>
+                  </div>
+                )}
+                <ul className="cx-rows">
+                  {servers.map((server) => (
+                    <ServerRow
+                      key={`${server.layer}:${server.name}`}
+                      client={client}
+                      server={server}
+                      live={live[server.name]}
+                      busy={checking.has(server.name)}
+                      project={ws}
+                      open={open === server.name}
+                      onToggle={() => setOpen(open === server.name ? null : server.name)}
+                      onCheck={() => void check(server)}
+                      onSignIn={() => void signIn(server)}
+                      onSignOut={() => void signOut(server)}
+                      onPause={() => void pause(server)}
+                      onRemove={() => void remove(server)}
+                      onEdit={() => setDrawer({ kind: "manual", server })}
+                      onSecret={(key, value) => keepSecret(server, key, value)}
+                      onTools={(about) => setLive((l) => ({ ...l, [server.name]: { ...(l[server.name] ?? server), about } }))}
+                    />
                   ))}
                 </ul>
-              )}
-            </>
-          )}
-          {data && tab === "skills" && (
-            <SkillsTab
-              client={client}
-              project={ws}
-              skills={skills}
-              skipped={data.skipped}
-              found={data.found}
-              onDone={(said) => {
-                setToast(said);
-                reread();
-              }}
-              onError={setError}
-            />
-          )}
-        </main>
+                {data.warnings.length > 0 && (
+                  <ul className="note">
+                    {data.warnings.map((w) => (
+                      <li key={w}>{w}</li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
+            {data && tab === "skills" && (
+              <SkillsTab
+                client={client}
+                project={ws}
+                skills={skills}
+                skipped={data.skipped}
+                found={data.found}
+                onDone={(said) => {
+                  setToast(said);
+                  reread();
+                }}
+                onError={setError}
+              />
+            )}
+          </div>
+        </div>
         {drawer?.kind === "import" && (
           <ImportDrawer
             client={client}

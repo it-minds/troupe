@@ -59,12 +59,14 @@ without_cluster =
 # The plane is the one app in the umbrella that needs a database. Without one its tests
 # are skipped — loudly, with the command that brings it up — rather than failing in a way
 # that looks like a bug in the code. This checkout's own database is made and migrated
-# first, where Postgres is up.
+# first, where Postgres is up, and that answer decides the skip: the repo's pool starts
+# before its first connection attempt and answers `{:ok, pid}` with no database at all,
+# so a suite that asked it ran every test and waited out each one's queue before failing.
 Code.require_file("support/test_database.exs", __DIR__)
-_ = Troupe.Plane.TestDatabase.ensure()
 
-case Repo.start_link(pool: Sandbox) do
-  {:ok, _pid} ->
+case Troupe.Plane.TestDatabase.ensure() do
+  :ok ->
+    {:ok, _pid} = Repo.start_link(pool: Sandbox)
     Sandbox.mode(Repo, :manual)
     {:ok, _} = Phoenix.PubSub.Supervisor.start_link(name: Troupe.Plane.PubSub)
     # The open watches by person, which the application starts beside the PubSub.
