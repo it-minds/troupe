@@ -5,6 +5,7 @@
 // for the keychain is ever on the screen or in what is written to a file.
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import { WebSocket as NodeWebSocket } from "ws";
 import { DaemonClient } from "@troupe/client";
 import { ConnectScreen } from "../src/views/ConnectScreen";
@@ -43,7 +44,41 @@ function rowOf(name: string): HTMLLIElement | undefined {
 
 const SETTINGS = "/home/ada/.config/troupe/mcp.json";
 
+/** The sheet, read where it is, so the screen's one scroll region is asserted as written. */
+// A name in a variable, so the bundler reads it as a file to open and not as an asset.
+const sheetPath = "../src/styles.css";
+const sheet = readFileSync(new URL(sheetPath, import.meta.url), "utf8");
+/** A rule's body, by its exact selector, as the sheet writes it. */
+function rule(selector: string): string {
+  const at = sheet.indexOf(`\n${selector} {`);
+  if (at < 0) throw new Error(`no ${selector} rule in the sheet`);
+  return sheet.slice(at, sheet.indexOf("}", at));
+}
+
 describe("tools and skills", () => {
+  it("keeps the head and the project field still, and scrolls what is below them", async () => {
+    unmount = render(<ConnectScreen client={client} />).unmount;
+    await sees("No servers yet");
+
+    const scroller = await waitFor(() => document.querySelector<HTMLElement>(".cx-scroll"), "the list's scroll region");
+    expect(scroller.textContent).toContain("No servers yet");
+
+    // The folder is the screen's toolbar, not part of the list that scrolls under it.
+    const project = field("Project folder");
+    expect(project.closest(".cx-fixed")).not.toBeNull();
+    expect(project.closest(".cx-scroll")).toBeNull();
+    expect(project.closest(".cx-header")).toBeNull();
+
+    (await seesButton("Skills")).click();
+    await waitFor(() => scroller.querySelector(".cx-skills"), "the skills in the scroll region");
+  });
+
+  it("has one region that scrolls, under the shell's clipped main", () => {
+    expect(rule(".cx-page")).toMatch(/overflow:\s*hidden/);
+    expect(rule(".cx-fixed")).toMatch(/flex:\s*none/);
+    expect(rule(".cx-scroll")).toMatch(/overflow-y:\s*auto/);
+  });
+
   it("sets a server up by hand: tried first, the command line split, a secret into the keychain", async () => {
     unmount = render(<ConnectScreen client={client} />).unmount;
     await sees("No servers yet");
