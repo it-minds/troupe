@@ -8,6 +8,56 @@ import type { ReleaseNotes } from "./releaseNotes.js";
 
 export const RELEASES: readonly ReleaseNotes[] = [
   {
+    "version": "0.63.3-beta",
+    "date": "2026-12-17",
+    "title": "Tools and skills scrolls again, and postgrex closes an advisory",
+    "summary": "A small release for two things found since 0.63.2. The Tools and skills page could not be scrolled once it held more rows than the window, so the last servers and skills were out of reach; now its head stays still and the rows scroll beneath it. The plane's database driver moves to a version that closes a published advisory.",
+    "entries": [
+      {
+        "tag": "fixed",
+        "headline": "Tools and skills scrolls, and keeps its head still",
+        "detail": "The notice, the title, the tabs and the project folder stay in place while the server and skill rows scroll beneath them, by wheel, scrollbar or keyboard. The \"Set one up by hand\" drawer scrolls on its own, so its foot can be reached. Below 700 px wide the page scrolls as a whole, as it did before.",
+        "refs": [
+          1602
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "The plane's tests skip at once when no database answers",
+        "detail": "A machine without the development services used to fail every plane test after a twenty-second wait; the suite now asks a socket first and prints why it skipped within seconds. A database that answers but cannot be migrated still fails the suite.",
+        "refs": [
+          1605
+        ]
+      },
+      {
+        "tag": "security",
+        "headline": "postgrex is 0.23.1, which closes EEF-CVE-2026-139965",
+        "detail": "The plane's numeric encoder now refuses a value that does not fit a PostgreSQL `numeric` before it computes the digits, so a very large exponent no longer costs the plane quadratic CPU time. The advisory is rated low and needs a decimal built without its parser.",
+        "refs": [
+          1604
+        ]
+      },
+      {
+        "tag": "admin",
+        "headline": "No migration, no CRD change",
+        "detail": "",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "No protocol change",
+        "detail": "",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "No new setting, no new grant",
+        "detail": "",
+        "refs": []
+      }
+    ]
+  },
+  {
     "version": "0.63.2-beta",
     "date": "2026-12-14",
     "title": "Any file can be handed to a session, from the chat or on the start screen",
