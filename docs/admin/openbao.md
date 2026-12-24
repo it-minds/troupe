@@ -71,7 +71,7 @@ path "auth/kubernetes/role/troupe-*" {
   capabilities = ["create", "read", "update"]
 }
 
-path "auth/jwt/role/troupe-person" {
+path "auth/jwt/role/troupe-*" {
   capabilities = ["create", "read", "update"]
 }
 
@@ -98,10 +98,11 @@ and says one line per step, `wrote`, `unchanged` or `failed`:
 - the plane's role, and a role `troupe-worker-<profile>` per profile (used once
   `bao.workerRolePerProfile` is on), each widened to the policies the release names and
   keeping any other policy it carries;
-- with `bao.people.enabled`, the `jwt` auth method, the `troupe-person` policy and role,
-  and the mount's configuration: the session-token key's public halves it checks a
-  person's assertion with, and the plane's address as the issuer the assertion must
-  name, which OpenBao keeps on the mount and not on the role
+- with `bao.people.enabled`, the `jwt` auth method, the `troupe-invite` and
+  `troupe-person` policies and roles, and the mount's configuration: the session-token
+  key's public halves it checks a person's assertion with, and the plane's address as
+  the issuer the assertion must name, which OpenBao keeps on the mount and not on the
+  role
   ([roles-and-permissions.md §8](roles-and-permissions.md#8-openbao-policies)).
 
 It never deletes, never reads a session key and never writes under `secret/`. A step
@@ -323,3 +324,47 @@ as `troupe-worker` (or a role per profile), and a person's daemon at the `jwt` a
 as `troupe-person`. Their policies and roles are in
 [roles-and-permissions.md §8](roles-and-permissions.md#8-openbao-policies), rendered by
 the same module.
+
+Where the setup Job does not write people's policies and roles (no
+`bao.setup.tokenSecret`, or a `jwt` mount made by hand), run these. The mount is `jwt`
+and the KV mount `secret` here. `troupe-invite` can go in at any time; write
+`troupe-person` last, once the plane is upgraded and people's apps are updated: from
+then on an older app is refused when it invites somebody.
+
+```sh
+ACCESSOR=$(bao read -field=accessor sys/auth/jwt)
+bao policy write troupe-invite - <<POLICY
+path "secret/data/troupe/people/{{identity.entity.aliases.${ACCESSOR}.metadata.invitee}}/invited/{{identity.entity.aliases.${ACCESSOR}.metadata.session}}/*" {
+  capabilities = ["create"]
+}
+POLICY
+bao write auth/jwt/role/troupe-invite - <<'ROLE'
+{
+  "bound_audiences": [
+    "troupe-kms-invite"
+  ],
+  "claim_mappings": {
+    "invitee": "invitee",
+    "session": "session"
+  },
+  "role_type": "jwt",
+  "token_max_ttl": "5m",
+  "token_policies": [
+    "troupe-invite"
+  ],
+  "token_ttl": "5m",
+  "token_type": "service",
+  "user_claim": "sub"
+}
+ROLE
+# last, once the plane is upgraded and people's apps are updated
+bao policy write troupe-person - <<POLICY
+path "secret/data/troupe/people/{{identity.entity.aliases.${ACCESSOR}.name}}/*" {
+  capabilities = ["create", "read", "update"]
+}
+
+path "secret/metadata/troupe/people/{{identity.entity.aliases.${ACCESSOR}.name}}/*" {
+  capabilities = ["read", "list"]
+}
+POLICY
+```

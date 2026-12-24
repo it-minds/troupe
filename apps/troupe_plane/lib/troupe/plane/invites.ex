@@ -12,9 +12,9 @@ defmodule Troupe.Plane.Invites do
   **A private session's key follows the invitation.** Its log is sealed on its owner's
   machine under a key in their own subtree at the key manager, which the plane cannot read.
   So the owner's daemon puts that key into the invitee's own slot, under
-  `troupe/people/<invitee>/invited/<session>/`, where any person's credential may create a
-  key and only the invitee's may read one (`Troupe.KMS.Policy.person/2`), and tells the
-  plane the path: a row here per key the session has been sealed under. The plane gives the
+  `troupe/people/<invitee>/invited/<session>/`, where only the credential the plane vouched
+  for, for that invitee and session, may create a key (`Troupe.KMS.Policy.invite/2`) and only
+  the invitee's may read one (`Troupe.KMS.Policy.person/2`), and tells the plane the path: a row here per key the session has been sealed under. The plane gives the
   paths to the invitee alone, can destroy what is at them (`Troupe.KMS.Policy.invites/1`)
   and cannot read it. Taking an invitation back destroys the invitee's copies and marks the
   session `rekey_due`; the owner's daemon seals what follows under a new key that only the

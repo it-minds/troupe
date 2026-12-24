@@ -7,12 +7,13 @@ defmodule Troupe.Gateway.Invites do
 
   A private session is sealed here under a key in its owner's own subtree at the key
   manager, which the plane cannot read. Inviting somebody hands them that key the only way
-  the plane cannot see it: this daemon, signed in at the key manager as its owner, puts each
-  generation of the key the session has been sealed under into the invitee's own slot
-  (`Troupe.KMS.invited_slot/3`), where its credential may create a key and may not read one
-  back, and then tells the plane where (`session.invite` with `keys`). The plane says first
-  whether the person may be invited at all and where their slot is (`session.invite_slot`),
-  so nothing is put anywhere for somebody it refuses.
+  the plane cannot see it: this daemon, signed in at the key manager as its owner, reads each
+  generation of the key the session has been sealed under, puts it into the invitee's own
+  slot (`Troupe.KMS.invited_slot/3`), and then tells the plane where (`session.invite` with
+  `keys`). The plane says first whether the person may be invited at all and where their
+  slot is (`session.invite_slot`), so nothing is put anywhere for somebody it refuses, and
+  gives with it an assertion this daemon spends for a credential that may create in that
+  slot and do nothing else.
 
   Taking an invitation back (`uninvite/3`) is the plane's `session.uninvite`, which destroys
   that person's copies and marks the session `rekey_due`, and then a new key forward
@@ -64,7 +65,8 @@ defmodule Troupe.Gateway.Invites do
              plane
            ),
          {:ok, manager} <- Private.sign_in(plane, session_id, opts),
-         {:ok, keys} <- put_keys(session_id, slot, 1..slot["key_version"], manager, opts),
+         {:ok, writer} <- writer(slot, manager, opts),
+         {:ok, keys} <- put_keys(session_id, slot, manager, writer, opts),
          {:ok, invited} <-
            Plane.call(
              "session.invite",
@@ -190,7 +192,8 @@ defmodule Troupe.Gateway.Invites do
                %{"session_id" => session_id, "subject" => invite["subject"]},
                plane
              ),
-           {:ok, path} <- put_key(slot["prefix"], version, key, manager, opts) do
+           {:ok, writer} <- writer(slot, manager, opts),
+           {:ok, path} <- put_key(slot["prefix"], version, key, writer, opts) do
         {:cont, {:ok, [%{"subject" => invite["subject"], "slot" => path} | acc]}}
       else
         error -> {:halt, error}
@@ -231,17 +234,30 @@ defmodule Troupe.Gateway.Invites do
     end)
   end
 
+  # What a copy is put in the invitee's slot with: the plane's word for that slot, spent at
+  # the key manager. A plane that gives none, or a key manager with no role for it, is from
+  # before, and its person policy lets the owner's own sign-in create there.
+  defp writer(%{"grant" => %{} = grant}, manager, opts) do
+    case Keyword.get(opts, :spend, &Private.spend/1).(grant) do
+      {:ok, options} -> {:ok, options}
+      {:error, {:unexpected_status, 400, _body}} -> {:ok, manager[:options]}
+      error -> error
+    end
+  end
+
+  defp writer(_slot, manager, _opts), do: {:ok, manager[:options]}
+
   # Each generation of the session's key, read with the owner's own sign-in and put in the
-  # invitee's slot, which that sign-in may create in and may not read.
-  defp put_keys(session_id, slot, versions, manager, opts) do
-    Enum.reduce_while(versions, {:ok, []}, fn version, {:ok, acc} ->
+  # invitee's slot with `writer`'s.
+  defp put_keys(session_id, slot, manager, writer, opts) do
+    Enum.reduce_while(1..slot["key_version"], {:ok, []}, fn version, {:ok, acc} ->
       with {:ok, key} <-
              kms(opts).fetch(
                manager[:owner],
                KMS.generation(session_id, version),
                manager[:options]
              ),
-           {:ok, path} <- put_key(slot["prefix"], version, key, manager, opts) do
+           {:ok, path} <- put_key(slot["prefix"], version, key, writer, opts) do
         {:cont, {:ok, acc ++ [%{"key_version" => version, "slot" => path}]}}
       else
         error -> {:halt, error}
@@ -249,11 +265,11 @@ defmodule Troupe.Gateway.Invites do
     end)
   end
 
-  defp put_key(prefix, version, key, manager, opts) do
+  defp put_key(prefix, version, key, writer, opts) do
     nonce = 18 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false)
     path = KMS.invited_slot(prefix, version, nonce)
 
-    case kms(opts).put_at(path, key, manager[:options]) do
+    case kms(opts).put_at(path, key, writer) do
       :ok -> {:ok, path}
       error -> error
     end

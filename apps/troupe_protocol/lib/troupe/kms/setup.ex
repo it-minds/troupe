@@ -15,9 +15,11 @@ defmodule Troupe.KMS.Setup do
   4. the roles that carry them: the plane's, and one per profile. A role is widened and
      never narrowed: a policy the role carries that the release does not name, an
      operator's own, stays on it;
-  5. where people's keys are asked for, the `jwt` auth method, the person policy, the
+  5. where people's keys are asked for, the `jwt` auth method, the invite policy, the
      mount's configuration (the session-token key's public halves and the plane's issuer,
-     which OpenBao keeps on the mount and not on a role) and the person role.
+     which OpenBao keeps on the mount and not on a role), the invite role, then the person
+     policy and role. Where the invite policy or role could not be written the person
+     policy is left as it was, so nobody loses the way to invite.
 
   A step that fails does not stop the rest; `run/2` answers `{:error, results}` when any
   did, which the Job turns into a failed hook. Nothing here deletes, reads a session key or
@@ -119,6 +121,16 @@ defmodule Troupe.KMS.Setup do
         name: Policy.person_policy_name(),
         fields: Policy.person_role(Keyword.get(opts, :audience, "troupe-kms")),
         policies: [Policy.person_policy_name()]
+      },
+      invite_policy: %{
+        name: Policy.invite_policy_name(),
+        text: {auth_path, &Policy.invite(kv, &1)}
+      },
+      invite_role: %{
+        auth_path: auth_path,
+        name: Policy.invite_policy_name(),
+        fields: Policy.invite_role(),
+        policies: [Policy.invite_policy_name()]
       }
     }
   end
@@ -307,12 +319,30 @@ defmodule Troupe.KMS.Setup do
   defp people_steps(%{people: nil}, _bao), do: []
 
   defp people_steps(%{people: people}, bao) do
+    auth = jwt_auth(people.auth_path, bao)
+    invite_policy = policy(people.invite_policy, bao)
+    config = jwt_config(people, bao)
+    invite_role = role(people.invite_role, bao)
+
     [
-      jwt_auth(people.auth_path, bao),
-      policy(people.policy, bao),
-      jwt_config(people, bao),
+      auth,
+      invite_policy,
+      config,
+      invite_role,
+      person_policy(people, bao, [invite_policy, invite_role]),
       role(people.role, bao)
     ]
+  end
+
+  # The person policy no longer lets anyone create under another's area, so it is not
+  # written until the credential that does so for an invitation is there.
+  defp person_policy(people, bao, invite_steps) do
+    if Enum.any?(invite_steps, &match?({_, :failed, _}, &1)) do
+      {"policy #{people.policy.name}", :failed,
+       "left as it was: without the troupe-invite policy and role, nobody could be invited into a private session"}
+    else
+      policy(people.policy, bao)
+    end
   end
 
   defp jwt_auth(auth_path, bao) do

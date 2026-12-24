@@ -70,8 +70,9 @@ defmodule Troupe.KMS.OpenBao do
   @doc """
   Put a key at a path, once: refused, and nothing written, where something is already
   there. How a private session's owner hands its key to a person invited into it, at a
-  path under the invitee's own subtree (`Troupe.KMS.invited_slot/3`), which the owner's
-  credential may create and may not read back (`Troupe.KMS.Policy.person/3`).
+  path under the invitee's own subtree (`Troupe.KMS.invited_slot/3`), which only the
+  credential the plane vouched for, for this invitee and this session, may create, and
+  which may not read it back (`Troupe.KMS.Policy.invite/2`).
   """
   @impl Troupe.KMS
   def put_at(path, key, opts \\ []) do

@@ -190,6 +190,14 @@ defmodule Troupe.Gateway.FakePlane do
   @spec invitations(pid(), String.t()) :: map()
   def invitations(state, session_id), do: invites(state, session_id)
 
+  @doc """
+  Answer `session.invite_slot` with a `grant` from now on: an assertion naming the invitee
+  and the session, `slot:<subject>:<session>`, for a test's `:spend` to read. Never set,
+  the answer is a plane's from before there was one.
+  """
+  @spec slot_grants(pid()) :: :ok
+  def slot_grants(state), do: Agent.update(state, &Map.put(&1, :slot_grants, true))
+
   @doc "Whose invitation `session.keys` answers from now on: the person reading."
   @spec keys_for(pid(), String.t()) :: :ok
   def keys_for(state, subject), do: Agent.update(state, &Map.put(&1, :reader, subject))
@@ -567,13 +575,13 @@ defmodule Troupe.Gateway.FakePlane do
 
       row ->
         {:ok,
-         %{
+         Map.merge(slot_grant(state, id, subject), %{
            "session_id" => id,
            "subject" => subject,
            "display_name" => subject,
            "prefix" => "troupe/people/#{subject}/invited/#{id}/",
            "key_version" => row["key_version"] || 1
-         }}
+         })}
     end
   end
 
@@ -1075,6 +1083,12 @@ defmodule Troupe.Gateway.FakePlane do
        %{"reason" => "only a platform admin changes #{params["scope"]}'s memory"}}
 
   defp dispatch(_state, method, _params), do: {:error, "method_not_found:#{method}"}
+
+  defp slot_grant(state, id, subject) do
+    if Agent.get(state, &Map.get(&1, :slot_grants, false)),
+      do: %{"grant" => %{"assertion" => "slot:#{subject}:#{id}", "key_manager" => %{}}},
+      else: %{}
+  end
 
   defp take_back(state, id, subject) do
     Agent.update(state, fn s ->

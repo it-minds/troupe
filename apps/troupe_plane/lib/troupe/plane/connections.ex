@@ -74,28 +74,45 @@ defmodule Troupe.Plane.Connections do
   wrong place for anybody moved to another claim.
   """
   @spec assertion(String.t(), String.t()) :: {:ok, map()} | {:error, Error.t()}
-  def assertion(name, path) do
-    case Tokens.mint_kms_assertion(name) do
-      {:ok, assertion, claims} ->
-        {:ok,
-         %{
-           "assertion" => assertion,
-           "expires_at" => claims["exp"],
-           "audience" => Tokens.kms_audience(),
-           "key_manager" => %{
-             "address" => address(),
-             "mount" => mount(),
-             "auth_path" => auth_path(),
-             "role" => role(),
-             "name" => name,
-             "path" => path
-           }
-         }}
+  def assertion(name, path),
+    do: answer(Tokens.mint_kms_assertion(name), Tokens.kms_audience(), role(), name, path)
 
-      {:error, reason} ->
-        {:error, Error.new(:unavailable, %{reason: inspect(reason)})}
-    end
+  @doc """
+  What a private session's owner puts its key in one invitee's slot with: an assertion for
+  that invitee (by their name at the key manager) and that session, and where to spend it,
+  answered as `assertion/2` is. The key manager gives for it a token that may create in
+  that slot and do nothing else; the plane holds none.
+  """
+  @spec invite_grant(String.t(), String.t()) :: {:ok, map()} | {:error, Error.t()}
+  def invite_grant(name, session_id) do
+    answer(
+      Tokens.mint_kms_invite_assertion(name, session_id),
+      KMS.Policy.invite_audience(),
+      KMS.Policy.invite_policy_name(),
+      name,
+      KMS.invited_prefix(name, session_id)
+    )
   end
+
+  defp answer({:ok, assertion, claims}, audience, role, name, path) do
+    {:ok,
+     %{
+       "assertion" => assertion,
+       "expires_at" => claims["exp"],
+       "audience" => audience,
+       "key_manager" => %{
+         "address" => address(),
+         "mount" => mount(),
+         "auth_path" => auth_path(),
+         "role" => role,
+         "name" => name,
+         "path" => path
+       }
+     }}
+  end
+
+  defp answer({:error, reason}, _audience, _role, _name, _path),
+    do: {:error, Error.new(:unavailable, %{reason: inspect(reason)})}
 
   @doc """
   Refuse a slot no bundle on the caller's profiles asks for.

@@ -193,6 +193,40 @@ defmodule Troupe.KMS.PolicyTest do
     assert Policy.worker_role("dev")["bound_service_account_names"] == ["troupe-worker"]
   end
 
+  test "a person's policy names their own subtree and nobody else's" do
+    policy = Policy.person_for("secret", "ada")
+
+    refute policy =~ "invited"
+    refute policy =~ "+"
+  end
+
+  test "the invite policy is create, in one invitee's area for one session" do
+    assert Policy.invite_for("secret", "bea", "s-1") == """
+           path "secret/data/troupe/people/bea/invited/s-1/*" {
+             capabilities = ["create"]
+           }
+           """
+
+    template = Policy.invite("secret", "auth_jwt_1234")
+
+    assert template =~ "people/{{identity.entity.aliases.auth_jwt_1234.metadata.invitee}}/invited/"
+    assert template =~ "/invited/{{identity.entity.aliases.auth_jwt_1234.metadata.session}}/*"
+  end
+
+  test "the setup Job's token may write both of people's roles" do
+    assert Policy.setup_token() =~ ~s(path "auth/jwt/role/troupe-*")
+  end
+
+  test "the page carries the lines for people's policies" do
+    lines = Policy.people_lines()
+
+    assert Task.render() =~ String.trim_trailing(lines)
+
+    {invite, _} = :binary.match(lines, "bao policy write troupe-invite ")
+    {person, _} = :binary.match(lines, "bao policy write troupe-person ")
+    assert invite < person
+  end
+
   # The texts other suites install into a real OpenBao, as they were written by hand
   # before they were rendered from rules: a byte changed would be a policy changed.
   test "the plane's erasure policy is the text it always was" do
