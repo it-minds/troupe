@@ -13,13 +13,20 @@ defmodule Troupe.Session.Proposals.TriggerRule do
 
     * the schedule from the person's own words in the turn ("every Monday", "daily",
       "weekdays", "monthly"), else every Monday at 06:00 UTC, in five-field cron;
-    * the prompt: the person's instruction that led to the publish, the sources read said
-      in words, and the line that publishes the result as the next version of the same
-      artifact, with its audience, so the run's publish needs nobody to choose one;
+    * the prompt: the person's instructions that led to the publish, the steps that made
+      the report (the reads, the files written and the commands that succeeded, in order),
+      and the line that publishes the result as the next version of the same artifact,
+      with its audience, so the run's publish needs nobody to choose one;
     * the session's profile, agent and visibility; `review: required`; the owner told of
-      each run; a modest budget; `approvals: deny`, with the tools the session used allowed
+      each run; a modest budget; `approvals: deny`, with what the steps need allowed
       (`terms.allow`, per-tool rules), `publish_artifact` first, so a run does not stop at
-      the publish it exists for.
+      the publish it exists for;
+    * the commands the steps ran and how many steps did not fit.
+
+  The steps are those of the turn that published, and of earlier turns back to the nearest
+  that read live data, from the first read on. A line a rule cannot cover (a substitution, a
+  here-document) is marked in the prompt, and the run may save it under `rerun/` and run
+  that file.
 
   The same draft is what the person asks the agent for (`requested/4`, the tool
   `propose_rerun`): any artifact the session published, on the schedule they named, with
@@ -50,7 +57,18 @@ defmodule Troupe.Session.Proposals.TriggerRule do
   @default_cron "0 6 * * 1"
   @budget_micros 1_000_000
   @max_instruction_bytes 4_000
-  @max_sources 8
+  @max_steps 400
+  @max_reads 8
+  @max_chosen 20
+  @max_rules 16
+  @max_step_bytes 24_000
+  @max_line_bytes 4_000
+  @max_args_bytes 500
+  @max_commands 40
+  @max_command_bytes 200
+
+  # A line whose every command only looks makes nothing of a report, unless it redirects.
+  @look_only ~w(ls cat head tail pwd grep rg find wc which echo stat file tree)
 
   @days %{
     "sunday" => 0,
@@ -69,9 +87,16 @@ defmodule Troupe.Session.Proposals.TriggerRule do
             visibility: nil,
             owner: nil,
             started: %{},
-            reads: [],
-            # Every artifact the session published, by id: the latest publish of each, with
-            # what the person had said in the turn that made it.
+            # Which turn this is, and how many steps and publishes have been seen: the
+            # order a publish is placed in among the steps.
+            turn: 0,
+            n: 0,
+            # The steps that read, wrote or ran, oldest first, each `%{n, turn, kind, tool,
+            # text, rules, commands, script?}`; the last #{@max_steps}.
+            steps: [],
+            # The first thing the person said in each turn.
+            said: %{},
+            # Every artifact the session published, by id: the latest publish of each.
             published: %{},
             # This turn's: what the person said, and the publish it ended with.
             words: [],
@@ -117,7 +142,16 @@ defmodule Troupe.Session.Proposals.TriggerRule do
 
   def fold(s, %Event{type: "user_input", agent: ["root"], data: %{"text" => text} = data})
       when is_binary(text) do
-    if data["child_path"], do: s, else: %{s | words: s.words ++ [text]}
+    cond do
+      data["child_path"] ->
+        s
+
+      String.trim(text) == "" ->
+        %{s | words: s.words ++ [text]}
+
+      true ->
+        %{s | words: s.words ++ [text], said: Map.put_new(s.said, s.turn, String.trim(text))}
+    end
   end
 
   def fold(s, %Event{type: "tool_call_started", data: %{"call_id" => id, "name" => name} = data}),
@@ -149,12 +183,13 @@ defmodule Troupe.Session.Proposals.TriggerRule do
       %{name: "publish_artifact", args: args} ->
         case data["artifact"] do
           %{"id" => artifact_id} = artifact when is_binary(artifact_id) ->
-            publish = %{artifact: artifact, args: args}
+            publish = %{artifact: artifact, args: args, turn: s.turn, n: s.n + 1}
 
             %{
               s
-              | publish: publish,
-                published: Map.put(s.published, artifact_id, Map.put(publish, :words, s.words))
+              | n: s.n + 1,
+                publish: publish,
+                published: Map.put(s.published, artifact_id, publish)
             }
 
           _none ->
@@ -162,9 +197,13 @@ defmodule Troupe.Session.Proposals.TriggerRule do
         end
 
       %{name: name, args: args} ->
-        case read(name, args) do
-          nil -> s
-          read -> %{s | reads: Enum.uniq(s.reads ++ [read])}
+        case step(name, args, data) do
+          nil ->
+            s
+
+          step ->
+            step = Map.merge(step, %{n: s.n + 1, turn: s.turn})
+            %{s | n: s.n + 1, steps: Enum.take(s.steps ++ [step], -@max_steps)}
         end
 
       nil ->
@@ -179,7 +218,7 @@ defmodule Troupe.Session.Proposals.TriggerRule do
 
   @doc "The turn is over: what it said and published is no longer this turn's."
   @spec rested(t()) :: t()
-  def rested(%__MODULE__{} = s), do: %{s | words: [], publish: nil}
+  def rested(%__MODULE__{} = s), do: %{s | words: [], publish: nil, turn: s.turn + 1}
 
   @doc """
   The proposal the turn that just ended earns, without its `id`: `kind`, `key`, `title`,
@@ -187,12 +226,20 @@ defmodule Troupe.Session.Proposals.TriggerRule do
   """
   @spec draft(t()) :: map() | nil
   def draft(%__MODULE__{publish: nil}), do: nil
-  def draft(%__MODULE__{reads: []}), do: nil
   def draft(%__MODULE__{triggered: true}), do: nil
 
   def draft(%__MODULE__{publish: publish, words: words} = s) do
-    if person_started?(s) do
-      propose(s, publish, schedule(Enum.join(words, "\n")), instruction(words), why(s.reads))
+    window = window(s, publish)
+
+    if window.reads != [] and person_started?(s) do
+      propose(
+        s,
+        publish,
+        schedule(Enum.join(words, "\n")),
+        instruction(window.said),
+        why(window.reads),
+        window
+      )
     end
   end
 
@@ -208,18 +255,20 @@ defmodule Troupe.Session.Proposals.TriggerRule do
     with :ok <- person_started(s),
          {:ok, publish} <- published(s, artifact_id),
          {:ok, schedule} <- read_schedule(schedule) do
+      window = window(s, publish)
+
       instruction =
         case instruction do
           text when is_binary(text) and text != "" -> instruction([text])
-          _none -> instruction(publish.words)
+          _none -> instruction(window.said)
         end
 
       why =
-        if s.reads == [],
+        if window.reads == [],
           do: "Asked for in this session.",
-          else: "Asked for in this session. " <> why(s.reads)
+          else: "Asked for in this session. " <> why(window.reads)
 
-      {:ok, propose(s, publish, schedule, instruction, why)}
+      {:ok, propose(s, publish, schedule, instruction, why, window)}
     end
   end
 
@@ -260,7 +309,7 @@ defmodule Troupe.Session.Proposals.TriggerRule do
   defp started_by_a_person?(%{"kind" => "user"}), do: true
   defp started_by_a_person?(_other), do: false
 
-  defp propose(s, %{artifact: artifact, args: args}, {cron, schedule}, instruction, why) do
+  defp propose(s, %{artifact: artifact, args: args}, {cron, schedule}, instruction, why, window) do
     title = args["title"] || artifact["title"] || artifact["id"]
     visibility = args["visibility"]
 
@@ -273,7 +322,7 @@ defmodule Troupe.Session.Proposals.TriggerRule do
         "name" => name(title),
         "schedule" => schedule,
         "source" => %{"kind" => "schedule", "cron" => cron, "tz" => "UTC"},
-        "prompt_template" => prompt(s, instruction, artifact, title),
+        "prompt_template" => prompt(window.steps, instruction, artifact, title),
         "profile" => s.profile,
         "agent" => s.agent,
         "visibility" => if(s.visibility == "team", do: "team", else: "private"),
@@ -282,8 +331,10 @@ defmodule Troupe.Session.Proposals.TriggerRule do
         "terms" => %{
           "budget_micros" => @budget_micros,
           "approvals" => "deny",
-          "allow" => allow(s.reads)
+          "allow" => allow(window.steps)
         },
+        "commands" => commands_of(window.steps),
+        "left_out" => window.left_out,
         "artifact" =>
           %{
             "id" => artifact["id"],
@@ -299,44 +350,241 @@ defmodule Troupe.Session.Proposals.TriggerRule do
     }
   end
 
-  # -- what counts as live --------------------------------------------------------
+  # -- the steps -------------------------------------------------------------------
 
-  defp read("web_fetch", %{"url" => url}) when is_binary(url),
-    do: %{"tool" => "web_fetch", "source" => url}
-
-  defp read("web_fetch", _args), do: %{"tool" => "web_fetch", "source" => nil}
-
-  defp read("mcp." <> name, _args), do: %{"tool" => "mcp", "source" => name}
-
-  defp read("shell", %{"command" => command}) when is_binary(command) do
-    {commands, _complex?} = Permissions.commands(command)
-
-    Enum.find_value(commands, fn line ->
-      case Enum.find(@live_commands, &(line == &1 or String.starts_with?(line, &1 <> " "))) do
-        nil -> nil
-        live -> %{"tool" => "shell", "source" => line, "command" => live}
+  # A call that completed as asked, as a step, or `nil` where a run has no use for it.
+  defp step("web_fetch", args, _data) do
+    text =
+      case args["url"] do
+        url when is_binary(url) -> "Fetch #{url}"
+        _none -> "Fetch a page"
       end
-    end)
+
+    %{kind: :read, tool: "web_fetch", text: text, rules: ["web_fetch"]}
   end
 
-  defp read(_name, _args), do: nil
+  defp step("mcp." <> name, args, _data) do
+    with_args =
+      if args == %{},
+        do: "",
+        else: " with " <> Text.cut(Jason.encode!(args), @max_args_bytes)
 
-  # The rules a run needs to do the same unasked: the publish, then each kind of read.
-  defp allow(reads) do
-    rules =
-      Enum.map(reads, fn
-        %{"tool" => "web_fetch"} -> "web_fetch"
-        %{"tool" => "mcp", "source" => name} -> "mcp(#{name})"
-        %{"tool" => "shell", "command" => live} -> "shell(#{live})"
+    %{
+      kind: :read,
+      tool: "mcp",
+      text: "Call the MCP tool #{name}#{with_args}",
+      rules: ["mcp(#{name})"]
+    }
+  end
+
+  defp step("shell", %{"command" => command}, data) when is_binary(command) do
+    if data["timed_out"] != true and Map.get(data, "exit_status", 0) == 0,
+      do: shell_step(command)
+  end
+
+  defp step(name, %{"path" => path}, _data)
+       when name in ["write_file", "edit_file"] and is_binary(path) do
+    case workspace_path(path) do
+      nil ->
+        nil
+
+      path ->
+        verb = if name == "write_file", do: "Write", else: "Edit"
+        %{kind: :file, tool: name, text: "#{verb} #{path}", rules: ["#{name}(#{path})"]}
+    end
+  end
+
+  defp step(_name, _args, _data), do: nil
+
+  defp shell_step(line) do
+    {commands, complex?} = Permissions.commands(line)
+    live = Enum.any?(commands, &live_prefix/1)
+
+    cond do
+      commands == [] ->
+        nil
+
+      not live and not String.contains?(line, ">") and
+          Enum.all?(commands, &(program(&1) in @look_only)) ->
+        nil
+
+      true ->
+        {rules, script?} = rules_of(commands, complex? or String.contains?(line, "<<"))
+
+        %{
+          kind: if(live, do: :read, else: :command),
+          tool: "shell",
+          text: run_text(line, script?),
+          rules: rules,
+          script?: script?,
+          commands: commands
+        }
+    end
+  end
+
+  # One rule for each command of the line, or, where no rule can cover it, the program of
+  # its first command and the folder the run saves the line's script in.
+  defp rules_of(commands, script?) do
+    programs = Enum.map(commands, &rule_of/1)
+
+    if script? or Enum.any?(programs, &is_nil/1) do
+      first = Enum.reject([hd(programs)], &is_nil/1)
+      {Enum.uniq(first ++ ["write_file(rerun/**)"]), true}
+    else
+      {Enum.uniq(programs), false}
+    end
+  end
+
+  # A command that starts with a live entry keeps it, so `kubectl get` stays narrower
+  # than `kubectl`.
+  defp rule_of(command) do
+    cond do
+      live = live_prefix(command) ->
+        "shell(#{live})"
+
+      true ->
+        name = program(command)
+
+        if name == "" or String.contains?(name, ["*", "(", ")"]) do
+          nil
+        else
+          # A rule is matched against the line as written, so a quoted program's rule
+          # keeps its quotes: without them it would cover nothing.
+          "shell(#{word(command)})"
+        end
+    end
+  end
+
+  defp live_prefix(command),
+    do: Enum.find(@live_commands, &(command == &1 or String.starts_with?(command, &1 <> " ")))
+
+  defp word(command), do: command |> String.split(" ", parts: 2) |> hd()
+
+  # The first word of a command, its surrounding quotes removed.
+  defp program(command),
+    do: command |> word() |> String.trim("\"") |> String.trim("'")
+
+  defp run_text(line, script?) do
+    line =
+      if byte_size(line) > @max_line_bytes,
+        do: Text.cut(line, @max_line_bytes) <> " (cut here)",
+        else: line
+
+    mark = if script?, do: " (script)", else: ""
+
+    if String.contains?(line, ["\n", "`"]) do
+      fence = fence(line)
+      "Run\n#{fence}\n#{line}\n#{fence}" <> if(script?, do: "\n(script)", else: "")
+    else
+      "Run `#{line}`" <> mark
+    end
+  end
+
+  # Longer than any run of backticks inside it.
+  defp fence(line) do
+    longest =
+      ~r/`+/
+      |> Regex.scan(line)
+      |> Enum.map(fn [run] -> byte_size(run) end)
+      |> Enum.max(fn -> 0 end)
+
+    String.duplicate("`", max(3, longest + 1))
+  end
+
+  # A workspace file as a rule names it, or `nil` for one on another mount or one a rule
+  # cannot name.
+  defp workspace_path(path) do
+    path = path |> String.replace("\\", "/") |> String.replace_prefix("session:/", "")
+
+    cond do
+      path == "" -> nil
+      String.starts_with?(path, ["team:", "org:", "skills:", "scratch:", "/"]) -> nil
+      Regex.match?(~r/\A[A-Za-z]:/, path) -> nil
+      String.contains?(path, ["..", "(", ")", "*", "?"]) -> nil
+      true -> path
+    end
+  end
+
+  # -- the window ------------------------------------------------------------------
+
+  # What led to a publish: the steps of its turn and of earlier turns back to the nearest
+  # that read live data, from the first read on; the last of two identical ones; and at
+  # most #{@max_chosen} of them, the reads first and the rest from the publish backwards.
+  defp window(s, publish) do
+    before = Enum.filter(s.steps, &(&1.n < publish.n and &1.turn <= publish.turn))
+    {from, steps} = reach(before, publish.turn)
+
+    steps = steps |> from_first_read() |> latest_of_each()
+
+    chosen = choose(steps)
+    said = for turn <- from..publish.turn, text = s.said[turn], do: text
+
+    %{
+      steps: chosen,
+      reads: Enum.filter(chosen, &(&1.kind == :read)),
+      left_out: length(steps) - length(chosen),
+      said: said
+    }
+  end
+
+  # The publish's turn, and earlier ones put in front while none holds a read. With no read
+  # before the publish at all, its turn alone.
+  defp reach(before, turn) do
+    own = Enum.filter(before, &(&1.turn == turn))
+
+    case before |> Enum.filter(&(&1.kind == :read)) |> List.last() do
+      nil -> {turn, own}
+      %{turn: from} -> {from, Enum.filter(before, &(&1.turn >= from))}
+    end
+  end
+
+  # What was done before the first read fed nothing. A turn with no read is kept whole.
+  defp from_first_read(steps) do
+    case Enum.drop_while(steps, &(&1.kind != :read)) do
+      [] -> steps
+      from -> from
+    end
+  end
+
+  defp latest_of_each(steps),
+    do: steps |> Enum.reverse() |> Enum.uniq_by(&{&1.text, &1.rules}) |> Enum.reverse()
+
+  defp choose(steps) do
+    newest = Enum.reverse(steps)
+    reads = newest |> Enum.filter(&(&1.kind == :read)) |> Enum.take(@max_reads)
+    rest = Enum.filter(newest, &(&1.kind != :read))
+
+    {chosen, _rules, _bytes} =
+      Enum.reduce(reads ++ rest, {[], MapSet.new(["publish_artifact"]), 0}, fn step,
+                                                                             {chosen, rules, bytes} =
+                                                                               taken ->
+        with_step = Enum.reduce(step.rules, rules, &MapSet.put(&2, &1))
+        size = bytes + byte_size(step.text)
+
+        if length(chosen) < @max_chosen and MapSet.size(with_step) <= @max_rules and
+             size <= @max_step_bytes,
+           do: {[step | chosen], with_step, size},
+           else: taken
       end)
 
-    Enum.uniq(["publish_artifact" | rules])
+    Enum.sort_by(chosen, & &1.n)
+  end
+
+  # The rules a run needs to do the same unasked: the publish, then each step's.
+  defp allow(steps), do: Enum.uniq(["publish_artifact" | Enum.flat_map(steps, & &1.rules)])
+
+  defp commands_of(steps) do
+    steps
+    |> Enum.flat_map(&Map.get(&1, :commands, []))
+    |> Enum.map(&Text.cut(&1, @max_command_bytes))
+    |> Enum.uniq()
+    |> Enum.take(@max_commands)
   end
 
   defp why(reads) do
     counts =
       reads
-      |> Enum.group_by(& &1["tool"])
+      |> Enum.group_by(& &1.tool)
       |> Enum.sort_by(fn {tool, _} -> Enum.find_index(~w(web_fetch mcp shell), &(&1 == tool)) end)
       |> Enum.map(fn
         {"web_fetch", list} ->
@@ -417,45 +665,49 @@ defmodule Troupe.Session.Proposals.TriggerRule do
 
   # -- the prompt -----------------------------------------------------------------
 
-  # The instruction a run starts from: the first thing the person said, cut to size.
-  defp instruction(words) do
-    case Enum.reject(words, &(String.trim(&1) == "")) do
-      [first | _] -> Text.cut(String.trim(first), @max_instruction_bytes)
+  # The instruction a run starts from: the first thing the person said in each turn that
+  # led to the publish, cut to size together.
+  defp instruction(said) do
+    case Enum.reject(said, &(String.trim(&1) == "")) do
       [] -> nil
+      texts -> texts |> Enum.map_join("\n\n", &String.trim/1) |> Text.cut(@max_instruction_bytes)
     end
   end
 
   # The run republishes by `id` alone: a new version keeps who reads the artifact, and one
   # that named an audience would be refused.
-  defp prompt(s, instruction, artifact, title) do
+  defp prompt(steps, instruction, artifact, title) do
     Enum.join(
       [
         instruction || "Make the report \"#{title}\" again.",
-        sources(s.reads),
+        workspace(steps),
+        if(steps != [], do: "Where a step names a date or a period, use the one this run is for."),
+        if(Enum.any?(steps, &Map.get(&1, :script?, false)),
+          do:
+            "A step marked (script) cannot run as written with nobody there to allow it: save it " <>
+              "as a file under rerun/ and run that file."
+        ),
         "Publish the result with publish_artifact as the next version of \"#{title}\": `id` " <>
           "`#{artifact["id"]}`, which keeps who reads it, and a `note` naming the date of this run."
       ]
-      |> Enum.reject(&(&1 == "")),
+      |> Enum.reject(&is_nil/1),
       "\n\n"
     )
   end
 
-  defp sources(reads) do
-    reads = Enum.take(reads, @max_sources)
+  defp workspace(steps) do
+    held =
+      "The workspace holds the files as the last published version left them. Make the next " <>
+        "version from them."
 
-    parts =
-      [
-        reads
-        |> Enum.filter(&(&1["tool"] == "web_fetch" and &1["source"]))
-        |> Enum.map(& &1["source"]),
-        reads |> Enum.filter(&(&1["tool"] == "mcp")) |> Enum.map(&"the MCP tool #{&1["source"]}"),
-        reads
-        |> Enum.filter(&(&1["tool"] == "shell"))
-        |> Enum.map(&"`#{Text.cut(&1["source"], 200)}`")
-      ]
-      |> List.flatten()
+    if steps == [] do
+      held
+    else
+      numbered =
+        steps |> Enum.with_index(1) |> Enum.map_join("\n", fn {step, i} -> "#{i}. #{step.text}" end)
 
-    if parts == [], do: "", else: "Read the same sources again: " <> Enum.join(parts, ", ") <> "."
+      held <> " These steps made the last one, in order:\n\n" <> numbered
+    end
   end
 
   defp name(title) do
