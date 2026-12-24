@@ -16,6 +16,13 @@ defmodule Troupe.RemoteUITest do
 
   @moduletag :remote
 
+  # The upload is in the worker's queue. The fake's `calls/1` cannot say so: the plane's own
+  # connection has sent an `initialize` before the session's is out.
+  defp upload_waiting?(sid) do
+    state = sid |> Troupe.Remote.Worker.whereis() |> :sys.get_state()
+    Enum.any?(state.waiting, &match?({_from, :upload_later, _params}, &1))
+  end
+
   defp fixture(fields \\ []) do
     FakeRemote.session(
       Keyword.merge(
@@ -284,7 +291,7 @@ defmodule Troupe.RemoteUITest do
       upload =
         Task.async(fn -> Client.fs_upload(sid, "session:/image.bin", <<0xFF, 0xD8, 0xFF>>) end)
 
-      eventually(fn -> Enum.any?(FakeRemote.calls(remote), &match?({"initialize", _}, &1)) end)
+      eventually(fn -> upload_waiting?(sid) end)
       refute Client.capability(sid).up?
       :ok = FakeRemote.release(remote)
 
@@ -305,7 +312,7 @@ defmodule Troupe.RemoteUITest do
       upload =
         Task.async(fn -> Client.fs_upload(sid, "session:/image.bin", <<0xFF, 0xD8, 0xFF>>) end)
 
-      eventually(fn -> Enum.any?(FakeRemote.calls(remote), &match?({"initialize", _}, &1)) end)
+      eventually(fn -> upload_waiting?(sid) end)
       refute Client.capability(sid).up?
       :ok = FakeRemote.release(remote)
 
