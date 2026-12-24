@@ -252,6 +252,21 @@ defmodule Troupe.Agent.BudgetQuestionTest do
     assert Fake.call_count(fake) == 4
   end
 
+  # The projection starts after the agents, so a turn seeded at activation can reach its
+  # next model call before it is up.
+  test "a money limit holds while the session's projection is not up", context do
+    %{session: session, fake: fake} =
+      start_session(context, steps: tools(6), config_overrides: [terms: %{budget_micros: 1}])
+
+    sid = session.id
+    :ok = Troupe.subscribe(sid)
+    :ok = Supervisor.terminate_child(session.pid, Troupe.Session.Summary)
+    Troupe.send_input(sid, "keep going")
+
+    assert %{"limit" => "budget_micros"} = await_done(sid)
+    assert Fake.call_count(fake) == 1
+  end
+
   test "the grant is folded, so a restarted agent keeps the slice it was given", context do
     {sid, _fake} = run(context, tools(6), max_turns: 2)
 

@@ -3523,7 +3523,7 @@ defmodule Troupe.Agent.Server do
   # its money again. A call is priced once it has answered, so the call in flight may pass
   # the amount.
   defp money_gate(%State{config: %{terms: %{budget_micros: cap}}} = state) when is_integer(cap) do
-    if Map.get(Summary.snapshot(state.session_id), "cost_micros", 0) >= cap,
+    if Summary.cost_micros(state.session_id) >= cap,
       do: {:stop, state, :budget_micros},
       else: :ok
   end
