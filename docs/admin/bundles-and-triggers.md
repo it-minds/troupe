@@ -341,7 +341,8 @@ methods that take `trigger` as `trigger.fire` does (an id, `name` or `team/name`
 their teams); `initialize` says `own_triggers` where the plane has them:
 
 - `trigger.own.list` — the caller's own across their teams, `kind` `rerun` or `own`, each
-  with its schedule, next and last run and budget; `most_per_team` is the cap.
+  with its schedule, next and last run and budget, and a rerun's `starts_from`, the session
+  and archive its next run copies; `most_per_team` is the cap.
 - `trigger.own.disable` and `trigger.own.enable` — a put of `enabled` alone, audited
   `trigger.put` with the person as actor and `via: own`; switching on is refused where the
   team no longer lets members schedule.
@@ -382,7 +383,9 @@ A run keeps a record of its own, which outlives its session: how it ended in a w
 (`done`, `failed`, `stopped`, `interrupted`), the reason in a sentence where it did not end
 well, when, and the artifact it published last with its version. The console's Runs screen
 and a person's own triggers read it, so a run reads the same after the sweep has erased its
-session, and a link to that session says *erased*. A run whose session no pod holds while it
+session, and a link to that session says *erased*. A rerun's record says `started_from`; its
+next run's files are the head the plane keeps, which the sweep leaves alone
+([reruns](../user/reruns.md#afterwards)). A run that cannot start says why. A run whose session no pod holds while it
 was working is ended by the plane, `interrupted`, within a couple of minutes. The finish its
 agent reported, where it reported one, is kept for the trigger's owner alone and handed to
 the session the trigger came from when they continue there; never for a sensitive session.

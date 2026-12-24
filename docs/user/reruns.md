@@ -49,16 +49,28 @@ what was answered.
 - **When**: from your own words in the turn ("every Monday", "daily", "weekdays",
   "monthly"), else every Monday at 06:00 UTC. You change it before saying yes: every day,
   every weekday, every week on a day, every month, at an hour UTC, or a cron of your own.
-- **What each run is asked**: your instruction that led to the report, the sources it read,
-  and the line that publishes the result as the next version of the same artifact, for the
-  same people. You may edit it.
+- **What each run is asked**: what you said, then the steps that made the report, in order:
+  what was read, the files written and the commands that succeeded, from the turn that
+  published it back to the nearest turn that read live data. At most 8 reads and 20 steps,
+  the nearest the publish kept, and the card counts what was left out. The last line
+  publishes the result as the next version of the same artifact, for the same people. You
+  may edit it: check it for a password or a token typed on a command line, since the plane
+  keeps it and a team admin can read it.
+- **Which files a run starts on**: a copy of those the last published version left, the first
+  run's taken from this session as they are when you are asked
+  ([Afterwards](#afterwards)).
 - **What it runs as**: your own principal in the session's team, sponsored by you, so each
   run spends your budget first, as a sponsored principal's does
   ([bundles-and-triggers.md](../admin/bundles-and-triggers.md#a-persons-own-triggers)); up to
   $1.00 a run unless you change it. Each run asks you to review it, and you are told of each.
-- **What each run may do unasked**: publish the next version and the reads the session used,
-  nothing else; where the profile asks before one of those, Troupe says so and offers no
-  rerun, since nobody would be there to answer.
+- **What each run may do unasked**: publish the next version, the reads and file writes of
+  those steps, and the programs their commands ran, nothing else. The card names them. A
+  program allowed is allowed whole: `node` or `bash` runs any script. A command a rule
+  cannot cover (a substitution, a here-document) is marked in the prompt, and the run may
+  save it under `rerun/` and run the file. Where the profile asks before or denies one of
+  these, Troupe says so and offers no rerun, since nobody would be there to answer; a rule
+  narrower than a program, such as `shell(npm publish)`, does that only where a recorded
+  command matches it, and holds in the run all the same.
 
 ## Answering
 
@@ -66,9 +78,12 @@ what was answered.
   makes it; **Not now** leaves it until the report is published again, or you ask your agent;
   **Never for this report** stops it being
   asked about that report again, in any session. Afterwards a line says what you did.
+  **Run it once now**, a box that is off until you tick it, also starts one run as the card
+  is turned on, to check the draft; it spends what a run spends. The line then says how that
+  run went, and where it did not start the rerun is on all the same.
 - **Console**: the same card where a session opens in the console.
-- **Terminal**: a line with the question, then `/proposal yes`, `/proposal later` or
-  `/proposal never`; `/proposal` alone says what is open.
+- **Terminal**: a line with the question, then `/proposal yes`, `/proposal yes now` to run it
+  once too, `/proposal later` or `/proposal never`; `/proposal` alone says what is open.
 
 Your agent is told at its next turn that the rerun exists, so it does not offer one again.
 
@@ -79,7 +94,22 @@ it or stops it on the console's Triggers page, where it is marked as yours. Wher
 platform keeps its triggers in a repository, Turn on makes nothing: it gives you the
 `Trigger` file to commit there, which a team admin completes with a principal
 ([triggers-from-a-repository.md](../admin/triggers-from-a-repository.md)). The rerun is not
-on until that file is committed and applied, and the session says so.
+on until that file is committed and applied, and the session says so. Keep the name it has:
+the plane finds the files by it.
+
+**Each run goes on from the last.** It starts on a copy of the files the last run that
+published left when its session went to sleep, and on the same repositories, with a log of
+its own: no conversation is carried, and your session is not changed. A run that publishes
+nothing does not move where the next one starts. A run is as sensitive as the session it
+started from. The session whose files the next run starts from is not erased by the sweep;
+if somebody erases it, the next run fails and says so, rather than starting empty. A team
+admin can open a run's session, and so read the copy. A run's record names the session it
+started from.
+
+## Reruns turned on before runs carried files
+
+They start empty, with the prompt they have, and the lists say *starts with no files*. To
+give one its files, remove it and ask for it again in the session.
 
 ## A schedule of your own
 
