@@ -5047,15 +5047,19 @@ defmodule Troupe.Plane.Harness do
       "seq" => seq,
       "reason" => "rerun"
     })
-    |> then(fn params ->
-      if params["repository"] || params["repositories"] do
-        params
-      else
-        %{"repository" => lineage(source, :one), "repositories" => lineage(source, :several)}
-        |> Map.reject(fn {_key, value} -> is_nil(value) end)
-        |> Map.merge(params)
-      end
-    end)
+    |> with_repositories(source)
+  end
+
+  defp with_repositories(%{"repository" => named} = params, _source) when not is_nil(named),
+    do: params
+
+  defp with_repositories(%{"repositories" => named} = params, _source) when not is_nil(named),
+    do: params
+
+  defp with_repositories(params, source) do
+    %{"repository" => lineage(source, :one), "repositories" => lineage(source, :several)}
+    |> Map.reject(fn {_key, value} -> is_nil(value) end)
+    |> Map.merge(params)
   end
 
   # What a sibling and a fork start on: the parent's one repository as `repository`, which

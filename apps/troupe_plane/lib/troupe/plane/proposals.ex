@@ -423,7 +423,7 @@ defmodule Troupe.Plane.Proposals do
       answered =
         if Gitops.triggers_held?(),
           do: handed_over(worker, session, team, id, draft, edited, user, head),
-          else: made(worker, session, team, owner, id, draft, edited, head, run_now? && user)
+          else: made(worker, session, team, owner, draft, edited, yes(id, head, run_now? && user))
 
       with {:ok, result} <- answered do
         {:ok, _} =
@@ -597,14 +597,18 @@ defmodule Troupe.Plane.Proposals do
 
   # -- made ---------------------------------------------------------------------------
 
-  defp made(worker, session, team, owner, id, draft, edited, head, runner) do
+  # What a yes carries beside the draft: the proposal answered, the head to keep, and who
+  # runs it once, where they asked.
+  defp yes(id, head, runner), do: %{id: id, head: head, runner: runner}
+
+  defp made(worker, session, team, owner, draft, edited, %{id: id} = yes) do
     artifact = draft["artifact"] || %{}
 
     Repo.transaction(fn ->
       with {:ok, principal} <- own_principal(team, owner, session.profile, "proposal"),
            {:ok, trigger} <- put_trigger(team, owner, principal, draft, session),
            :ok <- grant(artifact["id"], owner, principal) do
-        keep_yes(trigger.id, team, owner, session, id, artifact["id"], trigger.name, head)
+        keep_yes(trigger.id, team, owner, session, id, artifact["id"], trigger.name, yes.head)
 
         trigger
       else
@@ -622,9 +626,9 @@ defmodule Troupe.Plane.Proposals do
         }
 
         # The pod first, since starting a run waits for a pod.
-        told = if runner, do: Map.put(result, "run_now", true), else: result
+        told = if yes.runner, do: Map.put(result, "run_now", true), else: result
         tell(worker, session, id, "accepted", told, edited, owner)
-        {:ok, result |> Map.put("edited", edited) |> run_once(runner, trigger)}
+        {:ok, result |> Map.put("edited", edited) |> run_once(yes.runner, trigger)}
 
       {:error, %Error{} = error} ->
         {:error, error}

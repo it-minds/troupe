@@ -327,24 +327,8 @@ defmodule Troupe.Worker.Session.Manager do
   def handle_call(:status, _from, state), do: {:reply, summary(state), state}
 
   def handle_call({:keep, from}, _from, %__MODULE__{status: :active} = state) do
-    context = state.context
-
-    case Storage.workspace_archives(context.store, context.session_id) do
-      {:ok, archives} ->
-        case Enum.find(archives, fn {seq, _extension} -> seq >= from end) do
-          {seq, _extension} ->
-            {:reply, {:ok, seq}, state}
-
-          nil ->
-            case keep_files(state) do
-              {%{seq: seq}, state} when is_integer(seq) -> {:reply, {:ok, seq}, state}
-              {%{error: reason}, state} -> {:reply, {:error, reason}, state}
-            end
-        end
-
-      {:error, reason} ->
-        {:reply, {:error, reason}, state}
-    end
+    {answer, state} = kept_from(state, from)
+    {:reply, answer, state}
   end
 
   def handle_call({:keep, _from}, _caller, state),
@@ -866,6 +850,30 @@ defmodule Troupe.Worker.Session.Manager do
   end
 
   # Everything durable sealed, then the files, under the seq sealed through.
+  # The archive that holds the files as they were at `from`: the first stored since, or one
+  # stored now.
+  defp kept_from(state, from) do
+    case Storage.workspace_archives(state.context.store, state.context.session_id) do
+      {:ok, archives} ->
+        archives
+        |> Enum.find(fn {seq, _extension} -> seq >= from end)
+        |> found_or_kept(state)
+
+      {:error, reason} ->
+        {{:error, reason}, state}
+    end
+  end
+
+  defp found_or_kept({seq, _extension}, state), do: {{:ok, seq}, state}
+  defp found_or_kept(nil, state), do: keep_now(state)
+
+  defp keep_now(state) do
+    case keep_files(state) do
+      {%{seq: seq}, state} when is_integer(seq) -> {{:ok, seq}, state}
+      {%{error: reason}, state} -> {{:error, reason}, state}
+    end
+  end
+
   defp keep_files(state) do
     sealed =
       case state.sealer && Sealer.seal_now(state.sealer) do

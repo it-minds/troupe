@@ -708,9 +708,7 @@ defmodule Troupe.Worker.Plane.Commands do
     with {:ok, child} <- Restore.open_context(child_id, opts),
          {:ok, existing} <- segments(child) do
       if existing == [] do
-        if fork["reason"] == "rerun",
-          do: copy_files(child, fork, params),
-          else: copy_from_parent(child, fork, params)
+        copy(child, fork, params)
       else
         Logger.debug("troupe worker: #{child_id} is already forked; activating")
         {:ok, nil}
@@ -721,6 +719,9 @@ defmodule Troupe.Worker.Plane.Commands do
   end
 
   defp forked(_params), do: {:ok, nil}
+
+  defp copy(child, %{"reason" => "rerun"} = fork, params), do: copy_files(child, fork, params)
+  defp copy(child, fork, params), do: copy_from_parent(child, fork, params)
 
   defp segments(child) do
     case Storage.list_segments(child.store, child.session_id) do

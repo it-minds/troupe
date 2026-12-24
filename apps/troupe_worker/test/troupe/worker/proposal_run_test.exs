@@ -12,6 +12,7 @@ defmodule Troupe.Worker.ProposalRunTest do
 
   alias Troupe.LLM.Fake
   alias Troupe.Worker.Plane.Commands
+  alias Troupe.Worker.Session.Workspace
 
   @moduletag timeout: 120_000
 
@@ -209,7 +210,7 @@ defmodule Troupe.Worker.ProposalRunTest do
       Storage.get_workspace(context.store, context.session_id, key, seq, "tar.zst")
 
     into = Path.join(context.base, "read-#{System.unique_integer([:positive])}")
-    {:ok, _} = Troupe.Worker.Session.Workspace.restore(archive, into)
+    {:ok, _} = Workspace.restore(archive, into)
     into
   end
 

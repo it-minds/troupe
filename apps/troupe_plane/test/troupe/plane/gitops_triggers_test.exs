@@ -17,7 +17,8 @@ defmodule Troupe.Plane.GitopsTriggersTest do
   alias Troupe.Plane.GitHub.Issue
   alias Troupe.Plane.Gitops.Profiles
   alias Troupe.Plane.Gitops.Triggers, as: GitopsTriggers
-  alias Troupe.Plane.Triggers.Signature
+  alias Troupe.Plane.Proposals.Made
+  alias Troupe.Plane.Triggers.{Chain, Signature}
 
   @moduletag timeout: 60_000
 
@@ -58,7 +59,7 @@ defmodule Troupe.Plane.GitopsTriggersTest do
       ada = person("ada@example.test", ["engineering"])
 
       for name <- ["nightly-digest", "other-name"] do
-        Repo.insert_all(Troupe.Plane.Proposals.Made, [
+        Repo.insert_all(Made, [
           %{
             trigger_id: nil,
             team_id: context.team.id,
@@ -79,11 +80,11 @@ defmodule Troupe.Plane.GitopsTriggersTest do
       assert %{"engineering.nightly-digest" => %{state: :created}} = pass()
 
       trigger = Triggers.get(context.team, "nightly-digest")
-      assert Troupe.Plane.Triggers.Chain.head(trigger) == {"s-nightly-digest", 3}
+      assert Chain.head(trigger) == {"s-nightly-digest", 3}
 
       flux(manifest("engineering.more"))
       pass()
-      assert Troupe.Plane.Triggers.Chain.head(Triggers.get(context.team, "more")) == nil
+      assert Chain.head(Triggers.get(context.team, "more")) == nil
     end
   end
 

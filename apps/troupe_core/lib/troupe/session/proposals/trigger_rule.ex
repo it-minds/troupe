@@ -438,21 +438,17 @@ defmodule Troupe.Session.Proposals.TriggerRule do
   # A command that starts with a live entry keeps it, so `kubectl get` stays narrower
   # than `kubectl`.
   defp rule_of(command) do
-    cond do
-      live = live_prefix(command) ->
-        "shell(#{live})"
+    if live = live_prefix(command), do: "shell(#{live})", else: program_rule(command)
+  end
 
-      true ->
-        name = program(command)
+  # A rule is matched against the line as written, so a quoted program's rule keeps its
+  # quotes: without them it would cover nothing.
+  defp program_rule(command) do
+    name = program(command)
 
-        if name == "" or String.contains?(name, ["*", "(", ")"]) do
-          nil
-        else
-          # A rule is matched against the line as written, so a quoted program's rule
-          # keeps its quotes: without them it would cover nothing.
-          "shell(#{word(command)})"
-        end
-    end
+    if name == "" or String.contains?(name, ["*", "(", ")"]),
+      do: nil,
+      else: "shell(#{word(command)})"
   end
 
   defp live_prefix(command),

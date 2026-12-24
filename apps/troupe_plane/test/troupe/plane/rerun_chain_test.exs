@@ -9,8 +9,8 @@ defmodule Troupe.Plane.RerunChainTest do
 
   import Troupe.Eventually
 
-  alias Troupe.Plane.{FakePod, Fleet, Harness, Repo, Sessions, Triggers}
   alias Troupe.Plane.Control.{Connections, Listener}
+  alias Troupe.Plane.{FakePod, Fleet, Harness, Repo, Sessions, Triggers}
   alias Troupe.Plane.Proposals.Made
   alias Troupe.Plane.Sessions.Session
   alias Troupe.Plane.Triggers.{Chain, Run}
