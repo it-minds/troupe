@@ -276,3 +276,79 @@ defmodule Troupe.ReaperLastLineTest do
     assert {:ok, "", 0} = Reaper.run(dir, sh("true"))
   end
 end
+
+defmodule Troupe.ReaperStdioTest do
+  @moduledoc """
+  A server that has exited is said by its exit status, whatever its owner was writing
+  (#1625). The status reaches the port a moment after the reaper has gone, and a write in
+  that moment met a pipe nobody read: the port ended with `epipe`, and nothing followed it.
+
+  The first test holds that moment open: a shell between the port and the reaper lets go
+  of the owner's pipe, says when the reaper has exited, and passes its status on only when
+  the test has written. In the second the server exits once the first byte has reached it,
+  and the write is more than a pipe holds, so it is still going on. Unix only: Windows
+  runs a server outside the reaper.
+
+  `async: false`: `Troupe.ReaperTest` points the whole VM at a helper that will not start.
+  """
+
+  use ExUnit.Case, async: false
+
+  alias Troupe.Reaper
+
+  @moduletag :tmp_dir
+
+  if match?({:win32, _}, :os.type()), do: @moduletag(skip: "Windows has no stdio mode")
+
+  # Without job control a background command's stdin is /dev/null, so the owner's pipe
+  # goes to the reaper by another number.
+  @status_held_back """
+  exec 3<&0 0</dev/null
+  "$0" sh -c 'exit 3' <&3 3<&- &
+  exec 3<&-
+  wait $!
+  status=$?
+  echo gone
+  until [ -e written ]; do sleep 0.05; done
+  exit $status
+  """
+
+  test "a write between the reaper's exit and its status does not lose the status", context do
+    Process.flag(:trap_exit, true)
+    {:ok, reaper} = Reaper.path()
+
+    port =
+      Port.open({:spawn_executable, ~c"/bin/sh"}, [
+        :binary,
+        :exit_status,
+        {:line, 1_024},
+        {:cd, context.tmp_dir},
+        {:env, [{~c"TROUPE_REAPER_STDIO", ~c"1"}]},
+        {:args, ["-c", @status_held_back, reaper]}
+      ])
+
+    assert_receive {^port, {:data, {:eol, "gone"}}}, 5_000
+    Port.command(port, "initialize\n")
+    File.touch!(Path.join(context.tmp_dir, "written"))
+
+    assert ended(port) == {:exit_status, 3}
+  end
+
+  test "a write the server's exit cuts short does not lose the status", context do
+    Process.flag(:trap_exit, true)
+    {:ok, port} = Reaper.open_stdio(context.tmp_dir, ["sh", "-c", "head -c 1 >/dev/null; exit 3"])
+    Port.command(port, :binary.copy("a", 4_000_000))
+
+    assert ended(port) == {:exit_status, 3}
+  end
+
+  # The first thing the port says of its end.
+  defp ended(port) do
+    receive do
+      {^port, {:exit_status, _status} = ended} -> ended
+      {:EXIT, ^port, reason} -> {:EXIT, reason}
+    after
+      5_000 -> :still_open
+    end
+  end
+end
