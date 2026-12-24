@@ -22,7 +22,7 @@ defmodule Troupe.Plane.Gitops.Triggers do
   | `enabled` | `spec.enabled`, `true` where absent |
   | `source` | `spec.source` as it is: `{kind: schedule, cron, tz}`, `{kind: webhook, provider}` or `{kind: manual}` |
   | `prompt_template` | `spec.promptTemplate` |
-  | `terms` | `spec.terms`, whose keys are `budgetMicros`, `maxTurns`, `wallClockSeconds` and `approvals` |
+  | `terms` | `spec.terms`, whose keys are `budgetMicros`, `maxTurns`, `wallClockSeconds`, `maxInputTokens`, `maxOutputTokens`, `approvals` and `allow` |
   | `visibility`, `review`, `notify`, `concurrency` | the same names |
   | `notify_url` | `spec.notifyUrl` |
   | `notify_on_end` | `spec.notifyOnEnd`, `false` where absent |
@@ -92,6 +92,8 @@ defmodule Troupe.Plane.Gitops.Triggers do
     {"budgetMicros", "budget_micros"},
     {"maxTurns", "max_turns"},
     {"wallClockSeconds", "wall_clock_seconds"},
+    {"maxInputTokens", "max_input_tokens"},
+    {"maxOutputTokens", "max_output_tokens"},
     {"approvals", "approvals"},
     {"allow", "allow"}
   ]

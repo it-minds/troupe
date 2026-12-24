@@ -159,8 +159,9 @@ defmodule Troupe.Config do
             system_prompt: "stable",
             # The limits the plane's terms set for a session on a pod, by the budget's
             # name for them (`max_turns`, `wall_clock`): a ceiling the session may not
-            # raise itself past when its budget asks (Decision 699). `nil` on a laptop;
-            # a map, possibly empty, wherever the worker set the terms. Never from a file.
+            # raise itself past when its budget asks. It may also hold `budget_micros`,
+            # which the agent stops at. `nil` on a laptop; a map, possibly empty,
+            # wherever the worker set the terms. Never from a file.
             terms: nil,
             # The budget's limits the organisation enforces on this machine, by the
             # budget's names for them (`max_turns`, `wall_clock`), each with its

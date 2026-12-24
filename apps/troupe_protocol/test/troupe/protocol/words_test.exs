@@ -90,6 +90,15 @@ defmodule Troupe.Protocol.WordsTest do
     end
   end
 
+  describe "thousands/1" do
+    test "puts a comma at every third digit" do
+      assert Words.thousands(0) == "0"
+      assert Words.thousands(999) == "999"
+      assert Words.thousands(1_000) == "1,000"
+      assert Words.thousands(2_000_000) == "2,000,000"
+    end
+  end
+
   describe "size/1" do
     test "is in binary units, one decimal place, the nought left out, as the desktop app says it" do
       assert Words.size(0) == "0 bytes"

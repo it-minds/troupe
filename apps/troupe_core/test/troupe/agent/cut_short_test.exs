@@ -119,6 +119,43 @@ defmodule Troupe.Agent.CutShortTest do
     end
   end
 
+  describe "a session that has spent the money its terms allow" do
+    # The fake charges by the token: the root's delegation costs under 2,000, and the
+    # child's first call takes the session past it.
+    test "cuts a subagent short with a partial report, and its parent calls no more", context do
+      %{session: session, fake: fake} =
+        start_session(context,
+          config_overrides: [terms: %{budget_micros: 2_000}],
+          routes: %{
+            "root" => [
+              {:tools, [{"delegate", brief("general", "look into it")}]},
+              {:text, "root done"}
+            ],
+            "general" =>
+              [{:text_and_tools, String.duplicate("Found it. ", 100), [{"todo_read", %{}}]}] ++
+                List.duplicate({:tools, [{"todo_read", %{}}]}, @steps)
+          }
+        )
+
+      sid = session.id
+      follow(sid)
+      Troupe.send_input(sid, "delegate something open-ended")
+
+      assert %{data: %{"limit" => "budget_micros", "amount" => 2_000}} =
+               await_event(sid, :budget_exhausted, 20_000)
+
+      eventually(fn -> delegate_result(sid) end)
+      assert delegate_result(sid).data["content"] =~ "ran out of budget (budget_micros)"
+
+      eventually(fn ->
+        Enum.any?(events_of(sid, ["root"]), &(&1.type == "agent_done" and &1.data["limit"] == "budget_micros"))
+      end)
+
+      assert length(Fake.requests_for(fake, "root")) == 1
+      assert length(Fake.requests_for(fake, "general")) == 1
+    end
+  end
+
   describe "a root agent cut short by its own budget, with nobody attached" do
     test "stops where nobody can answer the budget's question, and sleeps", context do
       %{session: session, fake: fake} =

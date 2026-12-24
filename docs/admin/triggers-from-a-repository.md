@@ -55,7 +55,7 @@ spec:
 | `notify_url` | `spec.notifyUrl` |
 | `notify_on_end` | `spec.notifyOnEnd`, left out of an export where it is `false` |
 | `lifespan` | `spec.lifespan`: `throwaway`, `normal` or `persistent`, always in an export |
-| `terms` ([terms](bundles-and-triggers.md#3-unattended-session-terms)) | `spec.terms`, spelt `budgetMicros`, `maxTurns`, `wallClockSeconds`, `approvals` |
+| `terms` ([terms](bundles-and-triggers.md#3-unattended-session-terms)) | `spec.terms`, spelt `budgetMicros`, `maxTurns`, `maxInputTokens`, `maxOutputTokens`, `wallClockSeconds`, `approvals` |
 
 A field the manifest leaves out is its default, not what the trigger said before, but for
 `lifespan`: left out, a new trigger's runs are `throwaway` and an existing trigger keeps the

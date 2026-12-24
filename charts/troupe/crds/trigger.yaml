@@ -122,6 +122,8 @@ spec:
                     budgetMicros: {type: integer, minimum: 1}
                     maxTurns: {type: integer, minimum: 1, maximum: 500}
                     wallClockSeconds: {type: integer, minimum: 60, maximum: 86400}
+                    maxInputTokens: {type: integer, minimum: 10000, maximum: 100000000}
+                    maxOutputTokens: {type: integer, minimum: 1000, maximum: 10000000}
                     approvals:
                       type: string
                       enum: [wait, deny]

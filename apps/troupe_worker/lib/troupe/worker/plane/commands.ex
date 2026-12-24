@@ -1124,7 +1124,10 @@ defmodule Troupe.Worker.Plane.Commands do
   defp terms_of(%{} = terms) do
     [
       max_turns: positive(terms["max_turns"]),
+      max_input_tokens: positive(terms["max_input_tokens"]),
+      max_output_tokens: positive(terms["max_output_tokens"]),
       wall_clock_ms: terms["wall_clock_seconds"] |> positive() |> then(&(&1 && &1 * 1000)),
+      budget_micros: positive(terms["budget_micros"]),
       approvals: if(terms["approvals"] == "deny", do: :deny),
       allow: allowed(terms["allow"])
     ]

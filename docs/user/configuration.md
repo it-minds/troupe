@@ -250,7 +250,7 @@ a key by, in the desktop app and the TUI alike.
 | `max_depth` | integer ≥ 0 | `3` | any; an organisation may enforce | delegation depth | How deep agents may delegate; 1 means the root alone may. |
 | `budget_warn_at` | number, 0 to 1 | `0.8` | any |  | The share of any limit at which the agent is warned. |
 | `full_send` | boolean | `false` | any | full send | Lifts the limits and their warnings: an agent makes its next call without asking and says nothing as a limit nears. A tool that fails ten times in a row still stops the turn. `troupe --full-send` sets it for one run. |
-| `budget_asks` | boolean | `true` | any |  | A spent budget asks the person attached, rather than stopping. A pod session asks too, unless its terms set a turn or time limit: then that limit is a contract and it stops. |
+| `budget_asks` | boolean | `true` | any |  | A spent budget asks the person attached, rather than stopping. A pod session asks too, unless its terms set a turn, token or time limit: then that limit is a contract and it stops. |
 
 ### Approvals
 
