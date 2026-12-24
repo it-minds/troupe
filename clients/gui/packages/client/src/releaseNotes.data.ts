@@ -8,6 +8,90 @@ import type { ReleaseNotes } from "./releaseNotes.js";
 
 export const RELEASES: readonly ReleaseNotes[] = [
   {
+    "version": "0.64.0-beta",
+    "date": "2026-12-24",
+    "title": "A run takes token limits and stops at its budget; invited areas close to others",
+    "summary": "Two things found on the plane. An unattended run could not be given more than 2,000,000 input tokens, could cost several times the budget its trigger named, and was then recorded as having spent that budget; now a trigger sets the run's token limits as it sets its turns, the run stops when its money is spent, and its record names the limit that ended it. At the key manager, any signed-in person could create entries under another person's invited area; now only the owner of a private session can, for the one person and session they invite. A dependency closes a low advisory.",
+    "entries": [
+      {
+        "tag": "new",
+        "headline": "A trigger can set how many tokens a run may use",
+        "detail": "Terms take `max_input_tokens` and `max_output_tokens`, so a run that reads a lot is no longer held to 2,000,000 input tokens.",
+        "refs": [
+          1610
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A run stops when it has spent its budget",
+        "detail": "A run whose terms set `budget_micros` starts no further model call once it has spent that amount; before, the amount was only reserved and a run could cost several times more.",
+        "refs": [
+          1610
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A run's record says which limit ended it",
+        "detail": "It names the model calls, tokens, working time or money, with the number, where it used to blame the trigger's budget every time.",
+        "refs": [
+          1610
+        ]
+      },
+      {
+        "tag": "security",
+        "headline": "Nobody can write into another person's area at the key manager",
+        "detail": "Any signed-in person could create entries under anybody's `invited/` area, though never read them. Now only the owner of a private session can, for the person they are inviting and that session alone.",
+        "refs": [
+          1590
+        ]
+      },
+      {
+        "tag": "security",
+        "headline": "plug is 1.21.0, which closes EEF-CVE-2026-155471",
+        "detail": "Files a multipart upload wrote to the temporary directory were readable by every local user of the machine; no Troupe endpoint takes such an upload, so the fix is the dependency's.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "No migration",
+        "detail": "The Trigger resource has two new fields: apply the chart's CRDs to have the cluster check `maxInputTokens` and `maxOutputTokens`.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "Check the budget of each trigger",
+        "detail": "Runs that used to go past `budget_micros` now stop there, and that includes people's own triggers, which have $1.00 a run unless changed. A session that has already spent its amount stops at its next model call.",
+        "refs": [
+          1610
+        ]
+      },
+      {
+        "tag": "admin",
+        "headline": "The setup Job's policy has one more line",
+        "detail": "Where `bao.setup.tokenSecret` and `bao.people.enabled` are set, run the `bao policy write setup-troupe` block of `docs/admin/openbao.md` section 1 again before making the token for this upgrade. Without it the Job fails at the role `troupe-invite`, and the upgrade with it.",
+        "refs": [
+          1590
+        ]
+      },
+      {
+        "tag": "admin",
+        "headline": "Without the setup Job, write `troupe-invite` and then `troupe-person` by hand",
+        "detail": "The lines are in `docs/admin/openbao.md` section 3. Until `troupe-person` is written again, inviting works and the old rule stays.",
+        "refs": [
+          1590
+        ]
+      },
+      {
+        "tag": "admin",
+        "headline": "Update the terminal and the desktop app on machines that invite people into private sessions",
+        "detail": "Once the key manager's policy is rewritten, an older one is refused when it invites somebody, or when it takes an invitation back while others are still invited. Reading a session you were invited into goes on working. After a `helm rollback`, inviting into private sessions is refused until the plane is upgraded again.",
+        "refs": [
+          1590
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.63.3-beta",
     "date": "2026-12-17",
     "title": "Tools and skills scrolls again, and postgrex closes an advisory",
