@@ -110,10 +110,11 @@ defmodule Troupe.KMS do
 
   @doc """
   Where a private session's keys are put for a person invited into it: under their own
-  subtree, `invited/<session>/`, which only their credential reads. Anybody's may create
-  there and none may read or overwrite what another put (`Troupe.KMS.Policy.person/3`), so
-  the owner's daemon hands the key over by writing it, and the plane, which holds the
-  paths, can destroy each copy and read none.
+  subtree, `invited/<session>/`, which only their credential reads. Only the credential the
+  plane vouched for, for this invitee and this session, may create there, and it may not
+  read or overwrite what is put (`Troupe.KMS.Policy.invite/2`), so the owner's daemon hands
+  the key over by writing it, and the plane, which holds the paths, can destroy each copy
+  and read none.
 
       iex> Troupe.KMS.invited_prefix("idp|bea", "s-2")
       "troupe/people/idp|bea/invited/s-2/"

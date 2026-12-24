@@ -1129,7 +1129,7 @@ defmodule Troupe.Plane.Control.Connection do
     do: Triggers.turn_ended(id, params["reason"])
 
   defp run_ended(%{"event" => "loop_stopped", "session_id" => id} = params),
-    do: Triggers.loop_stopped(id, params["reason"])
+    do: Triggers.loop_stopped(id, params["reason"], params["done_limit"])
 
   defp run_ended(_params), do: :ok
 
@@ -1142,7 +1142,7 @@ defmodule Troupe.Plane.Control.Connection do
   # that, and nothing goes on until somebody says so (Decision 750).
   defp announce(%{"session_id" => session_id} = params) when is_binary(session_id) do
     if params["status"] in ["done", "interrupted"] or is_binary(params["failed_reason"]),
-      do: Task.start(fn -> Triggers.announce(session_id) end)
+      do: Task.start(fn -> Triggers.announce(session_id, params["done_limit"]) end)
 
     :ok
   end

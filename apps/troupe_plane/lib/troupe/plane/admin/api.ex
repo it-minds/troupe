@@ -491,9 +491,11 @@ defmodule Troupe.Plane.Admin.API do
           name: "budget_micros",
           type: :integer,
           description:
-            "Reserved at each activation, in millionths of a currency unit; capped to what the team has left."
+            "Reserved at each activation, in millionths of a currency unit; capped to what the team has left. A run starts no model call once it has spent it."
         },
         %Argument{name: "max_turns", type: :integer, description: "1 to 500."},
+        %Argument{name: "max_input_tokens", type: :integer, description: "10000 to 100000000."},
+        %Argument{name: "max_output_tokens", type: :integer, description: "1000 to 10000000."},
         %Argument{name: "wall_clock_seconds", type: :integer, description: "60 to 86400."},
         %Argument{
           name: "approvals",

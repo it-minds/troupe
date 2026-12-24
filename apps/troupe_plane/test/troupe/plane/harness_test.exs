@@ -966,7 +966,13 @@ defmodule Troupe.Plane.HarnessTest do
       params = %{
         "profile" => "dev",
         "prompt" => "update every dependency with a patch release",
-        "terms" => %{"max_turns" => 25, "wall_clock_seconds" => 3600, "approvals" => "deny"},
+        "terms" => %{
+          "max_turns" => 25,
+          "max_input_tokens" => 10_000,
+          "max_output_tokens" => 400_000,
+          "wall_clock_seconds" => 3600,
+          "approvals" => "deny"
+        },
         "origin" => %{"kind" => "trigger", "trigger" => "nightly-deps", "run" => "r-1"}
       }
 
@@ -977,6 +983,8 @@ defmodule Troupe.Plane.HarnessTest do
 
       assert pushed["terms"] == %{
                "max_turns" => 25,
+               "max_input_tokens" => 10_000,
+               "max_output_tokens" => 400_000,
                "wall_clock_seconds" => 3600,
                "approvals" => "deny"
              }
@@ -993,6 +1001,8 @@ defmodule Troupe.Plane.HarnessTest do
 
       assert session.terms == %{
                "max_turns" => 25,
+               "max_input_tokens" => 10_000,
+               "max_output_tokens" => 400_000,
                "wall_clock_seconds" => 3600,
                "approvals" => "deny"
              }
@@ -1025,6 +1035,31 @@ defmodule Troupe.Plane.HarnessTest do
 
       session = Sessions.get(result["session_id"])
       assert session.origin == %{"kind" => "user"}
+    end
+
+    test "a token limit out of range is refused with its range", context do
+      team_with_grant("engineering", "dev", name: "engineering", budget_micros: 0)
+      user = person("ada@example.test", ["engineering"])
+      _pod = fake_pod(context.port, "dev-token", "troupe-w-dev-0")
+
+      for {key, value, range} <- [
+            {"max_input_tokens", 9_999, "10000 to 100000000"},
+            {"max_input_tokens", 100_000_001, "10000 to 100000000"},
+            {"max_output_tokens", 999, "1000 to 10000000"},
+            {"max_output_tokens", 10_000_001, "1000 to 10000000"}
+          ] do
+        assert {:error, error} =
+                 Harness.call(
+                   "session.create",
+                   %{"profile" => "dev", "terms" => %{key => value}},
+                   context(user)
+                 )
+
+        assert error.message == "invalid_params"
+        assert inspect(error.data) =~ "#{key} is an integer from #{range}"
+      end
+
+      refute_receive {:pushed, "session.activate", _}, 100
     end
 
     test "a bad term is refused before anything is placed", context do

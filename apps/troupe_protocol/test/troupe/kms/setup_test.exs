@@ -101,6 +101,12 @@ defmodule Troupe.KMS.SetupTest do
     assert person["token_policies"] == ["troupe-person-s#{context.run}"]
     refute Map.has_key?(person, "bound_issuer")
 
+    {:ok, invite} = get("/v1/auth/#{names[:people][:auth_path]}/role/troupe-invite")
+    assert invite["bound_audiences"] == ["troupe-kms-invite"]
+    assert invite["claim_mappings"] == %{"invitee" => "invitee", "session" => "session"}
+    assert invite["token_policies"] == ["troupe-invite-s#{context.run}"]
+    assert invite["token_ttl"] == 300
+
     # The issuer is bound where OpenBao keeps it: on the mount.
     {:ok, config} = get("/v1/auth/#{names[:people][:auth_path]}/config")
     assert config["bound_issuer"] == "https://plane.example.test"
@@ -140,6 +146,37 @@ defmodule Troupe.KMS.SetupTest do
 
     assert {:ok, %{"bound_issuer" => "https://plane.example.test"}} =
              get("/v1/auth/#{jwt}/config")
+  end
+
+  test "the person policy is left alone where the invite role cannot be written", context do
+    %{plan: plan, names: names, run: run} = requires_bao(context)
+    person = "troupe-person-s#{run}"
+    before = ~s(path "secret/data/troupe/people/+/invited/*" {\n  capabilities = ["create"]\n}\n)
+    :ok = root(:post, "/v1/sys/policies/acl/#{person}", %{"policy" => before})
+
+    jwt = names[:people][:auth_path]
+
+    [_, policy] =
+      Regex.run(
+        ~r/<<'POLICY'\n(.*)\nPOLICY\n/s,
+        Policy.setup_token(Keyword.put(names, :people_auth_path, jwt))
+      )
+
+    # A setup token from a release before: it may write the person role by name and no other.
+    narrow =
+      String.replace(policy, "auth/#{jwt}/role/troupe-*", "auth/#{jwt}/role/troupe-person")
+
+    token = token_of(narrow, "setup-troupe-narrow-#{run}")
+
+    assert {:error, results} =
+             Setup.run(plan, address: address(), token: token, say: fn _ -> :ok end)
+
+    assert {_, :failed, _} = List.keyfind(results, "role auth/#{jwt}/role/troupe-invite", 0)
+
+    assert {_, :failed, why} = List.keyfind(results, "policy #{person}", 0)
+    assert why =~ "left as it was"
+
+    assert {:ok, %{"policy" => ^before}} = get("/v1/sys/policies/acl/#{person}")
   end
 
   test "each step is said in one line as it is done", context do
@@ -254,12 +291,7 @@ defmodule Troupe.KMS.SetupTest do
         Policy.setup_token(Keyword.put(names, :people_auth_path, names[:people][:auth_path]))
       )
 
-    name = "setup-troupe-#{run}"
-    :ok = root(:post, "/v1/sys/policies/acl/#{name}", %{"policy" => policy})
-    on_exit(fn -> root(:delete, "/v1/sys/policies/acl/#{name}", nil) end)
-
-    {:ok, %{"auth" => %{"client_token" => token}}} =
-      post("/v1/auth/token/create", %{"policies" => [name], "ttl" => "10m"})
+    token = token_of(policy, "setup-troupe-#{run}")
 
     assert {:ok, first} = Setup.run(plan, address: address(), token: token, say: fn _ -> :ok end)
     assert Enum.all?(first, &match?({_, :wrote, _}, &1)), inspect(first)
@@ -269,6 +301,17 @@ defmodule Troupe.KMS.SetupTest do
   end
 
   # -- helpers ------------------------------------------------------------------
+
+  # A token carrying `policy`, written under `name` for the length of the test.
+  defp token_of(policy, name) do
+    :ok = root(:post, "/v1/sys/policies/acl/#{name}", %{"policy" => policy})
+    on_exit(fn -> root(:delete, "/v1/sys/policies/acl/#{name}", nil) end)
+
+    {:ok, %{"auth" => %{"client_token" => token}}} =
+      post("/v1/auth/token/create", %{"policies" => [name], "ttl" => "10m"})
+
+    token
+  end
 
   # The plan's policy names, each with the run's number, wherever a role names them.
   defp rename(plan, run) do
@@ -281,12 +324,19 @@ defmodule Troupe.KMS.SetupTest do
         people: %{
           plan.people
           | policy: %{plan.people.policy | name: name.(plan.people.policy.name)},
-            role: %{plan.people.role | policies: Enum.map(plan.people.role.policies, name)}
+            role: %{plan.people.role | policies: Enum.map(plan.people.role.policies, name)},
+            invite_policy: %{plan.people.invite_policy | name: name.(plan.people.invite_policy.name)},
+            invite_role: %{
+              plan.people.invite_role
+              | policies: Enum.map(plan.people.invite_role.policies, name)
+            }
         }
     }
   end
 
-  defp policy_names(plan), do: [plan.people.policy.name | Enum.map(plan.policies, & &1.name)]
+  defp policy_names(plan) do
+    [plan.people.policy.name, plan.people.invite_policy.name | Enum.map(plan.policies, & &1.name)]
+  end
 
   defp as_root(extra \\ []),
     do: Keyword.merge([address: address(), token: root_token(), say: fn _ -> :ok end], extra)

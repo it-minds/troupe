@@ -1618,6 +1618,7 @@ defmodule Troupe.Gateway.Dispatch do
          :ok <- Sensitive.sharing(session_id) do
       case Invites.invite(session, person, Map.get(params, "role", "observe")) do
         {:ok, invited} -> {:ok, invited}
+        {:error, :forbidden} -> {:error, key_not_taken(session_id)}
         {:error, reason} -> {:error, invite_error(session_id, reason)}
       end
     end
@@ -3756,6 +3757,18 @@ defmodule Troupe.Gateway.Dispatch do
          "only a private session is invited from this machine: a pod session is invited at " <>
            "the plane, and one on this machine alone is offered for steering (/steer on)"
      })}
+  end
+
+  # The key manager refusing the invitee's copy: a plane and a key manager on different
+  # releases, since a current pair gives the credential that may put it there.
+  defp key_not_taken(session_id) do
+    Error.new(:forbidden, %{
+      session_id: session_id,
+      reason:
+        "the key manager did not take the session's key for them: the plane and its key manager " <>
+          "are not on the same release yet. Ask an administrator to finish the upgrade " <>
+          "(docs/admin/openbao.md, section 3), then invite again."
+    })
   end
 
   # The plane's refusal as it said it, with its sentence; what this machine could not do,

@@ -15,7 +15,7 @@ defmodule Troupe.Gateway.InvitesTest do
 
   alias Troupe.Gateway.{FakePlane, Invites, Plane, Private}
   alias Troupe.KMS
-  alias Troupe.KMS.OpenBao
+  alias Troupe.KMS.{OpenBao, Policy}
   alias Troupe.ObjectStore
   alias Troupe.Protocol.Event
   alias Troupe.Sessions.{Sealer, Storage}
@@ -270,7 +270,122 @@ defmodule Troupe.Gateway.InvitesTest do
     assert {:ok, [%{"seq" => 2}]} = Storage.read_segment(context.store, id, k2, second.key)
   end
 
+  test "each key is put in the slot with the credential the plane gave for it", ctx do
+    {id, _sealer, context} = private(ctx)
+    FakePlane.slot_grants(ctx.plane.state)
+
+    assert {:ok, _} = Invites.invite(session(id), @bea, "observe", scoped_opts(ctx))
+
+    assert_received {:spent, %{"assertion" => assertion}}
+    assert assertion == "slot:#{@bea}:#{id}"
+
+    assert %{"keys" => [%{"slot" => slot}]} = FakePlane.invitations(ctx.plane.state, id)[@bea]
+    assert {:ok, key} = OpenBao.fetch_at(slot, token: root(), address: bao_address())
+    assert key == context.data_key
+  end
+
+  test "a new key after one is taken back goes to each person still invited with their own slot's credential",
+       ctx do
+    {id, _sealer, _context} = private(ctx)
+    FakePlane.slot_grants(ctx.plane.state)
+    opts = scoped_opts(ctx)
+    dan = "dan@example.test"
+
+    for person <- [@bea, @cy, dan] do
+      assert {:ok, _} = Invites.invite(session(id), person, "observe", opts)
+      assert_received {:spent, _}
+    end
+
+    assert {:ok, %{"rekey_due" => false}} = Invites.uninvite(session(id), @bea, opts)
+
+    spent =
+      for _ <- [@cy, dan] do
+        assert_received {:spent, %{"assertion" => assertion}}
+        assertion
+      end
+
+    assert Enum.sort(spent) == ["slot:#{@cy}:#{id}", "slot:#{dan}:#{id}"]
+    refute_received {:spent, _}
+
+    for person <- [@cy, dan] do
+      assert [_k1, %{"key_version" => 2, "slot" => slot}] =
+               FakePlane.invitations(ctx.plane.state, id)[person]["keys"]
+
+      assert {:ok, _} = OpenBao.fetch_at(slot, token: root(), address: bao_address())
+    end
+  end
+
+  test "a key manager with no role for it yet is written with the owner's own sign-in", ctx do
+    {id, _sealer, _context} = private(ctx)
+    FakePlane.slot_grants(ctx.plane.state)
+
+    refused = fn _grant ->
+      {:error, {:unexpected_status, 400, %{"errors" => [~s(role "troupe-invite" could not be found)]}}}
+    end
+
+    assert {:ok, _} =
+             Invites.invite(session(id), @bea, "observe", Keyword.put(opts(ctx), :spend, refused))
+
+    assert %{"keys" => [_k1]} = FakePlane.invitations(ctx.plane.state, id)[@bea]
+  end
+
+  test "a key manager that refuses the copy is told to nobody", ctx do
+    {id, _sealer, _context} = private(ctx)
+
+    assert {:error, :forbidden} =
+             Invites.invite(session(id), @bea, "observe", scoped_opts(ctx))
+
+    assert FakePlane.invitations(ctx.plane.state, id) == %{}
+    assert Agent.get(ctx.log, & &1) == []
+  end
+
   # -- helpers ----------------------------------------------------------------
+
+  # What the daemon has at an upgraded key manager: a sign-in as Ada, which reaches her own
+  # subtree and nothing else, and for each slot the credential the plane's assertion is
+  # exchanged for, which creates there and nowhere else.
+  defp scoped_opts(ctx) do
+    test = self()
+    ada = token_for(Policy.person_for("secret", @ada))
+
+    spend = fn %{"assertion" => "slot:" <> named} = grant ->
+      send(test, {:spent, grant})
+      [subject, session_id] = String.split(named, ":")
+      token = token_for(Policy.invite_for("secret", subject, session_id))
+      {:ok, [token: token, address: bao_address()]}
+    end
+
+    opts(ctx)
+    |> Keyword.put(:key_manager, fn _plane, _id ->
+      {:ok, [token: ada, address: bao_address()]}
+    end)
+    |> Keyword.put(:spend, spend)
+  end
+
+  # A real token carrying a real policy, so the refusals are OpenBao's.
+  defp token_for(document) do
+    name = "troupe-test-#{System.unique_integer([:positive])}"
+
+    %{status: status} =
+      as_root(:put, "/v1/sys/policies/acl/#{name}", %{"policy" => document})
+
+    true = status in 200..299
+
+    %{status: 200, body: body} =
+      as_root(:post, "/v1/auth/token/create", %{"policies" => [name], "ttl" => "10m"})
+
+    get_in(body, ["auth", "client_token"])
+  end
+
+  defp as_root(method, path, body) do
+    Req.request!(
+      method: method,
+      url: bao_address() <> path,
+      headers: [{"x-vault-token", root()}],
+      json: body,
+      retry: false
+    )
+  end
 
   # Ada's private session, registered and sealing here, its first key made.
   defp private(ctx) do

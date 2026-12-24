@@ -73,6 +73,19 @@ defmodule Troupe.Session.Summary do
     :exit, _ -> @empty
   end
 
+  @doc """
+  What the session's priced calls add up to, in millionths.
+
+  Folded from the log while the projection is not up: it starts after the agents, so a
+  turn seeded at the session's start can reach its next model call before it.
+  """
+  @spec cost_micros(String.t()) :: non_neg_integer()
+  def cost_micros(session_id) do
+    GenServer.call(Troupe.Registry.summary(session_id), :snapshot)["cost_micros"]
+  catch
+    :exit, _ -> session_id |> Log.replay() |> Enum.reduce(@empty, &fold(&2, &1)) |> Map.fetch!("cost_micros")
+  end
+
   @impl GenServer
   def init(opts) do
     session_id = Keyword.fetch!(opts, :session_id)

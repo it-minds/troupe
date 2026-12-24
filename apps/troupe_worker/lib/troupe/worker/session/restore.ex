@@ -444,9 +444,10 @@ defmodule Troupe.Worker.Session.Restore do
   `:prompt` becomes the session's first input, and only on the activation that finds
   the root agent's log empty; a later activation with the same prompt replays the input
   it already took. `:terms` are config overrides the plane set for this session —
-  `max_turns`, `wall_clock_ms`, `approvals` — and win over the pod's own. A budget the
-  terms set is a contract, not a question (Decision 660): the agent stops at it rather
-  than asking whoever is attached for more, unless the terms themselves say otherwise.
+  `max_turns`, `max_input_tokens`, `max_output_tokens`, `wall_clock_ms`,
+  `budget_micros`, `approvals` — and win over the pod's own. A limit the terms set is a
+  contract, not a question: the agent stops at it rather than asking whoever is attached
+  for more, unless the terms themselves say otherwise. Money always stops.
   """
   @spec start(Context.t(), Path.t(), keyword()) :: {:ok, map()} | {:error, term()}
   def start(%Context{} = context, root, opts \\ []) do
@@ -513,6 +514,8 @@ defmodule Troupe.Worker.Session.Restore do
     %{
       env: {:profile, owner},
       max_turns: terms,
+      max_input_tokens: terms,
+      max_output_tokens: terms,
       wall_clock_ms: terms,
       approvals: terms,
       budget_asks: terms,
@@ -525,23 +528,28 @@ defmodule Troupe.Worker.Session.Restore do
 
   # Whether a spent budget asks is read off the limits the terms set, not off whether
   # anything came with them: the platform's switches ride in with every placement, and
-  # `approvals` is not a limit. Terms that set a turn or wall-clock limit are a contract,
-  # and the session stops at it; terms that set neither leave the session asking the
-  # person attached, as a laptop session does. The limits ride along by the budget's
+  # `approvals` is not a limit. Terms that set a turn, token or wall-clock limit are a
+  # contract, and the session stops at it; terms that set none leave the session asking
+  # the person attached, as a laptop session does. The limits ride along by the budget's
   # names either way, as ceilings an answer to the budget question cannot raise past.
+  # Money is not a setting of the harness, so it rides among them alone: the agent stops
+  # at it whatever the other limits do.
   defp contract([]), do: []
 
   defp contract(terms) do
-    caps =
+    {money, terms} = Keyword.pop(terms, :budget_micros)
+
+    limits =
       terms
-      |> Keyword.take([:max_turns, :wall_clock_ms])
+      |> Keyword.take([:max_turns, :max_input_tokens, :max_output_tokens, :wall_clock_ms])
       |> Map.new(fn
         {:wall_clock_ms, ms} -> {:wall_clock, ms}
         {key, value} -> {key, value}
       end)
 
+    caps = if money, do: Map.put(limits, :budget_micros, money), else: limits
     terms = Keyword.put(terms, :terms, caps)
-    if caps == %{}, do: terms, else: Keyword.put_new(terms, :budget_asks, false)
+    if limits == %{}, do: terms, else: Keyword.put_new(terms, :budget_asks, false)
   end
 
   # Whether a person may offer this session their own tools: the worker profile's

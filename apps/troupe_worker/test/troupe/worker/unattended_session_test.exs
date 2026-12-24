@@ -170,6 +170,102 @@ defmodule Troupe.Worker.UnattendedSessionTest do
       assert state.config.terms == %{max_turns: 5}
     end
 
+    # The fake bills 100 input tokens a call, so 150 is spent by the second.
+    test "a token limit in the terms is a contract", context do
+      context = requires_tier(context)
+      look = {:tools, [{"list_files", %{}}]}
+      fake = scripted([look, look, look])
+
+      assert {:ok, _} =
+               activate(context,
+                 fake: fake,
+                 prompt: "look around",
+                 terms: [max_input_tokens: 150] ++ @managed
+               )
+
+      await_type(context.session_id, "agent_done")
+
+      events = Troupe.replay_from(context.session_id, 0)
+      [done] = Enum.filter(events, &(&1.type == "agent_done"))
+      assert %{"reason" => "budget_exhausted", "limit" => "max_input_tokens", "amount" => 150} = done.data
+      refute Enum.any?(events, &(&1.type == "budget_ask_started"))
+      assert Fake.call_count(fake) == 2
+    end
+
+    test "a run stops at the first call after its budget is spent", context do
+      context = requires_tier(context)
+      look = {:tools, [{"list_files", %{}}]}
+      fake = scripted([look, look, {:text, "x"}])
+
+      assert {:ok, _} =
+               activate(context,
+                 fake: fake,
+                 prompt: "look around",
+                 terms: [budget_micros: 1, approvals: :deny] ++ @managed
+               )
+
+      await_type(context.session_id, "agent_done")
+
+      events = Troupe.replay_from(context.session_id, 0)
+      [done] = Enum.filter(events, &(&1.type == "agent_done"))
+      assert %{"reason" => "budget_exhausted", "limit" => "budget_micros", "amount" => 1} = done.data
+      refute Enum.any?(events, &(&1.type == "budget_ask_started"))
+      assert Fake.call_count(fake) == 1
+    end
+
+    test "a budget survives a sleep", context do
+      context = requires_tier(context)
+      fake = scripted([{:text, "first"}, {:text, "never"}])
+      terms = [budget_micros: 1] ++ @managed
+
+      assert {:ok, _} = activate(context, fake: fake, prompt: "look around", terms: terms)
+      await_type(context.session_id, "turn_ended")
+
+      assert {:ok, _} = Sessions.dormant(context.session_id)
+      assert {:ok, _} = activate(context, fake: fake, epoch: 2, terms: terms)
+
+      Troupe.send_input(context.session_id, "and again")
+      await_type(context.session_id, "agent_done")
+
+      [done] = Enum.filter(Troupe.replay_from(context.session_id, 0), &(&1.type == "agent_done"))
+      assert done.data["limit"] == "budget_micros"
+      assert Fake.call_count(fake) == 1
+    end
+
+    test "budget_micros alone leaves the other limits asking", context do
+      context = requires_tier(context)
+
+      assert {:ok, _} = activate(context, terms: [budget_micros: 5_000_000] ++ @managed)
+
+      {_state_name, state} = :sys.get_state(Troupe.Registry.agent_pid(context.session_id, ["root"]))
+      assert state.config.budget_asks == true
+      assert state.config.terms == %{budget_micros: 5_000_000}
+    end
+
+    test "the plane hears which limit ended the session", context do
+      context = requires_tier(context)
+      look = {:tools, [{"list_files", %{}}]}
+      fake = scripted([look, look])
+      terms = [max_turns: 1] ++ @managed
+      limit = %{"limit" => "max_turns", "amount" => 1}
+
+      assert {:ok, _} =
+               activate(context, fake: fake, prompt: "look around", terms: terms, report: reporter_to(self()))
+
+      done = await_status(&(&1["status"] == "done"))
+      assert done["done_reason"] == "budget_exhausted"
+      assert done["done_limit"] == limit
+
+      assert {:ok, _} = Sessions.dormant(context.session_id)
+      assert await_dormant()["done_limit"] == limit
+
+      assert {:ok, _} =
+               activate(context, fake: fake, epoch: 2, terms: terms, report: reporter_to(self()))
+
+      woken = await_status(&(&1["epoch"] == 2))
+      assert woken["done_limit"] == limit
+    end
+
     test "a spent budget with no limit in the terms asks, sleeps on the question, and wakes to it",
          context do
       context = requires_tier(context)

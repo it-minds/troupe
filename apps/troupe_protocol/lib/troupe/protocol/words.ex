@@ -84,6 +84,19 @@ defmodule Troupe.Protocol.Words do
   def plural(_n, one, nil), do: one <> "s"
   def plural(_n, _one, many), do: many
 
+  @doc """
+  A whole number with a comma at every third digit, as a limit's size is read: `0`, `999`,
+  `1,000`, `2,000,000`.
+  """
+  @spec thousands(non_neg_integer()) :: String.t()
+  def thousands(n) do
+    n
+    |> Integer.to_string()
+    |> String.reverse()
+    |> String.replace(~r/(\d{3})(?=\d)/, "\\1,")
+    |> String.reverse()
+  end
+
   @units ["KiB", "MiB", "GiB", "TiB"]
 
   @doc """

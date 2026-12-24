@@ -92,7 +92,7 @@ defmodule Troupe.Plane.Harness.MCP do
         "terms" => %{
           "type" => "object",
           "description" =>
-            "Caps for the sibling: budget_micros, max_turns, wall_clock_seconds, approvals."
+            "Caps for the sibling: budget_micros, max_turns, max_input_tokens, max_output_tokens, wall_clock_seconds, approvals."
         }
       }
     },

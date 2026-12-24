@@ -43,8 +43,14 @@ defmodule Troupe.Plane.Web.Endpoint do
 
   # The GitHub App's webhook is signed over its body as it arrived, so `RawBody` keeps
   # those bytes for that route; the router's own parsers find the body read already.
+  # A multipart body is held to the same limit whether its parts stay in memory or
+  # land in files: the parser's two lengths are the one limit.
   plug(Plug.Parsers,
-    parsers: [:urlencoded, :multipart, :json],
+    parsers: [
+      :urlencoded,
+      {:multipart, length: BodyLimit.bytes(), file_length: BodyLimit.bytes()},
+      :json
+    ],
     pass: ["*/*"],
     json_decoder: Phoenix.json_library(),
     length: BodyLimit.bytes(),
