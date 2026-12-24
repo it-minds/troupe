@@ -22,6 +22,7 @@ defmodule Troupe.Plane.Tokens do
   when there is neither, and nothing here has a default to fall back on.
   """
 
+  alias Troupe.KMS.Policy
   alias Troupe.Plane.Tokens.Credential
   alias Troupe.Protocol.Token
 
@@ -123,7 +124,7 @@ defmodule Troupe.Plane.Tokens do
     mint(
       %{"sub" => "invite-" <> pair, "invitee" => invitee, "session" => session_id},
       Keyword.merge(
-        [audience: Troupe.KMS.Policy.invite_audience(), lifetime: @assertion_lifetime],
+        [audience: Policy.invite_audience(), lifetime: @assertion_lifetime],
         opts
       )
     )
