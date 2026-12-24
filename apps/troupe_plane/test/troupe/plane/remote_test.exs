@@ -11,7 +11,7 @@ defmodule Troupe.Plane.RemoteTest do
 
   use Troupe.Plane.DataCase, async: false
 
-  alias Troupe.Plane.{Admin, Audit, Harness, Identity, Invites, Repo, Sessions}
+  alias Troupe.Plane.{Admin, Audit, Harness, Identity, Invites, Remote, Repo, Sessions}
   alias Troupe.Plane.Web.Router
   alias Troupe.Protocol.{Client, Event, Relay, SessionId}
 
@@ -265,6 +265,39 @@ defmodule Troupe.Plane.RemoteTest do
       assert invitation["offered"] == false
       assert invitation["offline_since"] == row["offline_since"]
       assert is_binary(invitation["offline_since"])
+    end
+
+    # Every reader takes "since when" from the row, so the row has it before the laptop's
+    # name is let go: from then a reader finds it gone. The write is watched from inside
+    # the connection's process, which is where the query is made.
+    test "a laptop that goes has its instant on the row before its name is let go", ctx do
+      laptop = laptop!(ctx, @ada)
+      {:ok, _} = sync(laptop, ctx.session_id, [%{"person" => @bea, "role" => "control"}])
+
+      handler = "row-written-#{ctx.session_id}"
+      :ok = :telemetry.attach(handler, [:troupe, :plane, :repo, :query], &__MODULE__.held_at_write/4, {self(), ctx.session_id})
+      on_exit(fn -> :telemetry.detach(handler) end)
+
+      Client.close(laptop)
+
+      assert_receive {:row_written, held}, 5_000
+      assert is_pid(held), "the row was written after the name was let go"
+    end
+
+    # The order a reader can meet: it read the row, the laptop went, and it asked who
+    # holds the name.
+    test "a row read before the laptop went is offline since the instant on the row", ctx do
+      laptop = laptop!(ctx, @ada)
+      {:ok, _} = sync(laptop, ctx.session_id, [%{"person" => @bea, "role" => "control"}])
+      early = Remote.get(ctx.session_id)
+      Client.close(laptop)
+
+      since =
+        eventually(fn ->
+          Remote.laptop(ctx.session_id) == nil and Remote.get(ctx.session_id).offline_since
+        end)
+
+      assert Remote.presence(early) == {"offline", since}
     end
   end
 
@@ -626,6 +659,11 @@ defmodule Troupe.Plane.RemoteTest do
         send(test, {tag, message})
         forward(test, tag)
     end
+  end
+
+  def held_at_write(_event, _measurements, %{query: query}, {test, session_id}) do
+    if String.starts_with?(query, ~s(UPDATE "remote_sessions")) and query =~ "offline_since",
+      do: send(test, {:row_written, Remote.laptop(session_id)})
   end
 
   defp laptop!(ctx, subject_or_token, device \\ "d-ada") do
