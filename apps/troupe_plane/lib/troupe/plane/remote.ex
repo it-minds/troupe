@@ -385,7 +385,17 @@ defmodule Troupe.Plane.Remote do
   def presence(%Offer{} = offer) do
     if laptop(offer.session_id),
       do: {"online", nil},
-      else: {"offline", offer.offline_since || offer.updated_at}
+      else: {"offline", gone_since(offer)}
+  end
+
+  # The connection writes the instant on the row before it lets go of its name, so a row
+  # read before that write is read again. A connection that ended without writing (its
+  # replica died) left no instant, and the row's last write stands for it.
+  defp gone_since(%Offer{offline_since: %DateTime{} = since}), do: since
+
+  defp gone_since(%Offer{} = offer) do
+    row = get(offer.session_id) || offer
+    row.offline_since || row.updated_at
   end
 
   @doc "Every offer `user` may see, as the listing rows `remote.list` answers."
