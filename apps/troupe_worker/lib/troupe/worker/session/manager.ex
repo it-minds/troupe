@@ -160,6 +160,13 @@ defmodule Troupe.Worker.Session.Manager do
   def status(pid), do: GenServer.call(pid, :status)
 
   @doc """
+  The seq of an archive holding the files as they were at `from` or after: the oldest one
+  stored there, or one stored now where there is none.
+  """
+  @spec keep(pid(), non_neg_integer()) :: {:ok, non_neg_integer()} | {:error, term()}
+  def keep(pid, from), do: GenServer.call(pid, {:keep, from}, 120_000)
+
+  @doc """
   Tell a session it has been fenced.
 
   A pod that was presumed lost comes back believing it still owns a session the plane
@@ -319,6 +326,30 @@ defmodule Troupe.Worker.Session.Manager do
 
   def handle_call(:status, _from, state), do: {:reply, summary(state), state}
 
+  def handle_call({:keep, from}, _from, %__MODULE__{status: :active} = state) do
+    context = state.context
+
+    case Storage.workspace_archives(context.store, context.session_id) do
+      {:ok, archives} ->
+        case Enum.find(archives, fn {seq, _extension} -> seq >= from end) do
+          {seq, _extension} ->
+            {:reply, {:ok, seq}, state}
+
+          nil ->
+            case keep_files(state) do
+              {%{seq: seq}, state} when is_integer(seq) -> {:reply, {:ok, seq}, state}
+              {%{error: reason}, state} -> {:reply, {:error, reason}, state}
+            end
+        end
+
+      {:error, reason} ->
+        {:reply, {:error, reason}, state}
+    end
+  end
+
+  def handle_call({:keep, _from}, _caller, state),
+    do: {:reply, {:error, {:not_active, state.status}}, state}
+
   def handle_call(:go_dormant, _from, %__MODULE__{status: :active} = state) do
     {:stop, :normal, dormancy(state), state}
   end
@@ -371,6 +402,15 @@ defmodule Troupe.Worker.Session.Manager do
       {:stop, :normal, state}
     end
   end
+
+  # A card that could start a rerun is in the session: its files are stored now, so the yes
+  # finds them without waiting for the next periodic archive.
+  def handle_info(:keep, %__MODULE__{status: :active} = state) do
+    {_stored, state} = keep_files(state)
+    {:noreply, state}
+  end
+
+  def handle_info(:keep, state), do: {:noreply, state}
 
   def handle_info({:troupe_event, _session_id, event}, state) do
     {:noreply, state |> observe(event) |> raise_at_rest() |> touch()}
@@ -825,6 +865,25 @@ defmodule Troupe.Worker.Session.Manager do
      Map.merge(sealed, %{workspace: archive, erased: erased, session_id: context.session_id})}
   end
 
+  # Everything durable sealed, then the files, under the seq sealed through.
+  defp keep_files(state) do
+    sealed =
+      case state.sealer && Sealer.seal_now(state.sealer) do
+        {:ok, sealed} -> sealed
+        _ -> %{sealed_through: Troupe.head_seq(state.session_id)}
+      end
+
+    fingerprint = fingerprint(state.workspace)
+
+    case archive(state, sealed.sealed_through) do
+      %{seq: seq} = stored when is_integer(seq) ->
+        {stored, %{state | archived_fingerprint: fingerprint}}
+
+      failed ->
+        {failed, state}
+    end
+  end
+
   defp archive(state, seq) do
     context = state.context
 
@@ -1047,6 +1106,12 @@ defmodule Troupe.Worker.Session.Manager do
     if state.lifecycle.looping and data["reason"] != "agent_failed",
       do: state,
       else: moment(state, "turn_ended", data["reason"], "seq:#{event.seq}")
+  end
+
+  defp observe(state, %Event{type: "proposal_made", data: %{"mode" => mode}})
+       when mode != "unavailable" do
+    send(self(), :keep)
+    state
   end
 
   defp observe(state, %Event{type: "loop_started"}), do: put_in(state.lifecycle.looping, true)

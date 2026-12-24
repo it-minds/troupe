@@ -466,12 +466,30 @@ defmodule Troupe.Worker.Plane.Commands do
          {:ok, _tree} <- running_at(session_id, params["epoch"]) do
       case Enum.find(Proposals.open(session_id), &(&1["id"] == params["id"])) do
         nil -> {:error, Error.new(:not_found, %{reason: "the session has no open proposal #{params["id"]}"})}
-        proposal -> {:ok, %{"session_id" => session_id, "proposal" => proposal}}
+        proposal -> with_files(%{"session_id" => session_id, "proposal" => proposal}, proposal)
       end
     else
       {:error, _error} = refused -> refused
     end
   end
+
+  # A rerun starts on the session's files, so a yes to one names the archive that holds
+  # them as they were when the card was made, stored now where there is none.
+  defp with_files(answer, %{"id" => id, "draft" => %{"starts_from" => _}}) do
+    session_id = answer["session_id"]
+
+    with {:ok, seq} <- Proposals.made_at(session_id, id),
+         manager when is_pid(manager) <- Sessions.whereis(session_id),
+         {:ok, stored} <- Manager.keep(manager, seq) do
+      {:ok, Map.put(answer, "workspace_seq", stored)}
+    else
+      _not_stored ->
+        {:error,
+         Error.new(:unavailable, %{reason: "the session's files could not be stored; try again"})}
+    end
+  end
+
+  defp with_files(answer, _proposal), do: {:ok, answer}
 
   # What the plane made on the owner's yes to a proposal of a session here: its line in the
   # log, `proposal_answered`, once, under the owner's name. Best effort, as a share's news
@@ -690,7 +708,9 @@ defmodule Troupe.Worker.Plane.Commands do
     with {:ok, child} <- Restore.open_context(child_id, opts),
          {:ok, existing} <- segments(child) do
       if existing == [] do
-        copy_from_parent(child, fork, params)
+        if fork["reason"] == "rerun",
+          do: copy_files(child, fork, params),
+          else: copy_from_parent(child, fork, params)
       else
         Logger.debug("troupe worker: #{child_id} is already forked; activating")
         {:ok, nil}
@@ -709,13 +729,37 @@ defmodule Troupe.Worker.Plane.Commands do
     end
   end
 
-  defp copy_from_parent(child, fork, params) do
+  # A rerun's run: the source's files and no log. It writes no `session_forked` and inherits
+  # nothing; its own log starts with `session_created`.
+  defp copy_files(child, fork, params) do
+    with {:ok, parent} <- parent_context(fork, params),
+         {:ok, {seq, _extension}} <- Fork.workspace(parent, child, fork["seq"]) do
+      Logger.info("troupe worker: started #{child.session_id} on the files of #{parent.session_id}@#{seq}")
+      {:ok, nil}
+    else
+      {:error, :no_workspace} ->
+        reason = "the session this run starts from has no stored files"
+        {:error, fork_error(child.session_id, :no_workspace, reason)}
+
+      {:error, reason} ->
+        reason = Restore.unreachable(child.store, reason)
+        {:error, fork_error(child.session_id, reason, "could not copy the files: #{inspect(reason)}")}
+    end
+  end
+
+  defp parent_context(fork, params) do
     parent_id = fork["parent"]
 
     parent_opts =
       Keyword.merge(defaults(), team: fork["parent_team"] || params["team"], session_id: parent_id)
 
-    with {:ok, parent} <- Restore.open_context(parent_id, parent_opts),
+    Restore.open_context(parent_id, parent_opts)
+  end
+
+  defp copy_from_parent(child, fork, params) do
+    parent_id = fork["parent"]
+
+    with {:ok, parent} <- parent_context(fork, params),
          {:ok, result} <-
            Fork.copy(parent, child,
              seq: fork["seq"],

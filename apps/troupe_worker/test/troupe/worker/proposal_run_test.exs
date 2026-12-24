@@ -166,6 +166,70 @@ defmodule Troupe.Worker.ProposalRunTest do
     assert {:error, %{message: "not_found"}} = Commands.handle("session.proposal.get", asked)
   end
 
+  defp card(context) do
+    Troupe.Proposals.install(
+      fn _sid, _p ->
+        {:ok, %{"propose" => true, "mode" => "direct", "draft" => %{"starts_from" => "session"}}}
+      end,
+      fn _sid, _k, _key -> :ok end
+    )
+
+    on_exit(fn -> Troupe.Worker.Proposals.install() end)
+
+    steps = [
+      {:tools, [{"shell", %{"command" => "curl --version"}}]},
+      {:tools, [@republish]},
+      {:text, "Published."}
+    ]
+
+    fake = start_supervised!({Fake, steps: steps, default: {:text, "done"}})
+    File.write!(Path.join(context.workspace, "week.json"), "{}")
+
+    {:ok, _} =
+      activate(context,
+        fake: fake,
+        prompt: "Pull the numbers and publish the report",
+        terms: @managed
+      )
+
+    eventually(
+      fn ->
+        Enum.any?(Troupe.replay_from(context.session_id, 0), &(&1.type == "proposal_made"))
+      end,
+      15_000
+    )
+
+    %{"session_id" => context.session_id, "epoch" => 1, "id" => "proposal-1"}
+  end
+
+  defp archived(context, seq) do
+    {:ok, key} = Troupe.KMS.adapter().fetch(context.team, context.session_id)
+
+    {:ok, archive} =
+      Storage.get_workspace(context.store, context.session_id, key, seq, "tar.zst")
+
+    into = Path.join(context.base, "read-#{System.unique_integer([:positive])}")
+    {:ok, _} = Troupe.Worker.Session.Workspace.restore(archive, into)
+    into
+  end
+
+  test "a card stores the files, and the plane is told which archive", context do
+    asked = card(context)
+
+    assert {:ok, %{"workspace_seq" => seq}} = Commands.handle("session.proposal.get", asked)
+    assert File.read!(Path.join(archived(context, seq), "week.json")) == "{}"
+  end
+
+  test "a file changed after the card is not in it", context do
+    asked = card(context)
+    assert {:ok, %{"workspace_seq" => seq}} = Commands.handle("session.proposal.get", asked)
+
+    File.write!(Path.join(context.workspace, "week.json"), "[1]")
+
+    assert {:ok, %{"workspace_seq" => ^seq}} = Commands.handle("session.proposal.get", asked)
+    assert File.read!(Path.join(archived(context, seq), "week.json")) == "{}"
+  end
+
   test "the pod offers its sessions propose_rerun and records each proposal on the plane" do
     on_exit(fn -> Troupe.Worker.Proposals.install() end)
     Troupe.Proposals.uninstall()

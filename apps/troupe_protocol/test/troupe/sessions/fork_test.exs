@@ -102,6 +102,48 @@ defmodule Troupe.Sessions.ForkTest do
     |> Enum.map(&Event.from_json/1)
   end
 
+  describe "the files alone, as a rerun starts" do
+    test "are copied to seq 0 under the child's key, with no history", context do
+      {parent, child} = contexts(context)
+      {_chain, _segment} = write_history(parent, 3)
+
+      {:ok, _} =
+        Storage.put_workspace(parent.store, parent.session_id, parent.data_key, 3, "tree", "tar.zst")
+
+      assert {:ok, {3, "tar.zst"}} = Fork.workspace(parent, child, 3)
+
+      assert {:ok, [{0, "tar.zst"}]} = Storage.workspace_archives(child.store, child.session_id)
+      assert {:ok, "tree"} =
+               Storage.get_workspace(child.store, child.session_id, child.data_key, 0, "tar.zst")
+
+      assert {:error, _} =
+               Storage.get_workspace(child.store, child.session_id, parent.data_key, 0, "tar.zst")
+
+      assert {:ok, []} = Storage.list_segments(child.store, child.session_id)
+      assert {:ok, [{3, "tar.zst"}]} = Storage.workspace_archives(parent.store, parent.session_id)
+    end
+
+    test "no archive at or before the point is an error", context do
+      {parent, child} = contexts(context)
+      {_chain, _segment} = write_history(parent, 3)
+
+      assert {:error, :no_workspace} = Fork.workspace(parent, child, 3)
+
+      {:ok, _} =
+        Storage.put_workspace(parent.store, parent.session_id, parent.data_key, 3, "tree", "tar.zst")
+
+      assert {:error, :no_workspace} = Fork.workspace(parent, child, 2)
+    end
+
+    test "rerun is no reason a fork may give", context do
+      {parent, child} = contexts(context)
+      {_chain, _segment} = write_history(parent, 3)
+
+      refute Fork.reason?("rerun")
+      assert {:error, {:bad_reason, "rerun", _}} = Fork.copy(parent, child, reason: "rerun")
+    end
+  end
+
   describe "the copy" do
     test "takes the parent's events up to seq and no further", context do
       {parent, child} = contexts(context)
