@@ -672,8 +672,8 @@ export class PlaneClient {
    * answer is what was made, `{team, name, url, artifact_url}`, or on a gitops plane the
    * `Trigger` resource to commit, `{yaml, path}`. Its owner's alone.
    */
-  acceptProposal(planeToken: string, sessionId: string, id: string, edits: Record<string, unknown>): Promise<ProposalResult & { edited?: string[] }> {
-    return this.rpc<ProposalResult & { edited?: string[] }>(planeToken, "session.proposal.accept", { session_id: sessionId, id, edits });
+  acceptProposal(planeToken: string, sessionId: string, id: string, edits: Record<string, unknown>, runNow = false): Promise<ProposalResult & { edited?: string[] }> {
+    return this.rpc<ProposalResult & { edited?: string[] }>(planeToken, "session.proposal.accept", { session_id: sessionId, id, edits, ...(runNow ? { run_now: true } : {}) });
   }
 
   /**

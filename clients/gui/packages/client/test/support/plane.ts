@@ -1144,7 +1144,7 @@ export class FakePlane {
   proposalsGitops = false;
 
   /** Each yes to a proposal this plane took: the session, the proposal and the edits sent. */
-  readonly proposalsAccepted: Array<{ session: string; id: string; edits: Record<string, unknown> }> = [];
+  readonly proposalsAccepted: Array<{ session: string; id: string; edits: Record<string, unknown>; run_now?: boolean }> = [];
 
   /**
    * The people's own triggers (troupe #1235) where there is no administrative half; with one
@@ -2830,8 +2830,10 @@ export class FakePlane {
           ? { yaml: `apiVersion: troupe.dev/v1alpha1\nkind: Trigger\nmetadata:\n  name: ${team}.${name}\nspec:\n  profile: ${row.profile}\n`, path: `triggers/${team}/${name}.yaml` }
           : { team, name, url: `${this.baseUrl}/console#/triggers/${team}/${name}`, artifact_url: (draft["artifact"] as Record<string, unknown> | undefined)?.["url"] ?? null, cron: typeof edits["cron"] === "string" ? edits["cron"] : (draft["source"] as Record<string, unknown> | undefined)?.["cron"] };
         const nameOf = this.nameOf(subject);
+        const runNow = params["run_now"] === true && !this.proposalsGitops;
+        if (runNow) result["run_now"] = true;
         this.opts.worker.decideProposal(row.id, proposal, result, edited, { kind: "user", subject, ...(nameOf ? { display_name: nameOf } : {}) });
-        this.proposalsAccepted.push({ session: row.id, id: proposal, edits });
+        this.proposalsAccepted.push({ session: row.id, id: proposal, edits, ...(runNow ? { run_now: true } : {}) });
         // What a direct plane made is the person's own trigger, theirs to switch off.
         if (!this.proposalsGitops && !this.triggerRows.some((t) => t.team === team && t.name === name)) {
           const budget = typeof edits["budget_micros"] === "number" ? edits["budget_micros"] : undefined;
@@ -2840,7 +2842,14 @@ export class FakePlane {
             ownTriggerRow({ team, name, owner: subject, cron: String(result["cron"] ?? "0 6 * * 1"), profile: row.profile, ...(budget !== undefined ? { budget_micros: budget } : {}), session_id: row.id, artifact_id: typeof artifact === "string" ? artifact : null }),
           );
         }
-        return { result: { ...result, edited } };
+        let ran: Record<string, unknown> = {};
+        if (runNow) {
+          const made = this.triggerRows.find((t) => t.team === team && t.name === name)!;
+          const session = `ses-run-${made.id}`;
+          made.last_run = { id: "run-1", fired_at: new Date().toISOString(), state: "running", session_id: session, reason: null };
+          ran = { run: { id: "run-1", session_id: session, state: "running" } };
+        }
+        return { result: { ...result, edited, ...ran } };
       }
 
       // A person's own triggers (troupe #1235, #1281, #1490): listed, put, switched off and on,

@@ -7,22 +7,29 @@
 // the owner, where the plane lets them, it says whether the trigger the yes made is on, with
 // Switch off or Switch on and Remove under it (troupe #1235).
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { JSX } from "react";
 import {
   answeredLine,
+  checkRunLine,
   cronOf,
   cronProblem,
   editsOf,
+  leftOutLine,
+  mayLine,
 
   othersLine,
   proposalRefusal,
+  runErrorLine,
+  runOnceLabel,
   proposalTriggerLine,
+  runGoing,
   runsLine,
   scheduleOf,
+  startsLine,
   triggerOfProposal,
 } from "@troupe/client";
-import type { Entry, ProposalDecision, ScheduleChoice } from "@troupe/client";
+import type { Entry, ProposalDecision, ProposalResult, ScheduleChoice } from "@troupe/client";
 import { copyText } from "../clipboard";
 import { shell } from "../shell";
 import { Mask } from "./brand";
@@ -34,7 +41,7 @@ type ProposalEntry = Extract<Entry, { kind: "proposal" }>;
 
 /** What the owner may do with a proposal: say yes to the plane, or no to the session. */
 export interface ProposalActions {
-  accept: (id: string, edits: Record<string, unknown>) => Promise<void>;
+  accept: (id: string, edits: Record<string, unknown>, runNow: boolean) => Promise<ProposalResult | void>;
   answer: (id: string, decision: "later" | "never") => Promise<void>;
   /** The owner's own triggers, where the plane lets them switch off and remove what a yes made. */
   own?: OwnTriggerSource;
@@ -47,32 +54,52 @@ async function openExternal(url: string): Promise<void> {
 }
 
 export function ProposalCard({ entry, mine, actions }: { entry: ProposalEntry; mine: boolean; actions: ProposalActions | undefined }): JSX.Element {
-  if (entry.decision) return <ProposalRecord entry={entry} mine={mine} own={mine ? actions?.own : undefined} />;
+  // Why the run a yes asked for did not start, which only the yes's own answer says.
+  const [runError, setRunError] = useState<string | null>(null);
+  const said = runError && <p className="also error">{runErrorLine(runError)}</p>;
+  if (entry.decision) {
+    return (
+      <>
+        <ProposalRecord entry={entry} mine={mine} own={mine ? actions?.own : undefined} />
+        {said}
+      </>
+    );
+  }
   if (!mine || !actions) return <p className="note proposal-note">{othersLine(entry)}</p>;
-  return <OpenProposal entry={entry} actions={actions} />;
+  return (
+    <>
+      <OpenProposal entry={entry} actions={actions} onRunError={setRunError} />
+      {said}
+    </>
+  );
 }
 
-function OpenProposal({ entry, actions }: { entry: ProposalEntry; actions: ProposalActions }): JSX.Element {
+function OpenProposal({ entry, actions, onRunError }: { entry: ProposalEntry; actions: ProposalActions; onRunError: (why: string | null) => void }): JSX.Element {
   const draft = entry.draft;
   const [schedule, setSchedule] = useState<ScheduleChoice>(() => scheduleOf(draft.source.cron));
   const [prompt, setPrompt] = useState(draft.prompt_template);
   const [budget, setBudget] = useState(() => String((draft.terms?.budget_micros ?? 1_000_000) / 1_000_000));
   const [busy, setBusy] = useState<ProposalDecision | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [runNow, setRunNow] = useState(false);
 
   const cron = cronOf(schedule);
   const budgetMicros = Math.round(Number(budget) * 1_000_000);
   const budgetProblem = Number.isFinite(budgetMicros) && budgetMicros >= 1 ? null : "A run's budget is an amount above nothing, in dollars.";
   const problem = (schedule.every === "custom" ? cronProblem(cron) : null) ?? budgetProblem;
   const runnable = entry.mode !== "unavailable" && entry.options.includes("accepted");
+  // A yes that hands over a file makes nothing, so there is nothing to run.
+  const offersRun = runnable && draft.starts_from === "session" && entry.mode === "direct";
 
   const act = async (decision: ProposalDecision): Promise<void> => {
     if (busy) return;
     setBusy(decision);
     setError(null);
     try {
-      if (decision === "accepted") await actions.accept(entry.id, editsOf(draft, cron, prompt, budgetMicros));
-      else await actions.answer(entry.id, decision);
+      if (decision === "accepted") {
+        const made = await actions.accept(entry.id, editsOf(draft, cron, prompt, budgetMicros), offersRun && runNow);
+        onRunError(made?.run_error ?? null);
+      } else await actions.answer(entry.id, decision);
     } catch (e) {
       setError(proposalRefusal(e, decision));
     } finally {
@@ -104,6 +131,14 @@ function OpenProposal({ entry, actions }: { entry: ProposalEntry; actions: Propo
           </label>
         )}
         <p className="consequence">{runsLine(draft, Number.isFinite(budgetMicros) ? budgetMicros : undefined)}</p>
+        {runnable && startsLine(draft) && <p className="consequence">{startsLine(draft)}</p>}
+        {runnable && mayLine(draft) && <p className="consequence">{mayLine(draft)}</p>}
+        {runnable && leftOutLine(draft) && <p className="consequence">{leftOutLine(draft)}</p>}
+        {offersRun && (
+          <label className="inline">
+            <input type="checkbox" checked={runNow} onChange={(e) => setRunNow(e.target.checked)} /> {runOnceLabel(budgetMicros)}
+          </label>
+        )}
         {problem && <p className="also error">{problem}</p>}
       </div>
       <div className="answers">
@@ -134,6 +169,13 @@ function ProposalRecord({ entry, mine, own }: { entry: ProposalEntry; mine: bool
   const { triggers, reload } = useOwnTriggers(made);
   const trigger = triggers ? (triggerOfProposal(entry, triggers) ?? null) : undefined;
   const state = made ? proposalTriggerLine(trigger) : null;
+  const ran = trigger ? checkRunLine(trigger) : null;
+  const going = runGoing(trigger?.last_run);
+  useEffect(() => {
+    if (!going) return undefined;
+    const every = setInterval(() => void reload(), 5000);
+    return () => clearInterval(every);
+  }, [going, reload]);
   return (
     <div className="proposal-record">
       <p className="note">
@@ -143,7 +185,7 @@ function ProposalRecord({ entry, mine, own }: { entry: ProposalEntry; mine: bool
             {" "}
             Each run asks you to review it.{" "}
             {made ? (
-              state
+              ran ? `${state ?? ""} ${ran}` : state
             ) : result?.url ? (
               <>
                 A team admin changes or stops it on the console's{" "}

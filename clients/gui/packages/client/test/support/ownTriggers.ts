@@ -213,6 +213,7 @@ function json(row: FakeTrigger, now: Date): Record<string, unknown> {
     lifespan: row.lifespan ?? "throwaway",
     session_id: row.made?.session_id ?? null,
     artifact_id: row.made?.artifact_id ?? null,
+    starts_from: row.made ? { session_id: row.made.session_id, seq: 1 } : null,
   };
 }
 

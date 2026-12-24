@@ -242,6 +242,8 @@ export function RunPage({ id }: { id: string }): JSX.Element {
                   ["State", <RunState run={r} />],
                   ["Trigger", r.team ? <a href={href({ page: "triggers", path: [r.team, r.trigger] })}>{`${r.team}/${r.trigger}`}</a> : r.trigger],
                   ["Fired", `${when(r.fired_at)}${r.source ? `, by ${r.source}` : ""}${r.fired_by ? ` (${r.fired_by})` : ""}`],
+                  ...(r.kind ? ([["Kind", r.kind === "rerun" ? "Rerun of a session" : "A prompt"]] as Array<[string, string]>) : []),
+                  ...(r.started_from ? ([["Started from", <span className="mono">{r.started_from.session_id}</span>]] as Array<[string, JSX.Element]>) : []),
                   ["Revision", r.revision ? `${r.revision}${r.revision_hash ? ` · ${r.revision_hash}` : ""}` : "—"],
                   // A skipped run says which cap said no; one that ran, why it ended.
                   [r.state === "skipped" ? "Why it was skipped" : "Why it ended", show(r.state === "skipped" || r.outcome ? (r.reason ?? null) : (r.failed_reason ?? r.done_reason))],

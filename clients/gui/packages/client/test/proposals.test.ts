@@ -14,11 +14,15 @@ import {
   emptyTranscript,
   fold,
   fromCheckpoint,
+  leftOutLine,
+  mayLine,
+  runOnceLabel,
   runsLine,
   scheduleOf,
   scheduleWords,
+  startsLine,
 } from "../src/index.js";
-import type { DurableEvent, Entry, ProposalState, TranscriptState } from "../src/index.js";
+import type { DurableEvent, Entry, ProposalState, TranscriptState, TriggerDraft } from "../src/index.js";
 
 const recordings = new URL("../../../../../test/fixtures/proposals/", import.meta.url);
 const noRecordings = existsSync(recordings) ? false : "the recorded logs are at the repository's root, outside this build";
@@ -133,5 +137,29 @@ describe("whether a session was asked (troupe #1355)", () => {
     );
     assert.equal(askedLine([{ at: "2026-12-01T09:00:00Z", by: "rule", answer: "accepted" }]), "asked 2026-12-01 · turned on");
     assert.equal(askedLine([{ at: "2026-12-01T09:00:00Z", by: "rule", answer: "never" }]), "asked 2026-12-01 · never");
+  });
+});
+
+describe("what the card says before the yes", () => {
+  const draft = (more: Partial<TriggerDraft>, allow: string[] = []): TriggerDraft => ({ terms: { allow }, ...more }) as TriggerDraft;
+
+  it("says where a run starts, and nothing from a plane before runs carried files", () => {
+    assert.match(startsLine(draft({ starts_from: "session" }))!, /^Each run starts on a copy of the files the last published version left, beginning with this session's as they are now\./);
+    assert.equal(startsLine(draft({})), null);
+  });
+
+  it("says what a run may do unasked, and what a program may do", () => {
+    assert.equal(
+      mayLine(draft({}, ["publish_artifact", "web_fetch", "mcp(crm.list_deals)", "write_file(data.json)", 'shell("node")', "shell(npm)"])),
+      "Without asking, a run may publish the report, fetch pages, use the MCP tool crm.list_deals, write data.json, and run node and npm in the shell. A program it may run can do anything that program can.",
+    );
+    assert.equal(mayLine(draft({}, ["publish_artifact"])), "Without asking, a run may publish the report.");
+    assert.equal(mayLine(draft({})), null);
+  });
+
+  it("says what was left out, and the checkbox's budget as typed", () => {
+    assert.equal(leftOutLine(draft({ left_out: 3 })), "3 earlier steps are not in the prompt; add what a run needs.");
+    assert.equal(leftOutLine(draft({ left_out: 0 })), null);
+    assert.equal(runOnceLabel(1_000_000), "Run it once now, up to $1.00, to check it");
   });
 });

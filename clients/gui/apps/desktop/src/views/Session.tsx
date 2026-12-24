@@ -279,9 +279,7 @@ export function Session({
   const proposalActions = useMemo<ProposalActions | undefined>(() => {
     if (!owner || !auth || !answering) return undefined;
     return {
-      accept: async (id, edits) => {
-        await auth.plane.acceptProposal(await auth.token(), sessionId, id, edits);
-      },
+      accept: async (id, edits, runNow) => auth.plane.acceptProposal(await auth.token(), sessionId, id, edits, runNow),
       answer: (id, decision) => answering.answerProposal(id, decision),
       ...(ownTriggers.known && ownTriggers.source ? { own: ownTriggers.source } : {}),
     };

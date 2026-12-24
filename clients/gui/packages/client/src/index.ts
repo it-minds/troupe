@@ -176,11 +176,14 @@ export {
   waitingSentence,
 } from "./sensitive.js";
 export type { MarkWords, SensitiveMark, ShareRequest, ShareWaiting } from "./sensitive.js";
-export { SCHEDULE_CHOICES, WEEKDAYS, answeredLine, askedAnswer, askedLine, cronOf, cronProblem, editsOf, othersLine, proposalOf, proposalRefusal, runsLine, scheduleOf, scheduleWords } from "./proposals.js";
+export { SCHEDULE_CHOICES, WEEKDAYS, answeredLine, askedAnswer, askedLine, cronOf, cronProblem, editsOf, othersLine, leftOutLine, mayLine, proposalOf, proposalRefusal, runErrorLine, runOnceLabel, runsLine, scheduleOf, scheduleWords, startsLine } from "./proposals.js";
 export type { ProposalDecision, ProposalResult, ProposalState, ScheduleChoice, ScheduleEvery, TriggerDraft } from "./proposals.js";
 export {
   OWN_TRIGGER_ACTIONS,
   autoRules,
+  checkRunLine,
+  kindWords,
+  runGoing,
   blankOwnTrigger,
   editableOwnTrigger,
   knowsOwnTriggers,

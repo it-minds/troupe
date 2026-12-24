@@ -47,10 +47,40 @@ const made = {
 };
 
 describe("a proposal in the console's session view", () => {
+  it("runs it once now where the owner ticks the box, and says how the run stands and ended", async () => {
+    const row = fake.plane.seed(PEOPLE.alice.subject, { id: "s-pod-7", title: "weekly numbers" });
+    await signedInAs(fake, PEOPLE.alice);
+    // The console opens a pod session from the invitations alone.
+    fake.plane.invite(row.id, PEOPLE.alice.subject, "control", PEOPLE.alice.subject, { ownerName: "Alice" });
+    visit(`#/sessions/invited/${row.id}`);
+    unmount = render(<App />).unmount;
+    await waitFor(() => document.querySelector('[role="status"]')?.textContent?.startsWith("Idle"), "the session attached");
+
+    const draft = { ...made.draft, starts_from: "session" };
+    fake.worker.sessions.get(row.id)!.log.append("proposal_made", { ...made, draft });
+
+    const card = await waitFor(() => document.querySelector<HTMLElement>("section.proposal"), "the card");
+    expect(card.textContent).toContain("Each run starts on a copy of the files the last published version left");
+    const box = card.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    expect(box.checked).toBe(false);
+    box.click();
+    [...card.querySelectorAll("button")].find((b) => b.textContent === "Turn on")!.click();
+
+    const record = (): HTMLElement | null => document.querySelector<HTMLElement>(".proposal-record");
+    await waitFor(() => record()?.textContent?.includes("Its run is going."), "the run going");
+    expect(fake.plane.proposalsAccepted[0]?.run_now).toBe(true);
+
+    const trigger = fake.plane.triggerRows.find((t) => t.own_by === PEOPLE.alice.subject)!;
+    trigger.last_run = { id: "run-1", fired_at: "2026-12-24T10:12:00Z", state: "done", session_id: "ses-run", reason: null };
+    await waitFor(() => record()?.textContent?.includes("Last ran Thu 24 Dec, 10:12 UTC: finished."), "the run's end", 8000);
+  }, 20_000);
+
   it("shows somebody invited in that the owner was asked, no buttons, then the owner's answer", async () => {
     const row = fake.plane.seed("ada@example.com", { id: "s-pod-9", title: "weekly numbers" });
     await signedInAs(fake, PEOPLE.carol);
     fake.plane.invite(row.id, PEOPLE.carol.subject, "control", "ada@example.com", { ownerName: "Ada" });
+    // The console opens a pod session from the invitations alone.
+    fake.plane.invite(row.id, PEOPLE.alice.subject, "control", PEOPLE.alice.subject, { ownerName: "Alice" });
     visit(`#/sessions/invited/${row.id}`);
     unmount = render(<App />).unmount;
     await waitFor(() => document.querySelector('[role="status"]')?.textContent?.startsWith("Idle"), "the session attached");
