@@ -31,7 +31,7 @@ defmodule Troupe.Plane.Triggers do
   alias Troupe.Plane.Identity.{Team, User}
   alias Troupe.Plane.Proposals.Made
   alias Troupe.Plane.Sessions.Session
-  alias Troupe.Plane.Triggers.{Notify, Revision, Run, Signature, Template, Trigger}
+  alias Troupe.Plane.Triggers.{Chain, Notify, Revision, Run, Signature, Template, Trigger}
   alias Troupe.Protocol.{Canonical, Digest, Error, Origin, PermissionRule, Principal, Text, Words}
 
   require Logger
@@ -179,12 +179,16 @@ defmodule Troupe.Plane.Triggers do
   def follow(%Team{} = team, attrs, by) do
     {generation, attrs} = Map.pop(attrs, :resource_generation)
 
-    (get(team, attrs.name) || %Trigger{team_id: team.id, created_by: by})
+    existing = get(team, attrs.name)
+
+    (existing || %Trigger{team_id: team.id, created_by: by})
     |> Trigger.changeset(attrs)
     |> Trigger.generation_changeset(generation)
     |> Repo.insert_or_update()
     |> case do
       {:ok, trigger} ->
+        # A yes on this plane kept the files its runs start from under the name.
+        if is_nil(existing), do: Chain.link(trigger)
         trigger = drop_dead_key(trigger)
         {:ok, revision} = revise(trigger, by)
         {:ok, trigger, revision}
@@ -917,7 +921,8 @@ defmodule Troupe.Plane.Triggers do
       # 16 KiB on purpose; a digest taken after the cap would answer "same" for two
       # firings that differed only past the cut.
       payload_digest: Canonical.hash(event),
-      state: "created"
+      state: "created",
+      kind: kind_of(Chain.made?(trigger))
     }
 
     %Run{} |> Run.changeset(attrs) |> Repo.insert()
@@ -1059,11 +1064,12 @@ defmodule Troupe.Plane.Triggers do
 
   defp create(trigger, revision, run) do
     with {:ok, user, principal} <- principal_user(revision),
+         {:ok, from} <- Chain.source(trigger),
          {:ok, endpoint} <-
            Harness.call(
              "session.create",
              create_params(trigger, revision, run, principal),
-             context(user)
+             run_context(user, from)
            ) do
       session_id = endpoint["session_id"]
 
@@ -1072,7 +1078,14 @@ defmodule Troupe.Plane.Triggers do
       |> Enum.each(&let_in(user, session_id, &1))
 
       {:ok, run} =
-        run |> Run.changeset(%{session_id: session_id, state: "created"}) |> Repo.update()
+        run
+        |> Run.changeset(
+          Map.merge(
+            %{session_id: session_id, state: "created", reason: nil},
+            started_from(from)
+          )
+        )
+        |> Repo.update()
 
       # The session says whose run it is as fields a client reads, not only as its origin.
       Repo.update_all(from(s in Session, where: s.id == ^session_id),
@@ -1084,11 +1097,29 @@ defmodule Troupe.Plane.Triggers do
       {:error, %Error{} = error} ->
         # Recorded, so the run shows what happened and the next call with the same key
         # tries again rather than being told this is the run.
-        {:ok, _} = run |> Run.changeset(%{state: "failed"}) |> Repo.update()
+        {:ok, _} =
+          run |> Run.changeset(%{state: "failed", reason: why(error)}) |> Repo.update()
+
         Logger.warning("troupe plane: trigger #{trigger.name} could not create: #{error.message}")
         {:error, error}
     end
   end
+
+  # A rerun's run starts on the files the chain's head holds, and is as sensitive as the
+  # session they come from.
+  defp run_context(user, nil), do: context(user)
+
+  defp run_context(user, from),
+    do: Map.merge(context(user), %{rerun_from: from, sensitive_from: from.session})
+
+  defp started_from(nil), do: %{}
+
+  defp started_from(%{session: session, seq: seq}),
+    do: %{started_from_session_id: session.id, started_from_seq: seq}
+
+  # Why a run could not start, in the error's words, cut to what a card shows.
+  defp why(%Error{data: %{reason: reason}}) when is_binary(reason), do: Text.cut(reason, 500)
+  defp why(%Error{message: message}), do: Text.cut(message, 500)
 
   # The same key again. A skipped run stays skipped; a failed one is retried, counted
   # against the caps as a firing is, so its session is not one past them; a run with
@@ -1263,13 +1294,17 @@ defmodule Troupe.Plane.Triggers do
   defp title(trigger, run),
     do: "#{trigger.name} #{Calendar.strftime(run.fired_at, "%Y-%m-%d %H:%M")}"
 
+  # A rerun's prompt quotes what the session ran, braces and all.
+  defp unknown(%Run{kind: "rerun"}), do: :keep
+  defp unknown(%Run{}), do: nil
+
   # A run that GitHub's webhook started is given its issue fenced as data, after the
   # template rendered without the issue's text (`GitHub.Issue.prompt/2`). Any other run,
   # a repository trigger's run by hand included, renders the template as it always has.
   defp prompt(revision, run, values) do
     if Issue.repository?(revision.source) and is_map(run.event["github"]),
       do: Issue.prompt(revision.prompt_template, values),
-      else: Template.render(revision.prompt_template, values)
+      else: Template.render(revision.prompt_template, values, unknown: unknown(run))
   end
 
   # The repository a trigger's source names is the one its sessions are created with, so
@@ -1921,10 +1956,20 @@ defmodule Troupe.Plane.Triggers do
       "reviewed_by" => run.reviewed_by,
       "reviewed_at" => run.reviewed_at && DateTime.to_iso8601(run.reviewed_at),
       # Whether its session is gone, which a link to it says rather than leading nowhere.
-      "session_erased" => erased?(run, session)
+      "session_erased" => erased?(run, session),
+      # `rerun` or `prompt` (null on a run from before), and the session and archive a
+      # rerun's run started on a copy of.
+      "kind" => run.kind,
+      "started_from" => from_of(run.started_from_session_id, run.started_from_seq)
     }
     |> Map.merge(record_json(run))
   end
+
+  defp from_of(nil, _seq), do: nil
+  defp from_of(session, seq), do: %{"session_id" => session, "seq" => seq}
+
+  defp kind_of(true), do: "rerun"
+  defp kind_of(false), do: "prompt"
 
   # How it ended, from the run's own record, which outlives its session: the outcome in a
   # word, when, and what it published last.
@@ -1989,6 +2034,10 @@ defmodule Troupe.Plane.Triggers do
       # The person whose own trigger it is, where it runs as their own sponsored principal
       # and is so theirs to switch off and remove; null for any other.
       "own_by" => own_by(principal, team_name(trigger)),
+      # A rerun of a session, or a prompt on a schedule, and where a rerun's next run starts.
+      "kind" => kind_of(Chain.made?(trigger)),
+      "starts_from" =>
+        with({session, seq} <- Chain.head(trigger), do: from_of(session, seq)),
       "profile" => trigger.profile,
       "agent" => trigger.agent,
       "enabled" => trigger.enabled,

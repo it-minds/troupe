@@ -42,7 +42,7 @@ defmodule Troupe.Plane.Sessions.Session do
   # Why somebody forked. The same three the child's `session_forked` carries — one list,
   # asserted in both places, because a row that disagreed with the log would be a lineage
   # view telling a different story from a replay.
-  @fork_reasons ~w(attempt branch import)
+  @fork_reasons ~w(attempt branch import rerun)
 
   schema "sessions" do
     belongs_to(:owner, Troupe.Plane.Identity.User)
@@ -240,6 +240,17 @@ defmodule Troupe.Plane.Sessions.Session do
     :reviewed_by,
     :reviewed_at
   ]
+
+  @doc """
+  The session and archive a rerun's run started on a copy of the files of, as a row says it,
+  or nil.
+  """
+  @spec rerun_of(t()) :: map() | nil
+  def rerun_of(%__MODULE__{fork_reason: "rerun", parent_session_id: parent, parent_seq: seq})
+      when is_binary(parent),
+      do: %{"session_id" => parent, "seq" => seq}
+
+  def rerun_of(%__MODULE__{}), do: nil
 
   @doc """
   Every repository the session holds, first the one it was created on. A row a plane from

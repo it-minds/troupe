@@ -24,15 +24,16 @@ defmodule Troupe.Plane.Proposals do
   audit trail under the session (`record/2`), a yes where it is carried out, so
   `admin.sessions.list` says whether a session was asked and what was answered (`asked/1`).
 
-  **Yes.** `accept/4`, for the session's owner with their own token: the proposal is read
+  **Yes.** `accept/5`, for the session's owner with their own token: the proposal is read
   from the pod, which holds it in the session's log, so the trigger is what the harness
   drafted from what the session did, with only the schedule, the prompt and the budget the
   owner may change. It makes or reuses the owner's own principal in the session's team,
   sponsored by them (so a run spends their budget and stops when they leave), the trigger as
   the team's row under it, an `edit` grant for the principal on an artifact the owner owns
-  alone, and tells the pod, which writes `proposal_answered`. On a gitops plane whose
-  repository holds the triggers it makes nothing and answers the `Trigger` resource to
-  commit.
+  alone, and tells the pod, which writes `proposal_answered`. The row of the yes keeps
+  where the first run starts, the session's files as the pod stored them. On a gitops plane
+  whose repository holds the triggers it makes no trigger and answers the `Trigger` resource
+  to commit, keeping those files under the trigger's name.
   """
 
   import Ecto.Query
@@ -46,7 +47,7 @@ defmodule Troupe.Plane.Proposals do
   alias Troupe.Plane.Proposals.{Decline, Made}
   alias Troupe.Plane.Sessions.Session
   alias Troupe.Plane.Settings.Ladder
-  alias Troupe.Plane.Triggers.{Cron, Trigger}
+  alias Troupe.Plane.Triggers.{Cron, Own, Trigger}
   alias Troupe.Protocol.{Error, PermissionRule}
 
   @max_per_person 5
@@ -83,11 +84,16 @@ defmodule Troupe.Plane.Proposals do
          draft = proposal["draft"] || %{},
          :ok <- readable(draft) do
       added = %{
+        "starts_from" => "session",
         "notify" => [owner.subject],
         "visibility" => if(session.visibility == "team", do: "team", else: "private")
       }
 
-      case forbidden(session.profile, get_in(draft, ["terms", "allow"]) || []) do
+      case forbidden(
+             session.profile,
+             get_in(draft, ["terms", "allow"]) || [],
+             draft["commands"] || []
+           ) do
         nil ->
           %{
             "propose" => true,
@@ -147,8 +153,11 @@ defmodule Troupe.Plane.Proposals do
        else: :ok
   end
 
+  # A row waiting for a commit reruns nothing yet.
   defp not_rerun(artifact) do
-    if Repo.exists?(from(m in Made, where: m.artifact_id == ^artifact)),
+    if Repo.exists?(
+         from(m in Made, where: m.artifact_id == ^artifact and not is_nil(m.trigger_id))
+       ),
       do: {:no, "a trigger already reruns #{artifact}"},
       else: :ok
   end
@@ -185,8 +194,8 @@ defmodule Troupe.Plane.Proposals do
   # The first tool the run would need that the profile, or one it extends, asks about or
   # denies, in a sentence; `nil` where it asks about none. A rule of the profile's beats
   # the trigger's own, so a run would stop there with nobody to ask.
-  defp forbidden(profile_name, allow) do
-    case refused_rule(profile_name, allow) do
+  defp forbidden(profile_name, allow, commands) do
+    case refused_rule(profile_name, allow, commands) do
       {_wanted, sentence} -> sentence
       nil -> nil
     end
@@ -196,9 +205,14 @@ defmodule Troupe.Plane.Proposals do
   The first of `allow` that the profile `profile_name`, or one it extends, asks before or
   denies, with a sentence saying so: `{rule, sentence}`, or `nil` where it asks about none.
   A run under `approvals: deny` would stop at that rule with nobody to answer.
+
+  With `commands`, the shell commands a run is expected to run, a profile rule narrower than
+  an allowed program (`npm publish` beside `npm`) refuses only where a command matches it; it
+  still holds in the run. Without, any overlap refuses.
   """
-  @spec refused_rule(String.t() | nil, [String.t()]) :: {String.t(), String.t()} | nil
-  def refused_rule(profile_name, allow) do
+  @spec refused_rule(String.t() | nil, [String.t()], [String.t()] | nil) ::
+          {String.t(), String.t()} | nil
+  def refused_rule(profile_name, allow, commands \\ nil) do
     rules =
       case profile_name && Fleet.get_profile(profile_name) do
         nil -> []
@@ -206,17 +220,20 @@ defmodule Troupe.Plane.Proposals do
       end
 
     Enum.find_value(allow, fn wanted ->
-      case forbids(rules, wanted) do
+      case forbids(rules, wanted, commands) do
         nil -> nil
         sentence -> {wanted, sentence}
       end
     end)
   end
 
-  defp forbids(rules, wanted) do
+  defp forbids(rules, wanted, commands) do
     with {:ok, want} <- PermissionRule.parse(wanted),
          %{"action" => action, "rule" => text, "profile" => from} <-
-           Enum.find(rules, &(&1["action"] in ["ask", "deny"] and covers?(&1["rule"], want))) do
+           Enum.find(
+             rules,
+             &(&1["action"] in ["ask", "deny"] and covers?(&1["rule"], want, commands))
+           ) do
       verb = if action == "deny", do: "denies", else: "asks before"
 
       "the profile #{from} #{verb} #{text}, which a run needs and nobody is there to answer; " <>
@@ -226,10 +243,13 @@ defmodule Troupe.Plane.Proposals do
     end
   end
 
-  defp covers?(text, want) do
+  defp covers?(text, want, commands) do
     case PermissionRule.parse(text) do
       {:ok, %{tool: tool, pattern: nil}} ->
         tool == want.tool
+
+      {:ok, %{tool: "shell", pattern: pattern}} when is_list(commands) ->
+        want.tool == "shell" and overlaps_run?(pattern, want.pattern, commands)
 
       {:ok, %{tool: tool, pattern: pattern}} ->
         tool == want.tool and overlaps?(pattern, want.pattern)
@@ -244,6 +264,26 @@ defmodule Troupe.Plane.Proposals do
   defp overlaps?(theirs, ours) do
     theirs = String.trim_trailing(theirs, "*") |> String.trim()
     String.starts_with?(ours, theirs) or String.starts_with?(theirs, ours)
+  end
+
+  # A profile rule that covers ours refuses; one narrower than ours only where a command
+  # the run is expected to run matches it.
+  defp overlaps_run?(_theirs, nil, _commands), do: true
+
+  defp overlaps_run?(theirs, ours, commands) do
+    stem = String.trim_trailing(theirs, "*") |> String.trim()
+
+    cond do
+      String.starts_with?(ours, stem) -> true
+      not String.starts_with?(stem, ours) -> false
+      true -> Enum.any?(commands, &command_matches?(theirs, stem, &1))
+    end
+  end
+
+  defp command_matches?(theirs, stem, command) do
+    if String.ends_with?(theirs, "*") and not String.ends_with?(theirs, " *"),
+      do: String.starts_with?(command, stem),
+      else: command == stem or String.starts_with?(command, stem <> " ")
   end
 
   # -- never ----------------------------------------------------------------------
@@ -366,18 +406,24 @@ defmodule Troupe.Plane.Proposals do
   The owner's yes to the proposal `id` of `session`, with the fields they changed
   (`edits`: `cron`, `prompt_template`, `budget_micros`). Answers what was made, `{team,
   name, url, artifact_url, edited}`, or where a repository holds the triggers `{yaml, path,
-  edited}`.
+  edited}`. With `run_now?` the trigger made is run once, by the owner's hand, and the
+  answer says which run, or why none started; the trigger stays on either way.
   """
-  @spec accept(User.t(), Session.t(), String.t(), map()) :: {:ok, map()} | {:error, Error.t()}
-  def accept(%User{} = user, %Session{} = session, id, edits) when is_binary(id) do
+  @spec accept(User.t(), Session.t(), String.t(), map(), boolean()) ::
+          {:ok, map()} | {:error, Error.t()}
+  def accept(user, session, id, edits, run_now? \\ false)
+
+  def accept(%User{} = user, %Session{} = session, id, edits, run_now?) when is_binary(id) do
     with {:ok, worker} <- running(session),
-         {:ok, proposal} <- held_by_pod(worker, session, id),
+         {:ok, proposal, seq} <- held_by_pod(worker, session, id),
          {:ok, team, owner} <- yes_allowed(session, proposal, user),
          {:ok, draft, edited} <- edited(proposal["draft"], edits || %{}) do
+      head = head_of(draft, session, seq)
+
       answered =
         if Gitops.triggers_held?(),
-          do: handed_over(worker, session, team, id, draft, edited, user),
-          else: made(worker, session, team, owner, id, draft, edited)
+          do: handed_over(worker, session, team, id, draft, edited, user, head),
+          else: made(worker, session, team, owner, draft, edited, yes(id, head, run_now? && user))
 
       with {:ok, result} <- answered do
         {:ok, _} =
@@ -390,7 +436,8 @@ defmodule Troupe.Plane.Proposals do
               "kind" => proposal["kind"],
               "key" => proposal["key"],
               "decision" => "accepted",
-              "made" => if(result["yaml"], do: "file", else: "trigger")
+              "made" => if(result["yaml"], do: "file", else: "trigger"),
+              "run_now" => run_now?
             },
             kind: "session"
           )
@@ -400,8 +447,15 @@ defmodule Troupe.Plane.Proposals do
     end
   end
 
-  def accept(_user, _session, _id, _edits),
+  def accept(_user, _session, _id, _edits, _run_now),
     do: {:error, Error.new(:invalid_params, %{missing: "id"})}
+
+  # Where the first run starts: the session, the archive the pod stored, and now. None for a
+  # card from before reruns carried files.
+  defp head_of(%{"starts_from" => _}, session, seq) when is_integer(seq),
+    do: %{head_session_id: session.id, head_seq: seq, head_published_at: DateTime.utc_now()}
+
+  defp head_of(_draft, _session, _seq), do: nil
 
   defp running(%Session{worker_id: nil}),
     do:
@@ -428,14 +482,17 @@ defmodule Troupe.Plane.Proposals do
            worker,
            "session.proposal.get",
            %{"session_id" => session.id, "epoch" => session.epoch, "id" => id},
-           10_000
+           120_000
          ) do
-      {:ok, %{"proposal" => %{"kind" => "trigger", "draft" => %{}} = proposal}} ->
-        {:ok, proposal}
+      {:ok, %{"proposal" => %{"kind" => "trigger", "draft" => %{} = draft} = proposal} = answer} ->
+        files(draft, proposal, answer["workspace_seq"])
 
       {:ok, _other} ->
         {:error,
          Error.new(:not_found, %{id: id, reason: "the session has no open proposal #{id}"})}
+
+      {:error, %{"message" => "unavailable", "data" => %{"reason" => reason}}} ->
+        {:error, Error.new(:unavailable, %{reason: reason})}
 
       {:error, %{"data" => %{"reason" => reason}}} ->
         {:error, Error.new(:not_found, %{id: id, reason: reason})}
@@ -445,6 +502,19 @@ defmodule Troupe.Plane.Proposals do
          Error.new(:unavailable, %{reason: "the session's pod could not be reached; try again"})}
     end
   end
+
+  # A draft that starts from the session's files is made only with the archive that holds
+  # them.
+  defp files(%{"starts_from" => _}, _proposal, seq) when not is_integer(seq),
+    do:
+      {:error,
+       Error.new(:conflict, %{
+         reason:
+           "this session's pod is from before reruns carried files; let the session sleep, " <>
+             "open it again and turn this on"
+       })}
+
+  defp files(_draft, proposal, seq), do: {:ok, proposal, seq}
 
   # Checked again at the yes: the team's switch, a never since, the cap, what reruns now.
   defp yes_allowed(session, proposal, user) do
@@ -527,24 +597,18 @@ defmodule Troupe.Plane.Proposals do
 
   # -- made ---------------------------------------------------------------------------
 
-  defp made(worker, session, team, owner, id, draft, edited) do
+  # What a yes carries beside the draft: the proposal answered, the head to keep, and who
+  # runs it once, where they asked.
+  defp yes(id, head, runner), do: %{id: id, head: head, runner: runner}
+
+  defp made(worker, session, team, owner, draft, edited, %{id: id} = yes) do
     artifact = draft["artifact"] || %{}
 
     Repo.transaction(fn ->
       with {:ok, principal} <- own_principal(team, owner, session.profile, "proposal"),
            {:ok, trigger} <- put_trigger(team, owner, principal, draft, session),
            :ok <- grant(artifact["id"], owner, principal) do
-        Repo.insert_all(Made, [
-          %{
-            trigger_id: trigger.id,
-            team_id: team.id,
-            user_id: owner.id,
-            session_id: session.id,
-            proposal: id,
-            artifact_id: artifact["id"],
-            inserted_at: DateTime.utc_now()
-          }
-        ])
+        keep_yes(trigger.id, team, owner, session, id, artifact["id"], trigger.name, yes.head)
 
         trigger
       else
@@ -561,18 +625,29 @@ defmodule Troupe.Plane.Proposals do
           "cron" => trigger.source["cron"]
         }
 
-        tell(worker, session, id, "accepted", result, edited, owner)
-        {:ok, Map.put(result, "edited", edited)}
+        # The pod first, since starting a run waits for a pod.
+        told = if yes.runner, do: Map.put(result, "run_now", true), else: result
+        tell(worker, session, id, "accepted", told, edited, owner)
+        {:ok, result |> Map.put("edited", edited) |> run_once(yes.runner, trigger)}
 
       {:error, %Error{} = error} ->
         {:error, error}
     end
   end
 
-  defp handed_over(worker, session, team, id, draft, edited, owner) do
+  defp handed_over(worker, session, team, id, draft, edited, user, head) do
+    artifact = get_in(draft, ["artifact", "id"])
+
+    # What waited for an earlier yes to the same report is this one's to replace.
+    Repo.delete_all(
+      from(m in Made,
+        where: is_nil(m.trigger_id) and m.team_id == ^team.id and m.artifact_id == ^artifact
+      )
+    )
+
     trigger = %Trigger{
       team: team,
-      name: draft["name"],
+      name: free_name(team, draft["name"] || "rerun-report"),
       principal_id: nil,
       profile: draft["profile"] || session.profile,
       agent: draft["agent"],
@@ -582,20 +657,62 @@ defmodule Troupe.Plane.Proposals do
       terms: draft["terms"],
       visibility: draft["visibility"],
       review: "required",
-      notify: [owner.subject],
+      notify: [user.subject],
       concurrency: 1
     }
 
-    notes = [
-      "Triggers on this plane are kept in a repository: commit this file there.",
-      "spec.principal is a principal of #{team.name}'s that a team admin names; this file names none."
-    ]
+    if head, do: keep_yes(nil, team, user, session, id, artifact, trigger.name, head)
+
+    notes =
+      [
+        "Triggers on this plane are kept in a repository: commit this file there.",
+        "spec.principal is a principal of #{team.name}'s that a team admin names; this file names none."
+      ] ++
+        if(head,
+          do: ["Keep the name: the plane finds the files each run starts from by it."],
+          else: []
+        )
 
     yaml = Gitops.yaml(GitopsTriggers.manifest(trigger), notes)
     result = %{"yaml" => yaml, "path" => "triggers/#{team.name}/#{trigger.name}.yaml"}
-    tell(worker, session, id, "accepted", result, edited, owner)
+    tell(worker, session, id, "accepted", result, edited, user)
     {:ok, Map.put(result, "edited", edited)}
   end
+
+  defp keep_yes(trigger_id, team, owner, session, proposal, artifact_id, name, head) do
+    Repo.insert_all(Made, [
+      Map.merge(
+        %{
+          trigger_id: trigger_id,
+          team_id: team.id,
+          user_id: owner.id,
+          session_id: session.id,
+          proposal: proposal,
+          artifact_id: artifact_id,
+          name: name,
+          inserted_at: DateTime.utc_now()
+        },
+        head || %{}
+      )
+    ])
+  end
+
+  # One ordinary run by the owner's hand, as Run now does. The trigger stays on if it cannot
+  # start, and the answer says why.
+  defp run_once(result, user, _trigger) when user in [nil, false], do: result
+
+  defp run_once(result, %User{} = user, trigger) do
+    case Own.run(user, trigger.id) do
+      {:ok, %{"run" => run, "session_id" => session_id, "state" => state}} ->
+        Map.put(result, "run", %{"id" => run["id"], "session_id" => session_id, "state" => state})
+
+      {:error, %Error{} = error} ->
+        Map.put(result, "run_error", reason_of(error))
+    end
+  end
+
+  defp reason_of(%Error{data: %{reason: reason}}) when is_binary(reason), do: reason
+  defp reason_of(%Error{message: message}), do: message
 
   @doc """
   The owner's own principal in the team, `svc:<team>/own-<handle>`, sponsored by them, made
@@ -724,13 +841,20 @@ defmodule Troupe.Plane.Proposals do
     end
   end
 
+  # A name no trigger of the team has, and none waiting for a commit.
   defp free_name(team, name) do
     Enum.find(
       Stream.concat([name], Stream.map(2..99, &"#{String.slice(name, 0, 59)}-#{&1}")),
       fn candidate ->
-        is_nil(Triggers.get(team, candidate))
+        is_nil(Triggers.get(team, candidate)) and not waiting?(team, candidate)
       end
     ) || name
+  end
+
+  defp waiting?(team, name) do
+    Repo.exists?(
+      from(m in Made, where: is_nil(m.trigger_id) and m.team_id == ^team.id and m.name == ^name)
+    )
   end
 
   # A run publishes the next version as the principal: a team's artifact is the team's,

@@ -79,6 +79,8 @@ defmodule Troupe.Plane.OwnTriggersTest do
       assert row["budget_micros"] == 1_000_000
       assert row["session_id"] == "s-weekly"
       assert row["artifact_id"] == "art-weekly"
+      assert row["kind"] == "rerun"
+      assert row["starts_from"] == nil
       assert {:ok, next, 0} = DateTime.from_iso8601(row["next_run_at"])
       assert DateTime.compare(next, DateTime.utc_now()) == :gt
       assert next.hour == 6 and Date.day_of_week(next) == 1
@@ -106,6 +108,15 @@ defmodule Troupe.Plane.OwnTriggersTest do
       assert row["name"] == "weekly"
       assert row["session_id"] == "s-weekly"
       assert row["lifespan"] == "throwaway"
+
+      Repo.update_all(from(m in Made, where: m.session_id == "s-weekly"),
+        set: [head_session_id: "s-head", head_seq: 4, head_published_at: DateTime.utc_now()]
+      )
+
+      assert {:ok, %{"triggers" => [%{"starts_from" => from}]}} =
+               call("trigger.own.list", %{"session_id" => "s-weekly"}, ada)
+
+      assert from == %{"session_id" => "s-head", "seq" => 4}
 
       assert {:ok, %{"triggers" => [%{"name" => "daily"}]}} =
                call("trigger.own.list", %{"session_id" => "s-#{other.name}"}, ada)

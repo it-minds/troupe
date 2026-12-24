@@ -592,9 +592,8 @@ export function RemoteSession({ id, pod }: { id: string; pod?: { mode: "read" | 
   const proposals: ProposalActions | undefined =
     owner && steer
       ? {
-          accept: async (proposal, edits) => {
-            await auth.withToken((plane, token) => plane.acceptProposal(token, id, proposal, edits));
-          },
+          accept: (proposal, edits, runNow) => auth.withToken((plane, token) => plane.acceptProposal(token, id, proposal, edits, runNow)),
+          own: { list: async () => (await auth.withToken((plane, token) => plane.listOwnTriggers(token))).triggers },
           answer: async (proposal, decision) => {
             const a = attachment.current;
             if (!a) throw new Error("the session is not open yet");

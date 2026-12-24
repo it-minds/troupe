@@ -70,7 +70,7 @@ defmodule Troupe.OwnTriggersCommandTest do
     eventually(fn ->
       noticed?(
         pid,
-        "rerun-weekly-numbers in eng: on, cron 0 6 * * 1 (UTC), next Mon 30 Nov 06:00 UTC; last ran Mon 23 Nov 06:00 UTC: finished; up to $1.00 a run, as you"
+        "rerun-weekly-numbers in eng, rerun of a session: on, cron 0 6 * * 1 (UTC), next Mon 30 Nov 06:00 UTC; last ran Mon 23 Nov 06:00 UTC: finished; up to $1.00 a run, as you"
       )
     end)
 
@@ -81,12 +81,15 @@ defmodule Troupe.OwnTriggersCommandTest do
     eventually(fn ->
       noticed?(
         pid,
-        "nothing is proposed in this session now; turned on here: rerun-weekly-numbers in eng: on"
+        "nothing is proposed in this session now; turned on here: rerun-weekly-numbers in eng, rerun of a session: on"
       )
     end)
 
     say(pid, "/trigger off rerun-weekly-numbers")
-    eventually(fn -> noticed?(pid, "rerun-weekly-numbers in eng: off; last ran") end)
+
+    eventually(fn ->
+      noticed?(pid, "rerun-weekly-numbers in eng, rerun of a session: off; last ran")
+    end)
 
     assert {"trigger.own.disable", %{"trigger" => "rerun-weekly-numbers"}} in FakeRemote.calls(
              remote
@@ -95,7 +98,10 @@ defmodule Troupe.OwnTriggersCommandTest do
     say(pid, "/trigger on eng/rerun-weekly-numbers")
 
     eventually(fn ->
-      noticed?(pid, "rerun-weekly-numbers in eng: on, cron 0 6 * * 1 (UTC), next")
+      noticed?(
+        pid,
+        "rerun-weekly-numbers in eng, rerun of a session: on, cron 0 6 * * 1 (UTC), next"
+      )
     end)
 
     say(pid, "/trigger off nightly")
@@ -151,7 +157,7 @@ defmodule Troupe.OwnTriggersCommandTest do
     end)
 
     say(pid, "/trigger off rerun-weekly-numbers")
-    eventually(fn -> noticed?(pid, "rerun-weekly-numbers in eng: off") end)
+    eventually(fn -> noticed?(pid, "rerun-weekly-numbers in eng, rerun of a session: off") end)
     say(pid, "/trigger run rerun-weekly-numbers")
 
     eventually(fn ->
@@ -250,7 +256,7 @@ defmodule Troupe.OwnTriggersCommandTest do
       # `/triggers` marks it, and the rerun not.
       say(pid, "/triggers")
       eventually(fn -> noticed?(pid, "morning-prs in eng, a prompt of yours: on") end)
-      assert noticed?(pid, "rerun-weekly-numbers in eng: on")
+      assert noticed?(pid, "rerun-weekly-numbers in eng, rerun of a session: on")
 
       editor(&String.replace(&1, ~r/---\n.*\z/s, "---\nOnly the merged ones.\n"))
       say(pid, "/trigger edit morning-prs")
@@ -339,7 +345,7 @@ defmodule Troupe.OwnTriggersCommandTest do
 
   test "the words" do
     assert OwnTriggers.line(%{@mine | "enabled" => false, "next_run_at" => nil, "last_run" => nil}) ==
-             "rerun-weekly-numbers in eng: off; not run yet; up to $1.00 a run, as you"
+             "rerun-weekly-numbers in eng, rerun of a session: off; not run yet; up to $1.00 a run, as you"
 
     assert OwnTriggers.line(%{
              @mine

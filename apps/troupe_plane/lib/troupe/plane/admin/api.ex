@@ -1337,7 +1337,7 @@ defmodule Troupe.Plane.Admin.API do
       name: "admin.sessions.list",
       function: :sessions_list,
       summary:
-        "Session metadata: who, which profile, what state, which agent it runs as (agent) and why it stopped (failed_reason: agent_not_here for one parked because its pod would not run it as its agent), why its pods could not wake it while they cannot (activation_error: {class, message, attempts, last_at, next_at}, class restore_refused, decrypt_failed, object_missing, workspace_unwritable or other; kept on one parked read-only for it, null for one that woke), what it cost, which pod an active session is on (pod, null for none), and for a running pod session whether its last turn read the memory in force for it (memory: current or behind), for a session that has had a turn on a pod the configuration bundle (the console's toolkit) that turn ran with (toolkit: {version, hash, at, standing}, standing current where the hash is its channel's current bundle's at the time of asking, else behind; null for one with no turn on a pod), whether the plane holds the prompt it waited with, which a session parked before it ran keeps for its first start (has_prompt, never the prompt), whether it is sensitive (sensitive: {at, by, how} as a session's own row says it, or null), and whether the harness offered it a rerun of a report (proposals: [{id, key, at, mode, by, answer, answered_at}], oldest first, by rule or request, answer accepted, later, never or null for none yet, from the audit trail's proposal.made and proposal.answer; empty where it was never asked). Never content — there is no method that returns content.",
+        "Session metadata: who, which profile, what state, which agent it runs as (agent) and why it stopped (failed_reason: agent_not_here for one parked because its pod would not run it as its agent), why its pods could not wake it while they cannot (activation_error: {class, message, attempts, last_at, next_at}, class restore_refused, decrypt_failed, object_missing, workspace_unwritable or other; kept on one parked read-only for it, null for one that woke), what it cost, which pod an active session is on (pod, null for none), and for a running pod session whether its last turn read the memory in force for it (memory: current or behind), for a session that has had a turn on a pod the configuration bundle (the console's toolkit) that turn ran with (toolkit: {version, hash, at, standing}, standing current where the hash is its channel's current bundle's at the time of asking, else behind; null for one with no turn on a pod), whether the plane holds the prompt it waited with, which a session parked before it ran keeps for its first start (has_prompt, never the prompt), whether it is sensitive (sensitive: {at, by, how} as a session's own row says it, or null), and whether the harness offered it a rerun of a report (proposals: [{id, key, at, mode, by, answer, answered_at}], oldest first, by rule or request, answer accepted, later, never or null for none yet, from the audit trail's proposal.made and proposal.answer; empty where it was never asked), and for a rerun's run the session and archive it started on a copy of the files of (rerun_of: {session_id, seq}, null for any other). Never content — there is no method that returns content.",
       risk: :read,
       arguments: [
         %Argument{
@@ -2482,7 +2482,7 @@ defmodule Troupe.Plane.Admin.API do
       name: "admin.triggers.list",
       function: :triggers_list,
       summary:
-        "A team's triggers: what fires them, what they run, and whether they are enabled. On a gitops plane whose repository holds the triggers each carries `gitops`: the Trigger resource it comes from, the generation it was read at, and any problem the last pass reported (`refused` with the reasons, or `missing`). A refused resource of the team with no trigger behind it is listed too, and a platform admin also sees those that name no team here, with team null.",
+        "A team's triggers: what fires them, what they run, and whether they are enabled. On a gitops plane whose repository holds the triggers each carries `gitops`: the Trigger resource it comes from, the generation it was read at, and any problem the last pass reported (`refused` with the reasons, or `missing`). A refused resource of the team with no trigger behind it is listed too, and a platform admin also sees those that name no team here, with team null. Each says its `kind`, `rerun` of a session or `prompt`, and `starts_from`, the session and archive a rerun's next run starts on the files of.",
       risk: :read,
       arguments: [
         %Argument{name: "team", type: :string, required: true, description: "The team's name."}
@@ -2635,7 +2635,7 @@ defmodule Troupe.Plane.Admin.API do
       name: "admin.runs.list",
       function: :runs_list,
       summary:
-        "Trigger runs, newest first: one team's where a team is named, and every team you administer where none is.",
+        "Trigger runs, newest first: one team's where a team is named, and every team you administer where none is. Each says its `kind`, `rerun` or `prompt`, and `started_from`, the session and archive its files came from.",
       risk: :read,
       arguments: [
         %Argument{

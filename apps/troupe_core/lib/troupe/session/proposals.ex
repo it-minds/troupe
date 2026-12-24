@@ -60,6 +60,8 @@ defmodule Troupe.Session.Proposals do
             # The lines already said, so each reason is said once.
             told: MapSet.new(),
             open: %{},
+            # The seq each proposal's `proposal_made` was written at.
+            made_at: %{},
             answered: %{},
             reruns: []
 
@@ -126,6 +128,17 @@ defmodule Troupe.Session.Proposals do
   end
 
   @doc """
+  The seq an open proposal was made at, or `:error`: what the files stored for it are at
+  or after.
+  """
+  @spec made_at(String.t(), String.t()) :: {:ok, pos_integer()} | :error
+  def made_at(session_id, id) do
+    GenServer.call(Troupe.Registry.proposals(session_id), {:made_at, id})
+  catch
+    :exit, _ -> :error
+  end
+
+  @doc """
   The triggers a yes in this session made, each `%{"name", "schedule", "title"}`, for the
   root's next turn to be told, so it does not offer in prose what already reruns. A yes the
   plane answered with a `Trigger` file to commit instead made nothing, and its entry says
@@ -175,6 +188,13 @@ defmodule Troupe.Session.Proposals do
   @impl GenServer
   def handle_call(:open, _from, state), do: {:reply, Map.values(state.open), state}
   def handle_call(:reruns, _from, state), do: {:reply, state.reruns, state}
+
+  def handle_call({:made_at, id}, _from, state) do
+    case state do
+      %{open: %{^id => _}, made_at: %{^id => seq}} -> {:reply, {:ok, seq}, state}
+      _ -> {:reply, :error, state}
+    end
+  end
 
   def handle_call({:answer, id, decision, actor}, _from, state)
       when decision in ["later", "never"] do
@@ -284,7 +304,8 @@ defmodule Troupe.Session.Proposals do
       state
       | n: state.n + 1,
         asked: Map.put(state.asked, data["key"], asked),
-        open: Map.put(state.open, data["id"], data)
+        open: Map.put(state.open, data["id"], data),
+        made_at: Map.put(state.made_at, data["id"], event.seq)
     }
   end
 
@@ -503,7 +524,7 @@ defmodule Troupe.Session.Proposals do
       |> Map.update!("draft", &Map.merge(&1, answer["draft"] || %{}))
       |> put_present("reason", answer["reason"])
 
-    {:ok, _seq} = Log.append(state.session_id, ["root"], :proposal_made, data)
+    {:ok, seq} = Log.append(state.session_id, ["root"], :proposal_made, data)
     data = normal_data(data)
 
     record(state.session_id, %{
@@ -515,7 +536,7 @@ defmodule Troupe.Session.Proposals do
       "by" => by
     })
 
-    {own(state, %Event{type: "proposal_made", data: data, ts: now()}), data}
+    {own(state, %Event{type: "proposal_made", data: data, seq: seq, ts: now()}), data}
   end
 
   # One line in the session saying why a publish led to no proposal, once for each reason.

@@ -425,15 +425,18 @@ defmodule Troupe.Client.Remote do
       {:status, nil} -> {:ok, made_here(sid)}
       {:status, open} -> {:ok, Troupe.Client.Proposal.status(open)}
       {_verb, nil} -> {:error, Troupe.Client.Proposal.status(nil)}
-      {:yes, open} -> accept(sid, open)
+      {yes, open} when yes in [:yes, :yes_now] -> accept(sid, open, yes == :yes_now)
       {no, open} -> answer_proposal(sid, open["id"], Atom.to_string(no))
     end
   end
 
-  defp accept(sid, open) do
+  defp accept(sid, open, run_now?) do
     case attachment(sid) do
       %{plane_url: plane} when is_binary(plane) ->
-        case call(plane, "session.proposal.accept", %{session_id: sid, id: open["id"], edits: %{}}) do
+        params = %{session_id: sid, id: open["id"], edits: %{}}
+        params = if run_now?, do: Map.put(params, :run_now, true), else: params
+
+        case call(plane, "session.proposal.accept", params) do
           {:ok, %{} = answer} ->
             {:ok, Troupe.Client.Proposal.accepted(answer)}
 

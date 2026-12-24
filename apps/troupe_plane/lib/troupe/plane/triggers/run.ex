@@ -86,6 +86,10 @@ defmodule Troupe.Plane.Triggers.Run do
     field(:artifact_version, :integer)
     field(:published_at, :utc_datetime_usec)
     field(:finish, :map)
+    # `rerun` or `prompt`, and the session and archive a rerun's run started on a copy of.
+    field(:kind, :string)
+    field(:started_from_session_id, :string)
+    field(:started_from_seq, :integer)
 
     timestamps(type: :utc_datetime_usec)
   end
@@ -130,7 +134,10 @@ defmodule Troupe.Plane.Triggers.Run do
       :artifact_id,
       :artifact_version,
       :published_at,
-      :finish
+      :finish,
+      :kind,
+      :started_from_session_id,
+      :started_from_seq
     ])
     |> validate_required([
       :trigger_id,

@@ -117,6 +117,27 @@ defmodule Troupe.Session.ProposalsTest do
     assert [_one] = events_of_type(session.id, "proposal_made")
   end
 
+  test "says at which seq an open proposal was made, also after a restart",
+       %{install: install} = context do
+    install.({:ok, %{"propose" => true, "mode" => "direct"}})
+    session = reporting(context, live_then_publish())
+
+    turn(session, "Pull the numbers and publish the report")
+    made = await_event(session.id, "proposal_made", 5_000)
+
+    assert Proposals.made_at(session.id, "proposal-1") == {:ok, made.seq}
+    assert Proposals.made_at(session.id, "proposal-9") == :error
+
+    pid = Troupe.Registry.proposals(session.id) |> GenServer.whereis()
+    ref = Process.monitor(pid)
+    Process.exit(pid, :kill)
+    assert_receive {:DOWN, ^ref, :process, ^pid, _}, 5_000
+
+    Troupe.Eventually.eventually(fn ->
+      Proposals.made_at(session.id, "proposal-1") == {:ok, made.seq}
+    end)
+  end
+
   test "nothing without a live read; where the host says not to, a line says why, once",
        %{install: install} = context do
     install.({:ok, %{"propose" => true, "mode" => "direct"}})

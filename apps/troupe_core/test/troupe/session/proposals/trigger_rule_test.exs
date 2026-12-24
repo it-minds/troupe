@@ -8,6 +8,7 @@ defmodule Troupe.Session.Proposals.TriggerRuleTest do
 
   use ExUnit.Case, async: true
 
+  alias Troupe.Config.Permissions
   alias Troupe.Protocol.Event
   alias Troupe.Session.Proposals.TriggerRule
 
@@ -97,13 +98,25 @@ defmodule Troupe.Session.Proposals.TriggerRuleTest do
     assert draft["terms"] == %{
              "budget_micros" => 1_000_000,
              "approvals" => "deny",
-             "allow" => ["publish_artifact", "web_fetch", "shell(psql)", "mcp(crm.list_deals)"]
+             "allow" => [
+               "publish_artifact",
+               "web_fetch",
+               "shell(psql)",
+               "shell(head)",
+               "mcp(crm.list_deals)"
+             ]
            }
 
     prompt = draft["prompt_template"]
     assert String.starts_with?(prompt, "Pull this week's numbers and make the report")
-    assert prompt =~ "https://stats.example.test/week"
-    assert prompt =~ "the MCP tool crm.list_deals"
+    assert prompt =~
+             "These steps made the last one, in order:\n\n1. Fetch https://stats.example.test/week\n" <>
+               "2. Run `psql -c 'select 1' | head -5`\n3. Call the MCP tool crm.list_deals"
+
+    assert prompt =~ "Where a step names a date or a period, use the one this run is for."
+    refute prompt =~ "(script)"
+    assert draft["commands"] == ["psql -c 'select 1'", "head -5"]
+    assert draft["left_out"] == 0
     assert prompt =~ "`id` `art-weekly`, which keeps who reads it"
     refute prompt =~ "visibility"
     # Nothing a trigger's template would read as a placeholder.
@@ -315,5 +328,172 @@ defmodule Troupe.Session.Proposals.TriggerRuleTest do
 
     assert {:error, "a session something other than a person started" <> _} =
              TriggerRule.requested(triggered, "art-weekly", "daily", nil)
+  end
+
+  defp shell(id, command, completed \\ %{}), do: call(id, "shell", %{"command" => command}, completed)
+
+  defp fetch(id, url), do: call(id, "web_fetch", %{"url" => url})
+
+  defp drafted(events), do: TriggerRule.draft(fold([created(), events]))["draft"]
+
+  defp turns(turns) do
+    Enum.reduce(turns, TriggerRule.new(), fn events, rule ->
+      rested =
+        if rule == TriggerRule.new(), do: rule, else: TriggerRule.rested(rule)
+
+      Enum.reduce(List.flatten(events), rested, &TriggerRule.fold(&2, &1))
+    end)
+  end
+
+  test "the steps are the publishing turn's, not the session's first reads" do
+    early = for n <- 1..10, do: fetch("e-#{n}", "https://early.example.test/#{n}")
+
+    draft =
+      TriggerRule.draft(
+        turns([
+          [created(), said("Look around"), early],
+          [
+            said("Make the report from the CRM"),
+            call("c-1", "mcp.crm.list_deals", %{"stage" => "won"}),
+            shell("c-2", "node build.mjs"),
+            publish()
+          ]
+        ])
+      )["draft"]
+
+    prompt = draft["prompt_template"]
+    assert prompt =~ ~s(1. Call the MCP tool crm.list_deals with {"stage":"won"})
+    assert prompt =~ "2. Run `node build.mjs`"
+    refute prompt =~ "early.example.test"
+    assert String.starts_with?(prompt, "Make the report from the CRM\n\n")
+    assert draft["terms"]["allow"] == ["publish_artifact", "mcp(crm.list_deals)", "shell(node)"]
+  end
+
+  test "a publish with no read in its turn takes the nearest turn that has one" do
+    prompt =
+      TriggerRule.draft(
+        turns([
+          [created(), said("first"), fetch("a", "https://one.test")],
+          [said("second"), fetch("b", "https://two.test"), shell("b2", "node one.mjs")],
+          [said("third"), shell("c", "node two.mjs")],
+          [said("publish it"), publish()]
+        ])
+      )["draft"]["prompt_template"]
+
+    assert String.starts_with?(prompt, "second\n\nthird\n\npublish it\n\n")
+    assert prompt =~ "1. Fetch https://two.test\n2. Run `node one.mjs`\n3. Run `node two.mjs`"
+    refute prompt =~ "one.test"
+  end
+
+  test "allow covers every program of a line" do
+    lines = [
+      "psql -c 'select 1' | head -5",
+      "cd site && NODE_ENV=production npm run build",
+      "kubectl get pods | grep api"
+    ]
+
+    draft = drafted([Enum.with_index(lines, &shell("c-#{&2}", &1)), publish()])
+
+    assert draft["terms"]["allow"] == [
+             "publish_artifact",
+             "shell(psql)",
+             "shell(head)",
+             "shell(cd)",
+             "shell(npm)",
+             "shell(kubectl get)",
+             "shell(grep)"
+           ]
+
+    rules = Permissions.from(%{"allow" => draft["terms"]["allow"]}, :trigger, "t")
+
+    for line <- lines do
+      assert {:allow, _} = Permissions.decide(rules, "shell", %{"command" => line}, "/w")
+    end
+  end
+
+  test "a failed, timed-out or look-only command is no step" do
+    draft =
+      drafted([
+        fetch("r", "https://x.test"),
+        shell("a", "node fails.mjs", %{"exit_status" => 1}),
+        shell("b", "node slow.mjs", %{"timed_out" => true}),
+        shell("c", "ls -la"),
+        shell("d", "grep x y | wc -l"),
+        shell("e", "cat a > b", %{"exit_status" => 0}),
+        publish()
+      ])
+
+    prompt = draft["prompt_template"]
+    assert prompt =~ "2. Run `cat a > b`"
+    refute prompt =~ "fails.mjs"
+    refute prompt =~ "slow.mjs"
+    refute prompt =~ "ls -la"
+    refute prompt =~ "grep x y"
+    assert draft["terms"]["allow"] == ["publish_artifact", "web_fetch", "shell(cat)"]
+  end
+
+  test "a line no rule covers is marked and may be saved under rerun/" do
+    draft =
+      drafted([
+        fetch("r", "https://x.test"),
+        shell("a", "node build.mjs $(date +%F)"),
+        shell("b", "cat <<EOF > a.txt\nhi\nEOF"),
+        publish()
+      ])
+
+    prompt = draft["prompt_template"]
+    assert prompt =~ "2. Run `node build.mjs $(date +%F)` (script)"
+    assert prompt =~ "3. Run\n```\ncat <<EOF > a.txt\nhi\nEOF\n```\n(script)"
+    assert prompt =~ "save it as a file under rerun/ and run that file."
+
+    assert draft["terms"]["allow"] == [
+             "publish_artifact",
+             "web_fetch",
+             "shell(node)",
+             "write_file(rerun/**)",
+             "shell(cat)"
+           ]
+  end
+
+  test "at most 20 steps and 16 rules, the nearest to the publish kept" do
+    commands = for n <- 1..40, do: shell("c-#{n}", "tool#{rem(n, 30)} run #{n}")
+    draft = drafted([fetch("r", "https://x.test"), commands, publish()])
+
+    assert length(draft["terms"]["allow"]) == 16
+    assert draft["prompt_template"] =~ "`tool10 run 40`"
+    refute draft["prompt_template"] =~ "`tool1 run 1`"
+    assert length(Regex.scan(~r/^\d+\. /m, draft["prompt_template"])) == 20
+    assert draft["left_out"] == 41 - 20
+  end
+
+  test "files written are steps; those on another mount are not" do
+    draft =
+      drafted([
+        fetch("r", "https://x.test"),
+        call("a", "write_file", %{"path" => "session:/data/week.json"}),
+        call("b", "edit_file", %{"path" => "report/index.html"}),
+        call("c", "write_file", %{"path" => "team:x/a.md"}),
+        call("d", "write_file", %{"path" => "/etc/a"}),
+        call("e", "write_file", %{"path" => "../a"}),
+        publish()
+      ])
+
+    assert draft["prompt_template"] =~ "2. Write data/week.json\n3. Edit report/index.html"
+
+    assert draft["terms"]["allow"] == [
+             "publish_artifact",
+             "web_fetch",
+             "write_file(data/week.json)",
+             "edit_file(report/index.html)"
+           ]
+  end
+
+  test "a person's own request with no read takes the publishing turn's steps" do
+    rule = fold([created(), said("Make it"), shell("a", "node build.mjs"), publish()])
+
+    assert {:ok, %{"draft" => draft, "why" => "Asked for in this session."}} =
+             TriggerRule.requested(rule, "art-weekly", "daily", nil)
+
+    assert draft["prompt_template"] =~ "1. Run `node build.mjs`"
   end
 end

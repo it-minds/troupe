@@ -87,6 +87,21 @@ defmodule Troupe.Plane.TriggersTest do
     end
   end
 
+  describe "a rerun's prompt" do
+    test "keeps braces it has no value for, and fills the ones it has", context do
+      template = "Run `jq '{{word}}'` as of {{run.fired_at}}{{event.nothing}}."
+      assert Template.render(template, %{"event" => %{}, "run" => %{"fired_at" => "now"}}) =~
+               "Run `jq ''` as of now."
+
+      values = %{"event" => %{}, "run" => %{"fired_at" => "now"}}
+
+      assert Template.render(template, values, unknown: :keep) ==
+               "Run `jq '{{word}}'` as of now."
+
+      assert context.team
+    end
+  end
+
   describe "cron" do
     test "reads the five fields, and says which one it could not" do
       assert {:ok, _} = Cron.parse("0 3 * * 1-5")

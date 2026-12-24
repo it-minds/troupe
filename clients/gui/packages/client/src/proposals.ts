@@ -23,6 +23,12 @@ export interface TriggerDraft {
   notify: string[];
   terms: { budget_micros?: number; approvals?: string; allow?: string[] };
   artifact: { id: string; title: string; version?: number; url?: string; visibility?: string; owner_team?: string };
+  /** `session`: each run starts on a copy of the files the last published version left, the first this session's; absent from a plane before it. */
+  starts_from?: "session";
+  /** How many earlier steps are not in the prompt. */
+  left_out?: number;
+  /** The shell commands the drafted steps ran. */
+  commands?: string[];
 }
 
 /** What a yes made: a trigger `{team, name, url, artifact_url}`, or on a gitops plane the resource. */
@@ -35,6 +41,10 @@ export interface ProposalResult {
   artifact_url?: string | null;
   yaml?: string;
   path?: string;
+  /** Whether the yes also ran it once; the run, or why it did not start. */
+  run_now?: boolean;
+  run?: { id: string; session_id: string | null; state: string };
+  run_error?: string;
 }
 
 export type ProposalDecision = "accepted" | "later" | "never";
@@ -165,6 +175,71 @@ export function runsLine(draft: TriggerDraft, budgetMicros?: number): string {
   const budget = budgetMicros ?? draft.terms?.budget_micros;
   const cost = typeof budget === "number" ? `, up to ${moneyWords(budget)} a run` : "";
   return `Runs as you, ${profile}${cost}; each run is a new version of “${draft.artifact.title}”, and you are asked to review it.`;
+}
+
+/** Where a run starts, for a draft whose runs carry the session's files. */
+export function startsLine(draft: TriggerDraft): string | null {
+  if (draft.starts_from !== "session") return null;
+  return "Each run starts on a copy of the files the last published version left, beginning with this session's as they are now. Anybody who can open a run's session can read them: you, and the team's admins.";
+}
+
+/** `a`, `a and b`, `a, b, and c`. */
+function listWords(items: string[]): string {
+  if (items.length < 3) return items.join(" and ");
+  return `${items.slice(0, -1).join(", ")}, and ${items[items.length - 1]}`;
+}
+
+/** What a rule of `shell(...)`, `mcp(...)`, `write_file(...)` or `edit_file(...)` holds; null for another. */
+function ruleArgument(rule: string, tool: string): string | null {
+  return rule.startsWith(`${tool}(`) && rule.endsWith(")") ? rule.slice(tool.length + 1, -1) : null;
+}
+
+/** What a run may do with nobody there, from the rules a yes gives it. */
+export function mayLine(draft: TriggerDraft): string | null {
+  const rules = draft.terms?.allow ?? [];
+  const does: string[] = [];
+  const mcp: string[] = [];
+  const written: string[] = [];
+  const edited: string[] = [];
+  const programs: string[] = [];
+  for (const rule of rules) {
+    const tool = ruleArgument(rule, "mcp");
+    const write = ruleArgument(rule, "write_file");
+    const edit = ruleArgument(rule, "edit_file");
+    const program = ruleArgument(rule, "shell");
+    if (rule === "publish_artifact") does.push("publish the report");
+    else if (rule === "web_fetch") does.push("fetch pages");
+    else if (tool !== null) mcp.push(tool);
+    else if (write !== null) written.push(write);
+    else if (edit !== null) edited.push(edit);
+    else if (program !== null) programs.push(program.replace(/["']/g, ""));
+    else does.push(`use ${rule}`);
+  }
+  if (mcp.length > 0) does.push(`use the MCP ${mcp.length === 1 ? "tool" : "tools"} ${listWords(mcp)}`);
+  if (written.length > 0) does.push(`write ${listWords(written)}`);
+  if (edited.length > 0) does.push(`edit ${listWords(edited)}`);
+  if (programs.length > 0) does.push(`run ${listWords([...new Set(programs)])} in the shell`);
+  if (does.length === 0) return null;
+  const warning = programs.length > 0 ? " A program it may run can do anything that program can." : "";
+  return `Without asking, a run may ${listWords(does)}.${warning}`;
+}
+
+/** What the prompt leaves out of what the session did. */
+export function leftOutLine(draft: TriggerDraft): string | null {
+  const n = draft.left_out ?? 0;
+  if (n < 1) return null;
+  return `${n} earlier ${n === 1 ? "step is" : "steps are"} not in the prompt; add what a run needs.`;
+}
+
+/** The checkbox's words: run it once as it is turned on, up to the budget as typed. */
+export function runOnceLabel(budgetMicros: number | undefined): string {
+  const up = typeof budgetMicros === "number" && Number.isFinite(budgetMicros) && budgetMicros >= 1 ? `, up to ${moneyWords(budgetMicros)},` : "";
+  return `Run it once now${up} to check it`;
+}
+
+/** What the card says where the yes made the trigger and its run did not start. */
+export function runErrorLine(error: string): string {
+  return `It is on. Its run did not start: ${error}.`;
 }
 
 /** The past-tense line where the card was, once answered. */

@@ -5,32 +5,78 @@
 // the session's owner answers; anybody else reads that the owner was asked. Once answered,
 // a line in the past tense, with the trigger's page.
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
 import {
   answeredLine,
+  checkRunLine,
   cronOf,
   cronProblem,
   editsOf,
+  leftOutLine,
+  mayLine,
   othersLine,
   proposalRefusal,
+  runErrorLine,
+  runGoing,
+  runOnceLabel,
   runsLine,
   scheduleOf,
+  startsLine,
+  triggerOfProposal,
 } from "@troupe/client";
-import type { Entry, ProposalDecision, ScheduleChoice } from "@troupe/client";
+import type { Entry, OwnTrigger, ProposalDecision, ProposalResult, ScheduleChoice } from "@troupe/client";
 import { ScheduleChooser } from "./Schedule";
 
 type ProposalEntry = Extract<Entry, { kind: "proposal" }>;
 
+/** The owner's own triggers, as the record asks for them. */
+export interface OwnTriggerSource {
+  list: () => Promise<OwnTrigger[]>;
+}
+
 /** What the owner may do with a proposal: say yes to the plane, or no to the session. */
 export interface ProposalActions {
-  accept: (id: string, edits: Record<string, unknown>) => Promise<void>;
+  accept: (id: string, edits: Record<string, unknown>, runNow: boolean) => Promise<ProposalResult | void>;
   answer: (id: string, decision: "later" | "never") => Promise<void>;
+  /** The owner's own triggers, so the record says how the trigger's last run stands. */
+  own?: OwnTriggerSource;
 }
 
 
+/** How the run of the trigger a yes made stands, asked again every five seconds while it is going. */
+function CheckRun({ entry, own }: { entry: ProposalEntry; own: OwnTriggerSource }): JSX.Element | null {
+  const [triggers, setTriggers] = useState<OwnTrigger[] | null>(null);
+  // The source is a new object on every draw of the session; the list is asked once, then by the clock.
+  const source = useRef(own);
+  source.current = own;
+  const trigger = triggers ? triggerOfProposal(entry, triggers) : undefined;
+  const ran = trigger ? checkRunLine(trigger) : null;
+  const going = runGoing(trigger?.last_run);
+  useEffect(() => {
+    let alive = true;
+    const ask = (): void => {
+      // A plane that lists none of one's own leaves the line out.
+      void source.current.list().then(
+        (list) => alive && setTriggers(list),
+        () => undefined,
+      );
+    };
+    ask();
+    const every = going ? setInterval(ask, 5000) : null;
+    return () => {
+      alive = false;
+      if (every) clearInterval(every);
+    };
+  }, [going]);
+  return ran ? <span className="meta"> {ran}</span> : null;
+}
+
 /** A proposal in the transcript, as an item of its list. */
 export function ProposalItem({ entry, mine, actions }: { entry: ProposalEntry; mine: boolean; actions: ProposalActions | undefined }): JSX.Element {
+  // Why the run a yes asked for did not start, which only the yes's own answer says.
+  const [runError, setRunError] = useState<string | null>(null);
+  const said = runError && <p className="also error">{runErrorLine(runError)}</p>;
   if (entry.decision) {
     const yaml = entry.result?.yaml;
     return (
@@ -43,6 +89,8 @@ export function ProposalItem({ entry, mine, actions }: { entry: ProposalEntry; m
             {entry.result?.url ? <a href={entry.result.url}>Triggers page</a> : "Triggers page"}.
           </>
         )}
+        {entry.decision === "accepted" && !yaml && mine && actions?.own && entry.result?.name && <CheckRun entry={entry} own={actions.own} />}
+        {said}
         {yaml && mine && (
           <>
             <pre className="proposal-yaml">{yaml}</pre>
@@ -55,32 +103,38 @@ export function ProposalItem({ entry, mine, actions }: { entry: ProposalEntry; m
   if (!mine || !actions) return <li className="decision">{othersLine(entry)}</li>;
   return (
     <li className="proposal-item">
-      <OpenProposal entry={entry} actions={actions} />
+      <OpenProposal entry={entry} actions={actions} onRunError={setRunError} />
+      {said}
     </li>
   );
 }
 
-function OpenProposal({ entry, actions }: { entry: ProposalEntry; actions: ProposalActions }): JSX.Element {
+function OpenProposal({ entry, actions, onRunError }: { entry: ProposalEntry; actions: ProposalActions; onRunError: (why: string | null) => void }): JSX.Element {
   const draft = entry.draft;
   const [schedule, setSchedule] = useState<ScheduleChoice>(() => scheduleOf(draft.source.cron));
   const [prompt, setPrompt] = useState(draft.prompt_template);
   const [budget, setBudget] = useState(() => String((draft.terms?.budget_micros ?? 1_000_000) / 1_000_000));
   const [busy, setBusy] = useState<ProposalDecision | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [runNow, setRunNow] = useState(false);
 
   const cron = cronOf(schedule);
   const budgetMicros = Math.round(Number(budget) * 1_000_000);
   const budgetProblem = Number.isFinite(budgetMicros) && budgetMicros >= 1 ? null : "A run's budget is an amount above nothing, in dollars.";
   const problem = (schedule.every === "custom" ? cronProblem(cron) : null) ?? budgetProblem;
   const runnable = entry.mode !== "unavailable" && entry.options.includes("accepted");
+  // A yes that hands over a file makes nothing, so there is nothing to run.
+  const offersRun = runnable && draft.starts_from === "session" && entry.mode === "direct";
 
   const act = async (decision: ProposalDecision): Promise<void> => {
     if (busy) return;
     setBusy(decision);
     setError(null);
     try {
-      if (decision === "accepted") await actions.accept(entry.id, editsOf(draft, cron, prompt, budgetMicros));
-      else await actions.answer(entry.id, decision);
+      if (decision === "accepted") {
+        const made = await actions.accept(entry.id, editsOf(draft, cron, prompt, budgetMicros), offersRun && runNow);
+        onRunError(made?.run_error ?? null);
+      } else await actions.answer(entry.id, decision);
     } catch (e) {
       setError(proposalRefusal(e, decision));
     } finally {
@@ -109,6 +163,14 @@ function OpenProposal({ entry, actions }: { entry: ProposalEntry; actions: Propo
         </label>
       )}
       <p className="consequence">{runsLine(draft, Number.isFinite(budgetMicros) ? budgetMicros : undefined)}</p>
+      {runnable && startsLine(draft) && <p className="consequence">{startsLine(draft)}</p>}
+      {runnable && mayLine(draft) && <p className="consequence">{mayLine(draft)}</p>}
+      {runnable && leftOutLine(draft) && <p className="consequence">{leftOutLine(draft)}</p>}
+      {offersRun && (
+        <label className="inline">
+          <input type="checkbox" checked={runNow} onChange={(e) => setRunNow(e.target.checked)} /> {runOnceLabel(budgetMicros)}
+        </label>
+      )}
       {problem && <p className="also error">{problem}</p>}
       <div className="answers">
         {runnable && (

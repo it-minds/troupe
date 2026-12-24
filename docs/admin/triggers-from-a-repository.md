@@ -95,6 +95,10 @@ notes the key. A trigger's row is changed in place when its resource changes, so
 (`/trigger/<id>`), its key and its signature survive every commit; a trigger removed from
 the repository and added again is a new trigger, with a new URL and neither.
 
+**A rerun's files stay the plane's too.** The file a person commits for a rerun names no
+files: the plane keeps where its runs start from under the team and the trigger's name, so
+keep the name the file was given ([reruns](../user/reruns.md#afterwards)).
+
 **Teams, principals and grants** stay in the plane's database, and a trigger names them.
 Enable the team and make the principal before the manifest merges, or the resource is
 reported until they exist. Disabling a team deletes its triggers; their resources are then

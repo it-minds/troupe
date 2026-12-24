@@ -41,6 +41,17 @@ describe("a team's triggers", () => {
     expect(location.hash).toBe("#/triggers/design");
   });
 
+  it("says which triggers are reruns, and what the next run of one starts from", async () => {
+    fake.admin.triggerRows.find((t) => t.name === "nightly-deps")!.made = { session_id: "s-pod-1", artifact_id: "art-1" };
+    await open("#/triggers");
+    await waitFor(() => row("nightly-deps"), "core's triggers");
+    await sees("Kind");
+    await sees("Rerun of a session", () => row("nightly-deps"));
+    visit("#/triggers/core/nightly-deps");
+    await sees("Starts from");
+    await sees("s-pod-1");
+  });
+
   it("shows a team admin their own team's, and another team's as not found", async () => {
     await open("#/triggers", PEOPLE.bob);
     await waitFor(() => row("weekly-digest"), "design's triggers");

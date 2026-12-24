@@ -86,6 +86,12 @@ function firedBy(source: Record<string, unknown> | null): string {
   return show(kind);
 }
 
+/** Which of the two kinds a trigger is; a dash from a plane that does not say. */
+function kindOf(kind: Trigger["kind"]): string {
+  if (kind === "rerun") return "Rerun of a session";
+  return kind === "prompt" ? "A prompt" : "—";
+}
+
 function TriggerState({ trigger }: { trigger: Trigger }): JSX.Element {
   if (trigger.gitops?.problem === "refused") {
     return (
@@ -194,6 +200,7 @@ function TeamTriggers({ team }: { team: AdminTeam }): JSX.Element {
                   <thead>
                     <tr>
                       <th>Trigger</th>
+                      <th>Kind</th>
                       <th>State</th>
                       <th>Fired</th>
                       <th>Profile</th>
@@ -208,6 +215,7 @@ function TeamTriggers({ team }: { team: AdminTeam }): JSX.Element {
                         <td>
                           <a href={href({ page: "triggers", path: [team.name, t.name] })}>{t.name}</a>
                         </td>
+                        <td>{kindOf(t.kind)}</td>
                         <td>
                           <TriggerState trigger={t} />
                         </td>
@@ -593,6 +601,8 @@ export function TriggerPage({ team, name }: { team: string; name: string }): JSX
               <Fields
                 rows={[
                   ["State", <TriggerState trigger={t} />],
+                  ...(t.kind ? ([["Kind", kindOf(t.kind)]] as Array<[string, string]>) : []),
+                  ...(t.kind === "rerun" ? ([["Starts from", t.starts_from ? <span>the files of <span className="mono">{t.starts_from.session_id}</span></span> : "no files"]] as Array<[string, string | JSX.Element]>) : []),
                   ["Fired", firedBy(t.source)],
                   ["Runs as", <span className="mono">{show(t.principal)}</span>],
                   ...(t.own_by ? ([["Whose", ownByLine(t.own_by)]] as Array<[string, string]>) : []),

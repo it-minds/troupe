@@ -282,6 +282,85 @@ defmodule Troupe.Plane.ProposalsTest do
     end
   end
 
+  describe "a yes that runs it once now" do
+    test "starts one run and answers it", %{session: session, ada: ada, team: team} do
+      artifact = Repo.one!(Troupe.Plane.Artifacts.Artifact).id
+      proposal = update_in(proposal(artifact), ["draft"], &Map.delete(&1, "agent"))
+      {_pod, session} = moved(session, "troupe-w-dev-1", proposal)
+
+      assert {:ok, %{"run" => %{"session_id" => id, "state" => _}} = made} =
+               accept(session, ada, %{}, %{"run_now" => true})
+
+      refute Map.has_key?(made, "run_error")
+      assert Sessions.get(id).trigger_id == Triggers.get(team, "rerun-weekly-numbers").id
+      assert_receive {:pushed, "session.proposal.decided", %{"result" => %{"run_now" => true}}}, 5_000
+
+      [audited] =
+        Repo.all(from(a in Audit.Event, where: a.action == "proposal.answer"))
+
+      assert audited.detail["run_now"] == true
+    end
+
+    test "leaves the trigger on where the run cannot start", %{
+      session: session,
+      ada: ada,
+      team: team
+    } do
+      # The drafted agent is one the profile has not got, so the run cannot start.
+      assert {:ok, made} = accept(session, ada, %{}, %{"run_now" => true})
+      assert made["run_error"] =~ "no primary agent named analyst"
+      refute Map.has_key?(made, "run")
+      assert Triggers.get(team, "rerun-weekly-numbers").enabled
+    end
+
+    test "is true or false", %{session: session, ada: ada} do
+      assert {:error, %{data: %{field: "run_now"}}} =
+               accept(session, ada, %{}, %{"run_now" => "yes"})
+    end
+  end
+
+  describe "a profile rule narrower than a program the run needs" do
+    test "stops the card only where a command matches it", %{
+      session: session,
+      artifact: artifact
+    } do
+      {:ok, _} =
+        Fleet.put_profile(%{
+          name: "dev",
+          replicas: 1,
+          sessions_per_pod: 2,
+          spec: %{"permissions" => %{"ask" => ["shell(npm publish)"]}}
+        })
+
+      with_commands = fn commands ->
+        proposal(artifact["id"], ["publish_artifact", "shell(npm)"])
+        |> put_in(["draft", "commands"], commands)
+      end
+
+      assert %{"mode" => "direct"} = Proposals.check(session, with_commands.(["npm run build"]))
+
+      assert %{"mode" => "unavailable", "reason" => reason} =
+               Proposals.check(session, with_commands.(["npm publish --tag x"]))
+
+      assert reason =~ "shell(npm publish)"
+    end
+  end
+
+  describe "a pod that names no archive of the files" do
+    test "is refused and nothing is made", %{session: session, ada: ada, team: team} do
+      {_pod, old} =
+        moved(
+          session,
+          "troupe-w-dev-1",
+          put_in(proposal("art-none"), ["draft", "starts_from"], "session")
+        )
+
+      assert {:error, %{message: "conflict", data: %{reason: reason}}} = accept(old, ada, %{})
+      assert reason =~ "from before reruns carried files"
+      assert Triggers.get(team, "rerun-weekly-numbers") == nil
+    end
+  end
+
   describe "a proposal the person asked the agent for" do
     test "is refused as the rule's is, in the same words, and a schedule the scheduler cannot read is refused",
          %{session: session, team: team, artifact: artifact} do
@@ -429,11 +508,25 @@ defmodule Troupe.Plane.ProposalsTest do
     end
   end
 
-  defp accept(session, user, edits),
+  # The session on another pod, which answers `session.proposal.get` with `proposal`.
+  defp moved(session, name, proposal) do
+    pod =
+      FakePod.enrol(Listener.port(), "dev-token", name,
+        answers: %{"session.proposal.get" => %{"proposal" => proposal}}
+      )
+
+    {:ok, moved} = Sessions.place(session.id, Fleet.get_worker(pod.worker_id))
+    {pod, moved}
+  end
+
+  defp accept(session, user, edits, extra \\ %{}),
     do:
       Harness.call(
         "session.proposal.accept",
-        %{"session_id" => session.id, "id" => "proposal-1", "edits" => edits},
+        Map.merge(
+          %{"session_id" => session.id, "id" => "proposal-1", "edits" => edits},
+          extra
+        ),
         as(user)
       )
 
