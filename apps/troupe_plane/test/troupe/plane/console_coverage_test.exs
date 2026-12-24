@@ -131,15 +131,16 @@ defmodule Troupe.Plane.ConsoleCoverageTest do
     end
 
     test "and `Troupe.Plane.Connections` exports nothing that returns a value" do
-      # Named exactly rather than checked by shape: the module's whole surface is four
-      # functions, and this fails when a fifth appears rather than when one misbehaves.
+      # Named exactly rather than checked by shape: the module's whole surface is five
+      # functions, and this fails when a sixth appears rather than when one misbehaves.
+      # `invite_grant/2` answers an assertion for one slot, which the caller spends itself.
       exported =
         Connections.__info__(:functions)
         |> Enum.map(&elem(&1, 0))
         |> Enum.uniq()
         |> Enum.sort()
 
-      assert exported == [:assertion, :connected?, :grant, :known_slot],
+      assert exported == [:assertion, :connected?, :grant, :invite_grant, :known_slot],
              """
              `Troupe.Plane.Connections` exports #{inspect(exported)}.
 
