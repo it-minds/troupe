@@ -1241,7 +1241,13 @@ defmodule Troupe.FakeRemote do
           )
 
         push(state, id, notification(id, event))
-        {{:ok, Map.put(made, "edited", [])}, state}
+
+        ran =
+          if params["run_now"],
+            do: %{"run" => %{"id" => "run-1", "session_id" => "s-run", "state" => "running"}},
+            else: %{}
+
+        {{:ok, made |> Map.put("edited", []) |> Map.merge(ran)}, state}
 
       {:ok, _theirs} ->
         {{:error, -32_004, "forbidden", %{"required_role" => "owner"}}, state}

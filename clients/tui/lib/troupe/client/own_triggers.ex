@@ -210,15 +210,20 @@ defmodule Troupe.Client.OwnTriggers do
   end
 
   @doc """
-  One trigger in a line: name, team, whether it is a prompt the person put, its state, its
-  last run and what a run may spend.
+  One trigger in a line: name, team, which of the two kinds it is, its state, its last run
+  and what a run may spend.
   """
   @spec line(map()) :: String.t()
   def line(t) do
-    yours = if editable?(t), do: ", a prompt of yours", else: ""
-
-    "#{t["name"]} in #{t["team"]}#{yours}: #{state(t)}; #{last_run(t["last_run"])}; #{budget(t["budget_micros"])}"
+    "#{t["name"]} in #{t["team"]}#{kind(t)}: #{state(t)}; #{last_run(t["last_run"])}; #{budget(t["budget_micros"])}"
   end
+
+  defp kind(%{"kind" => "own"}), do: ", a prompt of yours"
+
+  # A rerun from before runs carried files says it starts with none; a plane from before
+  # that says nothing of it, and nothing is claimed.
+  defp kind(%{"starts_from" => nil}), do: ", rerun of a session, starts with no files"
+  defp kind(_rerun), do: ", rerun of a session"
 
   @doc "What a change answers: the trigger as it now is, or that it was removed."
   @spec changed(:off | :on | :remove, map()) :: String.t()
@@ -288,7 +293,12 @@ defmodule Troupe.Client.OwnTriggers do
 
   defp last_run(run) do
     how = Map.get(@runs, run["state"], run["state"])
-    why = if run["state"] == "skipped" and run["reason"], do: ", #{run["reason"]}", else: ""
+
+    why =
+      if run["state"] in ["skipped", "failed"] and run["reason"],
+        do: ", #{run["reason"]}",
+        else: ""
+
     "last ran #{utc(run["fired_at"])}: #{how}#{why}"
   end
 

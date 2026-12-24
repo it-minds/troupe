@@ -128,8 +128,61 @@ defmodule Troupe.ProposalCommandTest do
     say(pid, "/proposal sometime")
 
     eventually(fn ->
-      Enum.any?(notices(pid), &(&1 =~ "/proposal yes, /proposal later, /proposal never"))
+      Enum.any?(
+        notices(pid),
+        &(&1 =~ "/proposal yes, /proposal yes now, /proposal later, /proposal never")
+      )
     end)
+  end
+
+  test "/proposal yes now turns it on and runs it once, and says where" do
+    {remote, _sid, pid} = on_a_pod()
+    draft = Map.put(@made["draft"], "starts_from", "session")
+    FakeRemote.emit(remote, "s-prop", "proposal_made", %{@made | "draft" => draft})
+    sid = "s-prop"
+    eventually(fn -> noted?(sid, "/proposal yes now turns it on and runs it once now") end)
+
+    say(pid, "/proposal yes now")
+    eventually(fn -> Enum.any?(notices(pid), &(&1 =~ "A first run started")) end)
+
+    assert Enum.any?(
+             FakeRemote.calls(remote),
+             &match?({"session.proposal.accept", %{"run_now" => true}}, &1)
+           )
+  end
+
+  test "what the card says before the yes, and a run that did not start" do
+    draft = %{
+      "starts_from" => "session",
+      "left_out" => 3,
+      "profile" => "dev",
+      "artifact" => %{"title" => "Weekly numbers"},
+      "terms" => %{
+        "allow" => [
+          "publish_artifact",
+          "web_fetch",
+          "mcp(crm.list_deals)",
+          "write_file(data.json)",
+          "shell(\"node\")",
+          "shell(npm)"
+        ]
+      }
+    }
+
+    said = Proposal.made(%{@made | "draft" => draft})
+    assert said =~ "Each run starts on a copy of the files the last published version left"
+
+    assert said =~
+             "Without asking, a run may publish the report, fetch pages, use the MCP tool " <>
+               "crm.list_deals, write data.json, and run node and npm in the shell. A program " <>
+               "it may run can do anything that program can."
+
+    assert said =~ "3 earlier steps are not in the prompt; add what a run needs."
+
+    assert Proposal.accepted(%{"name" => "n", "team" => "eng", "run_error" => "no room"}) =~
+             "Its run did not start: no room."
+
+    assert Proposal.parse("yes   now") == {:ok, :yes_now}
   end
 
   test "the lines in words" do

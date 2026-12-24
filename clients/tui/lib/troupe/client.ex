@@ -678,7 +678,7 @@ defmodule Troupe.Client do
           {:ok, String.t()} | {:error, String.t()}
   def proposal(sid, verb), do: impl(sid).proposal(sid, verb)
 
-  @doc "What `/proposal` names after the command: nothing, `yes`, `later` or `never`."
+  @doc "What `/proposal` names after the command: nothing, `yes`, `yes now`, `later` or `never`."
   @spec proposal_args(String.t()) :: {:ok, Troupe.Client.Proposal.verb()} | {:error, String.t()}
   defdelegate proposal_args(text), to: Troupe.Client.Proposal, as: :parse
 
