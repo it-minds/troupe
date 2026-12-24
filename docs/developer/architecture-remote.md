@@ -239,7 +239,7 @@ A **service principal** (`svc:<team>/<name>`) is a credential a team owns, not a
 which keeps membership the identity provider's business; it exchanges its secret for the
 same plane token a person gets and has no admin role. `session.create` takes what an
 unattended session needs: a first `prompt` the plane passes on and never stores; `terms`
-(a budget slice, `max_turns`, `wall_clock_seconds` and `approvals: wait | deny`, with no
+(a budget slice, `max_turns`, `max_input_tokens`, `max_output_tokens`, `wall_clock_seconds` and `approvals: wait | deny`, with no
 `auto`: a trigger that needs none runs a profile whose bundle sets those tools to `auto`,
 an administrator's versioned act); and an `origin`. A **trigger** is a row the plane stores
 and something fires: `trigger.fire` renders the template and creates the session *as the

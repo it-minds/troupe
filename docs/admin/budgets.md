@@ -58,6 +58,15 @@ is at least 1 and defaults to 5 000 000, about $5. It is capped to the least any
 above it has left (team, person or platform); none left refuses the session with
 `budget_exhausted`. It is reserved at each activation.
 
+A session whose terms name `budget_micros` also stops at it: the pod starts no further model
+call once the session's priced calls, its subagents' and summariser's included, add up to
+it, over the session's whole life, sleep included. It stops and never asks, whatever
+`approvals` says and also under full send, since a session may not raise its own terms. The
+check comes before a call, so a run can pass its amount by the call in flight, and by one
+for each subagent working at that moment; a turn that finishes its work with the money
+spent ends as finished. A session whose terms name no `budget_micros` is not stopped by
+money, the default being a reservation only, and a call nobody priced costs nothing.
+
 ## At the cap
 
 - **A new session** is refused `budget_exhausted` with a `scope`. A refusal by a profile's
@@ -67,10 +76,12 @@ above it has left (team, person or platform); none left refuses the session with
   ([bundles-and-triggers.md](bundles-and-triggers.md#2-triggers)).
 - **An A2A task** whose session is refused or stopped by its budget is `failed`
   ([a2a.md](../a2a.md#the-mapping)).
-- **An unattended run** with `max_turns` or `wall_clock_seconds` set ends `done` with
-  `budget_exhausted`: every limit of the session stops it rather than asking. With neither
-  set, a spent budget asks the person attached, as on a laptop, and `approvals: deny`
-  answers that no too.
+- **An unattended run** with `max_turns`, `max_input_tokens`, `max_output_tokens` or
+  `wall_clock_seconds` set ends `done` with `budget_exhausted`: every limit of the session
+  stops it rather than asking. With none set, a spent limit asks the person attached, as on
+  a laptop, and `approvals: deny` answers that no too. Its money limit, `budget_micros`,
+  always stops it ([above](#the-default-session-term)). The run's record names the limit
+  that ended it.
 - **A GitHub run** that exhausts its budget counts as an ended run for a sweep's attempt
   count, and its budget, turns and wall clock stop it sooner than the three-red-rounds rule
   ([github-runs.md](github-runs.md#the-fix-loop)).
@@ -144,8 +155,9 @@ enabled after it changes.
 
 Nothing in these pages answers:
 
-- Whether a ceiling is hard or soft mid-turn: what a turn already running does when spend
-  crosses a ceiling after its session activated.
+- Whether a ceiling above the session (team, person, profile or platform) is hard or soft
+  mid-turn: what a turn already running does when spend crosses it after its session
+  activated.
 - Whether subagent, compaction and librarian calls on a plane are metered and capped like
   any other.
 - What an organisation does if it needs a hard money limit on laptops.

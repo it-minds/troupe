@@ -32,7 +32,7 @@ defmodule Troupe.Plane.Triggers do
   alias Troupe.Plane.Proposals.Made
   alias Troupe.Plane.Sessions.Session
   alias Troupe.Plane.Triggers.{Notify, Revision, Run, Signature, Template, Trigger}
-  alias Troupe.Protocol.{Canonical, Digest, Error, Origin, PermissionRule, Principal, Text}
+  alias Troupe.Protocol.{Canonical, Digest, Error, Origin, PermissionRule, Principal, Text, Words}
 
   require Logger
 
@@ -48,7 +48,7 @@ defmodule Troupe.Plane.Triggers do
   # Who ends a run whose session no pod holds: the fleet's sweep, not a person.
   @sweeper "system:sweeper"
 
-  @term_keys ~w(budget_micros max_turns wall_clock_seconds approvals allow)
+  @term_keys ~w(budget_micros max_turns max_input_tokens max_output_tokens wall_clock_seconds approvals allow)
 
   # What `put/3` reads of what it is given: the document's fields, and the principal by
   # subject. `admin.trigger.put`'s schema declares these and the team, and a test holds
@@ -1468,13 +1468,13 @@ defmodule Troupe.Plane.Triggers do
   the run let in are told as well, on their own clients: those its revision named in
   `notify`, since they are the ones who may open its session.
   """
-  @spec announce(String.t()) :: :ok | {:error, String.t()}
-  def announce(session_id) when is_binary(session_id) do
+  @spec announce(String.t(), map() | nil) :: :ok | {:error, String.t()}
+  def announce(session_id, done_limit \\ nil) when is_binary(session_id) do
     with %Run{} = run <- Repo.get_by(Run, session_id: session_id),
          %Trigger{} = trigger <- Repo.get(Trigger, run.trigger_id) do
       session = Sessions.get(session_id)
       # The run's record first, so it says how the run ended before anybody is told.
-      run = record_end(run, session)
+      run = record_end(run, session, done_limit)
 
       outcome = %{
         "state" => state_of(run, session),
@@ -1528,16 +1528,19 @@ defmodule Troupe.Plane.Triggers do
   Write how a run ended on its record, from its session's row as the pod's report left it:
   `done`, `failed` or `interrupted`, the reason in a sentence where it did not end well,
   and when. A row that says the session has not ended leaves the record as it is.
+  `done_limit` is the report's, the limit that ended the session and its size.
   """
-  @spec record_end(Run.t(), Session.t() | nil) :: Run.t()
-  def record_end(%Run{} = run, %Session{} = session) do
-    case ending(session) do
+  @spec record_end(Run.t(), Session.t() | nil, map() | nil) :: Run.t()
+  def record_end(run, session, done_limit \\ nil)
+
+  def record_end(%Run{} = run, %Session{} = session, done_limit) do
+    case ending(session, done_limit) do
       nil -> run
       {outcome, reason} -> put_end(run, outcome, reason)
     end
   end
 
-  def record_end(%Run{} = run, nil), do: run
+  def record_end(%Run{} = run, nil, _done_limit), do: run
 
   @doc """
   Write how a run ended when its session's root ended a turn, as the pod's `turn_ended`
@@ -1564,43 +1567,75 @@ defmodule Troupe.Plane.Triggers do
 
   @doc """
   Write how a run ended when a loop its root ran stopped, by the loop's reason: its goal
-  met, its agent done, its rounds or its budget spent are `done`; its failures `failed`;
-  stopped by somebody or its goal cleared `stopped`; cut off `interrupted`.
+  met, its agent done, its rounds or one of its limits spent are `done`; its failures
+  `failed`; stopped by somebody or its goal cleared `stopped`; cut off `interrupted`.
   """
-  @spec loop_stopped(String.t(), String.t() | nil) :: :ok
-  def loop_stopped(session_id, reason) when is_binary(session_id) do
+  @spec loop_stopped(String.t(), String.t() | nil, map() | nil) :: :ok
+  def loop_stopped(session_id, reason, done_limit \\ nil) when is_binary(session_id) do
     with %Run{} = run <- Repo.get_by(Run, session_id: session_id) do
-      {outcome, why} = loop_ending(reason)
+      {outcome, why} = loop_ending(reason, done_limit)
       put_end(run, outcome, why)
     end
 
     :ok
   end
 
-  defp loop_ending(reason) when reason in ["goal_complete", "agent_done"], do: {"done", nil}
-
-  defp loop_ending("max_iterations"),
-    do: {"done", "its loop ran as many rounds as it may without meeting its goal"}
-
-  defp loop_ending("budget"), do: {"done", "its loop spent the budget its trigger gives a run"}
-  defp loop_ending("failures"), do: {"failed", "its loop stopped after its rounds failed too often"}
-  defp loop_ending("interrupted"), do: {"interrupted", "its loop was cut off before it ended"}
-  defp loop_ending(reason), do: {"stopped", "its loop was stopped: #{reason}"}
-
-  defp ending(%Session{failed_reason: reason}) when is_binary(reason),
-    do: {"failed", stopped_turn(reason)}
-
-  defp ending(%Session{status: "interrupted"}),
-    do: {"interrupted", "its turn was cut off before it ended, and nothing started it again"}
-
-  defp ending(%Session{status: "done", done_reason: reason}) when reason in [nil, "finished"],
+  defp loop_ending(reason, _done_limit) when reason in ["goal_complete", "agent_done"],
     do: {"done", nil}
 
-  defp ending(%Session{status: "done", done_reason: "budget_exhausted"}),
-    do: {"done", "it spent the budget its trigger gives a run"}
+  defp loop_ending("max_iterations", _done_limit),
+    do: {"done", "its loop ran as many rounds as it may without meeting its goal"}
 
-  defp ending(%Session{status: "done", done_reason: reason}), do: {"failed", "it ended: #{reason}"}
-  defp ending(%Session{}), do: nil
+  defp loop_ending("budget", done_limit),
+    do: {"done", "its loop stopped: " <> limit_sentence(done_limit)}
+
+  defp loop_ending("failures", _done_limit),
+    do: {"failed", "its loop stopped after its rounds failed too often"}
+
+  defp loop_ending("interrupted", _done_limit),
+    do: {"interrupted", "its loop was cut off before it ended"}
+
+  defp loop_ending(reason, _done_limit), do: {"stopped", "its loop was stopped: #{reason}"}
+
+  defp ending(%Session{failed_reason: reason}, _done_limit) when is_binary(reason),
+    do: {"failed", stopped_turn(reason)}
+
+  defp ending(%Session{status: "interrupted"}, _done_limit),
+    do: {"interrupted", "its turn was cut off before it ended, and nothing started it again"}
+
+  defp ending(%Session{status: "done", done_reason: reason}, _done_limit)
+       when reason in [nil, "finished"],
+       do: {"done", nil}
+
+  defp ending(%Session{status: "done", done_reason: "budget_exhausted"}, done_limit),
+    do: {"done", limit_sentence(done_limit)}
+
+  defp ending(%Session{status: "done", done_reason: reason}, _done_limit),
+    do: {"failed", "it ended: #{reason}"}
+
+  defp ending(%Session{}, _done_limit), do: nil
+
+  # The limit that ended a session and its size, as the pod said them. A pod that says
+  # neither, or a limit this plane does not know, gets a sentence that names none.
+  defp limit_sentence(%{"limit" => limit, "amount" => n}) when is_integer(n) and n > 0 do
+    case limit do
+      "max_turns" -> "it made the #{Words.count(n, "model call")} it may"
+      "max_input_tokens" -> "it reached its #{Words.thousands(n)} input tokens"
+      "max_output_tokens" -> "it reached its #{Words.thousands(n)} output tokens"
+      "wall_clock" -> "it worked the #{Words.duration(n)} it may"
+      "budget_micros" -> "it spent its budget of #{dollars(n)}"
+      _unknown -> limit_sentence(nil)
+    end
+  end
+
+  defp limit_sentence(_none), do: "it reached one of its session's limits"
+
+  defp dollars(micros) when micros < 10_000, do: "under a cent"
+
+  defp dollars(micros) do
+    cents = div(micros + 5_000, 10_000)
+    "$#{div(cents, 100)}.#{cents |> rem(100) |> Integer.to_string() |> String.pad_leading(2, "0")}"
+  end
 
   # Why the harness stopped the root's turn, in a sentence the first session can show.
   defp stopped_turn("tool_failures"),

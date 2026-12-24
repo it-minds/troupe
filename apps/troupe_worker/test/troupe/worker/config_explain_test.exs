@@ -235,6 +235,36 @@ defmodule Troupe.Worker.ConfigExplainTest do
     assert steering["explain"] =~ "llm.example.test"
   end
 
+  test "the token and money limits in the terms are the session's, and say so", context do
+    activate!(context, %{
+      "max_input_tokens" => 3_000_000,
+      "max_output_tokens" => 500_000,
+      "budget_micros" => 2_000_000
+    })
+
+    {_state_name, state} = :sys.get_state(Troupe.Registry.agent_pid(context.session_id, ["root"]))
+    assert state.config.max_input_tokens == 3_000_000
+    assert state.config.max_output_tokens == 500_000
+    assert state.budget.max_input_tokens == 3_000_000
+    assert state.budget.max_output_tokens == 500_000
+
+    assert state.config.terms == %{
+             max_input_tokens: 3_000_000,
+             max_output_tokens: 500_000,
+             budget_micros: 2_000_000
+           }
+
+    {:ok, client} = connect(context, token(context, context.session_id, "collaborator"))
+    on_exit(fn -> Client.close(client) end)
+
+    assert {:ok, answer} = Client.call(client, "config.get", %{"session_id" => context.session_id})
+    keys = Map.new(answer["keys"], &{&1["key"], &1})
+
+    for key <- ["max_input_tokens", "max_output_tokens"] do
+      assert keys[key]["source"] == "the session's terms"
+    end
+  end
+
   test "a session's token is refused the pod's own settings, and another session's", context do
     activate!(context)
     other = Troupe.Session.generate_id()
@@ -259,7 +289,7 @@ defmodule Troupe.Worker.ConfigExplainTest do
              Client.call(client, "config.get", %{"session_id" => asleep})
   end
 
-  defp activate!(context) do
+  defp activate!(context, terms \\ %{"max_turns" => 7, "approvals" => "deny"}) do
     Application.put_env(:troupe_worker, :session_defaults, activation(context))
 
     push = %{
@@ -268,7 +298,7 @@ defmodule Troupe.Worker.ConfigExplainTest do
       "epoch" => 1,
       "profile" => "fixing",
       "channel" => "stable",
-      "terms" => %{"max_turns" => 7, "approvals" => "deny"},
+      "terms" => terms,
       "managed" => %{"permission_rules_only" => true, "mcp_servers_only" => false},
       "permission_rules" => @rules
     }

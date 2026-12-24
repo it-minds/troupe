@@ -81,6 +81,7 @@ defmodule Troupe.Agent.Server do
   alias Troupe.Protocol.Words
   alias Troupe.Session.{Approvals, Blobs, Log, MCPCalls, Memory, Organisation, Proposals, Questions, Sensitive, Shell}
   alias Troupe.Session.MCP, as: SessionMCP
+  alias Troupe.Session.Summary
   alias Troupe.Sessions.Index
   alias Troupe.Tool.{Ctx, Result}
   alias Troupe.Tools.{Delegate, Finish, Output, OutsideText, Patch, ReadFile, ReadOutput, Show}
@@ -3047,7 +3048,7 @@ defmodule Troupe.Agent.Server do
   # a contract rather than a question it stops here, as it always did.
   defp to_idle_or_done(%State{config: %{budget_asks: false}} = state) do
     case Budget.check(state.budget) do
-      {:exhausted, limit} -> enter_done(state, :budget_exhausted, %{"limit" => Atom.to_string(limit)})
+      {:exhausted, limit} -> enter_done(state, :budget_exhausted, limit_data(state, limit))
       :ok -> rest(state)
     end
   end
@@ -3503,16 +3504,38 @@ defmodule Troupe.Agent.Server do
 
   # -- the gate ---------------------------------------------------------------
 
-  # What stands between an agent and its next model call: the failure guard, then the
-  # budget. One question at a time — both wait in `:waiting` under `budget_ask_pending` —
-  # and one still owed is asked again, under its own id, before anything else is.
+  # What stands between an agent and its next model call: the failure guard, the money the
+  # session's terms allow, then the budget. One question at a time: both wait in `:waiting`
+  # under `budget_ask_pending`, and one still owed is asked again, under its own id,
+  # before anything else is.
   defp gate(%State{failure_ask: {tool, failures}} = state), do: failure_halt(state, tool, failures)
 
   defp gate(state) do
     case stuck_tool(state) do
-      nil -> budget_gate(state)
+      nil -> with :ok <- money_gate(state), do: budget_gate(state)
       {tool, failures} -> failure_halt(state, tool, failures)
     end
+  end
+
+  # What the session's terms let it spend, a contract like any limit in them, and ahead of
+  # `full_send`. The sum is the whole session's, its subagents' and summariser's calls
+  # included, folded from the log, so a session that slept or restarted has not been given
+  # its money again. A call is priced once it has answered, so the call in flight may pass
+  # the amount.
+  defp money_gate(%State{config: %{terms: %{budget_micros: cap}}} = state) when is_integer(cap) do
+    if Summary.cost_micros(state.session_id) >= cap,
+      do: {:stop, state, :budget_micros},
+      else: :ok
+  end
+
+  defp money_gate(_state), do: :ok
+
+  # The limit that ended an agent and its size, as the log says it.
+  defp limit_data(state, :budget_micros),
+    do: %{"limit" => "budget_micros", "amount" => state.config.terms.budget_micros}
+
+  defp limit_data(state, limit) do
+    %{"limit" => Atom.to_string(limit), "amount" => Map.fetch!(state.budget, Budget.field(limit))}
   end
 
   defp failure_halt(%State{parent: parent} = state, tool, failures) when is_pid(parent),
@@ -3551,7 +3574,7 @@ defmodule Troupe.Agent.Server do
   end
 
   defp gate_halt({:stop, state, limit}) do
-    enter_done(state, :budget_exhausted, %{"limit" => Atom.to_string(limit)})
+    enter_done(state, :budget_exhausted, limit_data(state, limit))
   end
 
   defp gate_halt({:failing, state, tool, failures}) do
@@ -3785,13 +3808,13 @@ defmodule Troupe.Agent.Server do
       |> Map.merge(%{budget_ask_pending: nil, budget_ask_limit: nil})
 
     if decision == :deny do
-      limit =
+      data =
         case Budget.check(state.budget) do
-          {:exhausted, limit} -> Atom.to_string(limit)
-          :ok -> "budget"
+          {:exhausted, limit} -> limit_data(state, limit)
+          :ok -> %{"limit" => "budget"}
         end
 
-      enter_done(state, :budget_exhausted, %{"limit" => limit})
+      enter_done(state, :budget_exhausted, data)
     else
       start_turn(state)
     end

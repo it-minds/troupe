@@ -417,7 +417,8 @@ defmodule Troupe.Protocol.Schema do
         "compacted_at" => optional(:string),
         "facts" => required(:object)
       },
-      "budget_exhausted" => %{"limit" => required(:string)},
+      # `amount` is the size of the limit that ended the agent, in the limit's own unit.
+      "budget_exhausted" => %{"limit" => required(:string), "amount" => optional(:integer)},
       # The budget is spent and the agent asks before the next model call (Decision 660).
       # The question itself is a `question_asked` under the same `call_id`.
       "budget_ask_started" => %{
@@ -505,6 +506,7 @@ defmodule Troupe.Protocol.Schema do
         "summary" => optional(:string),
         "report" => optional(:object),
         "limit" => optional(:string),
+        "amount" => optional(:integer),
         "turn" => optional(:object),
         "by" => optional({:array, :string})
       },

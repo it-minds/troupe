@@ -328,7 +328,14 @@ export interface CreateSessionParams {
   lifespan?: "throwaway" | "normal" | "persistent";
   /** Sensitive from its start, one-way. Send it only to a plane whose `initialize` says `sensitive`. */
   sensitive?: true;
-  terms?: { budget_micros?: number; max_turns?: number; wall_clock_seconds?: number; approvals?: "wait" | "deny" };
+  terms?: {
+    budget_micros?: number;
+    max_turns?: number;
+    max_input_tokens?: number;
+    max_output_tokens?: number;
+    wall_clock_seconds?: number;
+    approvals?: "wait" | "deny";
+  };
   origin?: { kind?: string; [k: string]: unknown };
   /** The GitHub repositories it starts on, the first cloned at the workspace's root (troupe #1207). */
   repositories?: RepositoryName[];
