@@ -53,6 +53,40 @@ defmodule Troupe.Plane.GitopsTriggersTest do
     }
   end
 
+  describe "a committed rerun" do
+    test "finds the files kept under its name, and no other trigger does", context do
+      ada = person("ada@example.test", ["engineering"])
+
+      for name <- ["nightly-digest", "other-name"] do
+        Repo.insert_all(Troupe.Plane.Proposals.Made, [
+          %{
+            trigger_id: nil,
+            team_id: context.team.id,
+            user_id: ada.id,
+            session_id: "s-#{name}",
+            proposal: "proposal-1",
+            artifact_id: "art-#{name}",
+            name: name,
+            head_session_id: "s-#{name}",
+            head_seq: 3,
+            head_published_at: DateTime.utc_now(),
+            inserted_at: DateTime.utc_now()
+          }
+        ])
+      end
+
+      flux(manifest("engineering.nightly-digest"))
+      assert %{"engineering.nightly-digest" => %{state: :created}} = pass()
+
+      trigger = Triggers.get(context.team, "nightly-digest")
+      assert Troupe.Plane.Triggers.Chain.head(trigger) == {"s-nightly-digest", 3}
+
+      flux(manifest("engineering.more"))
+      pass()
+      assert Troupe.Plane.Triggers.Chain.head(Triggers.get(context.team, "more")) == nil
+    end
+  end
+
   defp profile(name) do
     %{
       "apiVersion" => "troupe.dev/v1alpha1",

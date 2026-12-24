@@ -11,6 +11,7 @@ defmodule Troupe.Plane.SessionLifespanTest do
   use Troupe.Plane.DataCase, async: false
 
   alias Troupe.Plane.{Audit, Bundles, FakePod, Fleet, Harness, Memory, Sessions}
+  alias Troupe.Plane.Sessions.Lifespan
   alias Troupe.Plane.Control.{Connections, Listener}
   alias Troupe.Protocol.SessionId
 
@@ -214,6 +215,102 @@ defmodule Troupe.Plane.SessionLifespanTest do
              Memory.Proposals.propose(ada, "team", team, "Use the staging cluster",
                session: session.id
              )
+  end
+
+  describe "a rerun's head" do
+    test "outlives the sweep until the next run publishes or the trigger goes", %{
+      team: team,
+      ada: ada
+    } do
+      {:ok, robot, _secret} = principal!(team, %{name: "nightly", profiles: ["dev"]})
+
+      {:ok, trigger} =
+        Troupe.Plane.Triggers.put(
+          team,
+          %{
+            "name" => "weekly",
+            "principal" => robot.subject,
+            "profile" => "dev",
+            "source" => %{"kind" => "manual"}
+          },
+          ada.subject
+        )
+
+      [head, later] =
+        for _ <- 1..2 do
+          {:ok, %{"session_id" => id}} = create(ada, %{"lifespan" => "throwaway"})
+
+          Repo.update_all(from(s in Troupe.Plane.Sessions.Session, where: s.id == ^id),
+            set: [state: "dormant", last_active_at: ~U[2026-01-01 00:00:00.000000Z]]
+          )
+
+          id
+        end
+
+      Repo.insert_all(Troupe.Plane.Proposals.Made, [
+        %{
+          trigger_id: trigger.id,
+          team_id: team.id,
+          user_id: ada.id,
+          session_id: "s-source",
+          proposal: "proposal-1",
+          artifact_id: "art-weekly",
+          head_session_id: head,
+          head_seq: 1,
+          head_published_at: DateTime.utc_now(),
+          inserted_at: DateTime.utc_now()
+        }
+      ])
+
+      assert %{erased: 1} = Lifespan.sweep()
+      assert Sessions.get(head).state == "dormant"
+      refute Sessions.get(later).state == "dormant"
+
+      Repo.update_all(Troupe.Plane.Proposals.Made, set: [head_session_id: "s-next"])
+      assert %{erased: 1} = Lifespan.sweep()
+      refute Sessions.get(head).state == "dormant"
+    end
+
+    test "is let go when the trigger is removed", %{team: team, ada: ada} do
+      {:ok, %{"session_id" => id}} = create(ada, %{"lifespan" => "throwaway"})
+
+      Repo.update_all(from(s in Troupe.Plane.Sessions.Session, where: s.id == ^id),
+        set: [state: "dormant", last_active_at: ~U[2026-01-01 00:00:00.000000Z]]
+      )
+
+      {:ok, robot, _secret} = principal!(team, %{name: "nightly", profiles: ["dev"]})
+
+      {:ok, trigger} =
+        Troupe.Plane.Triggers.put(
+          team,
+          %{
+            "name" => "weekly",
+            "principal" => robot.subject,
+            "profile" => "dev",
+            "source" => %{"kind" => "manual"}
+          },
+          ada.subject
+        )
+
+      Repo.insert_all(Troupe.Plane.Proposals.Made, [
+        %{
+          trigger_id: trigger.id,
+          team_id: team.id,
+          user_id: ada.id,
+          session_id: "s-source",
+          proposal: "proposal-1",
+          artifact_id: "art-weekly",
+          head_session_id: id,
+          head_seq: 1,
+          head_published_at: DateTime.utc_now(),
+          inserted_at: DateTime.utc_now()
+        }
+      ])
+
+      assert %{erased: 0} = Lifespan.sweep()
+      :ok = Troupe.Plane.Triggers.delete(trigger)
+      assert %{erased: 1} = Lifespan.sweep()
+    end
   end
 
   defp create(user, extra \\ %{}) do

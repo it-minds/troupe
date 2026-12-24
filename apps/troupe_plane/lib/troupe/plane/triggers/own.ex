@@ -773,10 +773,17 @@ defmodule Troupe.Plane.Triggers.Own do
       "lifespan" => trigger.lifespan,
       # The session whose yes made it and the artifact it reruns, where a yes made it.
       "session_id" => made && made.session_id,
-      "artifact_id" => made && made.artifact_id
+      "artifact_id" => made && made.artifact_id,
+      # The session and archive the next run starts on a copy of the files of, or null.
+      "starts_from" => starts_from(made)
     }
     |> Map.merge(if(made, do: %{}, else: put_fields(trigger)))
   end
+
+  defp starts_from(%Made{head_session_id: session, head_seq: seq}) when is_binary(session),
+    do: %{"session_id" => session, "seq" => seq}
+
+  defp starts_from(_made), do: nil
 
   defp put_fields(%Trigger{} = trigger) do
     %{
@@ -818,6 +825,7 @@ defmodule Troupe.Plane.Triggers.Own do
         |> Map.take(
           ~w(fired_at state session_id reason outcome ended_at artifact_id artifact_version session_erased)
         )
+        |> Map.merge(%{"kind" => run.kind})
     end
   end
 end

@@ -12,13 +12,25 @@ defmodule Troupe.Plane.Triggers.Template do
 
   @placeholder ~r/\{\{\s*([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)\s*\}\}/
 
-  @doc "Render a template against a map of string-keyed values."
-  @spec render(String.t() | nil, map()) :: String.t()
-  def render(nil, _values), do: ""
+  @doc """
+  Render a template against a map of string-keyed values.
 
-  def render(template, values) when is_binary(template) and is_map(values) do
-    Regex.replace(@placeholder, template, fn _whole, path ->
-      path |> String.split(".") |> lookup(values) |> text()
+  `unknown: :keep` leaves a placeholder whose first part is no key of `values` as it is
+  written, for text that holds braces of its own: a rerun's prompt quotes commands.
+  """
+  @spec render(String.t() | nil, map(), keyword()) :: String.t()
+  def render(template, values, opts \\ [])
+  def render(nil, _values, _opts), do: ""
+
+  def render(template, values, opts) when is_binary(template) and is_map(values) do
+    keep? = opts[:unknown] == :keep
+
+    Regex.replace(@placeholder, template, fn whole, path ->
+      [first | _] = parts = String.split(path, ".")
+
+      if keep? and not Map.has_key?(values, first),
+        do: whole,
+        else: parts |> lookup(values) |> text()
     end)
   end
 

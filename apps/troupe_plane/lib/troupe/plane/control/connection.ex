@@ -74,6 +74,7 @@ defmodule Troupe.Plane.Control.Connection do
   alias Troupe.Plane.Fleet.Bundle
   alias Troupe.Plane.Identity.User
   alias Troupe.Plane.Sessions.Session
+  alias Troupe.Plane.Triggers.Chain
   alias Troupe.Protocol.{Error, JSONRPC}
 
   require Logger
@@ -548,6 +549,11 @@ defmodule Troupe.Plane.Control.Connection do
 
     if match?({:ok, _}, dormant) and Map.has_key?(params, "status"),
       do: Sessions.put_status(session_id, params)
+
+    # A run that published is where the next run of its trigger starts, once its files are
+    # stored.
+    if match?({:ok, _}, dormant),
+      do: Chain.asleep(session_id, params["workspace_seq"], params["epoch"])
 
     # Both reservations go back: the slot, above, and the slice of the team's budget. A
     # dormant session spends nothing, and a fleet of triggers whose slices were held

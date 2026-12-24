@@ -473,24 +473,6 @@ defmodule Troupe.Worker.Plane.Commands do
     end
   end
 
-  # A rerun starts on the session's files, so a yes to one names the archive that holds
-  # them as they were when the card was made, stored now where there is none.
-  defp with_files(answer, %{"id" => id, "draft" => %{"starts_from" => _}}) do
-    session_id = answer["session_id"]
-
-    with {:ok, seq} <- Proposals.made_at(session_id, id),
-         manager when is_pid(manager) <- Sessions.whereis(session_id),
-         {:ok, stored} <- Manager.keep(manager, seq) do
-      {:ok, Map.put(answer, "workspace_seq", stored)}
-    else
-      _not_stored ->
-        {:error,
-         Error.new(:unavailable, %{reason: "the session's files could not be stored; try again"})}
-    end
-  end
-
-  defp with_files(answer, _proposal), do: {:ok, answer}
-
   # What the plane made on the owner's yes to a proposal of a session here: its line in the
   # log, `proposal_answered`, once, under the owner's name. Best effort, as a share's news
   # is: a session not up here keeps the proposal open, and the plane answered the owner.
@@ -685,6 +667,24 @@ defmodule Troupe.Worker.Plane.Commands do
 
   defp put_present(map, _key, nil), do: map
   defp put_present(map, key, value), do: Map.put(map, key, value)
+
+  # A rerun starts on the session's files, so a yes to one names the archive that holds
+  # them as they were when the card was made, stored now where there is none.
+  defp with_files(answer, %{"id" => id, "draft" => %{"starts_from" => _}}) do
+    session_id = answer["session_id"]
+
+    with {:ok, seq} <- Proposals.made_at(session_id, id),
+         manager when is_pid(manager) <- Sessions.whereis(session_id),
+         {:ok, stored} <- Manager.keep(manager, seq) do
+      {:ok, Map.put(answer, "workspace_seq", stored)}
+    else
+      _not_stored ->
+        {:error,
+         Error.new(:unavailable, %{reason: "the session's files could not be stored; try again"})}
+    end
+  end
+
+  defp with_files(answer, _proposal), do: {:ok, answer}
 
   # -- forking -----------------------------------------------------------------
 
