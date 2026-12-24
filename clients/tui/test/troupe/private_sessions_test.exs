@@ -55,7 +55,10 @@ defmodule Troupe.PrivateSessionsTest do
   # this computer's copy is left as it was.
   test "a diverged claim offers to restore the plane's copy, and c again asks for it" do
     {remote, _url, sid, ws} = private_session!()
-    before = length(Client.events(sid))
+    # The daemon's own log, not `Client.events/1`: that is the screen's journal, which fills
+    # over the session's socket after the create has answered.
+    before = Troupe.replay_from(sid, 0)
+    assert before != []
 
     # Another device sealed past what this copy holds: the row names an event not here.
     FakeRemote.hold(remote, sid, %{
@@ -82,7 +85,7 @@ defmodule Troupe.PrivateSessionsTest do
     eventually(fn -> screen_text(pid, session) =~ "could not restore #{sid}" end)
     refute Map.has_key?(user_state(pid).sessions, :restore)
     assert FakeRemote.registered(remote)[sid]["device"] == "ada-laptop"
-    assert length(Client.events(sid)) == before
+    assert Troupe.replay_from(sid, 0) == before
   end
 
   test "the picker says one waiting to be erased, and c has nothing to claim" do
