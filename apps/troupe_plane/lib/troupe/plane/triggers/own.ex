@@ -823,7 +823,7 @@ defmodule Troupe.Plane.Triggers.Own do
         run
         |> Triggers.run_json(session)
         |> Map.take(
-          ~w(fired_at state session_id reason outcome ended_at artifact_id artifact_version session_erased)
+          ~w(fired_at state session_id reason outcome ended_at artifact_id artifact_version session_erased started_from)
         )
         |> Map.merge(%{"kind" => run.kind})
     end
