@@ -678,9 +678,6 @@ defmodule Troupe.FakeRemote do
     {:reply, :ok, %{state | stalled: MapSet.new(), held: []}}
   end
 
-  def handle_call({:held, pid}, _from, state),
-    do: {:reply, :ok, %{state | held: [pid | state.held]}}
-
   def handle_call({:state, session_id, session_state}, _from, state),
     do: {:reply, :ok, put_in(state.sessions[session_id][:state], session_state)}
 
@@ -732,7 +729,7 @@ defmodule Troupe.FakeRemote do
             else: failures
 
         reply = if data, do: {:error, code, message, data}, else: {:error, code, message}
-        {:reply, stalled(state, method, reply), %{state | failures: failures}}
+        stalled(%{state | failures: failures}, method, reply, pid)
 
       {nil, _failures} ->
         {reply, state} =
@@ -747,7 +744,7 @@ defmodule Troupe.FakeRemote do
               dispatch(state, kind, method, params, pid)
           end
 
-        {:reply, stalled(state, method, reply), state}
+        stalled(state, method, reply, pid)
     end
   end
 
@@ -799,9 +796,9 @@ defmodule Troupe.FakeRemote do
     end
   end
 
-  def handle_call({:http, method, path, headers, body}, _from, state) do
+  def handle_call({:http, method, path, headers, body}, {pid, _tag}, state) do
     {:reply, answer, state} = http(state, method, path, headers, body)
-    {:reply, stalled(state, rpc_method(path, body), answer), state}
+    stalled(state, rpc_method(path, body), answer, pid)
   end
 
   # The method a `POST /rpc` calls, for `stall/2`; nil for anything else.
@@ -3269,14 +3266,18 @@ defmodule Troupe.FakeRemote do
     end
   end
 
-  # An answer `stall/2` holds, wrapped for the connection handler to wait on.
-  defp stalled(state, method, answer) do
-    if MapSet.member?(state.stalled, method), do: {:stall, answer}, else: answer
+  # The reply to a connection handler: the answer, or one `stall/2` holds, wrapped for the
+  # handler to wait on. The handler is in `held` before the call can be seen in `calls/1`:
+  # one that registered itself afterwards could miss the `release/1` of a test that had
+  # seen the call, and wait for good.
+  defp stalled(state, method, answer, pid) do
+    if MapSet.member?(state.stalled, method),
+      do: {:reply, {:stall, answer}, %{state | held: [pid | state.held]}},
+      else: {:reply, answer, state}
   end
 
   # An answer `stall/2` holds: waited for until `release/1`, or until the remote is gone.
   defp held({:stall, answer}, owner) do
-    :ok = GenServer.call(owner, {:held, self()})
     ref = Process.monitor(owner)
 
     receive do
