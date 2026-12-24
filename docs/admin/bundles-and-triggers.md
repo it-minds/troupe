@@ -364,10 +364,12 @@ session exists and re-sent on every activation:
 
 | Term | Range | Default | Effect |
 |---|---|---|---|
-| `budget_micros` | ≥ 1 | [budgets.md](budgets.md#the-default-session-term) | [reserved at each activation](budgets.md#reservation-then-spend) |
-| `max_turns` | 1–500 | the agent's own | ends the session `done` with `budget_exhausted`; with this or `wall_clock_seconds` set, every limit of the session stops it rather than asking ([at the cap](budgets.md#at-the-cap)) |
+| `budget_micros` | ≥ 1 | [budgets.md](budgets.md#the-default-session-term) | [reserved at each activation](budgets.md#reservation-then-spend); where set, the session [starts no model call once it has spent it](budgets.md#the-default-session-term), so it can pass it by the calls in flight |
+| `max_turns` | 1–500 | the agent's own | ends the session `done` with `budget_exhausted`; with this, a token limit or `wall_clock_seconds` set, every limit of the session stops it rather than asking ([at the cap](budgets.md#at-the-cap)) |
+| `max_input_tokens` | 10 000–100 000 000 | 2 000 000 | same, on the input tokens billed |
+| `max_output_tokens` | 1 000–10 000 000 | the agent's own | same, on the output tokens |
 | `wall_clock_seconds` | 60–86 400 | the agent's own | same, counted in working time: a turn's time, not the time the session is awake |
-| `approvals` | `wait` or `deny` — there is **no** `auto` | `wait` | `wait` leaves the approval for a person; `deny` answers no. A trigger that needs no approvals runs a profile whose bundle sets those tools to `auto`. With neither limit above set, a spent budget [asks the person attached](budgets.md#at-the-cap) |
+| `approvals` | `wait` or `deny` — there is **no** `auto` | `wait` | `wait` leaves the approval for a person; `deny` answers no. A trigger that needs no approvals runs a profile whose bundle sets those tools to `auto`. With none of the four limits above set, a spent limit [asks the person attached](budgets.md#at-the-cap) |
 | `allow` | at most 16 per-tool rules, written as in a configuration file (`publish_artifact`, `shell(curl)`, `mcp(crm.list_deals)`) | none | what a run may do unasked under `approvals: deny`, read as the trigger's own layer beside the profile's rules: a profile's `ask` or `deny` of the same tool still holds, so a run that needs it stops there. The `Trigger` resource spells it `allow` too |
 
 A session whose origin is a trigger or A2A and that nobody has marked reviewed is in the

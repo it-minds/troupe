@@ -47,7 +47,8 @@ defmodule Troupe.Plane.TriggerRunRecordTest do
 
     team = team_with_grant("engineering", "dev", name: "engineering", budget_micros: 0)
     {:ok, principal, _secret} = principal!(team, %{name: "nightly", profiles: ["dev"]})
-    pod = FakePod.enrol(Listener.port(), "dev-token", "troupe-w-dev-0")
+    # Room for every run a test fires at once.
+    pod = FakePod.enrol(Listener.port(), "dev-token", "troupe-w-dev-0", capacity: 16)
 
     %{team: team, principal: principal, pod: pod}
   end
@@ -124,6 +125,50 @@ defmodule Troupe.Plane.TriggerRunRecordTest do
       {cut, session} = fire!(trigger, "cron:cut")
       status(context.pod, session, %{"status" => "interrupted"})
       assert %Run{outcome: "interrupted"} = settled(cut)
+    end
+
+    test "a run a limit ended says which one and its size", context do
+      trigger = trigger!(context, "nightly", %{"concurrency" => 10})
+
+      rows = [
+        {%{"limit" => "max_turns", "amount" => 40}, "it made the 40 model calls it may"},
+        {%{"limit" => "max_input_tokens", "amount" => 2_000_000}, "it reached its 2,000,000 input tokens"},
+        {%{"limit" => "max_output_tokens", "amount" => 400_000}, "it reached its 400,000 output tokens"},
+        {%{"limit" => "wall_clock", "amount" => 1_800_000}, "it worked the 30 min it may"},
+        {%{"limit" => "budget_micros", "amount" => 1_000_000}, "it spent its budget of $1.00"},
+        {%{"limit" => "budget_micros", "amount" => 500}, "it spent its budget of under a cent"},
+        {nil, "it reached one of its session's limits"}
+      ]
+
+      for {{done_limit, sentence}, i} <- Enum.with_index(rows) do
+        {run, session} = fire!(trigger, "cron:limit-#{i}")
+
+        status(context.pod, session, %{
+          "status" => "done",
+          "done_reason" => "budget_exhausted",
+          "done_limit" => done_limit
+        })
+
+        assert %Run{outcome: "done", reason: ^sentence} = settled(run)
+      end
+    end
+
+    test "a loop a limit stopped says which one", context do
+      trigger = trigger!(context, "nightly")
+      {run, session} = fire!(trigger, "cron:loop")
+
+      report(context.pod, "session.lifecycle", %{
+        "session_id" => session.id,
+        "epoch" => session.epoch,
+        "event" => "loop_stopped",
+        "key" => "seq:9",
+        "state" => "idle",
+        "reason" => "budget",
+        "done_limit" => %{"limit" => "max_turns", "amount" => 40}
+      })
+
+      assert %Run{outcome: "done", reason: "its loop stopped: it made the 40 model calls it may"} =
+               settled(run)
     end
 
     test "keeps the finish its root reported, and the artifact and version it published",

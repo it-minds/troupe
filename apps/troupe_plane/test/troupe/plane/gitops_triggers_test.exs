@@ -106,7 +106,13 @@ defmodule Troupe.Plane.GitopsTriggersTest do
       flux(
         manifest("engineering.nightly-digest", %{
           "agent" => "reviewer",
-          "terms" => %{"maxTurns" => 30, "approvals" => "deny", "budgetMicros" => 2_000_000},
+          "terms" => %{
+            "maxTurns" => 30,
+            "approvals" => "deny",
+            "budgetMicros" => 2_000_000,
+            "maxInputTokens" => 5_000_000,
+            "maxOutputTokens" => 500_000
+          },
           "visibility" => "private",
           "notify" => ["lead@example.test"],
           "concurrency" => 2
@@ -126,7 +132,9 @@ defmodule Troupe.Plane.GitopsTriggersTest do
       assert trigger.terms == %{
                "max_turns" => 30,
                "approvals" => "deny",
-               "budget_micros" => 2_000_000
+               "budget_micros" => 2_000_000,
+               "max_input_tokens" => 5_000_000,
+               "max_output_tokens" => 500_000
              }
 
       assert trigger.visibility == "private"
@@ -343,7 +351,7 @@ defmodule Troupe.Plane.GitopsTriggersTest do
             "spec.source cron is not readable",
             "spec.visibility is invalid",
             "spec.concurrency must be greater than 0",
-            "spec.terms takes budgetMicros, maxTurns, wallClockSeconds, approvals, allow, not max_turns",
+            "spec.terms takes budgetMicros, maxTurns, wallClockSeconds, maxInputTokens, maxOutputTokens, approvals, allow, not max_turns",
             "spec.notifyUrl is an absolute http or https URL",
             "spec.prompt is not a field of a Trigger"
           ] do
@@ -590,7 +598,7 @@ defmodule Troupe.Plane.GitopsTriggersTest do
           "agent" => "reviewer",
           "source" => %{"kind" => "webhook", "provider" => "generic"},
           "prompt_template" => "Summarise what changed yesterday.\nKeep it short.",
-          "terms" => %{"max_turns" => 30, "approvals" => "deny"},
+          "terms" => %{"max_turns" => 30, "max_input_tokens" => 5_000_000, "approvals" => "deny"},
           "notify_url" => "https://hooks.example.test/troupe"
         })
 
@@ -624,7 +632,7 @@ defmodule Troupe.Plane.GitopsTriggersTest do
                  "enabled" => true,
                  "source" => %{"kind" => "webhook", "provider" => "generic"},
                  "promptTemplate" => "Summarise what changed yesterday.\nKeep it short.",
-                 "terms" => %{"maxTurns" => 30, "approvals" => "deny"},
+                 "terms" => %{"maxTurns" => 30, "maxInputTokens" => 5_000_000, "approvals" => "deny"},
                  "visibility" => "team",
                  "review" => "required",
                  "notifyUrl" => "https://hooks.example.test/troupe",
@@ -746,12 +754,12 @@ defmodule Troupe.Plane.GitopsTriggersTest do
       spec = schema["properties"]["spec"]
       assert Enum.sort(Map.keys(spec["properties"])) == Enum.sort(GitopsTriggers.spec_keys())
 
-      # Spelt as fields are here, and the same five `session.create` checks.
+      # Spelt as fields are here, and the same seven `session.create` checks.
       assert Enum.sort(Map.keys(spec["properties"]["terms"]["properties"])) ==
-               ~w(allow approvals budgetMicros maxTurns wallClockSeconds)
+               ~w(allow approvals budgetMicros maxInputTokens maxOutputTokens maxTurns wallClockSeconds)
 
       assert Enum.sort(Triggers.term_keys()) ==
-               ~w(allow approvals budget_micros max_turns wall_clock_seconds)
+               ~w(allow approvals budget_micros max_input_tokens max_output_tokens max_turns wall_clock_seconds)
 
       # Nothing a person writes is dropped before the plane can say it is wrong.
       assert spec["x-kubernetes-preserve-unknown-fields"]

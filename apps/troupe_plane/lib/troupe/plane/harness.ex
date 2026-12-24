@@ -126,7 +126,7 @@ defmodule Troupe.Plane.Harness do
   # An origin is a label, not a payload.
   @max_origin_bytes 4_096
 
-  @term_keys ~w(budget_micros max_turns wall_clock_seconds approvals allow)
+  @term_keys ~w(budget_micros max_turns max_input_tokens max_output_tokens wall_clock_seconds approvals allow)
 
   # A person's part of chat channels, which the administrator's `chat_channels` withholds.
   @chat_methods ~w(me.notifications.handle.set me.notifications.test me.notifications.channel.put
@@ -2878,6 +2878,8 @@ defmodule Troupe.Plane.Harness do
     with :ok <- only_keys(terms, @term_keys, "terms"),
          :ok <- in_range(terms, "budget_micros", 1, nil),
          :ok <- in_range(terms, "max_turns", 1, 500),
+         :ok <- in_range(terms, "max_input_tokens", 10_000, 100_000_000),
+         :ok <- in_range(terms, "max_output_tokens", 1_000, 10_000_000),
          :ok <- in_range(terms, "wall_clock_seconds", 60, 86_400),
          :ok <- one_of(terms, "approvals", ~w(wait deny)),
          nil <- Triggers.allow_problem(terms["allow"]) do
@@ -2892,7 +2894,7 @@ defmodule Troupe.Plane.Harness do
 
   # The bottom rung of the ladder: a session's slice is trimmed to the least any ceiling
   # above it has left, rather than refused — a nightly trigger near the end of a budget
-  # period should run on the remainder, and the ledger stops it when that is spent.
+  # period should run on the remainder, and the pod stops it when that is spent.
   #
   # Every ceiling, not only the team's. A slice trimmed to what the team has left and
   # then refused by the person's cap a line later would be a refusal the caller could

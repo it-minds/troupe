@@ -387,7 +387,7 @@ defmodule Troupe.Config.Schema do
           "budget_asks",
           :boolean,
           "A spent budget asks the person attached, rather than stopping. A pod session asks too, " <>
-            "unless its terms set a turn or time limit: then that limit is a contract and it stops.",
+            "unless its terms set a turn, token or time limit: then that limit is a contract and it stops.",
           default: true,
           field: :budget_asks
         )

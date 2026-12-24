@@ -239,6 +239,19 @@ defmodule Troupe.Agent.BudgetQuestionTest do
     assert events_of_type(free, :budget_ask_started) == []
   end
 
+  test "a money limit in the terms stops under full_send, and an unpriced call never reaches it", context do
+    {sid, fake} = run(context, tools(6), terms: %{budget_micros: 1}, full_send: true)
+
+    assert %{"reason" => "budget_exhausted", "limit" => "budget_micros", "amount" => 1} = await_done(sid)
+    assert Fake.call_count(fake) == 1
+    assert events_of_type(sid, :question_asked) == []
+    assert [%{data: %{"limit" => "budget_micros", "amount" => 1}}] = events_of_type(sid, :budget_exhausted)
+
+    {free, fake} = run(context, tools(3) ++ [finish("ok")], [terms: %{budget_micros: 1}], cost_micros: nil)
+    assert await_done(free)["reason"] == "finished"
+    assert Fake.call_count(fake) == 4
+  end
+
   test "the grant is folded, so a restarted agent keeps the slice it was given", context do
     {sid, _fake} = run(context, tools(6), max_turns: 2)
 

@@ -123,6 +123,8 @@ defmodule Troupe.Worker.Session.Manager do
     lifecycle: %{
       state: "idle",
       done_reason: nil,
+      # The limit that ended the root and its size, `agent_done`'s `limit` and `amount`.
+      done_limit: nil,
       failed_reason: nil,
       interrupted: false,
       approvals: %{},
@@ -910,6 +912,7 @@ defmodule Troupe.Worker.Session.Manager do
             questions: questions,
             interrupted: interrupted_on_restore?(root),
             failed_reason: failed_on_restore(root),
+            done_limit: limit_on_restore(root),
             agent: switched_on_restore(root, snapshot),
             sensitive: Sensitive.mark_of(state.session_id),
             looping: looping_on_restore?(events)
@@ -954,6 +957,19 @@ defmodule Troupe.Worker.Session.Manager do
       _ -> false
     end
   end
+
+  # The limit the root last ended on, so a session woken after one still names it.
+  defp limit_on_restore(events) do
+    events
+    |> Enum.filter(&(&1.type == "agent_done"))
+    |> List.last()
+    |> case do
+      %Event{data: %{"reason" => "budget_exhausted"} = data} -> done_limit(data)
+      _ -> nil
+    end
+  end
+
+  defp done_limit(data), do: Map.take(data, ["limit", "amount"])
 
   # Why the harness stopped the root's last turn, if it did and no turn has started since:
   # a session that went to sleep on a failed turn wakes saying so.
@@ -1041,6 +1057,10 @@ defmodule Troupe.Worker.Session.Manager do
     |> moment("loop_stopped", data["reason"], "seq:#{event.seq}")
   end
 
+  # Which limit ended the root, for the plane to say on a run's record.
+  defp observe(state, %Event{type: "agent_done", agent: ["root"], data: %{"reason" => "budget_exhausted"} = data}),
+    do: status_changed(put_in(state.lifecycle.done_limit, done_limit(data)))
+
   # The root's finish in parts, where it reported one: what a trigger's run hands back to
   # the session the trigger came from, kept on the run's record (`finish_field/1`).
   defp observe(state, %Event{type: "agent_done", agent: ["root"], data: %{"report" => %{} = report}}),
@@ -1113,7 +1133,7 @@ defmodule Troupe.Worker.Session.Manager do
   # One of the three moments the plane tells the session's person of, said at once: the
   # status after it, why, and the occurrence's key.
   defp moment(%__MODULE__{status: :active} = state, event, reason, key) do
-    state.report.(%{
+    report = %{
       "type" => "session.lifecycle",
       "session_id" => state.session_id,
       "epoch" => state.context && state.context.epoch,
@@ -1121,7 +1141,16 @@ defmodule Troupe.Worker.Session.Manager do
       "key" => key,
       "state" => lifecycle_status(state.lifecycle),
       "reason" => reason
-    })
+    }
+
+    # A loop's end and the session's last status can reach the plane in either order, and
+    # each writes the run's record, so both name the limit.
+    report =
+      if event == "loop_stopped",
+        do: Map.put(report, "done_limit", state.lifecycle.done_limit),
+        else: report
+
+    state.report.(report)
 
     state
   end
@@ -1172,6 +1201,7 @@ defmodule Troupe.Worker.Session.Manager do
     %{
       "status" => lifecycle_status(state.lifecycle),
       "done_reason" => state.lifecycle.done_reason,
+      "done_limit" => if(state.lifecycle.done_reason == "budget_exhausted", do: state.lifecycle.done_limit),
       "failed_reason" => state.lifecycle.failed_reason,
       "pending_approvals" => map_size(state.lifecycle.approvals),
       "pending_questions" => map_size(state.lifecycle.questions),
