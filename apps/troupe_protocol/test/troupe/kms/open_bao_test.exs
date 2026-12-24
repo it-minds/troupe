@@ -234,6 +234,46 @@ defmodule Troupe.KMS.OpenBaoTest do
     end
   end
 
+  describe "an invited area" do
+    test "a person cannot put anything under another's", context do
+      %{session: session} = requires_bao(context)
+      bea = "idp|bea-#{System.unique_integer([:positive])}"
+      cy = "idp|cy-#{System.unique_integer([:positive])}"
+      path = KMS.invited_slot(KMS.invited_prefix(bea, session), 1, "planted")
+      on_exit(fn -> delete_metadata(path) end)
+
+      hers = token_for(Policy.person_for(mount(), cy))
+
+      assert {:error, :forbidden} =
+               OpenBao.put_at(path, :crypto.strong_rand_bytes(32), options(token: hers))
+    end
+
+    test "a slot's credential creates there and nowhere else", context do
+      %{session: session} = requires_bao(context)
+      bea = "idp|bea-#{System.unique_integer([:positive])}"
+      cy = "idp|cy-#{System.unique_integer([:positive])}"
+      path = KMS.invited_slot(KMS.invited_prefix(bea, session), 1, "one")
+      on_exit(fn -> delete_metadata(path) end)
+
+      slot = token_for(Policy.invite_for(mount(), bea, session))
+      key = :crypto.strong_rand_bytes(32)
+
+      assert :ok = OpenBao.put_at(path, key, options(token: slot))
+      assert {:ok, ^key} = OpenBao.fetch_at(path, options())
+
+      assert {:error, :forbidden} = OpenBao.fetch_at(path, options(token: slot))
+      refute :ok == OpenBao.put_at(path, key, options(token: slot))
+
+      for elsewhere <- [
+            KMS.invited_slot(KMS.invited_prefix(bea, "other-" <> session), 1, "one"),
+            KMS.invited_slot(KMS.invited_prefix(cy, session), 1, "one"),
+            KMS.path({:person, bea}, session)
+          ] do
+        assert {:error, :forbidden} = OpenBao.put_at(elsewhere, key, options(token: slot))
+      end
+    end
+  end
+
   describe "signing as a profile's own identity (Decision 747)" do
     setup context do
       if context[:skip] do
@@ -329,6 +369,10 @@ defmodule Troupe.KMS.OpenBaoTest do
     ]
     |> then(fn request -> if body, do: Keyword.put(request, :json, body), else: request end)
     |> Req.request()
+  end
+
+  defp delete_metadata(path) do
+    bao(:delete, "/v1/#{mount()}/metadata/" <> URI.encode(path), nil)
   end
 
   defp public_key(key, version) do

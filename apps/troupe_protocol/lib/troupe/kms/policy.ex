@@ -9,11 +9,13 @@ defmodule Troupe.KMS.Policy do
     OpenBao, not by Troupe. No pod rule mentions `people/` at all.
   * **a person's daemon** may create and read keys under its own name, and no other's.
     The policy is templated on the name the plane vouched for, which is the person's name
-    at the key manager (Decision 755), so there is one policy for everybody and no rule
-    anybody has to write per person.
+    at the key manager, so there is one policy for everybody and no rule anybody has to
+    write per person.
   * **the plane** may destroy key *metadata* — which is what erasure needs — and may not
     read a key at all. That is the Forbidden list's "no plane credential that can read
     session keys", and it is the reason a compromised plane cannot decrypt anything.
+  * **the owner of a private session**, for one invitee and one session, may create in
+    that invitee's area and do nothing else there (`invite/2`), on the plane's word for it.
   * **the operator** touches keys not at all. It writes the roles; it is not in the
     path of a session.
 
@@ -54,7 +56,7 @@ defmodule Troupe.KMS.Policy do
 
   Templated rather than per-person: `identity.entity.aliases.<accessor>.name` is the
   `sub` OpenBao itself put on the entity when it verified the plane's assertion, and the
-  plane writes the person's name at the key manager there (Decision 755), so a daemon
+  plane writes the person's name at the key manager there, so a daemon
   cannot name somebody else's subtree by asking. That name is their subject unless they
   have been moved to another claim since they were first known, and is what keeps a
   moved person's subtree theirs. One policy, attached to one JWT role, and adding a
@@ -69,13 +71,9 @@ defmodule Troupe.KMS.Policy do
   Read and write, no `delete`, exactly as a pod has: a person must not be able to make
   their own session unreadable outside erasure, for the same reason a pod must not.
 
-  And one rule for invitations into a private session (`Troupe.KMS.invited_slot/3`):
-  `create`, and nothing else, under every person's `invited/`, which is how the owner's
-  daemon hands the session's key to the person invited, into that person's own subtree. It
-  can put a key there and cannot read one back or overwrite one, its own included; the
-  invitee reads it under the rule above, which OpenBao prefers for their own subtree,
-  since its first wildcard comes later. Putting something in somebody's slot is giving
-  them something, never reading what is theirs.
+  A person's credential reaches their own subtree and nothing else. A copy of a key for a
+  person invited into a private session (`Troupe.KMS.invited_slot/3`) is put in their
+  `invited/` area with the credential `invite/2` gives, not with this one.
   """
   @spec person(String.t(), String.t()) :: String.t()
   def person(mount \\ "secret", accessor) do
@@ -101,10 +99,85 @@ defmodule Troupe.KMS.Policy do
     path "#{mount}/metadata/troupe/people/#{name}/*" {
       capabilities = ["read", "list"]
     }
+    """
+  end
 
-    path "#{mount}/data/troupe/people/+/invited/*" {
-      capabilities = ["create"]
+  @doc """
+  The policy for putting a private session's key in an invitee's slot: `create` under one
+  invitee's `invited/<session>/`, and nothing else.
+
+  Templated on what the plane vouched for, the invitee's name at the key manager and the
+  session, which the role `invite_role/0` copies from the assertion to the login's
+  metadata. `accessor` is the JWT auth mount's. No `read` and no `update`: whoever puts
+  the copy there cannot read it back or put another over it.
+  """
+  @spec invite(String.t(), String.t()) :: String.t()
+  def invite(mount \\ "secret", accessor) do
+    metadata = "identity.entity.aliases.#{accessor}.metadata"
+    invite_for(mount, "{{#{metadata}.invitee}}", "{{#{metadata}.session}}")
+  end
+
+  @doc """
+  The same policy with an invitee and a session already in it, as OpenBao evaluates
+  `invite/2`; a test issues a token with this one, as `person_for/2` is used.
+  """
+  @spec invite_for(String.t(), String.t(), String.t()) :: String.t()
+  def invite_for(mount, invitee, session) do
+    render([{"#{mount}/data/troupe/people/#{invitee}/invited/#{session}/*", ["create"]}])
+  end
+
+  @doc "The name `invite/2` is installed under, and the JWT role that carries it."
+  @spec invite_policy_name() :: String.t()
+  def invite_policy_name, do: "troupe-invite"
+
+  @doc "The audience of the assertion the plane signs for an invitation, and of its role."
+  @spec invite_audience() :: String.t()
+  def invite_audience, do: "troupe-kms-invite"
+
+  @doc """
+  The JWT auth role the plane's assertion for an invitation is exchanged through, for a
+  token that lasts as long as it takes to put the keys there.
+
+  Its own audience, so neither kind of assertion is good at the other's role. The `sub` is
+  one per invitee and session: the two claims the policy is templated on are kept on the
+  alias and not on the token, so invitations sharing an alias would take each other's scope.
+  """
+  @spec invite_role() :: map()
+  def invite_role do
+    %{
+      "role_type" => "jwt",
+      "user_claim" => "sub",
+      "bound_audiences" => [invite_audience()],
+      "claim_mappings" => %{"invitee" => "invitee", "session" => "session"},
+      "token_policies" => [invite_policy_name()],
+      "token_ttl" => "5m",
+      "token_max_ttl" => "5m",
+      "token_type" => "service"
     }
+  end
+
+  @doc """
+  The lines an OpenBao administrator runs for people's two policies and roles where the
+  setup Job does not: the invite ones first, which can go in at any time, and the person
+  policy last. The mount is `jwt` unless `:people_auth_path` says otherwise; `:kv_mount`.
+  """
+  @spec people_lines(keyword()) :: String.t()
+  def people_lines(opts \\ []) do
+    kv = Keyword.get(opts, :kv_mount, "secret")
+    jwt = Keyword.get(opts, :people_auth_path, "jwt")
+
+    """
+    ACCESSOR=$(bao read -field=accessor sys/auth/#{jwt})
+    bao policy write #{invite_policy_name()} - <<POLICY
+    #{String.trim_trailing(invite(kv, "${ACCESSOR}"))}
+    POLICY
+    bao write auth/#{jwt}/role/#{invite_policy_name()} - <<'ROLE'
+    #{Jason.encode!(invite_role(), pretty: true)}
+    ROLE
+    # last, once the plane is upgraded and people's apps are updated
+    bao policy write #{person_policy_name()} - <<POLICY
+    #{String.trim_trailing(person(kv, "${ACCESSOR}"))}
+    POLICY
     """
   end
 
@@ -585,7 +658,7 @@ defmodule Troupe.KMS.Policy do
         [
           {"sys/policies/acl/troupe-*", ["create", "read", "update"]},
           {"auth/#{auth}/role/troupe-*", ["create", "read", "update"]},
-          {"auth/#{jwt}/role/#{person_policy_name()}", ["create", "read", "update"]},
+          {"auth/#{jwt}/role/troupe-*", ["create", "read", "update"]},
           {"auth/#{jwt}/config", ["create", "read", "update"]}
         ]
 

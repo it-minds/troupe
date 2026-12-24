@@ -433,7 +433,8 @@ defmodule Troupe.Plane.InvitesTest do
       assert {:error, :forbidden} =
                OpenBao.fetch_at(slot, token: plane, address: PersonAuth.address())
 
-      # Nor can the owner who put it there, nor put another over it: giving is all it may.
+      # Nor can the owner who put it there, nor put another over it: their sign-in reaches
+      # nothing in her area.
       ada_token = login(ada, id)
 
       assert {:error, :forbidden} =
@@ -488,6 +489,90 @@ defmodule Troupe.Plane.InvitesTest do
                Harness.call("session.invites", %{"session_id" => id}, as(bea))
 
       assert subject == bea.subject
+    end
+
+    test "where a key goes comes with a credential for that slot alone", context do
+      requires_bao(context)
+      %{ada: ada, bea: bea, id: id, group: group} = private_session(context)
+      cy = person("cy-#{unique()}@example.test", [group])
+
+      assert {:ok, %{"prefix" => prefix, "grant" => grant}} = invite_slot(ada, id, bea)
+      assert grant["audience"] == "troupe-kms-invite"
+      assert grant["key_manager"]["role"] == "troupe-invite"
+      assert grant["key_manager"]["name"] == User.kms_name(bea)
+      assert grant["key_manager"]["path"] == prefix
+
+      {:ok, %{token: token}} = spend(grant)
+      slot = prefix <> "k1-one"
+      opts = [token: token, address: PersonAuth.address()]
+
+      assert :ok = OpenBao.put_at(slot, :crypto.strong_rand_bytes(32), opts)
+      assert {:error, :forbidden} = OpenBao.fetch_at(slot, opts)
+
+      for elsewhere <- [
+            KMS.invited_slot(KMS.invited_prefix(User.kms_name(bea), "other-" <> id), 1, "one"),
+            KMS.invited_slot(KMS.invited_prefix(User.kms_name(cy), id), 1, "one"),
+            KMS.slot_path(User.kms_name(bea), "jira")
+          ] do
+        assert {:error, :forbidden} =
+                 OpenBao.put_at(elsewhere, :crypto.strong_rand_bytes(32), opts)
+      end
+    end
+
+    test "nobody creates under another person's area with their own sign-in", context do
+      requires_bao(context)
+      %{ada: ada, bea: bea, id: id, group: group} = private_session(context)
+      stranger = person("cy-#{unique()}@example.test", [group])
+      slot = KMS.invited_slot(KMS.invited_prefix(User.kms_name(bea), id), 1, unique())
+
+      for token <- [login(ada, id), own_login(stranger)] do
+        assert {:error, :forbidden} =
+                 OpenBao.put_at(slot, :crypto.strong_rand_bytes(32),
+                   token: token,
+                   address: PersonAuth.address()
+                 )
+      end
+    end
+
+    test "an assertion for a slot is not one for a person, nor the other way round", context do
+      requires_bao(context)
+      %{ada: ada, bea: bea, id: id} = private_session(context)
+
+      {:ok, %{"grant" => slot_grant}} = invite_slot(ada, id, bea)
+      {:ok, person_grant} = Harness.call("session.assertion", %{"session_id" => id}, as(ada))
+
+      assert {:error, _} =
+               OpenBao.jwt_login(PersonAuth.address(), @auth_path, @role, slot_grant["assertion"])
+
+      assert {:error, _} =
+               OpenBao.jwt_login(
+                 PersonAuth.address(),
+                 @auth_path,
+                 Policy.invite_policy_name(),
+                 person_grant["assertion"]
+               )
+    end
+
+    test "two slots' credentials do not take each other's scope", context do
+      requires_bao(context)
+      %{ada: ada, bea: bea, id: id, group: group} = private_session(context)
+      cy = person("cy-#{unique()}@example.test", [group])
+
+      {:ok, %{"prefix" => bea_prefix, "grant" => bea_grant}} = invite_slot(ada, id, bea)
+      {:ok, %{token: bea_token}} = spend(bea_grant)
+      {:ok, %{"prefix" => cy_prefix, "grant" => cy_grant}} = invite_slot(ada, id, cy)
+      {:ok, %{token: cy_token}} = spend(cy_grant)
+
+      for {prefix, token, other} <- [
+            {bea_prefix, bea_token, cy_prefix},
+            {cy_prefix, cy_token, bea_prefix}
+          ] do
+        opts = [token: token, address: PersonAuth.address()]
+        assert :ok = OpenBao.put_at(prefix <> "k1-one", :crypto.strong_rand_bytes(32), opts)
+
+        assert {:error, :forbidden} =
+                 OpenBao.put_at(other <> "k1-two", :crypto.strong_rand_bytes(32), opts)
+      end
     end
 
     test "is invited only from the machine that seals it, with every key it has had, in the invitee's slot",
@@ -845,7 +930,7 @@ defmodule Troupe.Plane.InvitesTest do
   end
 
   # What the owner's daemon does to invite: ask where, put each key in the invitee's slot
-  # with its own sign-in, and tell the plane the paths. Every key the session has had, by
+  # with the credential the plane vouched for, and tell the plane the paths. Every key the session has had, by
   # default.
   defp invite_private(owner, id, invitee, role, keys \\ nil) do
     keys = keys || for v <- 1..Sessions.get(id).key_version, do: login_key(owner, id, v)
@@ -864,19 +949,23 @@ defmodule Troupe.Plane.InvitesTest do
     )
   end
 
+  defp invite_slot(owner, id, invitee) do
+    Harness.call(
+      "session.invite_slot",
+      %{"session_id" => id, "subject" => invitee.subject},
+      as(owner)
+    )
+  end
+
   defp put_for(owner, id, invitee, version, key) do
-    {:ok, where} =
-      Harness.call(
-        "session.invite_slot",
-        %{"session_id" => id, "subject" => invitee.subject},
-        as(owner)
-      )
+    {:ok, where} = invite_slot(owner, id, invitee)
+    {:ok, %{token: token}} = spend(where["grant"])
 
     slot =
       where["prefix"] <>
         "k#{version}-" <> Base.url_encode64(:crypto.strong_rand_bytes(12), padding: false)
 
-    :ok = OpenBao.put_at(slot, key, token: login(owner, id), address: PersonAuth.address())
+    :ok = OpenBao.put_at(slot, key, token: token, address: PersonAuth.address())
     slot
   end
 

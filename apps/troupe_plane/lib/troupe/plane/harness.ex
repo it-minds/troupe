@@ -1594,22 +1594,25 @@ defmodule Troupe.Plane.Harness do
   end
 
   # Where the owner's daemon puts its private session's key for a person it is about to
-  # invite: under their own slot at the key manager, which its credential may create in and
-  # may not read. Asked first, so somebody the session may not be shared with is refused
-  # before anything is put anywhere.
+  # invite: under their own slot at the key manager, with the credential this answer's
+  # `grant` is exchanged for, which may create there and may not read. Asked first, so
+  # somebody the session may not be shared with is refused before anything is put anywhere,
+  # and is given no credential for it.
   defp handle("session.invite_slot", params, %{user: user}) do
     with {:ok, session_id} <- required_string(params, "session_id"),
          {:ok, session} <- own_private(session_id, user),
          {:ok, name} <- required_string(params, "subject"),
          invitee = Invites.person(name),
-         :ok <- Invites.eligible(session, invitee) do
+         :ok <- Invites.eligible(session, invitee),
+         {:ok, grant} <- Connections.invite_grant(User.kms_name(invitee), session.id) do
       {:ok,
        %{
          "session_id" => session.id,
          "subject" => invitee.subject,
          "display_name" => invitee.display_name,
          "prefix" => KMS.invited_prefix(User.kms_name(invitee), session.id),
-         "key_version" => session.key_version
+         "key_version" => session.key_version,
+         "grant" => grant
        }}
     end
   end

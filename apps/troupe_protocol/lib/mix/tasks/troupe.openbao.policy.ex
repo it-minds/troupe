@@ -173,10 +173,11 @@ defmodule Mix.Tasks.Troupe.Openbao.Policy do
     - the plane's role, and a role `troupe-worker-<profile>` per profile (used once
       `bao.workerRolePerProfile` is on), each widened to the policies the release names and
       keeping any other policy it carries;
-    - with `bao.people.enabled`, the `jwt` auth method, the `troupe-person` policy and role,
-      and the mount's configuration: the session-token key's public halves it checks a
-      person's assertion with, and the plane's address as the issuer the assertion must
-      name, which OpenBao keeps on the mount and not on the role
+    - with `bao.people.enabled`, the `jwt` auth method, the `troupe-invite` and
+      `troupe-person` policies and roles, and the mount's configuration: the session-token
+      key's public halves it checks a person's assertion with, and the plane's address as
+      the issuer the assertion must name, which OpenBao keeps on the mount and not on the
+      role
       ([roles-and-permissions.md §8](roles-and-permissions.md#8-openbao-policies)).
 
     It never deletes, never reads a session key and never writes under `secret/`. A step
@@ -222,6 +223,16 @@ defmodule Mix.Tasks.Troupe.Openbao.Policy do
     as `#{Policy.person_policy_name()}`. Their policies and roles are in
     [roles-and-permissions.md §8](roles-and-permissions.md#8-openbao-policies), rendered by
     the same module.
+
+    Where the setup Job does not write people's policies and roles (no
+    `bao.setup.tokenSecret`, or a `jwt` mount made by hand), run these. The mount is `jwt`
+    and the KV mount `secret` here. `troupe-invite` can go in at any time; write
+    `troupe-person` last, once the plane is upgraded and people's apps are updated: from
+    then on an older app is refused when it invites somebody.
+
+    ```sh
+    #{String.trim_trailing(Policy.people_lines())}
+    ```
     """
   end
 

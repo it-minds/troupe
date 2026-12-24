@@ -505,9 +505,10 @@ bao:
   setup:
     tokenSecret: ""
     tokenSecretKey: token
-  # With the setup Job, also the `jwt` auth method, the `troupe-person` policy and role
-  # a person's daemon logs in with (private sessions, invitations, a person's own MCP
-  # credentials), trusting assertions from this plane's own address.
+  # With the setup Job, also the `jwt` auth method, and the `troupe-person` and
+  # `troupe-invite` policies and roles a person's daemon logs in with (private sessions,
+  # invitations, a person's own MCP credentials), trusting assertions from this plane's
+  # own address.
   people:
     enabled: false
 

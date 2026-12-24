@@ -22,6 +22,7 @@ defmodule Troupe.Plane.Tokens do
   when there is neither, and nothing here has a default to fall back on.
   """
 
+  alias Troupe.KMS.Policy
   alias Troupe.Plane.Tokens.Credential
   alias Troupe.Protocol.Token
 
@@ -106,6 +107,28 @@ defmodule Troupe.Plane.Tokens do
   @doc "The audience a key-manager assertion carries, which its JWT role binds."
   @spec kms_audience() :: String.t()
   def kms_audience, do: @kms_audience
+
+  @doc """
+  Mint the assertion a private session's owner exchanges to put its key in one invitee's
+  slot: the invitee's name at the key manager and the session, and nothing about the owner.
+
+  Its own audience, so it is good at the invite role alone. The `sub` is opaque and one per
+  invitee and session, lower case because OpenBao folds the case of alias names.
+  """
+  @spec mint_kms_invite_assertion(String.t(), String.t(), keyword()) ::
+          {:ok, String.t(), map()} | {:error, term()}
+  def mint_kms_invite_assertion(invitee, session_id, opts \\ [])
+      when is_binary(invitee) and is_binary(session_id) do
+    pair = :sha256 |> :crypto.hash([invitee, 0, session_id]) |> Base.encode16(case: :lower)
+
+    mint(
+      %{"sub" => "invite-" <> pair, "invitee" => invitee, "session" => session_id},
+      Keyword.merge(
+        [audience: Policy.invite_audience(), lifetime: @assertion_lifetime],
+        opts
+      )
+    )
+  end
 
   @doc """
   The JWKS a worker caches.
