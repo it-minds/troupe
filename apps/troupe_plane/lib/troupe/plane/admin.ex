@@ -6559,6 +6559,8 @@ defmodule Troupe.Plane.Admin do
       has_prompt: is_binary(session.pending_prompt),
       visibility: session.visibility,
       lifespan: session.lifespan,
+      # The session and archive a rerun's run started on the files of; nil for any other.
+      rerun_of: Session.rerun_of(session),
       # When a throwaway one is erased if nothing keeps it; nil for any other.
       erases_at: Sessions.Lifespan.erases_at(session, Sessions.Lifespan.hours()),
       # Since when, and by what, it is sensitive, as a session's own row says it; nil while

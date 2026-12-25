@@ -41,6 +41,8 @@ export interface AdminSessionRow {
   failed_reason?: string | null;
   /** The plane holds the prompt the session waited with, which a move sends (troupe #1295). Absent from an older plane. */
   has_prompt?: boolean;
+  /** For a rerun's run, the session and archive it started on a copy of the files of. */
+  rerun_of?: { session_id: string; seq: number } | null;
   /** Why its pods could not wake it, while they cannot, and on one parked for it (troupe #1459); null for one that woke. Absent from an older plane. */
   activation_error?: ActivationError | null;
   visibility: string | null;
@@ -981,6 +983,10 @@ export interface Trigger {
   /** Whether it checks a sender's signature beside its key, and by which scheme and header; never the secret. */
   has_signature?: boolean;
   signature?: TriggerSignature | null;
+  /** `rerun` for one a yes to a proposal made, `prompt` otherwise; absent from a plane before it. */
+  kind?: "rerun" | "prompt" | (string & {}) | null;
+  /** The session and archive a rerun's next run starts on a copy of. */
+  starts_from?: { session_id: string; seq: number } | null;
   /** The revision its document now hashes to. */
   revision?: TriggerRevision | null;
   /** On a `gitops` plane: the resource it comes from, and what the last pass made of it. */
@@ -1171,6 +1177,10 @@ export interface TriggerRun {
   artifact_version?: number | null;
   /** Whether its session has been erased: the record stays, and a link to the session opens nothing. */
   session_erased?: boolean;
+  /** `rerun` or `prompt`; absent from a plane before it. */
+  kind?: "rerun" | "prompt" | (string & {}) | null;
+  /** The session and archive it started on a copy of the files of. */
+  started_from?: { session_id: string; seq: number } | null;
   reviewed_by: string | null;
   reviewed_at: string | null;
 }

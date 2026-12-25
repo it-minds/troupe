@@ -26,6 +26,7 @@ import {
   countWords,
   editableOwnTrigger,
   errorText,
+  kindWords,
   lastRunWords,
   ownBudgetWords,
   ownRunGoing,
@@ -437,6 +438,7 @@ export function OwnTriggers({ source, known, onOpen }: { source: OwnTriggerSourc
                   {t.name} <span className="muted micro">in {t.team}</span>
                 </h2>
                 <p className="note">{ownTriggerState(t)}.</p>
+                <p className="note">{kindWords(t)}.</p>
                 <p className="note">
                   {lastRunWords(t)}. It runs as you, {ownBudgetWords(t)}.
                   {t.last_run && (
@@ -524,6 +526,11 @@ export function OwnTriggerRunList({ trigger, source, onOpen }: { trigger: OwnTri
             <p className="note">
               {utcWords(r.fired_at)}: {runOutcomeWords(r)}.{published ? ` ${published}.` : ""} <RunSessionLink run={r} label="Open its session" onOpen={onOpen} />
             </p>
+            {r.started_from && (
+              <p className="micro muted">
+                Started from the files of <span className="mono">{r.started_from.session_id}</span>
+              </p>
+            )}
             {parts.length > 0 && (
               <dl className="micro">
                 {parts.map((p) => (

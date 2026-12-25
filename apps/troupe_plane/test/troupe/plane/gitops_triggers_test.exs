@@ -17,7 +17,8 @@ defmodule Troupe.Plane.GitopsTriggersTest do
   alias Troupe.Plane.GitHub.Issue
   alias Troupe.Plane.Gitops.Profiles
   alias Troupe.Plane.Gitops.Triggers, as: GitopsTriggers
-  alias Troupe.Plane.Triggers.Signature
+  alias Troupe.Plane.Proposals.Made
+  alias Troupe.Plane.Triggers.{Chain, Signature}
 
   @moduletag timeout: 60_000
 
@@ -51,6 +52,40 @@ defmodule Troupe.Plane.GitopsTriggersTest do
       team: team,
       principal: principal
     }
+  end
+
+  describe "a committed rerun" do
+    test "finds the files kept under its name, and no other trigger does", context do
+      ada = person("ada@example.test", ["engineering"])
+
+      for name <- ["nightly-digest", "other-name"] do
+        Repo.insert_all(Made, [
+          %{
+            trigger_id: nil,
+            team_id: context.team.id,
+            user_id: ada.id,
+            session_id: "s-#{name}",
+            proposal: "proposal-1",
+            artifact_id: "art-#{name}",
+            name: name,
+            head_session_id: "s-#{name}",
+            head_seq: 3,
+            head_published_at: DateTime.utc_now(),
+            inserted_at: DateTime.utc_now()
+          }
+        ])
+      end
+
+      flux(manifest("engineering.nightly-digest"))
+      assert %{"engineering.nightly-digest" => %{state: :created}} = pass()
+
+      trigger = Triggers.get(context.team, "nightly-digest")
+      assert Chain.head(trigger) == {"s-nightly-digest", 3}
+
+      flux(manifest("engineering.more"))
+      pass()
+      assert Chain.head(Triggers.get(context.team, "more")) == nil
+    end
   end
 
   defp profile(name) do

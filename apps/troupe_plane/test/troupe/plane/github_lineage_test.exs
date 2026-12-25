@@ -92,6 +92,32 @@ defmodule Troupe.Plane.GitHubLineageTest do
     assert params["repository"] == @wanted
   end
 
+  test "a rerun's run starts on its source's repository", context do
+    {:ok, source} =
+      Sessions.create(%{
+        id: "s-lineage-#{System.unique_integer([:positive])}",
+        owner_id: context.ada.id,
+        owner_subject: context.ada.subject,
+        team_id: context.team.id,
+        profile: "dev",
+        visibility: "private",
+        state: "dormant",
+        epoch: 1,
+        repository: @wanted
+      })
+
+    run_context = Map.put(context.as_ada, :rerun_from, %{session: source, seq: 5})
+
+    assert {:ok, %{"session_id" => run}} =
+             Harness.call("session.create", %{"profile" => "dev"}, run_context)
+
+    assert Sessions.get(run).repository == @wanted
+    assert_receive {:pushed, "session.activate", %{"session_id" => ^run} = params}, 5_000
+    assert params["repository"] == @wanted
+    assert %{"parent" => parent, "reason" => "rerun", "seq" => 5} = params["fork"]
+    assert parent == source.id
+  end
+
   test "a fork starts on its parent's repository", context do
     {:ok, parent} =
       Sessions.create(%{

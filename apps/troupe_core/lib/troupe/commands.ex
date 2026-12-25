@@ -470,14 +470,15 @@ defmodule Troupe.Commands do
         example: "/sensitive y"
       ),
       entry("proposal", "session", "Answer what Troupe proposed in this session",
-        usage: "/proposal [yes | later | never]",
+        usage: "/proposal [yes [now] | later | never]",
         args: [arg("answer", false, "text")],
         availability: "tui",
         detail:
           "For a session on the platform, its owner's to answer. When a report built from " <>
             "live data is published, Troupe may propose to rerun it on a schedule. /proposal " <>
             "alone says what is open; /proposal yes turns the rerun on as you, on your " <>
-            "budget, with the schedule and prompt it drafted; /proposal later leaves it for " <>
+            "budget, with the schedule and prompt it drafted; /proposal yes now also runs it " <>
+            "once, to check it; /proposal later leaves it for " <>
             "this session; /proposal never stops it being proposed for that report again.",
         example: "/proposal yes"
       ),
@@ -734,7 +735,8 @@ defmodule Troupe.Commands do
           "From a session on the platform. Each rerun you turned on with /proposal yes and " <>
             "each prompt of yours you put on a schedule with /trigger new, in every team of " <>
             "yours: whether it is on and when it runs next, how its last run went, and what " <>
-            "a run may spend; a prompt of yours is marked so. They run as you, on your " <>
+            "a run may spend; each is marked a rerun of a session or a prompt of yours. " <>
+            "They run as you, on your " <>
             "budget, so they are yours to switch off and remove: /trigger does it.",
         example: "/triggers"
       ),

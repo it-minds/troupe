@@ -12,6 +12,8 @@ import {
   blankOwnTrigger,
   editableOwnTrigger,
   knowsOwnTriggers,
+  checkRunLine,
+  kindWords,
   lastRunWords,
   ownTriggerFields,
   ownRunGoing,
@@ -75,6 +77,20 @@ describe("a person's own triggers, in words", () => {
     assert.equal(proposalTriggerLine({ ...own, enabled: false }), "It is switched off.");
     assert.equal(proposalTriggerLine(null), "It has been removed.");
     assert.equal(proposalTriggerLine(undefined), null);
+  });
+
+  it("say which kind each is, how a run a yes asked for stands, and why one failed", () => {
+    assert.equal(kindWords({ kind: "own" }), "A prompt of yours");
+    assert.equal(kindWords({ kind: "rerun", starts_from: { session_id: "s-1", seq: 3 } }), "Rerun of a session");
+    assert.equal(kindWords({ kind: "rerun", starts_from: null }), "Rerun of a session, starts with no files");
+    // A plane from before says nothing of where a rerun starts, and nothing is claimed.
+    assert.equal(kindWords({ kind: "rerun" }), "Rerun of a session");
+    const failed = { fired_at: "2026-11-23T06:00:00Z", state: "failed", session_id: null, reason: "the session its files come from was erased" };
+    assert.equal(lastRunWords({ last_run: failed }), "Last ran Mon 23 Nov, 06:00 UTC: failed, the session its files come from was erased");
+    assert.equal(runOutcomeWords(failed), "failed: the session its files come from was erased");
+    assert.equal(checkRunLine({ last_run: { ...failed, state: "running", reason: null } }), "Its run is going.");
+    assert.equal(checkRunLine({ last_run: null }), null);
+    assert.equal(checkRunLine({ last_run: { fired_at: "2026-12-24T10:12:00Z", state: "done", outcome: "done", session_id: "s", artifact_id: "art-1", artifact_version: 4 } }), "Last ran Thu 24 Dec, 10:12 UTC: finished. Published art-1, version 4.");
   });
 
   it("say why a change did not go through, and what to do on a plane without them", () => {

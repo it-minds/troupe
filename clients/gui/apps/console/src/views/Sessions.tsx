@@ -276,6 +276,14 @@ function SessionRow({ session: s, opened, onOpen }: { session: AdminSessionRow; 
         <button type="button" className="link title" onClick={onOpen} title={title === s.id ? undefined : s.id}>
           {title === s.id ? <span className="mono">{s.id}</span> : title}
         </button>
+        {s.rerun_of && (
+          <>
+            <br />
+            <span className="meta">
+              rerun of <span className="mono">{s.rerun_of.session_id}</span>
+            </span>
+          </>
+        )}
       </td>
       <td title={s.owner} className={s.owner_name ? undefined : "mono"}>{nameOrSubject(s.owner, s.owner_name)}</td>
       {/* A plane from before it does not say; a row with none runs its profile's default. */}

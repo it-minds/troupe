@@ -109,6 +109,30 @@ describe("a proposal in a team session", () => {
     expect(harness.plane.ownTriggerAudit.map((a) => a.action)).toEqual(["trigger.put", "trigger.put", "trigger.delete"]);
   });
 
+  it("runs it once now where the owner ticks the box, and says how the run stands and ended", async () => {
+    const sketch = harness.plane.seed("ada@example.com", { title: "Weekly numbers", visibility: "private" });
+    await signIn();
+    await open("Weekly numbers");
+    await report(sketch.id, "every Monday");
+
+    const asked = await waitFor(card, "the card");
+    expect(asked.textContent).toContain("Each run starts on a copy of the files the last published version left");
+    expect(asked.textContent).toContain("Without asking, a run may publish the report and fetch pages.");
+    const box = asked.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    expect(box.checked).toBe(false);
+    expect(asked.textContent).toContain("Run it once now, up to $1.00, to check it");
+    box.click();
+    button("Turn on", asked)!.click();
+
+    const record = (): HTMLElement => document.querySelector<HTMLElement>(".proposal-record")!;
+    await waitFor(() => record()?.textContent?.includes("Its run is going."), "the run going");
+    expect(harness.plane.proposalsAccepted[0]?.run_now).toBe(true);
+
+    const made = harness.plane.triggerRows.find((t) => t.own_by === "ada@example.com")!;
+    made.last_run = { id: "run-1", fired_at: "2026-12-24T10:12:00Z", state: "done", session_id: "ses-run", reason: null };
+    await waitFor(() => record().textContent?.includes("Last ran Thu 24 Dec, 10:12 UTC: finished."), "the run's end", 8000);
+  }, 20_000);
+
   it("on a plane from before own triggers, says a team admin stops it, on the trigger's page", async () => {
     await harness.stop();
     harness = await startHarness({ plane: { beforeOwnTriggers: true } });

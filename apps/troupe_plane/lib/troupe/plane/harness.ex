@@ -1110,6 +1110,9 @@ defmodule Troupe.Plane.Harness do
   # -- creating ---------------------------------------------------------------
 
   defp handle("session.create", params, %{user: user} = context) do
+    # Where a run starts is the plane's to say (`context`), never a client's: `fork` is
+    # stripped from every client's params.
+    params = rerun_params(params, context[:rerun_from])
     profile = params["profile"]
 
     # The row comes first because reserving capacity *places* the session, and a
@@ -1881,8 +1884,9 @@ defmodule Troupe.Plane.Harness do
   defp handle("session.proposal.accept", params, %{user: user} = context) do
     with {:ok, session} <- owned_pod_session(params["session_id"], user, context, "turns on what the harness proposes in it"),
          {:ok, id} <- proposal_id(params["id"]),
-         {:ok, edits} <- proposal_edits(params["edits"]) do
-      Troupe.Plane.Proposals.accept(user, session, id, edits)
+         {:ok, edits} <- proposal_edits(params["edits"]),
+         {:ok, run_now} <- run_now_param(params["run_now"]) do
+      Troupe.Plane.Proposals.accept(user, session, id, edits, run_now)
     end
   end
 
@@ -2164,6 +2168,12 @@ defmodule Troupe.Plane.Harness do
   defp proposal_edits(nil), do: {:ok, %{}}
   defp proposal_edits(%{} = edits), do: {:ok, Map.take(edits, ~w(cron prompt_template budget_micros))}
   defp proposal_edits(_other), do: invalid("edits is an object of cron, prompt_template and budget_micros")
+
+  defp run_now_param(nil), do: {:ok, false}
+  defp run_now_param(run_now) when is_boolean(run_now), do: {:ok, run_now}
+
+  defp run_now_param(_other),
+    do: {:error, Error.new(:invalid_params, %{field: "run_now", reason: "run_now is true or false"})}
 
   defp visibility_param(visibility) when visibility in ["team", "private"], do: {:ok, visibility}
   defp visibility_param(_other), do: invalid("visibility is team or private")
@@ -5025,6 +5035,33 @@ defmodule Troupe.Plane.Harness do
     end
   end
 
+  # A rerun's run: the lineage of its source, whose files alone the pod copies, and the
+  # source's repositories where the trigger names none.
+  defp rerun_params(params, nil), do: params
+
+  defp rerun_params(params, %{session: source, seq: seq}) do
+    params
+    |> Map.put("fork", %{
+      "parent" => source.id,
+      "parent_team" => team_name(source),
+      "seq" => seq,
+      "reason" => "rerun"
+    })
+    |> with_repositories(source)
+  end
+
+  defp with_repositories(%{"repository" => named} = params, _source) when not is_nil(named),
+    do: params
+
+  defp with_repositories(%{"repositories" => named} = params, _source) when not is_nil(named),
+    do: params
+
+  defp with_repositories(params, source) do
+    %{"repository" => lineage(source, :one), "repositories" => lineage(source, :several)}
+    |> Map.reject(fn {_key, value} -> is_nil(value) end)
+    |> Map.merge(params)
+  end
+
   # What a sibling and a fork start on: the parent's one repository as `repository`, which
   # a profile with no `spec.github` still clones, or its several as `repositories`, which a
   # create holds to the new profile's `spec.github` and cap.
@@ -5741,6 +5778,8 @@ defmodule Troupe.Plane.Harness do
       "pending_questions" => session.pending_questions,
       "cost_micros" => session.cost_micros,
       "origin" => session.origin,
+      # The session and archive a rerun's run started on the files of, or null.
+      "rerun_of" => Session.rerun_of(session),
       # The trigger and the run that made it, where one did: what a client follows to the
       # trigger's runs and to the session the trigger came from.
       "trigger_id" => session.trigger_id,

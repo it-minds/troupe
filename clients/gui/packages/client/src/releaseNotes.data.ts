@@ -8,6 +8,100 @@ import type { ReleaseNotes } from "./releaseNotes.js";
 
 export const RELEASES: readonly ReleaseNotes[] = [
   {
+    "version": "0.65.0-beta",
+    "date": "2026-12-24",
+    "title": "A rerun starts on the files its last version left, and keeps its history",
+    "summary": "A rerun turned on from a session used to start every run in an empty workspace with the first eight things the session had read, so it could make neither the report again nor its history. Now each run starts on a copy of the files the last run that published left, the first on the session's own files, its prompt lists the steps that made the report, and its terms allow the programs those steps ran. The card says all of that before the yes and offers one run at once to check it. Two races found by the last release's runs are fixed at their cause.",
+    "entries": [
+      {
+        "tag": "new",
+        "headline": "A rerun starts from the files of the last version",
+        "detail": "Each run works on a copy of what the last run that published left, and the first on the session's own files, so a weekly report can keep its history.",
+        "refs": [
+          1623
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "Turning a rerun on can run it once, now",
+        "detail": "Tick \"Run it once now\" on the card, or type `/proposal yes now`, and the card's line says how that run ended.",
+        "refs": [
+          1623
+        ]
+      },
+      {
+        "tag": "improved",
+        "headline": "A rerun is asked to repeat the steps that made the report",
+        "detail": "Its prompt lists the reads, files and commands that led to the publish, where it used to name the first eight things the session read.",
+        "refs": [
+          1623
+        ]
+      },
+      {
+        "tag": "improved",
+        "headline": "The card says what a run may do without asking",
+        "detail": "It names the tools, files and shell programs, and a run may now use the programs the report was built with.",
+        "refs": [
+          1623
+        ]
+      },
+      {
+        "tag": "improved",
+        "headline": "Lists say which triggers are reruns",
+        "detail": "Your triggers, the console's Triggers page and each run's record tell a rerun of a session from a prompt on a schedule, and which session a run's files came from.",
+        "refs": [
+          1623
+        ]
+      },
+      {
+        "tag": "changed",
+        "headline": "A run's session that the next run starts from is kept",
+        "detail": "It is erased once a later run has published, or when the rerun is removed.",
+        "refs": [
+          1623
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A run that could not start says why",
+        "detail": "Its record used to say only that it failed.",
+        "refs": [
+          1623
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "An offered session says one time for when its laptop went",
+        "detail": "The session list and the invitation list could differ by a few milliseconds just after the laptop disconnected.",
+        "refs": [
+          1617
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A local MCP server that exits at once is always said to have exited, with its status",
+        "detail": "Under load the check could say only that it had closed its input.",
+        "refs": [
+          1625
+        ]
+      },
+      {
+        "tag": "admin",
+        "headline": "One migration",
+        "detail": "`trigger_proposals` and `trigger_runs` gain columns, and no row is changed. Upgrade the workers with the plane: a rerun's runs fail on a worker from before this version. No CRD change.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "Reruns turned on earlier still start with no files",
+        "detail": "To give one its files, its owner removes it and asks for it again in the session.",
+        "refs": [
+          1623
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.64.0-beta",
     "date": "2026-12-24",
     "title": "A run takes token limits and stops at its budget; invited areas close to others",

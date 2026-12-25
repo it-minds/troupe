@@ -20,6 +20,7 @@ import {
   blankOwnTrigger,
   editableOwnTrigger,
   errorText,
+  kindWords,
   lastRunWords,
   ownBudgetWords,
   ownRunRefusal,
@@ -363,9 +364,19 @@ export function YourTriggers(): JSX.Element {
                     <tr key={t.id}>
                       <td className="mono">{t.name}</td>
                       <td>{t.team}</td>
-                      <td>{ownTriggerState(t)}</td>
+                      <td>
+                        {ownTriggerState(t)}
+                        <br />
+                        <span className="meta">{kindWords(t)}</span>
+                      </td>
                       <td>
                         {lastRunWords(t)}
+                        {t.last_run?.started_from && (
+                          <span className="muted">
+                            {" "}
+                            · Started from the files of <span className="mono">{t.last_run.started_from.session_id}</span>
+                          </span>
+                        )}
                         {t.last_run?.session_erased && <span className="muted"> · its session erased, its record kept</span>}
                       </td>
                       <td>{ownBudgetWords(t)}, as you</td>

@@ -12,7 +12,9 @@ defmodule Troupe.Plane.Sessions.Lifespan do
       among them);
     * nobody has yet to review it: a trigger's or an A2A run not reviewed is in the review
       queue, and stays until it is;
-    * it is not kept at the top of the list.
+    * it is not kept at the top of the list;
+    * no rerun's next run starts from its files (`Troupe.Plane.Triggers.Chain`): it is
+      erased once a later run has published, or the trigger is gone.
 
   `erases_at/2` says when, for every row a client lists, so it can say *goes in 18 h*
   before it happens. `sweep/1` erases what has run out, through `Troupe.Plane.Erasure`, the
@@ -30,6 +32,7 @@ defmodule Troupe.Plane.Sessions.Lifespan do
 
   alias Troupe.Plane.{Audit, Erasure, Repo, Settings}
   alias Troupe.Plane.Sessions.Session
+  alias Troupe.Plane.Triggers.Chain
   alias Troupe.Protocol.Lifespan
 
   require Logger
@@ -98,6 +101,7 @@ defmodule Troupe.Plane.Sessions.Lifespan do
     |> where([s], s.lifespan == "throwaway" and s.last_active_at < ^before)
     |> asleep()
     |> where([s], s.pending_approvals == 0 and s.pending_questions == 0 and not s.pinned)
+    |> where([s], s.id not in subquery(Chain.heads()))
     |> reviewed()
   end
 

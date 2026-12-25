@@ -277,16 +277,18 @@ defmodule Troupe.Plane.Remote.Laptop do
   def terminate(_reason, %{user: %{subject: subject}} = state) do
     reason = state.going || "offline"
 
-    # Let go of the names before saying so: a watch or a view that reads again as it hears
-    # it must find the laptop gone, and a dying process would hold them a moment longer.
+    # On the row first, then the names, then anybody is told. A reader that finds no name
+    # takes "since when" from the row, so the row has it by then; and a watch or a view
+    # that reads again as it hears must find the laptop gone, which a dying process, still
+    # holding its names a moment longer, would not give it.
+    Remote.offline(subject, state.device, MapSet.to_list(state.sessions), reason)
+
     Enum.each(state.sessions, fn session_id ->
       if :global.whereis_name(Remote.name(session_id)) == self(),
         do: :global.unregister_name(Remote.name(session_id))
     end)
 
     Enum.each(state.viewers, fn {_id, viewer} -> send(viewer.pid, {:laptop_paused, reason}) end)
-
-    Remote.offline(subject, state.device, MapSet.to_list(state.sessions), reason)
 
     state.user
     |> Remote.offers_from(state.device)

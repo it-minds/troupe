@@ -88,6 +88,7 @@ fn sleepMs(ms: u64) void {
 // ---------------------------------------------------------------------------
 
 const stdin_fd: c_int = 0;
+const stdout_fd: c_int = 1;
 const stderr_fd: c_int = 2;
 const o_rdonly: c_int = 0;
 const sigterm: c_int = 15;
@@ -109,6 +110,7 @@ const c = struct {
     extern "c" fn _exit(code: c_int) noreturn;
     extern "c" fn nanosleep(req: *const timespec, rem: ?*timespec) c_int;
     extern "c" fn pipe(fds: [*]c_int) c_int;
+    extern "c" fn alarm(seconds: c_uint) c_uint;
     extern "c" fn getenv(name: [*:0]const u8) ?[*:0]u8;
 };
 
@@ -218,6 +220,11 @@ fn posixWatchdog() void {
 // owner reads the answers as usual. EOF on our stdin still means the owner is gone:
 // the pipe is closed — which is how an MCP server is told to exit — and the tree is
 // taken down after the grace if it has not left on its own.
+//
+// The owner learns our exit status a moment after we are gone, and may be writing in that
+// moment. A write to a pipe with no reader ends its port with EPIPE, and the status is
+// lost, so a fork of us (`holdOwnerPipe`) reads on until the owner closes its end, which
+// it does on the status.
 
 var stdio_pipe_write = std.atomic.Value(c_int).init(-1);
 
@@ -267,8 +274,27 @@ fn runPosixStdio(args: []const [:0]const u8) u8 {
     const status = waitPosix(pid);
     posix_child_done.store(true, .release);
     killGroup(sigterm);
+    holdOwnerPipe();
 
     return if (posix_killed.load(.acquire)) killed_exit_code else status;
+}
+
+/// Leave a reader on the owner's pipe when we exit. It ends at EOF, or by SIGALRM after
+/// the grace whatever the owner does. It lets go of stdout and stderr first: the port
+/// reports the status only once its stdout has ended. A failed fork leaves no reader,
+/// and the status is still ours to return.
+fn holdOwnerPipe() void {
+    if (c.fork() != 0) return;
+
+    _ = c.alarm(grace_ms / 1000);
+    _ = c.close(stdout_fd);
+    _ = c.close(stderr_fd);
+    // The server's stdin, for anything it left running that still reads it.
+    _ = c.close(stdio_pipe_write.load(.acquire));
+
+    var buf: [4096]u8 = undefined;
+    while (c.read(stdin_fd, &buf, buf.len) > 0) {}
+    c._exit(0);
 }
 
 fn posixStdioPump() void {

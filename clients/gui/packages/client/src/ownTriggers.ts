@@ -41,6 +41,10 @@ export interface OwnTriggerRun {
   artifact_version?: number | null;
   /** Whether its session has been erased, so a link to it opens nothing. */
   session_erased?: boolean;
+  /** `rerun` or `prompt`; absent from a plane before it. */
+  kind?: "rerun" | "prompt" | (string & {}) | null;
+  /** The session and archive it started on a copy of the files of; null where it started empty. */
+  started_from?: { session_id: string; seq: number } | null;
 }
 
 /** One run as `trigger.own.runs` answers it: its record, with the finish its root reported and the note to continue from. */
@@ -91,6 +95,8 @@ export interface OwnTrigger {
   /** The session whose yes made it, and the artifact it reruns. */
   session_id: string | null;
   artifact_id: string | null;
+  /** The session and archive a rerun's next run starts on a copy of; null where it has none, absent from a plane before it. */
+  starts_from?: { session_id: string; seq: number } | null;
   /** An own one's: the agent its runs start as (null for the profile's default), its prompt, and what it may do unasked. */
   agent?: string | null;
   prompt?: string;
@@ -158,7 +164,28 @@ export function lastRunWords(t: Pick<OwnTrigger, "last_run">): string {
   if (!run) return "Not run yet";
   if (run.outcome) return `Last ran ${utcWords(run.fired_at)}: ${runOutcomeWords(run)}`;
   const how = RUN_WORDS[run.state] ?? run.state.replace(/_/g, " ");
-  return `Last ran ${utcWords(run.fired_at)}: ${how}${run.state === "skipped" && run.reason ? `, ${run.reason}` : ""}`;
+  const why = (run.state === "skipped" || run.state === "failed") && run.reason ? `, ${run.reason}` : "";
+  return `Last ran ${utcWords(run.fired_at)}: ${how}${why}`;
+}
+
+/** Which of the two kinds a trigger is, and for a rerun from before runs carried files, that it starts with none. */
+export function kindWords(t: Pick<OwnTrigger, "kind" | "starts_from">): string {
+  if (t.kind === "own") return "A prompt of yours";
+  return t.starts_from === null ? "Rerun of a session, starts with no files" : "Rerun of a session";
+}
+
+/** Whether a run is still on its way: the record line asks again while it is. */
+export function runGoing(run: Pick<OwnTriggerRun, "state" | "outcome"> | null | undefined): boolean {
+  return !!run && !run.outcome && ["created", "running", "waiting"].includes(run.state);
+}
+
+/** How the trigger's last run stands, for the line that replaces the card; null where it has not run. */
+export function checkRunLine(t: Pick<OwnTrigger, "last_run">): string | null {
+  const run = t.last_run;
+  if (!run) return null;
+  if (runGoing(run)) return "Its run is going.";
+  const published = runPublishedWords(run);
+  return `${lastRunWords(t)}.${published ? ` ${published}.` : ""}`;
 }
 
 /** What one run may spend: `up to $1.00 a run`. */
@@ -382,7 +409,7 @@ const OUTCOME_WORDS: Record<string, string> = {
 /** How a run ended, from its record: `finished`, `failed: its tools failed too often`; how it stands while it runs. */
 export function runOutcomeWords(run: Pick<OwnTriggerRun, "state" | "outcome" | "reason">): string {
   const how = run.outcome ? (OUTCOME_WORDS[run.outcome] ?? run.outcome) : (RUN_WORDS[run.state] ?? run.state.replace(/_/g, " "));
-  return run.reason && (run.outcome || run.state === "skipped") ? `${how}: ${run.reason}` : how;
+  return run.reason && (run.outcome || run.state === "skipped" || run.state === "failed") ? `${how}: ${run.reason}` : how;
 }
 
 /** A link to a run's session: the session to open, or that it was erased, which a link greys and says. */

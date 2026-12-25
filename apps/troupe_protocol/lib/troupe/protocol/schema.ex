@@ -1003,11 +1003,13 @@ defmodule Troupe.Protocol.Schema do
       },
       # The owner's yes to a pod session's proposal: the plane's, which the clients ask
       # directly with the person's own token. `edits` are the draft's fields as the owner
-      # changed them (`cron`, `prompt_template`, `budget_micros`).
+      # changed them (`cron`, `prompt_template`, `budget_micros`); `run_now` runs the trigger
+      # once as it is made.
       "session.proposal.accept" => %{
         "session_id" => required(:string),
         "id" => required(:string),
-        "edits" => optional(:object)
+        "edits" => optional(:object),
+        "run_now" => optional(:boolean)
       },
       "session.pin" => %{"command_id" => required(:string), "session_id" => required(:string)},
       "session.title.set" => %{

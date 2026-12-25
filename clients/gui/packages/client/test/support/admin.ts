@@ -4567,6 +4567,7 @@ export class FakeAdmin {
   private triggerJson(row: FakeTrigger): Record<string, unknown> {
     const last = row.revisions.at(-1);
     const kind = (row.source ?? {})["kind"];
+    const rerun = row.made ? { kind: "rerun", starts_from: { session_id: row.made.session_id, seq: 1 } } : { kind: "prompt" };
     const hasKey = row.has_key ?? (kind === "webhook" && !(row.source ?? {})["repository"]);
     return {
       id: row.id,
@@ -4586,6 +4587,7 @@ export class FakeAdmin {
       notify_url: row.notify_url,
       concurrency: row.concurrency,
       ...(row.lifespan ? { lifespan: row.lifespan } : {}),
+      ...rerun,
       has_key: hasKey,
       key_rotated_at: hasKey ? (row.key_rotated_at ?? row.updated_at) : null,
       key_rotated_by: hasKey ? (row.key_rotated_by ?? row.created_by) : null,

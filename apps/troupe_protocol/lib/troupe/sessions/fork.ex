@@ -123,6 +123,25 @@ defmodule Troupe.Sessions.Fork do
   end
 
   @doc """
+  The parent's files alone, copied into the child's prefix at seq 0: the start of a rerun,
+  whose log is its own. The archive is the nearest at or before `at`.
+
+  Written at 0, since a wake takes the highest archive and the child's own log starts at 1:
+  under the parent's seq the copy would win over the child's own files at every wake.
+  """
+  @spec workspace(Context.t(), Context.t(), non_neg_integer() | nil) ::
+          {:ok, {non_neg_integer(), String.t()}} | {:error, :no_workspace | term()}
+  def workspace(%Context{} = parent, %Context{} = child, at) do
+    with :ok <- check_distinct(parent, child),
+         {:ok, {seq, extension}} <- Storage.workspace_at(parent.store, parent.session_id, at) do
+      move_workspace(parent, child, seq, extension, 0)
+    else
+      {:ok, nil} -> {:error, :no_workspace}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  @doc """
   The child's history for a parent's, without storage: `session_forked`, then the parent's
   events up to `seq`, resealed under the child's numbering — the chain `copy/3` seals.
 
@@ -237,7 +256,7 @@ defmodule Troupe.Sessions.Fork do
   defp copy_workspace(parent, child, at, opts) do
     if Keyword.get(opts, :workspace, true) do
       case Storage.workspace_at(parent.store, parent.session_id, at) do
-        {:ok, {seq, extension}} -> move_workspace(parent, child, seq, extension)
+        {:ok, {seq, extension}} -> move_workspace(parent, child, seq, extension, seq)
         {:ok, nil} -> {:ok, nil}
         {:error, reason} -> {:error, reason}
       end
@@ -246,7 +265,7 @@ defmodule Troupe.Sessions.Fork do
     end
   end
 
-  defp move_workspace(parent, child, seq, extension) do
+  defp move_workspace(parent, child, seq, extension, to) do
     with {:ok, archive} <-
            Storage.get_workspace(parent.store, parent.session_id, parent.data_key, seq, extension),
          {:ok, _written} <-
@@ -254,7 +273,7 @@ defmodule Troupe.Sessions.Fork do
              child.store,
              child.session_id,
              child.data_key,
-             seq,
+             to,
              archive,
              extension
            ) do
