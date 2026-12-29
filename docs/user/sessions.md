@@ -187,6 +187,10 @@ rather than make two histories of one session; you may then have the plane's cop
 over this one (`c` again, *Restore and claim*): this computer's copy is kept aside under
 the session's own folder, `diverged/`, and goes only when the session is erased.
 
+If your sign-in's subject changes (your organisation switched the claim it knows you by), your
+private sessions on a computer are yours again once it is linked to your account anew:
+`/unlink yes` in the terminal, or *Stop using my account here* and then *Use my account*.
+
 ## Local only
 
 **Local only** is a promise the daemon keeps, not only the client: the desktop app's
