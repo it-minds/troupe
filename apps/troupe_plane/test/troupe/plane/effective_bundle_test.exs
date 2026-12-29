@@ -312,6 +312,31 @@ defmodule Troupe.Plane.EffectiveBundleTest do
       assert Fleet.get_profile("solo").config_bundle_channel == "tools"
     end
 
+    test "lies under a new profile that says no more than its name", context do
+      {:ok, _} = Bundles.publish("org", org_bundle(), announce: false)
+      {:ok, _} = organisation(context)
+      {:ok, _} = Admin.profile_put(context.actor, %{"name" => "bare", "image" => @image})
+
+      assert Fleet.get_profile("bare").config_bundle_channel == "profile:bare"
+      assert "house-style" in names(Bundles.current("profile:bare").content, "skills")
+    end
+
+    test "stays under a profile that stops extending another", context do
+      {:ok, _} = Bundles.publish("data", data_bundle(), announce: false)
+      {:ok, _} = Bundles.publish("standard-channel", standard_bundle(), announce: false)
+      {:ok, _} = Bundles.publish("org", org_bundle(), announce: false)
+      {:ok, _} = organisation(context)
+      {:ok, _} = Admin.profile_put(context.actor, standard())
+      {:ok, _} = Admin.profile_put(context.actor, data_team())
+
+      {:ok, _} =
+        Admin.profile_put(context.actor, %{"name" => "data-team", "extends" => nil, "image" => @image})
+
+      row = Fleet.get_profile("data-team")
+      assert row.config_bundle_channel == "profile:data-team"
+      assert "house-style" in names(Bundles.current(row.config_bundle_channel).content, "skills")
+    end
+
     test "names no channel with nothing published, nor one the plane composes", context do
       assert {:error, %{data: %{reason: reason}}} = organisation(context, "org")
       assert reason =~ "nothing is published on org"

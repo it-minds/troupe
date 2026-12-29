@@ -643,6 +643,12 @@ defmodule Troupe.Plane.Admin do
     name = attrs["name"]
     row = Fleet.get_profile(name)
     attrs = own_servers_only(attrs, row)
+    # A new profile that says no more than its name still has what lies under every one.
+    attrs =
+      if is_nil(row) and Settings.organisation_channel(),
+        do: Map.put_new(attrs, "spec", %{}),
+        else: attrs
+
     kept = if row && row.extends, do: row.own || %{}, else: %{}
     own = Map.merge(kept, Map.take(attrs, Extends.written_keys()))
 
@@ -650,8 +656,11 @@ defmodule Troupe.Plane.Admin do
       {nil, %{extends: parent}} when is_binary(parent) ->
         with {:ok, resolved} <- resolve_put(name, %{name => %{extends: parent, written: own}}) do
           attrs = Extends.row_attrs(resolved)
-          # Extending nothing, it has one channel, and follows it.
-          channel = presence(attrs["spec"]["configBundleChannel"]) || "stable"
+          # Extending nothing, it has one channel of its own, and follows it, unless
+          # something is composed with it.
+          named = presence(attrs["spec"]["configBundleChannel"]) || "stable"
+          layers = Bundles.Effective.layers([{name, named, servers_of(own["spec"])}], Settings.organisation_channel())
+          channel = Bundles.Effective.channel_in_effect(name, layers)
 
           {:ok,
            Map.merge(attrs, %{

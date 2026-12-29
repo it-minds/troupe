@@ -340,6 +340,24 @@ defmodule Troupe.Plane.GitopsBundlesTest do
       assert get_in(FakeCluster.get("WorkerProfile", "dev"), ["spec", "mcpServers"]) in [nil, []]
     end
 
+    test "a profile the organisation's channel lies under stays on its composed one, pass after pass" do
+      flux(manifest("stable", document()))
+      flux(manifest("org", document("legal")))
+      flux(profile("dev", %{"configBundleChannel" => "stable"}))
+      Gitops.sync_all()
+
+      {:ok, _} = Troupe.Plane.Settings.put("organisation_channel", "org", "test")
+
+      for _pass <- 1..2 do
+        Gitops.sync_all()
+
+        row = Fleet.get_profile("dev")
+        assert row.config_bundle_channel == "profile:dev"
+        assert Bundles.current("profile:dev")
+        assert row.spec["configBundleChannel"] == "stable"
+      end
+    end
+
     test "a cluster without the CRD reads every other kind, and the holds stay" do
       flux(manifest("stable", document()))
       pass()
