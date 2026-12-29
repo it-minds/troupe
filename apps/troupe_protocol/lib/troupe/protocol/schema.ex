@@ -405,7 +405,16 @@ defmodule Troupe.Protocol.Schema do
         "prompt_bytes" => optional(:object),
         "stopped" => optional(:object),
         "truncated" => optional(:boolean),
-        "asked_again" => optional(:boolean)
+        "asked_again" => optional(:boolean),
+        # What the summariser's call was, in `llm_error`'s words for a failed call. Absent
+        # from a log written before them.
+        "request_id" => optional(:string),
+        "gateway" => optional(:object),
+        "limit" => optional(:string),
+        "received" => optional(:string),
+        "bytes" => optional(:integer),
+        "seconds" => optional(:number),
+        "last_byte_at" => optional(:string)
       },
       # What the log comes to at `through`, the root's rest after the root's `compacted` at
       # `compacted`, written by the session itself (`Troupe.Session.Checkpoint`). A cache in

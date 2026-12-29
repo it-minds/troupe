@@ -137,6 +137,32 @@ defmodule Troupe.LLM.ErrorBodyTest do
     assert reason == "the provider reported an error (upstream refused key sk-s...ef)"
   end
 
+  test "a failed summary and the overflow that ends the turn name their calls", context do
+    write_file(context, "notes.txt", "the parser reads a tab as two spaces\n")
+
+    script = fn _n, body ->
+      cond do
+        summariser?(body) -> {:status, 400, @anthropic_overflow, [{"request-id", "req_summary"}]}
+        answers(body) < 4 -> {:tool, "read_file", %{"path" => "notes.txt"}}
+        true -> {:status, 400, @anthropic_overflow, [{"request-id", "req_overflow"}]}
+      end
+    end
+
+    sid = run(context, "anthropic", "claude-sonnet-5", script)
+    error = await_event(sid, :llm_error, 15_000)
+    await_state(sid, [:idle], 15_000)
+
+    assert [%{data: failed}] = events_of_type(sid, "compaction_failed")
+    assert %{"gateway" => %{"request_id" => "req_summary"}, "received" => "body"} = failed
+    assert %{"request_id" => summary_call} = failed
+    refute Map.has_key?(failed, "limit")
+
+    assert %{"gateway" => %{"request_id" => "req_overflow"}, "received" => "body"} = error.data
+    assert %{"request_id" => turn_call} = error.data
+    assert is_binary(turn_call) and turn_call != summary_call
+    assert turn_call == List.last(events_of_type(sid, "llm_request")).data["request_id"]
+  end
+
   # Four reads make a conversation long enough to compact; the fifth call is refused as too
   # long, and a conversation with the summary in it is answered.
   defp assert_compacts(context, provider, model, overflow) do

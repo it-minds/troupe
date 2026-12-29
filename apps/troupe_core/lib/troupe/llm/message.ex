@@ -166,8 +166,10 @@ defmodule Troupe.LLM.Gateway do
 
   # In preference order, most specific first. LiteLLM's are the ones the deployment
   # uses; the generic `x-request-id` is what most other OpenAI-compatible gateways send
-  # and costs nothing to accept.
-  @id_headers ~w(x-litellm-call-id x-request-id)
+  # and costs nothing to accept; `request-id` is what Anthropic's API sends when called
+  # directly. A call logged before an id was read keeps the one `Troupe.Session.Usage`
+  # made up from its place in the log, so what the ledger already holds does not move.
+  @id_headers ~w(x-litellm-call-id x-request-id request-id)
   @cost_headers ~w(x-litellm-response-cost)
 
   @doc """

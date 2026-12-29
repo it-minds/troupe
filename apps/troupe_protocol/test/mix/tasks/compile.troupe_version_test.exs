@@ -9,7 +9,9 @@ defmodule Mix.Tasks.Compile.TroupeVersionTest do
   `scripts/install-local.ps1` does.
   """
 
-  use ExUnit.Case, async: true
+  # Not async: two child builds per test take as long as the runner lets them, and on a
+  # loaded one, beside the rest of the suite, that was past ExUnit's limit.
+  use ExUnit.Case, async: false
 
   @moduletag :tmp_dir
 
@@ -57,7 +59,8 @@ defmodule Mix.Tasks.Compile.TroupeVersionTest do
     ebin = Path.dirname(:code.which(Mix.Tasks.Compile.TroupeVersion))
 
     {out, status} =
-      System.cmd(@elixir, ["-pa", ebin, "-S", "mix", "compile"],
+      # The project has no dependencies and needs no archive: neither is checked.
+      System.cmd(@elixir, ["-pa", ebin, "-S", "mix", "compile", "--no-deps-check", "--no-archives-check"],
         cd: dir,
         env: [{"MIX_ENV", "dev"}],
         stderr_to_stdout: true
