@@ -719,11 +719,41 @@ defmodule Troupe.Plane.GitopsBundlesTest do
              }
     end
 
+    test "binaryData is a skill's assets, counted against the bundle and never against the skill" do
+      big = :binary.copy(<<255, 0>>, 300 * 1024)
+
+      config_map("skill-review", %{"SKILL.md" => @manifest}, %{
+        "binaryData" => %{"template" => Base.encode64(big), "logo" => "aGk="}
+      })
+
+      items = [
+        %{"key" => "SKILL.md", "path" => "SKILL.md"},
+        %{"key" => "template", "path" => "assets/template.docx"}
+      ]
+
+      flux(
+        manifest(
+          "stable",
+          referencing(%{"from" => %{"configMap" => "skill-review", "items" => items}})
+        )
+      )
+
+      assert %{"stable" => %{state: :created, problem: nil}} = pass()
+
+      skill = resolved_skill("stable")
+      assert skill["files"] == %{"SKILL.md" => @manifest}
+      assert skill["assets"] == %{"assets/template.docx" => Base.encode64(big)}
+
+      # Every key under its own name where nothing picks.
+      flux(manifest("stable", referencing(%{"from" => %{"configMap" => "skill-review"}})))
+      pass()
+      assert Map.keys(resolved_skill("stable")["assets"]) == ["logo", "template"]
+    end
+
     test "each refusal keeps the current version and is said" do
       flux(manifest("stable", document()))
       pass()
 
-      config_map("binary", %{"SKILL.md" => @manifest}, %{"binaryData" => %{"logo.png" => "aGk="}})
       config_map("empty", %{})
 
       ns = FakeCluster.namespace()
@@ -736,8 +766,6 @@ defmodule Troupe.Plane.GitopsBundlesTest do
          "skill review: the plane may not read ConfigMap skill-review: apply this release's chart, whose Role lets it"},
         {%{"configMap" => "skill-review"}, 503,
          "skill review: ConfigMap skill-review could not be read (ServiceUnavailable); the next pass tries again"},
-        {%{"configMap" => "binary"}, nil,
-         "skill review: ConfigMap binary has binaryData (logo.png), and a skill's files are text"},
         {%{"configMap" => "empty"}, nil, "skill review: ConfigMap empty has no data"},
         {"skill-review", nil,
          "skill review: from names a ConfigMap, as {configMap: <name>}"},

@@ -409,6 +409,71 @@ defmodule Troupe.Protocol.BundleTest do
     end
   end
 
+  describe "a skill's assets" do
+    @png <<137, 80, 78, 71, 13, 10, 26, 10, 0, 255>>
+
+    defp with_assets(assets) do
+      skill = %{
+        "name" => "review",
+        "files" => %{"SKILL.md" => "---\nname: review\n---\nHow."},
+        "assets" => assets
+      }
+
+      %{"schema" => 1, "skills" => [skill]}
+    end
+
+    test "are base64, decoded, and no part of the text a skill's limit counts" do
+      big = :binary.copy(<<255>>, 600 * 1024)
+
+      assert {:ok, parsed} = Bundle.validate(with_assets(%{"template.docx" => Base.encode64(big)}))
+      [skill] = parsed.skills
+      assert skill.assets == %{"template.docx" => big}
+    end
+
+    test "say what is wrong with them" do
+      for {assets, said} <- [
+            {"x", "skill review: assets is a map of paths to base64"},
+            {%{"logo.png" => "not base64!"}, "skill review: asset logo.png is not base64"},
+            {%{"SKILL.md" => "aGk="}, "skill review: SKILL.md is in both files and assets"},
+            {%{"../logo.png" => "aGk="}, ~s(skill review: file names must be relative: ["../logo.png"])},
+            {%{"a" => "aGk=", "a/b" => "aGk="}, "skill review: a is both a file and a directory"}
+          ] do
+        assert Bundle.validate(with_assets(assets)) == {:error, [said]}
+      end
+    end
+
+    test "are written as bytes, listed by size, and compared by size and hash" do
+      content = with_assets(%{"assets/logo.png" => Base.encode64(@png)})
+      {:ok, bundle} = Bundle.validate(content)
+      dir = Path.join(System.tmp_dir!(), "troupe-bundle-#{System.unique_integer([:positive])}")
+      on_exit(fn -> File.rm_rf!(dir) end)
+      assert :ok = Bundle.materialize(bundle, content, dir)
+
+      assert File.read!(Path.join(dir, "skills/review/assets/logo.png")) == @png
+
+      assert {:ok, %{files: files, sizes: sizes}} = Bundle.read_skill(dir, "review")
+      assert files == ["SKILL.md", "assets/logo.png"]
+      assert sizes["assets/logo.png"] == %{bytes: 10, text?: false}
+      assert sizes["SKILL.md"].text?
+
+      fields = Bundle.definitions(bundle)["skills"]["review"]
+      assert fields["assets"]["assets/logo.png"] =~ ~r/\A10 bytes, sha256:[0-9a-f]{12}\z/
+    end
+
+    test "a skill the organisation gave says so once materialised" do
+      content =
+        with_assets(%{})
+        |> update_in(["skills"], fn [skill] -> [Map.put(skill, "given_by", "organisation")] end)
+
+      {:ok, bundle} = Bundle.validate(content)
+      dir = Path.join(System.tmp_dir!(), "troupe-bundle-#{System.unique_integer([:positive])}")
+      on_exit(fn -> File.rm_rf!(dir) end)
+      assert :ok = Bundle.materialize(bundle, content, dir)
+
+      assert [%{name: "review", given_by: "organisation"}] = Bundle.list_skills(dir)
+    end
+  end
+
   test "the hash is over canonical JSON, so key order does not matter" do
     a = %{"schema" => 1, "agents" => [], "skills" => [], "mcp_servers" => []}
     b = %{"mcp_servers" => [], "skills" => [], "agents" => [], "schema" => 1}

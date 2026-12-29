@@ -65,6 +65,19 @@ defmodule Troupe.Gateway.ContextTest do
     session
   end
 
+  test "context.get says which layer each skill there is came from",
+       %{workspace: ws, client: client} = context do
+    skill = Path.join(ws, ".troupe/skills/release")
+    File.mkdir_p!(skill)
+    File.write!(Path.join(skill, "SKILL.md"), "---\nname: release\n---\nShip it.")
+    session = start_session(context)
+
+    assert {:ok, %{"skills" => skills}} =
+             Client.call(client, "context.get", %{"session_id" => session.id})
+
+    assert %{"name" => "release", "from" => "repository"} in skills
+  end
+
   test "context.get lists every file the prompt is read from, in order, with its share",
        %{workspace: ws, client: client} = context do
     rules = "# Rules\n\nUse tabs.\n"
@@ -120,7 +133,7 @@ defmodule Troupe.Gateway.ContextTest do
     assert brief["budget"] == 6_000
 
     # The same answer the loader gives the agent: nothing reaches the prompt without it.
-    assert answer == Troupe.Instructions.provenance(Path.expand(ws), Troupe.Config.load(ws))
+    assert Map.delete(answer, "skills") == Troupe.Instructions.provenance(Path.expand(ws), Troupe.Config.load(ws))
   end
 
   # Decision 798: the next turn reads the directories the conversation worked in, and the
@@ -154,7 +167,7 @@ defmodule Troupe.Gateway.ContextTest do
 
     assert style == Path.join(ws, "docs/style.md")
     assert lib == Path.join(ws, "lib/AGENTS.md")
-    assert answer == Troupe.Instructions.provenance(ws, Troupe.Config.load(ws), ["lib/a.ex"])
+    assert Map.delete(answer, "skills") == Troupe.Instructions.provenance(ws, Troupe.Config.load(ws), ["lib/a.ex"])
   end
 
   # Generous: on a loaded machine a two-call turn has taken longer than five seconds here.
@@ -223,7 +236,7 @@ defmodule Troupe.Gateway.ContextTest do
            ] = answer["files"]
 
     assert answer["used"] == String.length("From .agents.") + String.length("Root.")
-    assert answer == Troupe.Instructions.provenance(ws, Troupe.Config.load(ws), ["lib/a.ex"])
+    assert Map.delete(answer, "skills") == Troupe.Instructions.provenance(ws, Troupe.Config.load(ws), ["lib/a.ex"])
 
     # One that is there and cannot be read is named too, with why.
     File.chmod!(agents, 0o000)
@@ -351,7 +364,7 @@ defmodule Troupe.Gateway.ContextTest do
              String.length("Tabs.") + String.length("Migrations") +
                String.length("Strict.")
 
-    assert answer == Troupe.Instructions.provenance(ws, Troupe.Config.load(ws), ["src/a.ts"])
+    assert Map.delete(answer, "skills") == Troupe.Instructions.provenance(ws, Troupe.Config.load(ws), ["src/a.ts"])
   end
 
   test "the budget is the workspace's, and an unknown session is not found",

@@ -693,10 +693,16 @@ defmodule Troupe do
   `{:error, :no_agent}`, and asking wakes nothing.
   """
   @spec definitions(String.t()) :: {:ok, Troupe.Agent.Definitions.t()} | {:error, :no_agent}
-  def definitions(session_id) do
+  def definitions(session_id), do: ask_root(session_id, &Agent.definitions/1)
+
+  @doc "Which layer each skill of a running session came from, as `definitions/1` asks."
+  @spec skill_sources(String.t()) :: {:ok, [%{String.t() => String.t()}]} | {:error, :no_agent}
+  def skill_sources(session_id), do: ask_root(session_id, &Agent.skill_sources/1)
+
+  defp ask_root(session_id, ask) do
     case Registry.agent_pid(session_id, Session.root_path()) do
       nil -> {:error, :no_agent}
-      pid -> {:ok, Agent.definitions(pid)}
+      pid -> {:ok, ask.(pid)}
     end
   catch
     :exit, {reason, _call} when reason in [:noproc, :normal, :shutdown] -> {:error, :no_agent}

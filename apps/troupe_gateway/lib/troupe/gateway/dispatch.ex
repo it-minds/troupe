@@ -807,7 +807,8 @@ defmodule Troupe.Gateway.Dispatch do
       provenance =
         Troupe.Instructions.provenance(workspace, config, instruction_focus(session_id))
 
-      {:ok, if(from, do: Map.put(provenance, "memory_from", from), else: provenance)}
+      provenance = if(from, do: Map.put(provenance, "memory_from", from), else: provenance)
+      {:ok, with_skills(provenance, session_id)}
     end
   end
 
@@ -3317,6 +3318,14 @@ defmodule Troupe.Gateway.Dispatch do
     case Troupe.get_session(session_id) do
       nil -> {:error, Error.new(:not_found, %{kind: "session", id: session_id})}
       session -> {:ok, session}
+    end
+  end
+
+  # Which layer each skill came from, where the root agent answers; absent where no agent is.
+  defp with_skills(provenance, session_id) do
+    case Troupe.skill_sources(session_id) do
+      {:ok, skills} -> Map.put(provenance, "skills", skills)
+      {:error, :no_agent} -> provenance
     end
   end
 

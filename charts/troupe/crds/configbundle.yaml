@@ -11,7 +11,8 @@
 # reaches the plane and is reported instead of being dropped on the way.
 #
 # A skill may name a ConfigMap in this namespace in place of its files, which the plane
-# reads on every pass and puts in before the version is hashed.
+# reads on every pass and puts in before the version is hashed: its data as the skill's
+# files, its binaryData as the skill's assets.
 #
 # At most 1 MiB (1048576 bytes of the spec as JSON); a bundle published by hand may be
 # 4 MiB. Apply it server-side: a client-side kubectl apply copies the object into an
@@ -76,6 +77,7 @@ spec:
                         description: >-
                           Where the skill's files are, in place of files: a ConfigMap in this
                           namespace, read on every pass. SKILL.md is required among them.
+                          A ConfigMap's binaryData keys become assets.
                         properties:
                           configMap:
                             type: string

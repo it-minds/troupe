@@ -745,7 +745,9 @@ defmodule Troupe.Plane.Bundles do
                 name: skill.name,
                 description: skill.description,
                 agents: Map.get(skill, :agents),
-                files: skill.files |> Map.keys() |> Enum.sort()
+                files: skill.files |> Map.keys() |> Enum.sort(),
+                assets:
+                  Enum.sort(for {path, bytes} <- Map.get(skill, :assets, %{}), do: %{path: path, bytes: byte_size(bytes)})
               }
             end),
           mcp_servers:
