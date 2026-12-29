@@ -206,6 +206,24 @@ defmodule Troupe.Plane.EffectiveBundleTest do
     end
   end
 
+  describe "the channels listed" do
+    test "a composed profile is listed under the channel it names", context do
+      {:ok, _} = Admin.profile_put(context.actor, standard())
+      {:ok, _} = Admin.profile_put(context.actor, data_team())
+      {:ok, _} = Bundles.publish("standard-channel", standard_bundle(), announce: false)
+      {:ok, _} = Bundles.publish("data", data_bundle(), announce: false)
+
+      assert Fleet.get_profile("data-team").config_bundle_channel == "profile:data-team"
+
+      assert {:ok, listed} = Admin.bundle_channels(context.actor)
+      by = Map.new(listed, &{&1.channel, &1.followers})
+
+      assert by["data"] == ["data-team"]
+      assert by["standard-channel"] == ["standard"]
+      refute Enum.any?(Map.keys(by), &String.starts_with?(&1, "profile:"))
+    end
+  end
+
   describe "a profile's own servers" do
     defp tools(names),
       do: %{

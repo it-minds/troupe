@@ -4352,7 +4352,12 @@ defmodule Troupe.Plane.Admin do
   def bundle_channels(actor) do
     with :ok <- require_admin(actor) do
       profiles = profiles_for(actor)
-      followed = Enum.group_by(profiles, &(&1.config_bundle_channel || "stable"), & &1.name)
+      # By the channel each names: a composed profile's row follows a channel of the plane's
+      # own, which nobody publishes to and nobody lists.
+      followed =
+        profiles
+        |> Enum.group_by(&Fleet.Extends.named_channel/1, & &1.name)
+        |> Map.reject(fn {channel, _names} -> Bundles.Effective.reserved?(channel) end)
       {holds, reports} = bundle_gitops(actor, Map.keys(followed))
 
       channels =
