@@ -325,6 +325,56 @@ defmodule Troupe.Plane.SubjectClaimTest do
 
       assert Identity.get_user(@ada_oid).kms_name == @ada_sub
     end
+
+    test "the subject she had is remembered and `me` names it", context do
+      subject_claim("oid")
+      assert {:ok, %{status: 200, body: body}} = exchange(context, "ada")
+
+      assert {:ok, %{status: 200, body: me}} = rpc(context, body["token"], "me")
+      assert me["result"]["former_subjects"] == [@ada_sub]
+    end
+
+    test "a subject folded into SCIM's row is remembered there", context do
+      subject_claim("oid")
+      {:ok, %{status: 201}} = scim_user(context, entra_user())
+      assert {:ok, %{status: 200}} = exchange(context, "ada")
+
+      assert Identity.get_user(@ada_oid).former_subjects == [@ada_sub]
+    end
+
+    test "moved twice she has both, and moved back only the other" do
+      third = "ada-third@example.test"
+
+      assert {:ok, :rekeyed} = Identity.rekey(@ada_sub, @ada_oid)
+      assert {:ok, :rekeyed} = Identity.rekey(@ada_oid, third)
+      assert Identity.former_subjects(Identity.get_user(third)) == [@ada_sub, @ada_oid]
+
+      assert {:ok, :rekeyed} = Identity.rekey(third, @ada_sub)
+      assert Identity.former_subjects(Identity.get_user(@ada_sub)) == [@ada_oid, third]
+    end
+
+    test "a subject somebody else has now is not named" do
+      assert {:ok, :rekeyed} = Identity.rekey(@ada_sub, @ada_oid)
+      {:ok, newcomer} = Identity.upsert_user(%{subject: @ada_sub})
+
+      assert Identity.former_subjects(Identity.get_user(@ada_oid)) == []
+      assert Identity.former_subjects(newcomer) == []
+    end
+
+    test "a subject a removed person had is not named" do
+      assert {:ok, :rekeyed} = Identity.rekey(@ada_sub, @ada_oid)
+      {:ok, newcomer} = Identity.upsert_user(%{subject: @ada_sub})
+      {:ok, _tombstone, _effect} = Identity.remove_user(newcomer, "root@example.test")
+
+      assert Identity.former_subjects(Identity.get_user(@ada_oid)) == []
+    end
+
+    test "a move by a replica that does not know the column is still named" do
+      assert {:ok, :rekeyed} = Identity.rekey(@ada_sub, @ada_oid)
+      Repo.update_all(from(u in User, where: u.subject == ^@ada_oid), set: [former_subjects: []])
+
+      assert Identity.former_subjects(Identity.get_user(@ada_oid)) == [@ada_sub]
+    end
   end
 
   # -- helpers ----------------------------------------------------------------

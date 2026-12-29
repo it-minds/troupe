@@ -45,6 +45,11 @@ defmodule Troupe.Plane.Identity.User do
     # found again. Not in `changeset/2`, which is what SCIM and a login write.
     field(:kms_name, :string)
 
+    # The subjects this person was known by before the present one, written where they are
+    # moved and nowhere else, so `me` can name them to their daemon. Not in `changeset/2`,
+    # as `kms_name` is not.
+    field(:former_subjects, {:array, :string}, default: [])
+
     # This person's own spend ceiling, in millionths, across every team they are in, per
     # calendar month in UTC. Zero and `nil` both mean no ceiling: somebody who has never
     # been given one should not be unable to work.

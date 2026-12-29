@@ -169,7 +169,7 @@ defmodule Troupe.Plane.Identity do
   @doc """
   Move a person from one subject to another, with everything the plane keys on it.
 
-  What switching `subject_claim` needs (Decision 751). With nobody under `new` yet, the
+  What switching `subject_claim` needs. With nobody under `new` yet, the
   person's row is renamed. With somebody there already — SCIM provisioned them under the
   new value before they next signed in — the old row is folded into that one and removed,
   so the id SCIM addresses them by stays good. `:none` when nobody is under `old`.
@@ -178,8 +178,8 @@ defmodule Troupe.Plane.Identity do
   against, an ACL entry, a share made out to them, a team they administer, a trigger that
   tells them, their spend and open reservations, the principals they sponsor. What says
   *who did*, the audit trail and every `_by`, keeps the name it was written with. Their
-  name at the key manager does not move either (Decision 755): what is stored under it is
-  found under it.
+  name at the key manager does not move either: what is stored under it is found under
+  it. The subject they leave is kept on the row (`former_subjects/1`).
 
   One transaction with the old row locked, so two devices signing in at once move the
   person once and the second finds nobody left to move.
@@ -209,6 +209,7 @@ defmodule Troupe.Plane.Identity do
     known
     |> User.changeset(%{subject: new})
     |> Ecto.Changeset.put_change(:kms_name, User.kms_name(known))
+    |> Ecto.Changeset.put_change(:former_subjects, former([known], new))
     |> Repo.update()
     |> case do
       {:ok, _user} -> :rekeyed
@@ -249,10 +250,73 @@ defmodule Troupe.Plane.Identity do
     # in as it without being moved here. After the delete, because the name is unique.
     {:ok, _} =
       provisioned
-      |> Ecto.Changeset.change(kms_name: User.kms_name(known))
+      |> Ecto.Changeset.change(
+        kms_name: User.kms_name(known),
+        former_subjects: former([known, provisioned], new)
+      )
       |> Repo.update()
 
     :merged
+  end
+
+  # Every subject these rows were known by, as they were read, without the one they have now.
+  defp former(rows, now) do
+    rows
+    |> Enum.flat_map(&(&1.former_subjects ++ [&1.subject]))
+    |> Enum.uniq()
+    |> List.delete(now)
+  end
+
+  @doc """
+  The subjects this person was known by before the present one, which `me` names so that a
+  daemon takes a private session made under one of them as theirs.
+
+  A value two people have used names neither: one that another person has as their subject,
+  key-manager name or former subject, or that a removed person had, is left out, since on a
+  shared computer it cannot say whose a session is. The key-manager name counts as one of
+  theirs, which covers a move made during a rollout by a replica that does not know the
+  column.
+  """
+  @spec former_subjects(User.t()) :: [String.t()]
+  def former_subjects(%User{id: nil}), do: []
+
+  def former_subjects(%User{} = user) do
+    (user.former_subjects ++ [User.kms_name(user)])
+    |> Enum.uniq()
+    |> Enum.reject(&(&1 in [user.subject, user.id]))
+    |> unshared(user)
+  end
+
+  # `me` is asked by every client, so nobody who was never moved costs a query.
+  defp unshared([], _user), do: []
+
+  defp unshared(known, %User{id: id}) do
+    others =
+      Repo.all(
+        from(u in User,
+          where:
+            u.id != ^id and
+              (u.subject in ^known or u.kms_name in ^known or
+                 fragment("? && ?", u.former_subjects, type(^known, {:array, :string}))),
+          select: {u.subject, u.kms_name, u.former_subjects}
+        )
+      )
+
+    removed =
+      Repo.all(
+        from(t in Tombstone,
+          where: t.subject in ^known or t.kms_name in ^known,
+          select: {t.subject, t.kms_name}
+        )
+      )
+
+    taken =
+      MapSet.new(
+        Enum.flat_map(others, fn {subject, name, former} -> [subject, name | former] end) ++
+          Enum.flat_map(removed, &Tuple.to_list/1)
+      )
+
+    Enum.reject(known, &MapSet.member?(taken, &1))
   end
 
   # By table name, as `Sessions` reaches `Identity`'s tables: these rows are other modules'.
@@ -467,7 +531,8 @@ defmodule Troupe.Plane.Identity do
   key-manager name of whichever row was known first, under which what the person stored
   before there were two is; the other name is answered, since nothing is moved at the key
   manager. A ceiling is the kept row's, else the folded one's. The audit trail and every
-  `*_by` keep the name they were written with.
+  `*_by` keep the name they were written with. The subject the kept row leaves is kept on
+  it (`former_subjects/1`).
   """
   @spec fold(User.t(), User.t()) :: {:ok, map()} | {:error, term()}
   def fold(%User{} = held, %User{} = signed) do
@@ -499,6 +564,7 @@ defmodule Troupe.Plane.Identity do
       |> User.changeset(%{subject: subject})
       |> Ecto.Changeset.put_change(:kms_name, name)
       |> Ecto.Changeset.put_change(:budget_micros, held.budget_micros || signed.budget_micros)
+      |> Ecto.Changeset.put_change(:former_subjects, former([held, signed], subject))
       |> Repo.update()
 
     %{
