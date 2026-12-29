@@ -118,7 +118,8 @@ endpoint, and, for models that endpoint does not price, `llm.prices`.
   to take out) and `output_config`, lowering an effort above the model's ceiling, but with
   `litellm_settings.drop_params: true` drops `output_config` for a model it does not list as
   taking an effort. It does not pass `metadata` on, so the session owner's id stops there.
-- The request id comes from `x-litellm-call-id` or `x-request-id`. The cost comes from the
+- The request id comes from `x-litellm-call-id` or `x-request-id`, or `request-id` where
+  Anthropic's API is called directly. The cost comes from the
   `cost` LiteLLM writes into a streamed call's last usage chunk, which `openai` asks for on
   every call to a gateway (`x-litellm-include-cost-in-streaming-usage: true`, so the
   gateway needs no setting), or from the `x-litellm-response-cost` header; where both

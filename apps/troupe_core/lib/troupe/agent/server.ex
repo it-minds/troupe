@@ -1105,7 +1105,7 @@ defmodule Troupe.Agent.Server do
     state = state |> stream_ended("failed", described) |> clear_llm()
 
     case classified do
-      {:context_overflow, _detail} = overflow -> context_overflow(state, overflow)
+      {:context_overflow, _detail} = overflow -> context_overflow(state, overflow, call)
       _other -> llm_failed(state, described, nil, call)
     end
   end
@@ -1260,7 +1260,7 @@ defmodule Troupe.Agent.Server do
   def compacting(:info, {:llm_error, ref, reason}, %State{llm_ref: ref} = state) do
     state = stream_ended(state, "failed", Provider.describe_error(reason))
     {state, stopped} = if state.llm_usage, do: stop_llm(state), else: {clear_llm(state), nil}
-    summary_failed(state, reason, stopped)
+    summary_failed(state, reason, stopped, nil)
   end
 
   # A summary that never comes fails as one refused does, after as long as any other
@@ -1270,7 +1270,7 @@ defmodule Troupe.Agent.Server do
     reason = {:timeout, state.config.llm_timeout_ms}
     state = stream_ended(state, "failed", Provider.describe_error(reason))
     {state, stopped} = stop_llm(state)
-    summary_failed(state, reason, stopped)
+    summary_failed(state, reason, stopped, "total")
   end
 
   def compacting(:info, {:llm_first_byte_timeout, ref}, %State{llm_ref: ref, llm_first_byte_timer: timer} = state)
@@ -1278,7 +1278,7 @@ defmodule Troupe.Agent.Server do
     reason = {:first_byte, state.llm_host, state.config.llm_first_byte_ms}
     state = stream_ended(state, "failed", Provider.describe_error(reason))
     {state, stopped} = stop_llm(state)
-    summary_failed(state, reason, stopped)
+    summary_failed(state, reason, stopped, "first_byte")
   end
 
   def compacting(:info, :cancel, state), do: cancel_everything(state)
@@ -2908,13 +2908,14 @@ defmodule Troupe.Agent.Server do
   # compact goes straight to that. Only if the prompt still does not fit, or there is
   # nothing left to do, does the turn fail, with a line that says what to do rather than
   # the provider's raw 400; the guards go with the turn.
-  defp context_overflow(state, {:context_overflow, _detail} = overflow) do
+  # `call` is what the refused call was, so a failed turn's `llm_error` names it.
+  defp context_overflow(state, {:context_overflow, _detail} = overflow, call) do
     {_keep, drop} = split_for_compaction(state.conversation)
     described = Provider.describe_error(overflow)
 
     cond do
       state.overflow_left_out ->
-        overflow_failed(state, described <> still_too_long(state))
+        overflow_failed(state, described <> still_too_long(state), call)
 
       (state.overflow_retried or drop == []) and leaves_more_out?(state) ->
         start_turn(%{
@@ -2925,18 +2926,18 @@ defmodule Troupe.Agent.Server do
         })
 
       state.overflow_retried ->
-        overflow_failed(state, described <> still_too_long(state))
+        overflow_failed(state, described <> still_too_long(state), call)
 
       drop == [] ->
-        overflow_failed(state, described <> " — too few messages to compact; start a new session")
+        overflow_failed(state, described <> " — too few messages to compact; start a new session", call)
 
       true ->
         enter_compaction(%{state | overflow_retried: true, compact_reason: "context_overflow"}, :thinking)
     end
   end
 
-  defp overflow_failed(state, message),
-    do: llm_failed(%{state | overflow_retried: false, overflow_left_out: false}, message)
+  defp overflow_failed(state, message, call),
+    do: llm_failed(%{state | overflow_retried: false, overflow_left_out: false}, message, nil, call)
 
   # Whether sending every large result as a stub would change the prompt: the agent is
   # offered `read_output`, without which a stub is a result lost, and some result not
@@ -2968,7 +2969,7 @@ defmodule Troupe.Agent.Server do
   # A call the agent gave up on goes with the error as `stopped`, what that call had
   # reported. `call` is what the failed call was, for its gateway's operator to find it by
   # (`failed_call/2`), empty where the error is not one call's.
-  defp llm_failed(state, message, stopped \\ nil, call \\ %{}) do
+  defp llm_failed(state, message, stopped, call) do
     if State.subagent?(state) do
       log(state, :llm_error, %{"reason" => message} |> Map.merge(call) |> put_stopped(stopped))
       finish_short(state, :llm_error, failed_summary(state, message))
@@ -4749,9 +4750,9 @@ defmodule Troupe.Agent.Server do
   #
   # One a person asked for says so as well, since they are waiting to hear: an `llm_error`
   # with no note, which leaves the conversation as it is on a replay too.
-  defp summary_failed(state, reason, stopped) do
+  defp summary_failed(state, reason, stopped, limit) do
     Logger.warning("troupe: compaction failed: #{inspect(reason)}")
-    given_up(state, Provider.describe_error(reason), stopped, %{})
+    given_up(state, Provider.describe_error(reason), stopped, %{"limit" => limit})
   end
 
   defp given_up(state, described, stopped, extra) do
@@ -4777,6 +4778,7 @@ defmodule Troupe.Agent.Server do
         "model" => state.llm_model,
         "prompt_bytes" => state.compact_prompt
       })
+      |> Map.merge(failed_call(state, nil))
       |> Map.merge(extra)
       |> Map.reject(fn {_key, value} -> is_nil(value) end)
       |> put_stopped(stopped)

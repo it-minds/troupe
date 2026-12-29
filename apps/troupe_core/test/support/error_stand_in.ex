@@ -11,7 +11,8 @@ defmodule Troupe.Test.ErrorStandIn do
   server's. Every request reaches the test process as `{:error_stand_in, n, path, body}`;
   what it is answered with is the test's `script`, a function of the call's number and its
   decoded body returning `{:text, text}`, `{:tool, name, input}` or `{:status, status,
-  body}`, the last sent as JSON in two chunks. On Anthropic's path it may also return
+  body}`, the last sent as JSON in two chunks; a fourth element is the answer's own
+  headers, pairs of name and value. On Anthropic's path it may also return
   `{:thinking_tool, signature, name, input}`, a tool call after a thinking block with
   nothing in it but its signature, as the newest models stream one when no summary was
   asked for, and `{:stream_error, error}`, an `error` event inside a stream that began
@@ -112,13 +113,17 @@ defmodule Troupe.Test.ErrorStandIn do
 
   # An error is JSON in two chunks of a chunked body, so the adapter has to put it back
   # together, as it would a provider's that the network split.
-  defp answer(_path, _n, {:status, status, body}) do
+  defp answer(path, n, {:status, status, body}), do: answer(path, n, {:status, status, body, []})
+
+  defp answer(_path, _n, {:status, status, body, headers}) do
     json = Jason.encode!(body)
     half = div(byte_size(json), 2)
 
     [
       "HTTP/1.1 #{status} Error\r\ncontent-type: application/json\r\n",
-      "transfer-encoding: chunked\r\nconnection: close\r\n\r\n",
+      "transfer-encoding: chunked\r\nconnection: close\r\n",
+      Enum.map(headers, fn {name, value} -> [name, ": ", value, "\r\n"] end),
+      "\r\n",
       chunk(binary_part(json, 0, half)),
       chunk(binary_part(json, half, byte_size(json) - half)),
       "0\r\n\r\n"

@@ -6,10 +6,22 @@
     "asked_again": {
       "type": "boolean"
     },
+    "bytes": {
+      "type": "integer"
+    },
     "command_id": {
       "type": "string"
     },
     "error": {
+      "type": "string"
+    },
+    "gateway": {
+      "type": "object"
+    },
+    "last_byte_at": {
+      "type": "string"
+    },
+    "limit": {
       "type": "string"
     },
     "model": {
@@ -20,6 +32,15 @@
     },
     "reason": {
       "type": "string"
+    },
+    "received": {
+      "type": "string"
+    },
+    "request_id": {
+      "type": "string"
+    },
+    "seconds": {
+      "type": "number"
     },
     "stopped": {
       "type": "object"
