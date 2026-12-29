@@ -389,6 +389,14 @@ defmodule Troupe.Protocol.BundleTest do
     end
   end
 
+  test "a skill with from is refused by hand, saying where a reference is read" do
+    skill = %{"name" => "review", "from" => %{"configMap" => "skill-review"}}
+
+    assert Bundle.validate(%{"schema" => 1, "skills" => [skill]}) ==
+             {:error,
+              ["skill review: from is read from a ConfigBundle resource only; give its files"]}
+  end
+
   describe "schema 0" do
     test "a legacy document is its mcp_servers and nothing else" do
       legacy = %{
