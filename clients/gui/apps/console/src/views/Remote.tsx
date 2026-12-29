@@ -15,6 +15,9 @@
 // answer its approvals and questions, send a prompt, stop a turn and switch its agent; the
 // laptop's rules hold for each, and a laptop that is away says since when.
 //
+// One of your own pod sessions opens the same way, from Your sessions, with your own access
+// and no invitation.
+//
 // What the session's own `initialize` says of your scopes decides what is drawn: somebody
 // offered it to follow is shown no prompt box, no agent and no answers, and a sentence
 // says so, rather than a control that is refused once pressed. A refusal of anything sent
@@ -70,7 +73,7 @@ import {
   whoseSentence,
 } from "@troupe/client";
 import type { AgentRow, AttachStatus, Entry, GateAnswer, Invitation, Invitee, PublicationGate, TranscriptState } from "@troupe/client";
-import { describeError, useConsole } from "../console";
+import { describeError, useConsole, useLoad } from "../console";
 import type { Load } from "../console";
 import { href } from "../route";
 import { Empty, Loaded } from "./bits";
@@ -274,8 +277,8 @@ function RelayedPublication({
 }
 
 /** Where the session is, for the line under the page's head. */
-function whereWords(pod: { whose: string } | undefined, row: RemoteRow | null): string {
-  if (pod) return `on the platform, shared with you by ${pod.whose}`;
+function whereWords(pod: { whose?: string } | undefined, row: RemoteRow | null): string {
+  if (pod) return pod.whose ? `on the platform, shared with you by ${pod.whose}` : "on the platform";
   if (!row) return "on a laptop, through the plane";
   return row.your_role === "owner" ? "on your laptop, through the plane" : `on ${row.owner_name ?? row.owner}'s laptop, through the plane`;
 }
@@ -425,7 +428,37 @@ function isArgs(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-export function RemoteSession({ id, pod }: { id: string; pod?: { mode: "read" | "activate"; whose: string } }): JSX.Element {
+/**
+ * One of the person's own pod sessions, opened from Your sessions with their own access, as
+ * the desktop app opens one, so what only its owner answers (a rerun proposed to them) is
+ * answered here. Anybody else's is refused: an administrator reads the session's sheet. A
+ * read-only one is read, never woken.
+ */
+export function OwnSession({ id }: { id: string }): JSX.Element {
+  const { auth, me } = useConsole();
+  const [load, reload] = useLoad(() => auth.withToken((plane, token) => plane.getSession(token, id)), [auth, id]);
+  return (
+    <Loaded load={load} what="your session" retry={reload}>
+      {(s) =>
+        s.owner !== me.subject ? (
+          <div className="page remote-session">
+            <Empty title="Not yours">Only its owner opens a session here. Sessions you were invited into are listed under Mine on Sessions.</Empty>
+          </div>
+        ) : s.kind === "private" ? (
+          <div className="page remote-session">
+            <Empty title="Read it on your own computer">
+              This private session is sealed on your computer, which the plane that serves this page cannot open. The desktop app and the terminal read it there.
+            </Empty>
+          </div>
+        ) : (
+          <RemoteSession id={id} pod={{ mode: s.state === "read_only" ? "read" : "activate" }} />
+        )
+      }
+    </Loaded>
+  );
+}
+
+export function RemoteSession({ id, pod }: { id: string; pod?: { mode: "read" | "activate"; whose?: string } }): JSX.Element {
   const { auth, me } = useConsole();
   const [state, setState] = useState<TranscriptState>(emptyTranscript);
   const [status, setStatus] = useState<AttachStatus>("connecting");
@@ -611,7 +644,7 @@ export function RemoteSession({ id, pod }: { id: string; pod?: { mode: "read" | 
       {shared.length > 0 && (
         <p className="meta shared">Shared with {shared.map((i) => `${personName(i)} (${roleWords(i.role)})`).join(", ")}</p>
       )}
-      {pod && whoseSentence(state.visibility ?? podRow?.visibility, podRow?.team) && (
+      {pod?.whose && whoseSentence(state.visibility ?? podRow?.visibility, podRow?.team) && (
         <p className="meta whose">{whoseSentence(state.visibility ?? podRow?.visibility, podRow?.team)} Only its owner changes that.</p>
       )}
       {error ? (
@@ -622,7 +655,11 @@ export function RemoteSession({ id, pod }: { id: string; pod?: { mode: "read" | 
             {statusWords(status, detail, state, { steer: steer === true, laptop })}
             {state.profile ? ` · ${state.profile}` : ""}
           </p>
-          {following && <p className="note follow">You follow this session; its owner can let you steer it.</p>}
+          {following && (
+            <p className="note follow">
+              {pod && !pod.whose ? "This session is read-only: you can read it here and not steer it." : "You follow this session; its owner can let you steer it."}
+            </p>
+          )}
 
           {status === "live" && shown.length === 0 && state.streaming === "" ? (
             <p className="note empty">Nothing yet: the session has not said anything.</p>

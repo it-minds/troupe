@@ -82,7 +82,8 @@ what was answered.
   **Run it once now**, a box that is off until you tick it, also starts one run as the card
   is turned on, to check the draft; it spends what a run spends. The line then says how that
   run went, and where it did not start the rerun is on all the same.
-- **Console**: the same card where a session opens in the console.
+- **Console**: the same card in your own session: **Open here** on Your sessions, under
+  Sessions › Mine.
 - **Terminal**: a line with the question, then `/proposal yes`, `/proposal yes now` to run it
   once too, `/proposal later` or `/proposal never`; `/proposal` alone says what is open.
 
