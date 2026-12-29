@@ -555,6 +555,9 @@ defmodule Troupe.Plane.Harness do
     {:ok,
      %{
        "subject" => user.subject,
+       # The subjects they were known by before, so a daemon takes a private session it made
+       # under one of them as theirs. Almost always empty.
+       "former_subjects" => Identity.former_subjects(user),
        "display_name" => user.display_name,
        "email" => user.email,
        "kind" => user.kind,

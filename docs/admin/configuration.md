@@ -291,6 +291,8 @@ daemons. Their servers stay connected, and a private session sealed before
 the move restores on another device as before. A daemon from before Decision 755 looks
 under the new subject instead and is refused, so a moved person's private sessions on that
 machine stay local, unsealed, until the daemon is upgraded.
+Private sessions made under a former subject follow once that computer is linked under the new one
+(`/unlink yes`, or *Stop using my account here* and *Use my account*); a shared subject does not.
 
 What does not move:
 

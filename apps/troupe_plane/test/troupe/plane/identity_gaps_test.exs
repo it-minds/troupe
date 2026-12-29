@@ -244,6 +244,15 @@ defmodule Troupe.Plane.IdentityGapsTest do
       assert again.id == kept.id
     end
 
+    test "settling a refused pair remembers the subject SCIM's row had", context do
+      pushed = scim_row_under_oid(context)
+      {:ok, _signed_in, _teams} = Login.from_claims(mallory())
+
+      assert {:ok, settled} = Admin.identity_adopt(@root, pushed["id"], @sub)
+      assert settled["row_subject"] == @oid
+      assert Identity.get_user_by_id(pushed["id"]).former_subjects == [@oid]
+    end
+
     test "an administrator settles a refused push: the next push adopts SCIM's row", context do
       pushed = scim_row_under_oid(context)
 

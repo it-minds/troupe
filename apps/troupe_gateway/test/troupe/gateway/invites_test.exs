@@ -163,6 +163,27 @@ defmodule Troupe.Gateway.InvitesTest do
              )
   end
 
+  test "a session made under a former subject is the linked person's to share", ctx do
+    {id, _sealer, _context} = private(ctx)
+    moved = "ada-oid@example.test"
+    principal = %{"subject" => moved, "former_subjects" => [@ada]}
+    FakePlane.initialize_with(ctx.plane.state, {:ok, %{"principal" => principal}})
+
+    :ok =
+      Plane.link(
+        %{"subject" => moved, "plane_url" => ctx.plane.url, "plane_token" => "plane-token"},
+        ctx.name
+      )
+
+    :ok = Plane.handshake(ctx.name)
+
+    # The plane keeps the person's name at the key manager, so the key is where it was.
+    opts = Keyword.put(opts(ctx), :key_manager, fn _plane, _id -> {:ok, [token: root(), name: @ada]} end)
+
+    assert {:ok, _} = Invites.invite(session(id), @bea, "observe", opts)
+    assert {:ok, _} = Invites.uninvite(session(id), @bea, opts)
+  end
+
   test "an invitee's daemon reads the whole sealed log with the keys in its own slot", ctx do
     {id, sealer, _context} = private(ctx)
     {:ok, _} = Invites.invite(session(id), @cy, "observe", opts(ctx))
