@@ -439,6 +439,8 @@ export interface FakeBundleResource {
   generation: number | null;
   version: number | null;
   revision?: string | null;
+  /** The ConfigMaps a held channel's version was read from. */
+  configmaps?: Array<{ name: string; resource_version: string }>;
   problem?: "refused" | "retired" | null;
   problem_generation?: number | null;
   reasons?: string[];
@@ -2037,6 +2039,7 @@ export class FakeAdmin {
                     generation: r.held ? r.generation : null,
                     version: r.held ? r.version : null,
                     revision: r.held ? (r.revision ?? null) : null,
+                    configmaps: r.held ? (r.configmaps ?? []) : [],
                     problem: r.problem ?? null,
                     problem_generation: r.problem_generation ?? null,
                     reasons: r.reasons ?? [],

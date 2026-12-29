@@ -1549,7 +1549,7 @@ defmodule Troupe.Plane.Admin.API do
       name: "admin.bundle.channels",
       function: :bundle_channels,
       summary:
-        "The channels: stable, every one a profile you administer follows, and on a gitops plane every one a ConfigBundle holds and every ConfigBundle the last pass refused that holds none yet. Each has its current version, the profiles that follow it and `gitops`, null where no resource names it: `locked` while a ConfigBundle holds it, the resource, the generation and revision the pass last read and the version that made, and any problem (`refused` with the reasons, or `retired`).",
+        "The channels: stable, every one a profile you administer follows, and on a gitops plane every one a ConfigBundle holds and every ConfigBundle the last pass refused that holds none yet. Each has its current version, the profiles that follow it and `gitops`, null where no resource names it: `locked` while a ConfigBundle holds it, the resource, the generation and revision the pass last read and the version that made, the ConfigMaps it was read from with their `resource_version`s (`configmaps`), and any problem (`refused` with the reasons, or `retired`).",
       risk: :read,
       arguments: []
     },

@@ -1,7 +1,8 @@
 defmodule Troupe.Plane.FakeCluster do
   @moduledoc """
   An API server in memory that knows `WorkerProfile`, `TroupePolicy`, `Trigger`,
-  `GitHubApp`, `NotificationChannel` and `ConfigBundle`, and who wrote which field of them.
+  `GitHubApp`, `NotificationChannel`, `ConfigBundle` and core
+  `ConfigMap`, and who wrote which field of them.
 
   For the GitOps tests (Decision 736), where the subject is two writers sharing one
   resource: a repository's applier and the plane. The plane talks to it through its own
@@ -28,7 +29,8 @@ defmodule Troupe.Plane.FakeCluster do
   plane reads ownership the way it would read it from a cluster. `put/1` stores an object
   as given, with no managers at all, for the tests where who wrote it is not the point.
   `refuse_next_write/0` makes the next write fail, for the tests about a write that did
-  not land.
+  not land. `put/1` gives a `ConfigMap` a `metadata.resourceVersion` that goes up with each
+  `put`, and `refuse_reads/2` refuses the reads of one kind as a real API server does.
 
   One at a time, by name. Only for tests that are not `async`.
   """
@@ -47,7 +49,7 @@ defmodule Troupe.Plane.FakeCluster do
       id: __MODULE__,
       start:
         {Agent, :start_link,
-         [fn -> %{objects: %{}, requests: [], refuse: false, unserved: []} end,
+         [fn -> %{objects: %{}, requests: [], refuse: false, unserved: [], unread: %{}, seq: 0} end,
           [name: __MODULE__]]}
     })
 
@@ -81,10 +83,25 @@ defmodule Troupe.Plane.FakeCluster do
   @spec put(map()) :: :ok
   def put(resource) do
     Agent.update(__MODULE__, fn state ->
-      entry = %{object: with_defaults(resource), owners: %{}, tracked: false}
-      put_in(state, [:objects, key(resource)], entry)
+      seq = state.seq + 1
+      object = with_resource_version(with_defaults(resource), seq)
+      entry = %{object: object, owners: %{}, tracked: false}
+      put_in(%{state | seq: seq}, [:objects, key(resource)], entry)
     end)
   end
+
+  @doc """
+  Refuse every read of one kind with the API server's `Status` for that code, or stop
+  refusing with `nil`.
+  """
+  @spec refuse_reads(String.t(), 403 | 503 | nil) :: :ok
+  def refuse_reads(kind, code),
+    do: Agent.update(__MODULE__, &%{&1 | unread: Map.put(&1.unread, kind, code)})
+
+  defp with_resource_version(%{"kind" => "ConfigMap"} = object, seq),
+    do: put_in(object, ["metadata", "resourceVersion"], Integer.to_string(seq))
+
+  defp with_resource_version(object, _seq), do: object
 
   @doc "One object as the cluster holds it now, or `nil`."
   @spec get(String.t(), String.t()) :: map() | nil
@@ -170,6 +187,22 @@ defmodule Troupe.Plane.FakeCluster do
      }}
   end
 
+  def request(:get, %URI{path: "/api/v1"}, _body, _headers, _opts) do
+    {:ok,
+     %{
+       "kind" => "APIResourceList",
+       "groupVersion" => "v1",
+       "resources" => [
+         %{
+           "name" => "configmaps",
+           "kind" => "ConfigMap",
+           "namespaced" => true,
+           "verbs" => ["get"]
+         }
+       ]
+     }}
+  end
+
   def request(method, %URI{path: path, query: query}, body, _headers, _opts) do
     Agent.get_and_update(__MODULE__, fn state ->
       answer(state, method, target(path), query, body)
@@ -212,6 +245,9 @@ defmodule Troupe.Plane.FakeCluster do
       ["apis", "troupe.dev", "v1alpha1", "troupepolicies", name] ->
         {:one, "TroupePolicy", name}
 
+      ["api", "v1", "namespaces", _ns, "configmaps", name] ->
+        {:one, "ConfigMap", name}
+
       _other ->
         :unknown
     end
@@ -229,9 +265,11 @@ defmodule Troupe.Plane.FakeCluster do
   end
 
   defp answer(state, :get, {:one, kind, name}, _query, _body) do
-    case Map.fetch(state.objects, {kind, name}) do
-      {:ok, entry} -> {{:ok, render(entry)}, state}
-      :error -> {not_found(), state}
+    case {state.unread[kind], Map.fetch(state.objects, {kind, name})} do
+      {403, _} -> {forbidden(), state}
+      {503, _} -> {unavailable(), state}
+      {nil, {:ok, entry}} -> {{:ok, render(entry)}, state}
+      {nil, :error} -> {not_found(), state}
     end
   end
 
@@ -482,7 +520,8 @@ defmodule Troupe.Plane.FakeCluster do
            "Trigger",
            "GitHubApp",
            "NotificationChannel",
-           "ConfigBundle"
+           "ConfigBundle",
+           "ConfigMap"
          ],
         do: update_in(resource, ["metadata"], &Map.put_new(&1, "namespace", @namespace)),
         else: resource
@@ -517,6 +556,17 @@ defmodule Troupe.Plane.FakeCluster do
       "reason" => "Invalid",
       "message" => message,
       "code" => 422
+    })
+  end
+
+  defp forbidden do
+    APIError.from_kubernetes_error(%{
+      "kind" => "Status",
+      "apiVersion" => "v1",
+      "status" => "Failure",
+      "reason" => "Forbidden",
+      "message" => "configmaps is forbidden",
+      "code" => 403
     })
   end
 

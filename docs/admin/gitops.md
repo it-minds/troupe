@@ -9,7 +9,7 @@ credential for it. The same repository can hold the triggers
 ([below](#triggers-made-on-a-gitops-plane)), the GitHub App's settings
 ([github.md §8](github.md#8-the-app-from-a-repository)) and, channel by channel, the
 configuration bundles
-([bundles-and-triggers.md](bundles-and-triggers.md#bundles-from-a-repository)). Teams, their
+([bundles-from-a-repository.md](bundles-from-a-repository.md)). Teams, their
 grants and service principals stay in the plane's database.
 
 ## What the plane reads
@@ -23,7 +23,8 @@ made, and the scaler's number from then on. The same pass then reads the `Trigge
 resources, where the repository holds the triggers, and the `GitHubApp`. Before the profiles it reads the
 `ConfigBundle` resources, each a channel's bundle, and publishes one as the channel's next
 version when its content changes, so a profile and the prompt its bundle gives it land in
-one pass ([bundles-and-triggers.md](bundles-and-triggers.md#bundles-from-a-repository));
+one pass ([bundles-from-a-repository.md](bundles-from-a-repository.md)); a skill there may
+name a ConfigMap, which the plane reads on every pass.
 `admin.bundle.channels` lists the channels with what the pass made of each.
 
 A resource is used only if the plane could have saved it itself: its annotations parse,

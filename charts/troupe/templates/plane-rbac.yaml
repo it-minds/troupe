@@ -10,7 +10,8 @@
 # own code (Decision 736). It reads the Triggers the repository holds and writes nothing
 # of them, since a change to a trigger is a commit there, the GitHubApp the same way
 # (#653), and the ConfigBundles, which it publishes as versions of their channels and
-# never writes (#1198). In direct mode its triggers, its App and its bundles are rows: it
+# never writes (#1198), with the ConfigMaps a bundle's skills name, read one at a time by
+# name (#1481). In direct mode its triggers, its App and its bundles are rows: it
 # may get and list the Triggers, so an administrator can copy one into a row, and has no
 # grant on the App or the ConfigBundles. A gitops deployment that leaves the triggers to
 # the plane (plane.gitops.triggers: plane) gives it on the Triggers what direct mode does,
@@ -59,6 +60,10 @@ rules:
   - apiGroups: ["troupe.dev"]
     resources: ["configbundles"]
     verbs: ["get", "list", "watch"]
+  # The ConfigMaps a ConfigBundle's skills name, one at a time by name (#1481).
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get"]
   - apiGroups: ["troupe.dev"]
     resources: ["teamvolumes"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]

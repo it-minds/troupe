@@ -488,6 +488,21 @@ describe("a plane in gitops mode", () => {
     await waitFor(() => says("the repository's pass does not publish it again"), "the retire preview");
   });
 
+  it("names the ConfigMaps a version was read from", async () => {
+    fake.admin.bundleResources.set("stable", {
+      held: true,
+      generation: 4,
+      version: 2,
+      configmaps: [
+        { name: "skill-review", resource_version: "812" },
+        { name: "skill-release", resource_version: "815" },
+      ],
+    });
+    await open("#/bundles/stable");
+    await waitFor(() => heading() === "stable" && says("Held in a repository"), "stable, held");
+    await sees("Read from ConfigMaps skill-review (resource version 812), skill-release (resource version 815): the resource's own file does not have this version's hash.");
+  });
+
   it("says why a resource that holds nothing was refused, and still publishes by hand", async () => {
     await open("#/bundles/drafts");
     await waitFor(() => heading() === "drafts" && says("The plane refused the resource"), "drafts, refused");
