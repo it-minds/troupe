@@ -110,7 +110,8 @@ server](../admin/bundles-and-triggers.md#1-config-bundles).
 
 The line lowers the odds that a model follows a planted sentence, and removes none: what a
 session may do is still its [permissions](configuration/permissions.md). A server you offer to a
-[pod's session](#your-servers-on-a-teams-pod) carries the marking.
+[pod's session](#your-servers-on-a-teams-pod) carries the marking. A call can also [save the
+answer to a file](mcp-saved-answers.md) instead of handing it to the agent.
 
 ### The layers, and the /mcp page
 

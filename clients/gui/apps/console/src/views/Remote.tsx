@@ -710,7 +710,7 @@ export function RemoteSession({ id, pod }: { id: string; pod?: { mode: "read" | 
             ) : (
               <section key={a.callId} className="approval" aria-label={`Approve ${a.tool}`}>
                 <h3>{callHeadline(a.tool)}</h3>
-                <p className="consequence">{callConsequence(a.tool, laptop ? "laptop" : "platform")}</p>
+                <p className="consequence">{callConsequence(a.tool, laptop ? "laptop" : "platform", a.save)}</p>
                 {a.rule && (
                   <p className="also">
                     Asked by the rule <code>ask {a.rule.rule}</code>, from {ruleScope(a.rule)}
@@ -728,10 +728,10 @@ export function RemoteSession({ id, pod }: { id: string; pod?: { mode: "read" | 
                           desktop answers one; a laptop that takes it, as at the laptop. */}
                       {(!laptop || sessionWide) && (
                         <button type="button" onClick={() => void act((x) => x.view.respondApproval(a.callId, "allow_session"))}>
-                          {callScopedLabel(a.tool)}
+                          {callScopedLabel(a.tool, a.save)}
                         </button>
                       )}
-                      {!laptop && alwaysAllow && (
+                      {!laptop && alwaysAllow && !a.save?.asks.includes("write_file") && (
                         <button type="button" title="A rule of yours: every call like this runs unasked from now on" onClick={() => void act((x) => x.view.respondApproval(a.callId, "allow_always"))}>
                           Always allow {a.tool}
                         </button>

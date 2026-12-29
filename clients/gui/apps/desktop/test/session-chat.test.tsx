@@ -311,6 +311,14 @@ describe("the voids", () => {
     expect(answers.find(([d]) => d === "allow_always")?.[1]).toEqual({ scope: "workspace" });
   });
 
+  it("offers no Always allow where the call writes a file, and says so in its labels", async () => {
+    const saving = { ...approval, tool: "mcp.sales.orders", save: { path: "data/orders.csv", asks: ["mcp.sales.orders", "write_file"] } };
+    unmount = render(<ApprovalPanel entry={saving} canAnswer others={[]} alwaysAllow onAnswer={async () => {}} />).unmount;
+    await seesButton("Allow mcp.sales.orders and saving its answers for this session");
+    await sees("write its answer to data/orders.csv");
+    expect([...document.querySelectorAll("button")].some((b) => b.textContent?.startsWith("Always allow"))).toBe(false);
+  });
+
   it("sends everywhere when the person says so", async () => {
     const answers: Array<[string, unknown]> = [];
     unmount = render(<ApprovalPanel entry={approval} canAnswer others={[]} alwaysAllow onAnswer={async (d, a) => void answers.push([d, a])} />).unmount;

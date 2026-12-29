@@ -39,6 +39,9 @@
     "reason": {
       "type": "string"
     },
+    "save": {
+      "type": "object"
+    },
     "teams": {
       "items": {
         "type": "string"
