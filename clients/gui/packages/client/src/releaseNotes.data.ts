@@ -8,6 +8,226 @@ import type { ReleaseNotes } from "./releaseNotes.js";
 
 export const RELEASES: readonly ReleaseNotes[] = [
   {
+    "version": "0.66.0-beta",
+    "date": "2026-12-30",
+    "title": "Bundles come from the repository with no script, and old reruns find files",
+    "summary": "A repository that keeps its skills as directories had to paste them into one bundle document, and a skill every profile should have had to be pasted into every channel. Now a bundle's skill may name a ConfigMap, an organisation channel lies under every profile, and a skill may carry files as bytes, so a deployment repository's bundles are applied by the gitops tool and published by the plane with no script in between. Reruns turned on before the last release start from their session's files, an MCP tool's answer can go straight to a file, private sessions follow a person whose sign-in subject changed, and the week's bugs are closed.",
+    "entries": [
+      {
+        "tag": "new",
+        "headline": "A skill in a repository can stay a directory",
+        "detail": "A `ConfigBundle`'s skill may name a ConfigMap that holds its files, and the plane reads it on every pass, so an edited skill is the channel's next version with no script in between.",
+        "refs": [
+          1481
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "A skill for everyone is published once",
+        "detail": "A platform admin names an organisation channel whose agents, skills and MCP servers every profile has under its own; a profile replaces one only by saying so.",
+        "refs": [
+          1484
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "A skill can carry a template or an image",
+        "detail": "A ConfigMap's `binaryData`, or `assets` by hand, reaches the pod as bytes beside `SKILL.md`, and the skill's list names such a file by its size and a path the shell can open.",
+        "refs": [
+          1484
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "An MCP tool's answer can go straight to a file",
+        "detail": "The agent names a workspace file, Troupe writes the answer there, up to 16 MiB, and the agent reads its size and first lines instead of all of it.",
+        "refs": [
+          1626
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "One question covers the call and the file",
+        "detail": "Where your rules ask before the tool or before writing, you are asked once and shown where the answer goes.",
+        "refs": [
+          1626
+        ]
+      },
+      {
+        "tag": "improved",
+        "headline": "The Toolkits page names the ConfigMaps a version was read from",
+        "detail": "Each is listed with its resource version.",
+        "refs": [
+          1481
+        ]
+      },
+      {
+        "tag": "improved",
+        "headline": "The Instructions tab says where a skill came from",
+        "detail": "The organisation, the profile's toolkit, Troupe's own, the repository or yours.",
+        "refs": [
+          1484
+        ]
+      },
+      {
+        "tag": "improved",
+        "headline": "A rerun saves the same data to the same files",
+        "detail": "Its steps name the file each answer was saved to, and its terms allow that file.",
+        "refs": [
+          1626
+        ]
+      },
+      {
+        "tag": "improved",
+        "headline": "A long conversation's summary has room for what it reads and a stated length",
+        "detail": "It is less often cut off and read twice.",
+        "refs": [
+          1612
+        ]
+      },
+      {
+        "tag": "improved",
+        "headline": "The console opens your own sessions",
+        "detail": "Open here on Sessions › Mine opens one of your sessions on the platform, so a rerun proposed to you can be answered there without inviting yourself.",
+        "refs": [
+          1630
+        ]
+      },
+      {
+        "tag": "changed",
+        "headline": "A rerun's run that ends without publishing a new version says so on its record",
+        "detail": "",
+        "refs": [
+          1634
+        ]
+      },
+      {
+        "tag": "changed",
+        "headline": "A profile's toolkit is composed from the organisation's channel first",
+        "detail": "Then its own chain follows, so one composed document is what its pods fetch.",
+        "refs": [
+          1484
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A rerun turned on before 0.65.0 now starts from files",
+        "detail": "Its next run starts on the files of the session it was turned on in, and carries on from what it publishes.",
+        "refs": [
+          1634
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "Private sessions follow you when your sign-in's subject changes",
+        "detail": "Those made on a computer under your former subject are sealed, shared, offered and erased as yours again, once the computer is linked to your account anew.",
+        "refs": [
+          1589
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A private session whose key is under another name is left as it is",
+        "detail": "Where two records of one person were joined, sealing went on under a second key and the sealed copy could not be read back whole. It now stays on the computer, and the daemon's log says why.",
+        "refs": [
+          1589
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A new person with a plus sign or a slash in their sign-in subject can use OpenBao 2.6",
+        "detail": "Somebody already known by such a subject keeps their name; the OpenBao page names the setting their administrator needs.",
+        "refs": [
+          1611
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "An artifact's saved state that cannot be written is logged and left",
+        "detail": "The session still wakes.",
+        "refs": [
+          1615
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A direct Anthropic call, a failed compaction and a turn ended by a full context window record the request's ids",
+        "detail": "A gateway's operator can look them up.",
+        "refs": [
+          1551
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A release check could fail when the version-bump compiler test ran past its time limit on a slow runner",
+        "detail": "",
+        "refs": [
+          1633
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "The Toolkits page lists a profile under the channel it names",
+        "detail": "A profile whose toolkit is composed was listed under a channel of the plane's own.",
+        "refs": [
+          1484
+        ]
+      },
+      {
+        "tag": "security",
+        "headline": "A file saved from a tool that returns outside text is still read as outside text",
+        "detail": "The agent sees the same warning line when it reads the file as when it reads the tool's result.",
+        "refs": [
+          1626
+        ]
+      },
+      {
+        "tag": "security",
+        "headline": "mint 1.12.2",
+        "detail": "Closes CVE-2026-155482 in the HTTP client the plane, the daemon and the terminal use: unbounded content-length values cost CPU.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "Two migrations",
+        "detail": "`config_bundle_resolved_from` adds a column to the gitops hold, and `person_former_subjects` adds a column to `users` and one to `person_tombstones` and fills both from the audit trail. No row of any other table is changed.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "On a gitops plane, apply the chart's CRDs and Role",
+        "detail": "before a bundle names a ConfigMap. The `ConfigBundle` CRD describes `from`, and the plane needs `get` on ConfigMaps in its own namespace; without it the bundle is refused and the channel keeps its version.",
+        "refs": [
+          1481
+        ]
+      },
+      {
+        "tag": "admin",
+        "headline": "The organisation's channel is off until you set it",
+        "detail": "Upgrade the workers before a skill carries files that are not text: a worker from before loads the version without them.",
+        "refs": [
+          1484
+        ]
+      },
+      {
+        "tag": "admin",
+        "headline": "People whose sign-in subject changed link each computer again",
+        "detail": "Use `/unlink yes` in the terminal, or *Stop using my account here* and then *Use my account* in the desktop app. Until they do, nothing private seals on that computer. Plane and clients may be upgraded in either order.",
+        "refs": [
+          1589
+        ]
+      },
+      {
+        "tag": "admin",
+        "headline": "Running sessions write their cached prefix again once",
+        "detail": "after the upgrade: the tools and the prompt sent to the model change.",
+        "refs": [
+          1626
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.65.0-beta",
     "date": "2026-12-24",
     "title": "A rerun starts on the files its last version left, and keeps its history",
