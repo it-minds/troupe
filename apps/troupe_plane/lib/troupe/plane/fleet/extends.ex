@@ -152,6 +152,20 @@ defmodule Troupe.Plane.Fleet.Extends do
   end
 
   @doc """
+  The channel a profile names, whichever channel its row follows: what its spec says, else
+  its column where that is not one the plane composes, else `stable`.
+  """
+  @spec named_channel(Profile.t()) :: String.t()
+  def named_channel(%Profile{} = profile) do
+    column =
+      if Effective.reserved?(profile.config_bundle_channel),
+        do: nil,
+        else: profile.config_bundle_channel
+
+    presence((profile.spec || %{})["configBundleChannel"]) || column || "stable"
+  end
+
+  @doc """
   The MCP servers a profile that extends nothing wrote itself. For a row from before the
   plane kept them apart, the spec's servers its channel's bundle does not name as they are.
   """
@@ -401,10 +415,18 @@ defmodule Troupe.Plane.Fleet.Extends do
   defp refreshed(profile, %{attrs: attrs, bundle: bundle}) do
     # None is said as none: a publish that leaves the channel with nothing is a change.
     servers = attrs["spec"]["mcpServers"] || []
+    spec = Map.put(profile.spec || %{}, "mcpServers", servers)
+
+    # A row moved onto a composed channel keeps the channel it names in its spec: its column
+    # no longer says it.
+    spec =
+      if Effective.reserved?(bundle.channel),
+        do: Map.put_new(spec, "configBundleChannel", named_channel(profile)),
+        else: spec
 
     %{
       "name" => profile.name,
-      "spec" => Map.put(profile.spec || %{}, "mcpServers", servers),
+      "spec" => spec,
       "config_bundle_channel" => bundle.channel,
       "own_servers" => own_servers(profile)
     }
