@@ -91,6 +91,8 @@ and the others link to it.
 - [Pages that do more](artifact-pages.md): a web app as an artifact, a page that works with
   the session, and the state a page keeps.
 - [MCP servers and skills](mcp.md): the tools a session is given, and signing in to one.
+- [Saving an MCP answer to a file](mcp-saved-answers.md): data written to a file without the
+  agent copying it out.
 - [Models and providers](models.md): which models Troupe can address, what a call costs
   and how hard a model thinks.
 - [What a task costs on your setup](bench.md): `troupe bench --live`.

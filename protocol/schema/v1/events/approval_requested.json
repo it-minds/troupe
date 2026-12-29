@@ -27,6 +27,9 @@
     "rule": {
       "type": "object"
     },
+    "save": {
+      "type": "object"
+    },
     "tool": {
       "type": "string"
     }

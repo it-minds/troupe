@@ -15,7 +15,7 @@ defmodule Troupe.MCP.Tool do
 
   alias Troupe.MCP
   alias Troupe.MCP.{Client, OAuth, Server}
-  alias Troupe.Tools.Output
+  alias Troupe.Tools.{Output, SaveAnswer}
   alias Troupe.Views
 
   @enforce_keys [:name, :description, :schema, :run]
@@ -81,12 +81,37 @@ defmodule Troupe.MCP.Tool do
       run: fn args, ctx ->
         server
         |> call(remote_name, args, ctx)
-        |> Output.cap_result(ctx)
-        |> Views.attach(&read_view(server, &1, ctx), about_view, ctx)
+        |> finish(ctx, &read_view(server, &1, ctx), about_view)
       end
     }
     |> Map.merge(said(listed))
   end
+
+  @doc """
+  A call's raw answer as its result: the text the model reads, cut at the session's limit,
+  with the tool's view attached; or, for a call that asked for its answer to be saved, the
+  file and what is said of it (`Troupe.Tools.SaveAnswer`), which makes no view, since the
+  view would be handed the first lines as the tool's result. `read` reads the view's page.
+  """
+  @spec finish(
+          {:ok, term()} | {:said, String.t()} | {:error, String.t()},
+          Troupe.Tool.Ctx.t(),
+          (String.t() -> term()),
+          map() | nil
+        ) :: Troupe.Tool.result()
+  def finish(raw, %{save_to: nil} = ctx, read, about_view) do
+    raw
+    |> rendered()
+    |> Output.cap_result(ctx)
+    |> Views.attach(read, about_view, ctx)
+  end
+
+  def finish(raw, ctx, _read, _about_view), do: SaveAnswer.deliver(raw, ctx)
+
+  # A raw answer as the text of a result: what the server said, or what Troupe said for it.
+  defp rendered({:ok, result}), do: {:ok, render(result)}
+  defp rendered({:said, text}), do: {:ok, text}
+  defp rendered({:error, text}), do: {:error, text}
 
   @doc """
   What a server says of one tool for a person, from its `tools/list` entry: its
@@ -142,10 +167,10 @@ defmodule Troupe.MCP.Tool do
 
       {:error, :not_connected} ->
         # A structured refusal the model can read and relay, not a 401 it will retry four
-        # times. `{:ok, …}` on purpose: nobody has connected this server, which is a fact
+        # times. Not an error on purpose: nobody has connected this server, which is a fact
         # about the session's owner rather than a failure of the call, and the session
         # carries on.
-        {:ok, not_connected(server)}
+        {:said, not_connected(server)}
 
       {:error, reason} ->
         {:error, describe(reason)}
@@ -153,7 +178,7 @@ defmodule Troupe.MCP.Tool do
   end
 
   defp call(%Server{oauth: %{}} = server, remote_name, args, ctx),
-    do: invoke(server, remote_name, args, meta(ctx))
+    do: invoke_raw(server, remote_name, args, meta(ctx))
 
   # The profile's own identity: its token, renewed before it runs out, and a new one tried
   # once on a `401`; on a server told who the turn is for, the assertion that names them
@@ -162,7 +187,7 @@ defmodule Troupe.MCP.Tool do
     call_tool = &Client.call_tool(&1, remote_name, args, meta(ctx))
 
     case MCP.authorized(server, &MCP.acting_for(&1, ctx, call_tool)) do
-      {:ok, result} -> {:ok, render(result)}
+      {:ok, result} -> {:ok, result}
       {:error, reason} -> {:error, describe(reason)}
     end
   end
@@ -203,18 +228,21 @@ defmodule Troupe.MCP.Tool do
   scope the sign-in did not grant (Decision 872), with the scope it named.
   """
   @spec invoke(Server.t(), String.t(), map(), map()) :: Troupe.Tool.result()
-  def invoke(%Server{credential_mode: :profile} = server, remote_name, args, meta) do
+  def invoke(%Server{credential_mode: :profile} = server, remote_name, args, meta),
+    do: server |> invoke_raw(remote_name, args, meta) |> rendered()
+
+  defp invoke_raw(%Server{credential_mode: :profile} = server, remote_name, args, meta) do
     case OAuth.authorized(server, &Client.call_tool(&1, remote_name, args, meta)) do
-      {:ok, result} -> {:ok, render(result)}
-      {:error, :sign_in_required} -> {:ok, sign_in_required(server)}
-      {:error, {:sign_in_required, scope}} -> {:ok, scope_required(server, scope)}
+      {:ok, result} -> {:ok, result}
+      {:error, :sign_in_required} -> {:said, sign_in_required(server)}
+      {:error, {:sign_in_required, scope}} -> {:said, scope_required(server, scope)}
       {:error, reason} -> {:error, describe(reason)}
     end
   end
 
   defp dispatch(server, remote_name, args, ctx) do
     case Client.call_tool(server, remote_name, args, meta(ctx)) do
-      {:ok, result} -> {:ok, render(result)}
+      {:ok, result} -> {:ok, result}
       {:error, reason} -> {:error, describe(reason)}
     end
   end

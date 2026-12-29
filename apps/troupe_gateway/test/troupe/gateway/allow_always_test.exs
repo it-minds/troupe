@@ -145,6 +145,41 @@ defmodule Troupe.Gateway.AllowAlwaysTest do
     refute File.exists?(Path.join([context.workspace, ".troupe", "config.local.yaml"]))
   end
 
+  test "always is refused where the call saves its answer to a file, and nothing is written", context do
+    tool = %Troupe.MCP.Tool{
+      name: "mcp.sales.orders",
+      remote_name: "orders",
+      server: "sales",
+      description: "Orders.",
+      schema: %{"type" => "object", "properties" => %{}},
+      run: fn _args, _ctx -> {:ok, "rows"} end
+    }
+
+    Application.put_env(:troupe_core, :remote_tools, [tool])
+    on_exit(fn -> Application.delete_env(:troupe_core, :remote_tools) end)
+
+    steps = [
+      {:text_and_tools, "saving", [{"mcp.sales.orders", %{"save_answer_to" => "a.csv"}}]},
+      {:text, "done"}
+    ]
+
+    %{session: session} = start_session(context, steps)
+    {:ok, client} = connect(context)
+    {:ok, _} = Client.subscribe(client, "session:#{session.id}")
+    send_input(client, session.id)
+    asked = wait_for("approval_requested")
+    assert asked.data["save"]["asks"] == ["mcp.sales.orders", "write_file"]
+
+    assert {:error, %Error{data: %{"reason" => reason}}} =
+             Client.call(client, "approval.respond", respond(session.id, asked, %{"scope" => "everywhere"}))
+
+    assert reason =~ "this call also writes a file"
+    refute File.exists?(context.user_file)
+
+    assert {:ok, %{"accepted" => true}} =
+             Client.call(client, "approval.respond", %{respond(session.id, asked, %{}) | "decision" => "deny"})
+  end
+
   test "a scope that is neither is refused", context do
     assert {:error, "scope must be workspace or everywhere, not \"project\""} =
              Settings.allow_rule("shell", "project", context.workspace)

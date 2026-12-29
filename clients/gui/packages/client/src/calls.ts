@@ -3,7 +3,7 @@
 // the same of the same call: each app draws them its own way.
 
 import { isBlobRef } from "./transcript.js";
-import type { Entry } from "./transcript.js";
+import type { Entry, SaveGate } from "./transcript.js";
 import { bytes } from "./words.js";
 
 type ToolEntry = Extract<Entry, { kind: "tool" }>;
@@ -23,7 +23,8 @@ export function callHeadline(tool: string): string {
 }
 
 /** One plain sentence about the consequence of allowing a call. Never a scope name, never an endpoint. */
-export function callConsequence(tool: string, where: CallWhere = "platform"): string {
+export function callConsequence(tool: string, where: CallWhere = "platform", save?: SaveGate): string {
+  if (save) return `The session wants to use ${tool} and write its answer to ${save.path}.`;
   if (/shell|bash|command|exec/i.test(tool)) {
     return where === "laptop"
       ? "The session wants to run this command. It runs on the laptop the session is on, not on the device you answer from."
@@ -35,7 +36,9 @@ export function callConsequence(tool: string, where: CallWhere = "platform"): st
 }
 
 /** The answer that allows a call for the rest of the session, spelled out in full, because it is the one people regret. */
-export function callScopedLabel(tool: string): string {
+export function callScopedLabel(tool: string, save?: SaveGate): string {
+  // A yes for the session to a call that writes covers this tool's saves and no other write.
+  if (save?.asks.includes("write_file")) return `Allow ${tool} and saving its answers for this session`;
   if (/shell|bash|command|exec/i.test(tool)) return "Allow every command for this session";
   if (/write|edit|patch|apply/i.test(tool)) return "Allow every file change for this session";
   return `Allow ${tool} for this session`;
@@ -132,6 +135,7 @@ const nonEmpty = (text: string): string[] => text.split("\n").filter((l) => l.tr
  * itself in the line under it.
  */
 export function toolOutcome(entry: ToolEntry): string | null {
+  if (entry.saved && entry.ok !== false) return `saved to ${entry.saved.path}, ${bytes(entry.saved.bytes)}`;
   const content = entry.content;
   if (content === undefined) return null;
   if (isBlobRef(content)) return bytes(content.size);

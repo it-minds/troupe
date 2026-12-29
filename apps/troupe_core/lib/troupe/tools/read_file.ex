@@ -11,8 +11,9 @@ defmodule Troupe.Tools.ReadFile do
   @behaviour Troupe.Tool
 
   alias Troupe.{Config, Scratch, Tool, Workspace}
-  alias Troupe.Protocol.Words
-  alias Troupe.Tools.{Output, Stale}
+  alias Troupe.Protocol.{Digest, Words}
+  alias Troupe.Session.Writers
+  alias Troupe.Tools.{Output, OutsideText, Stale}
 
   @default_limit 2_000
 
@@ -56,10 +57,20 @@ defmodule Troupe.Tools.ReadFile do
       if String.valid?(contents) do
         offset = max(Tool.fetch_int(args, "offset", 1), 1)
         limit = max(Tool.fetch_int(args, "limit", @default_limit), 1)
-        {:ok, render(contents, offset, limit, ctx.config)}
+        {:ok, marked(ctx, contents, render(contents, offset, limit, ctx.config))}
       else
-        {:ok, "#{path} is not text: #{Words.count(byte_size(contents), "byte")}; use the shell to work on it"}
+        said = "#{path} is not text: #{Words.count(byte_size(contents), "byte")}; use the shell to work on it"
+        {:ok, marked(ctx, contents, said)}
       end
+    end
+  end
+
+  # Bytes this session saved from a tool that returns outside text are read behind the line
+  # that says so, under whatever name they are now. It goes on after the cut.
+  defp marked(ctx, contents, said) do
+    case Writers.outside(ctx.session_id, Digest.tagged(contents)) do
+      nil -> said
+      tool -> OutsideText.saved_line(tool) <> "\n" <> said
     end
   end
 
