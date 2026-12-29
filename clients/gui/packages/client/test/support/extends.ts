@@ -216,8 +216,12 @@ export const composedChannel = (profile: string): string => `profile:${profile}`
 export function composeBundle(
   chain: Array<[string, string]>,
   current: (channel: string) => Plain | null,
-): { channel: string; layers: Array<{ profile: string; channel: string }>; composed: boolean; entries: BundleEntry[]; problems: string[] } {
-  const layers = chain.filter(([, channel], i) => chain.findIndex(([, c]) => c === channel) === i).map(([profile, channel]) => ({ profile, channel }));
+  organisation = "",
+): { channel: string; layers: Array<{ profile: string; channel: string; organisation?: boolean }>; composed: boolean; entries: BundleEntry[]; problems: string[] } {
+  const own = chain
+    .filter(([, channel], i) => channel !== organisation && chain.findIndex(([, c]) => c === channel) === i)
+    .map(([profile, channel]) => ({ profile, channel }));
+  const layers: Array<{ profile: string; channel: string; organisation?: boolean }> = organisation ? [{ profile: "the organisation", channel: organisation, organisation: true }, ...own] : own;
   const lists: Record<string, Plain[]> = Object.fromEntries(KINDS.map((k) => [k, []]));
   const from: Record<string, BundleEntry> = {};
   const problems: string[] = [];
@@ -232,7 +236,7 @@ export function composeBundle(
         const name = String(entry["name"]);
         const at = `${kind}/${name}`;
         const below = (lists[kind] ?? []).find((e) => e["name"] === name);
-        const source = { kind, name, from: layer.profile, channel: layer.channel };
+        const source = { kind, name, from: layer.profile, channel: layer.channel, ...(layer.organisation ? { organisation: true } : {}) };
         if (!below) {
           lists[kind] = [...(lists[kind] ?? []), entry];
           from[at] = source;

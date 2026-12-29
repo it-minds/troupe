@@ -41,6 +41,8 @@ export interface InstructionsContext {
   files: InstructionFile[];
   /** Where the memory documents came from: the plane's URL and when it was fetched, or the activation. */
   memory_from?: { source: string | null; fetched_at: string | null } | null;
+  /** Which layer each skill the session holds came from, where an agent is running to say. */
+  skills?: Array<{ name: string; from: string }>;
 }
 
 /** Which layer a line is: who wrote it, from farthest to nearest. */
@@ -260,9 +262,23 @@ function bases(files: InstructionFile[]): { repository: string | null; yours: st
 }
 
 /** The skills an agent of the session read, each with how many times; none yet, said. */
-export function skillsWords(skills: ReadonlyArray<{ name: string; calls: number }>): string {
+const SKILL_SOURCES: Record<string, string> = {
+  organisation: "the organisation",
+  profile: "the profile's toolkit",
+  troupe: "Troupe's own",
+  repository: "the repository",
+  yours: "yours",
+};
+
+export function skillsWords(skills: ReadonlyArray<{ name: string; calls: number }>, sources: ReadonlyArray<{ name: string; from: string }> = []): string {
   if (skills.length === 0) return "none yet";
-  return skills.map((s) => `${s.name}, read ${s.calls === 1 ? "once" : `${s.calls} times`}`).join("; ");
+  return skills
+    .map((s) => {
+      const from = sources.find((source) => source.name === s.name)?.from;
+      const layer = from ? SKILL_SOURCES[from] : undefined;
+      return `${s.name}, read ${s.calls === 1 ? "once" : `${s.calls} times`}${layer ? ` (${layer})` : ""}`;
+    })
+    .join("; ");
 }
 
 /**
@@ -308,7 +324,7 @@ export function instructionLayers(context: InstructionsContext, session: { agent
   const skills: InstructionRow = {
     layer: "skills",
     heading: "Skills read",
-    what: skillsWords(session.skills ?? []),
+    what: skillsWords(session.skills ?? [], context.skills),
     path: null,
     source: "",
     version: "",
