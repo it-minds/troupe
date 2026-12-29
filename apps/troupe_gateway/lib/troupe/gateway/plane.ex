@@ -397,7 +397,7 @@ defmodule Troupe.Gateway.Plane do
   defp held_for(_state, _subject), do: %__MODULE__{}
 
   # A refusal is this plane's word on this build, and stands until a handshake with it says
-  # otherwise; another plane has said nothing yet (Decision 868).
+  # otherwise; another plane has said nothing yet.
   defp refusal_kept(state, url), do: if(same_plane?(state.url, url), do: state.refused)
 
   # The former subjects are the plane's word on one person, held for them at that plane.

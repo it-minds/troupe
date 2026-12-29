@@ -901,7 +901,7 @@ defmodule Troupe.Gateway.Private do
   end
 
   # The store names the row's epoch in every request to sign a write, which is the fence a
-  # sealer meets before it writes (Decision 800).
+  # sealer meets before it writes.
   # It seals under the generation of the key the row names, one more for each invitation
   # taken back (#765).
   defp context(plane, subject, session_id, row, opts, exchange) do
