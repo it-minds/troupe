@@ -10,10 +10,11 @@ defmodule Troupe.Tools do
 
   alias Troupe.Agent.{Definition, Server}
   alias Troupe.Config.Permissions
+  alias Troupe.Protocol.Words
   alias Troupe.Session.{Approvals, ClientTools, MCPCalls, Sensitive}
   alias Troupe.{Skills, Tool}
   alias Troupe.Tool.{Ctx, Result}
-  alias Troupe.Tools.{GoalComplete, OutsideText, PublishArtifact}
+  alias Troupe.Tools.{GoalComplete, OutsideText, PublishArtifact, SaveAnswer, WriteFile}
 
   @builtins [
     Troupe.Tools.ReadFile,
@@ -249,7 +250,15 @@ defmodule Troupe.Tools do
     definition
     |> available(ctx)
     |> Enum.map(fn tool ->
-      %{name: Tool.name(tool), description: Tool.describe(tool, ctx), schema: Tool.schema(tool)}
+      name = Tool.name(tool)
+
+      # An MCP tool is offered `save_answer_to` here and nowhere else, so what the tool is
+      # keeps the server's own schema.
+      %{
+        name: name,
+        description: Tool.describe(tool, ctx),
+        schema: SaveAnswer.schema(name, Tool.schema(tool), definition)
+      }
     end)
   end
 
@@ -335,7 +344,7 @@ defmodule Troupe.Tools do
             {:reject, Result.error(ctx.call_id, name, {:denied_by_policy, name})}
 
           true ->
-            unless_denied(tool, name, args, ctx)
+            unless_denied(tool, name, args, definition, ctx)
         end
     end
   end
@@ -343,15 +352,43 @@ defmodule Troupe.Tools do
   # A refusal here is the gate's last word on a server's tool call, and is recorded as one
   # (`Troupe.Session.MCPCalls`); a call let through has its verdict recorded where it is
   # final, in `run_task/4` or by the view that runs it.
-  defp unless_denied(tool, name, args, ctx) do
-    case rule(name, args, ctx) do
-      {:deny, rule} ->
-        MCPCalls.record(tool, ctx, :refused)
-        {:reject, Result.error(ctx.call_id, name, refusal(name, rule, ctx))}
+  defp unless_denied(tool, name, args, definition, ctx) do
+    save = SaveAnswer.path(tool, args)
 
-      _other ->
+    case refused(name, args, save, definition, ctx) do
+      nil ->
         mark(name, args, ctx)
+        if save, do: mark("write_file", %{"path" => save}, ctx)
         {:run, tool, Tool.mode(tool)}
+
+      reason ->
+        MCPCalls.record(tool, ctx, :refused)
+        {:reject, Result.error(ctx.call_id, name, reason)}
+    end
+  end
+
+  # Why the gate refuses a call outright, or `nil`: the call's own deny rule, and for one
+  # that saves its answer what would refuse `write_file` for that path.
+  defp refused(name, args, save, definition, ctx) do
+    case rule(name, args, ctx) do
+      {:deny, rule} -> refusal(name, rule, ctx)
+      _other -> if save, do: write_refused(save, definition, ctx)
+    end
+  end
+
+  defp write_refused(path, definition, ctx) do
+    cond do
+      not Definition.allows_tool?(definition, "write_file") ->
+        {:not_in_agent, definition.name, "write_file"}
+
+      Definition.permission(definition, "write_file", WriteFile.default_permission()) == :deny ->
+        {:denied_by_policy, "write_file"}
+
+      true ->
+        case rule("write_file", %{"path" => path}, ctx) do
+          {:deny, rule} -> refusal("write_file", rule, ctx)
+          _other -> nil
+        end
     end
   end
 
@@ -517,26 +554,65 @@ defmodule Troupe.Tools do
   def run_task(tool, args, %Definition{} = definition, %Ctx{} = ctx) do
     name = Tool.name(tool)
 
-    # The verdict on a server's tool call is final here, once an asked call has its
-    # answer, and is recorded once, as metadata: never the arguments the call carried.
-    case permission(tool, name, args, definition, ctx) do
-      {ask, rule} when ask in [:ask, :must_ask] ->
-        answer = ask(ctx, name, args, ask == :must_ask, rule)
-        MCPCalls.record(tool, ctx, :asked, answer)
-        answered(tool, name, args, ctx, answer)
+    case SaveAnswer.take(tool, args, ctx) do
+      {:ok, args_to_send, save_to} ->
+        decide(tool, name, {args, args_to_send}, save_to, definition, %{ctx | save_to: save_to})
 
-      {:auto, _rule} ->
+      {:error, reason} ->
+        MCPCalls.record(tool, ctx, :refused)
+        Result.error(ctx.call_id, name, reason)
+    end
+  end
+
+  # The verdict on a server's tool call is final here, once an asked call has its
+  # answer, and is recorded once, as metadata: never the arguments the call carried.
+  # `sent` is the arguments as the model sent them, which the person is shown; `args` is
+  # what the tool is given.
+  defp decide(tool, name, {sent, args}, save_to, definition, ctx) do
+    own = permission(tool, name, sent, definition, ctx)
+    write = save_to && permission(WriteFile, "write_file", %{"path" => save_to.path}, definition, ctx)
+
+    case strictest(name, own, write) do
+      {ask, rule, _by} when ask in [:ask, :must_ask] ->
+        save = save_to && %{"path" => save_to.path, "asks" => asks(name, own, write)}
+        answer = ask(ctx, name, sent, ask == :must_ask, rule, save)
+        MCPCalls.record(tool, ctx, :asked, answer)
+        answered(tool, name, args, ctx, answer, save)
+
+      {:auto, _rule, _by} ->
         MCPCalls.record(tool, ctx, :allowed)
         execute(tool, args, ctx)
 
-      {:deny, nil} ->
+      {:deny, nil, by} ->
         MCPCalls.record(tool, ctx, :refused)
-        Result.error(ctx.call_id, name, {:denied_by_policy, name})
+        Result.error(ctx.call_id, name, {:denied_by_policy, by})
 
-      {:deny, rule} ->
+      {:deny, rule, by} ->
         MCPCalls.record(tool, ctx, :refused)
-        Result.error(ctx.call_id, name, refusal(name, rule, ctx))
+        Result.error(ctx.call_id, name, refusal(by, rule, ctx))
     end
+  end
+
+  # The two judgements of a call that saves its answer, the stricter holding: deny, then a
+  # question a rule demands, then a question, then unasked. A tie shows the call's own rule.
+  defp strictest(name, {verdict, rule}, nil), do: {verdict, rule, name}
+
+  defp strictest(name, {own, own_rule}, {write, write_rule}) do
+    if weight(write) > weight(own),
+      do: {write, write_rule, "write_file"},
+      else: {own, own_rule, name}
+  end
+
+  defp weight(:deny), do: 3
+  defp weight(:must_ask), do: 2
+  defp weight(:ask), do: 1
+  defp weight(:auto), do: 0
+
+  # The tools that need the person's yes, which the question and its answers go by.
+  defp asks(name, own, write) do
+    for {tool, {verdict, _rule}} <- [{name, own}, {"write_file", write}],
+        verdict in [:ask, :must_ask],
+        do: tool
   end
 
   # A call the tool says a person must answer (`onboard_write` into the config directory,
@@ -570,22 +646,26 @@ defmodule Troupe.Tools do
   # they chose, their `visibility` and `owner` laid over the model's, and is told they
   # chose: the one answer here that carries more than a word, since a delegation's call is
   # deferred to the agent rather than run in a task. A no to one carries their word back.
-  defp answered(tool, _name, args, ctx, :allow), do: execute(tool, args, ctx)
+  defp answered(tool, _name, args, ctx, :allow, _save), do: execute(tool, args, ctx)
 
-  defp answered(tool, _name, args, ctx, {:allow, given}),
+  defp answered(tool, _name, args, ctx, {:allow, given}, _save),
     do: execute(tool, PublishArtifact.as_answered(args, given), %{ctx | answer: given})
 
-  defp answered(_tool, name, _args, ctx, {:deny, :unattended}),
-    do: Result.error(ctx.call_id, name, {:denied_unattended, name})
+  # Unattended, a call that saves its answer says what needed the yes: the tool, the write
+  # or both.
+  defp answered(_tool, name, _args, ctx, {:deny, :unattended}, save) do
+    needed = if save, do: Words.and_list(save["asks"]), else: name
+    Result.error(ctx.call_id, name, {:denied_unattended, needed})
+  end
 
-  defp answered(_tool, name, _args, ctx, {:deny, %{"reason" => reason}}),
+  defp answered(_tool, name, _args, ctx, {:deny, %{"reason" => reason}}, _save),
     do: Result.error(ctx.call_id, name, {:denied, name, reason})
 
-  defp answered(_tool, name, _args, ctx, _denied),
+  defp answered(_tool, name, _args, ctx, _denied, _save),
     do: Result.error(ctx.call_id, name, {:denied, name})
 
   # The time the call waits on the person is not the agent's working time.
-  defp ask(ctx, name, args, always?, rule) do
+  defp ask(ctx, name, args, always?, rule, save) do
     req =
       %{
         call_id: ctx.call_id,
@@ -597,6 +677,7 @@ defmodule Troupe.Tools do
       |> put_cwd(ctx, args)
       |> put_rule(rule)
       |> put_publication(name, args, ctx)
+      |> put_save(save)
 
     Server.waiting_on_person(ctx.agent_pid, ctx.call_id, fn -> Approvals.request(ctx.session_id, req) end)
   end
@@ -611,6 +692,10 @@ defmodule Troupe.Tools do
   end
 
   defp put_cwd(req, _ctx, _args), do: req
+
+  # Where a call's answer is saved, and which of the call and the write need the yes.
+  defp put_save(req, nil), do: req
+  defp put_save(req, save), do: Map.put(req, :save, save)
 
   defp put_rule(req, nil), do: req
   defp put_rule(req, rule), do: Map.put(req, :rule, Permissions.to_json(rule))
