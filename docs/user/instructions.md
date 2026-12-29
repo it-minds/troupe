@@ -35,6 +35,10 @@ disagree the directory's own wins; `/context` names it with its directory's scop
 Every file applies. A file below the root is about the work under its directory, and where
 two disagree the nearer wins ([which one wins](configuration-layers.md#which-one-wins)).
 
+Beside the files, the Instructions tab lists each skill the session read and which layer it
+came from: **the organisation**, **the profile's toolkit**, **Troupe's own**, **the
+repository**, or **yours**.
+
 The brief is the repository's, kept in its checkout, and a worktree or a folder of the
 repository reads it. Which folders are the repository's follows git: one it tracks, or
 would add, is; one it ignores is a workspace of its own, as a directory in no repository

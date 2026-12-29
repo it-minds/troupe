@@ -103,6 +103,26 @@ defmodule Troupe.Plane.SessionsToolkitTest do
     assert %{version: 1, standing: "behind"} = listed("s-none", context).toolkit
   end
 
+  test "a turn is judged against the channel the profile follows now, not the one the session was pinned on",
+       context do
+    {:ok, v1} = Bundles.publish("stable", %{"agents" => ["build"]}, announce: false)
+    {:ok, _} = session("s-moved", context, bundle_version: 1, bundle_channel: "stable")
+
+    assert {:ok, _} =
+             call(context.worker, "session.memory.read", %{
+               "session_id" => "s-moved",
+               "documents" => [],
+               "bundle" => %{"version" => 1, "hash" => v1.hash}
+             })
+
+    assert %{standing: "current"} = listed("s-moved", context).toolkit
+
+    {:ok, _} = Bundles.publish("beta", %{"agents" => ["plan"]}, announce: false)
+    {:ok, _} = Fleet.put_profile(%{name: "dev", config_bundle_channel: "beta", replicas: 1})
+
+    assert %{standing: "behind"} = listed("s-moved", context).toolkit
+  end
+
   # -- helpers ----------------------------------------------------------------
 
   defp session(id, context, pin) do

@@ -19,6 +19,13 @@ const file = (scope: string, path: string, extra: Record<string, unknown> = {}) 
 });
 
 describe("instructionLayers", () => {
+  it("says which layer each skill read came from, and nothing for one it is not told", () => {
+    const skills = [{ name: "house-style", calls: 2 }, { name: "deploy", calls: 1 }, { name: "old", calls: 1 }];
+    const sources = [{ name: "house-style", from: "organisation" }, { name: "deploy", from: "yours" }];
+    const rows = instructionLayers({ budget: 16000, used: 0, files: [], skills: sources }, { skills });
+    assert.equal(rows.at(-1)?.what, "house-style, read 2 times (the organisation); deploy, read once (yours); old, read once");
+  });
+
   it("lists every layer in order: the agent, organisation, team, profile, yours, the repository's, the project's, the skills read", () => {
     const context: InstructionsContext = {
       budget: 16000,

@@ -341,6 +341,8 @@ export interface BundleEntry {
   from: string;
   /** The channel whose bundle gave it; null for a server the profile wrote itself. */
   channel: string | null;
+  /** The organisation's channel gave it, which lies under every profile's own. */
+  organisation?: boolean;
 }
 
 /** The bundle a profile's pods load: one channel's, or the one the plane composes from the channels of its chain. */
@@ -349,7 +351,7 @@ export interface EffectiveBundle {
   hash: string | null;
   composed: boolean;
   /** What it is made from, in order: a channel's bundle, or the MCP servers a profile wrote itself, each under its profile. */
-  layers: Array<{ profile: string; channel?: string; servers?: string[] }>;
+  layers: Array<{ profile: string; channel?: string; servers?: string[]; organisation?: boolean }>;
   entries: BundleEntry[];
   /** A child's entry with a parent's name that does not say override: true, and so is not in effect. */
   problems: string[];
@@ -882,6 +884,8 @@ export interface BundleChannel {
   channel: string;
   current: BundleSummary | null;
   followers: string[];
+  /** The channel under every profile's own (`organisation_channel`); its followers are those that name it themselves. */
+  organisation?: boolean;
   /** Null where no `ConfigBundle` names the channel, and on a `direct` plane. */
   gitops: ChannelGitops | null;
 }
@@ -893,12 +897,12 @@ export interface BundleDetail extends BundleSummary {
     schema?: unknown;
     agents?: Array<{ name: string; mode?: string | null; description?: string | null; skills?: string[] | null }>;
     /** `agents`: the agents the skill opens itself to beside those whose own `skills:` opens it; null where it says nothing. */
-    skills?: Array<{ name: string; description?: string | null; agents?: string[] | "all" | null; files?: string[] }>;
+    skills?: Array<{ name: string; description?: string | null; agents?: string[] | "all" | null; files?: string[]; assets?: Array<{ path: string; bytes: number }> }>;
     mcp_servers?: Array<{ name: string; url: string; credential_ref?: string | null; header?: string | null; permission?: string | null; tools?: string[] | null; secret?: string | null }>;
     [k: string]: unknown;
   } | null;
   /** Per profile on the channel: how many pods it has, which report this version, and which are behind. */
-  adoption: Array<{ profile?: string; pods?: number; current?: string[]; ahead?: string[]; stale?: Array<{ pod: string; reported: string | null }>; "adopted?"?: boolean; [k: string]: unknown }>;
+  adoption: Array<{ profile?: string; pods?: number; current?: string[]; ahead?: string[]; stale?: Array<{ pod: string; reported: string | null }>; "adopted?"?: boolean; composed?: boolean; [k: string]: unknown }>;
 }
 
 /**

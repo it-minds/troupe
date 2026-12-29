@@ -3,12 +3,13 @@ defmodule Troupe.Plane.Gitops.SkillSources do
   A `ConfigBundle`'s skills that name a ConfigMap in place of their files.
 
   A skill may say `from: {configMap: <name>, items: [{key, path}]}`. The pass reads that
-  ConfigMap in the plane's namespace and puts its `data` in as the skill's `files`, with
+  ConfigMap in the plane's namespace and puts its `data` in as the skill's `files` and its
+  `binaryData` as the skill's `assets`, still base64, with
   `description` and `agents` from `SKILL.md`'s frontmatter where the entry does not say
   them. What comes out is an ordinary bundle document: it is checked, hashed and published
   like any other, and nothing after this knows a ConfigMap was ever read. `items` gives a key
-  a path, since a ConfigMap's key cannot hold a slash; without it every key is a file under
-  its own name.
+  a path, in either of the two, since a ConfigMap's key cannot hold a slash; without it every
+  key is a file under its own name.
 
   A ConfigMap is read once per name in one resource, and nothing is read for a resource with
   no `from`.
@@ -71,7 +72,7 @@ defmodule Troupe.Plane.Gitops.SkillSources do
         {answer, read} = read_once(map_name, get, read)
 
         case taken(name, map_name, items, answer) do
-          {:ok, files} -> {:ok, resolved(entry, files), read}
+          {:ok, files, assets} -> {:ok, resolved(entry, files, assets), read}
           {:error, message} -> {:error, message, read}
         end
 
@@ -99,6 +100,9 @@ defmodule Troupe.Plane.Gitops.SkillSources do
     cond do
       Map.has_key?(entry, "files") ->
         {:error, "skill #{name} has both from and files: say one"}
+
+      Map.has_key?(entry, "assets") ->
+        {:error, "skill #{name} has both from and assets: say one"}
 
       not is_map(from) ->
         {:error, shape(name)}
@@ -197,34 +201,32 @@ defmodule Troupe.Plane.Gitops.SkillSources do
          "pass tries again"}
 
   defp taken(skill, map_name, items, {:ok, map}) do
-    cond do
-      (binary = binary_keys(map)) != [] ->
-        {:error,
-         "skill #{skill}: ConfigMap #{map_name} has binaryData (#{Enum.join(binary, ", ")}), " <>
-           "and a skill's files are text"}
+    {data, binary} = {keys_of(map, "data"), keys_of(map, "binaryData")}
 
-      not data?(map) ->
-        {:error, "skill #{skill}: ConfigMap #{map_name} has no data"}
+    if map_size(data) == 0 and map_size(binary) == 0,
+      do: {:error, "skill #{skill}: ConfigMap #{map_name} has no data"},
+      else: files(skill, map_name, items, data, binary)
+  end
 
-      true ->
-        files(skill, map_name, items, map["data"])
+  defp keys_of(map, field) do
+    case map[field] do
+      %{} = keys -> keys
+      _none -> %{}
     end
   end
 
-  defp binary_keys(%{"binaryData" => %{} = binary}), do: Enum.sort(Map.keys(binary))
-  defp binary_keys(_map), do: []
+  defp files(_skill, _map_name, nil, data, binary), do: {:ok, data, binary}
 
-  defp data?(%{"data" => %{} = data}), do: map_size(data) > 0
-  defp data?(_map), do: false
-
-  defp files(_skill, _map_name, nil, data), do: {:ok, data}
-
-  defp files(skill, map_name, items, data) do
-    case Enum.find(items, &(not Map.has_key?(data, &1["key"]))) do
-      nil -> {:ok, Map.new(items, &{&1["path"], data[&1["key"]]})}
+  defp files(skill, map_name, items, data, binary) do
+    case Enum.find(items, &(not (Map.has_key?(data, &1["key"]) or Map.has_key?(binary, &1["key"])))) do
+      nil -> {:ok, picked(items, data), picked(items, binary)}
       %{"key" => key} -> {:error, "skill #{skill}: ConfigMap #{map_name} has no key #{key}"}
     end
   end
+
+  # The items whose key is in `from`, under the path each gives it.
+  defp picked(items, from),
+    do: for(%{"key" => key, "path" => path} <- items, Map.has_key?(from, key), into: %{}, do: {path, from[key]})
 
   defp said(%K8s.Client.APIError{reason: reason}), do: reason
   defp said({:exit, _reason}), do: "the cluster did not answer"
@@ -234,12 +236,13 @@ defmodule Troupe.Plane.Gitops.SkillSources do
 
   # -- the frontmatter ------------------------------------------------------------
 
-  defp resolved(entry, files) do
+  defp resolved(entry, files, assets) do
     said = frontmatter(files["SKILL.md"])
 
     entry
     |> Map.delete("from")
     |> Map.put("files", files)
+    |> then(&if(assets == %{}, do: &1, else: Map.put(&1, "assets", assets)))
     |> fill("description", said["description"], &is_binary/1)
     # A malformed `agents` is passed on as it is, for the bundle's check to refuse.
     |> fill("agents", said["agents"], fn _ -> true end)

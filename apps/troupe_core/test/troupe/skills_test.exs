@@ -135,6 +135,41 @@ defmodule Troupe.SkillsTest do
     end
   end
 
+  describe "a file that is not text" do
+    test "is listed with its size and where a shell reads it, never its bytes", context do
+      File.write!(Path.join(context.dir, "skills/review-checklist/logo.png"), <<137, 80, 78, 71, 255, 0>>)
+      auditor = Definitions.fetch!(Definitions.load(context.workspace, bundle_dir: context.dir), "auditor")
+      [tool] = Skills.tools(context.bundle, auditor, context.workspace)
+
+      assert {:ok, body, _meta} = Tool.invoke(tool, %{"name" => "review-checklist"}, ctx(context))
+      path = Path.join(context.dir, "skills/review-checklist/logo.png")
+      assert body =~ "- skills:/review-checklist/logo.png (6 bytes, not text; a shell command reads it at #{path})"
+      assert body =~ "- skills:/review-checklist/checklist.md\n" or
+               String.ends_with?(body, "- skills:/review-checklist/checklist.md")
+    end
+  end
+
+  describe "the layer a skill came from" do
+    test "is named for each there is", context do
+      File.write!(
+        Path.join(context.dir, "bundle.json"),
+        Jason.encode!(%{"skills" => [%{"name" => "deploy", "given_by" => "organisation"}]})
+      )
+
+      workspace = Path.join(context.workspace, ".troupe/skills/release")
+      File.mkdir_p!(workspace)
+      File.write!(Path.join(workspace, "SKILL.md"), "---\nname: release\n---\nShip it.")
+
+      sources = context.bundle |> Skills.found(context.workspace) |> Skills.sources()
+
+      from = Map.new(sources, &{&1["name"], &1["from"]})
+      assert from["deploy"] == "organisation"
+      assert from["review-checklist"] == "profile"
+      assert from["release"] == "repository"
+      assert Enum.map(sources, & &1["name"]) == Enum.sort(Enum.map(sources, & &1["name"]))
+    end
+  end
+
   describe "a skill the bundle opens to agents" do
     # The bundle's document says it, as materialising writes it beside the skills.
     defp opened(context, agents_by_skill) do

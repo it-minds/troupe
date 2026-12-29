@@ -36,7 +36,7 @@ defmodule Troupe.Plane.Provision do
   """
 
   alias Troupe.Plane.{Bundles, ClusterPolicy, Fleet, Gitops, Identity, Settings}
-  alias Troupe.Plane.Fleet.{Profile, Provisioner, SizeClass}
+  alias Troupe.Plane.Fleet.{Extends, Profile, Provisioner, SizeClass}
   alias Troupe.Policy
   alias Troupe.Protocol.Error
   alias Troupe.WorkerProfile
@@ -494,7 +494,7 @@ defmodule Troupe.Plane.Provision do
       profile
       |> spec_of()
       |> Map.drop(@projected)
-      |> Map.put_new("configBundleChannel", profile.config_bundle_channel)
+      |> Map.put_new("configBundleChannel", Extends.named_channel(profile))
       |> put_given("budgetMicros", profile.budget_micros)
 
     repository_resource(profile.name, spec, profile)

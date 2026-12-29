@@ -325,6 +325,21 @@ defmodule Troupe.Plane.SettingsTest do
     end
   end
 
+  describe "the organisation's channel" do
+    test "is trimmed, never one the plane composes, and none where empty" do
+      assert Settings.organisation_channel() == nil
+
+      assert {:ok, %{value: "org"}} = Settings.put("organisation_channel", " org ", "test")
+      assert Settings.organisation_channel() == "org"
+
+      assert {:error, {:invalid, said}} = Settings.put("organisation_channel", "profile:dev", "test")
+      assert said == "names the bundle the plane composes for one profile"
+
+      assert {:ok, _} = Settings.put("organisation_channel", "  ", "test")
+      assert Settings.organisation_channel() == nil
+    end
+  end
+
   describe "who may" do
     test "a team admin reads the settings", context do
       assert {:ok, %{settings: settings, groups: groups}} = Admin.settings_list(context.lead)

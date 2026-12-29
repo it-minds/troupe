@@ -62,7 +62,8 @@ defmodule Troupe.Plane.Gitops.Profiles do
 
   @behaviour Troupe.Plane.Gitops
 
-  alias Troupe.Plane.{Audit, Bundles, ClusterPolicy, Fleet, Gitops, Provision}
+  alias Troupe.Plane.{Audit, Bundles, ClusterPolicy, Fleet, Gitops, Provision, Settings}
+  alias Troupe.Plane.Bundles.Effective
   alias Troupe.Plane.Fleet.{Extends, Profile, Provisioner, SizeClass}
   alias Troupe.Policy
   alias Troupe.WorkerProfile
@@ -136,7 +137,7 @@ defmodule Troupe.Plane.Gitops.Profiles do
         image: image(resource),
         sessions_per_pod: per_pod,
         size_class: SizeClass.of_sessions_per_pod(per_pod),
-        config_bundle_channel: spec["configBundleChannel"] || "stable",
+        config_bundle_channel: followed_channel(get_in(resource, ["metadata", "name"]), spec),
         budget_micros: budget(spec),
         # The image and the count have columns of their own and `teams` is the grants';
         # `mcpServers` stays, as what the resource carries, for a reader of the profile.
@@ -374,6 +375,17 @@ defmodule Troupe.Plane.Gitops.Profiles do
     |> Enum.map(&("cluster policy: " <> Policy.describe(&1)))
   end
 
+  # The channel a manifest that extends nothing is followed on: the one it names, or the
+  # plane's composed one where something lies under it, so a pass never moves it back.
+  defp followed_channel(name, spec) do
+    named = spec["configBundleChannel"] || "stable"
+
+    Effective.channel_in_effect(
+      name,
+      Effective.layers([{name, named, []}], Settings.organisation_channel())
+    )
+  end
+
   # What the row's own schema refuses that the checks above do not already say. The CRD's
   # schema stops most of it before the resource exists; this is what keeps one the plane
   # could not have saved itself from becoming a row the next write of it would fail on.
@@ -390,9 +402,10 @@ defmodule Troupe.Plane.Gitops.Profiles do
     state = put(name, attrs, row, resource)
     profile = Fleet.get_profile(name)
 
-    # A child's bundle in effect first, where the plane composes one, so the servers the
-    # plane then writes onto its spec are the ones its pods load.
-    if resolution, do: Bundles.publish_effective(profile)
+    # The bundle in effect first, where the plane composes one, a profile that extends
+    # nothing included, so the servers the plane then writes onto its spec are the ones its
+    # pods load.
+    if Effective.reserved?(profile.config_bundle_channel), do: Bundles.publish_effective(profile)
 
     problem =
       settle(profile, resource) || effective(profile, resource, resolution) ||

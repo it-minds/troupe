@@ -35,7 +35,7 @@
 
 import { Fragment, useEffect, useMemo, useState } from "react";
 import type { JSX } from "react";
-import { accessWords, agentTemplate, bundleErrors, parseAgent, ruleParts, withBody, withFields } from "@troupe/client";
+import { accessWords, agentTemplate, bundleErrors, bytes, parseAgent, ruleParts, withBody, withFields } from "@troupe/client";
 import type { AgentFinding, BundleChannel, BundleDetail, BundlePreview, BundleSummary, ChannelGitops, McpCallTool, ProfileAgents } from "@troupe/client";
 import { go, href } from "../route";
 import { TOOLKIT_ABOUT } from "../nav";
@@ -130,7 +130,7 @@ export function Bundles(): JSX.Element {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map(({ channel, current, followers, gitops }) => (
+                  {rows.map(({ channel, current, followers, gitops, organisation }) => (
                     <tr key={channel}>
                       <td>
                         <a href={href({ page: "bundles", path: [channel] })}>{channel}</a>
@@ -138,7 +138,7 @@ export function Bundles(): JSX.Element {
                       <td>{current ? `v${current.version}` : <span className="muted">nothing published</span>}</td>
                       <td>{current ? carries(current.summary) : "—"}</td>
                       <td>{current ? `${when(current.published_at)} by ${show(current.published_by)}` : "—"}</td>
-                      <td>{followers.join(", ") || <span className="muted">none</span>}</td>
+                      <td>{organisation ? "Every profile" : followers.join(", ") || <span className="muted">none</span>}</td>
                       {repository && (
                         <td>
                           <HeldMark gitops={gitops} />
@@ -206,9 +206,10 @@ export function Channel({ channel, opening = null }: { channel: string; opening?
   const { admin, role } = useConsole();
   const platform = role === "platform_admin";
   const [load, reload] = useLoad(async (): Promise<ChannelRead> => {
-    const [versions, profiles, listed] = await Promise.all([admin.bundles(channel), admin.profiles(), channelOf(admin, channel)]);
+    const [versions, listed] = await Promise.all([admin.bundles(channel), channelOf(admin, channel)]);
     const current = currentOf(versions);
-    const following = profiles.filter((p) => (p.channel ?? "stable") === channel).map((p) => p.name);
+    // The plane's answer: a composed profile's row follows a channel of the plane's own.
+    const following = listed?.followers ?? [];
     // What the plane resolved for the profiles that follow it, a platform admin's reads: an
     // answer the plane refuses is left out, and the page reads the document alone.
     const [bundle, read] = await Promise.all([
@@ -266,14 +267,16 @@ export function Channel({ channel, opening = null }: { channel: string; opening?
                 {current ? (
                   <>
                     Followed by{" "}
-                    {following.length === 0
-                      ? "no profile"
-                      : following.map((p, i) => (
-                          <span key={p}>
-                            {i > 0 && ", "}
-                            {platform ? <a href={href({ page: "profiles", path: [p] })}>{p}</a> : p}
-                          </span>
-                        ))}
+                    {listed?.organisation
+                      ? "Every profile"
+                      : following.length === 0
+                        ? "no profile"
+                        : following.map((p, i) => (
+                            <span key={p}>
+                              {i > 0 && ", "}
+                              {platform ? <a href={href({ page: "profiles", path: [p] })}>{p}</a> : p}
+                            </span>
+                          ))}
                     {pods && (
                       <>
                         {" "}
@@ -552,6 +555,11 @@ function loadedBy(skill: { name: string; agents?: string[] | "all" | null }, age
   return names.size ? [...names].join(", ") : "no agent: nothing opens it";
 }
 
+/** A skill's files, then those that are not text with the size of each. */
+function filesWords(skill: { files?: string[]; assets?: Array<{ path: string; bytes: number }> }): string {
+  return show([...(skill.files ?? []), ...(skill.assets ?? []).map((a) => `${a.path} (${bytes(a.bytes)})`)]);
+}
+
 /** The skills as a table: what each is for (a missing description a problem to fix), which agents may load it, and its files. */
 function Skills({ bundle, agents, answers }: { bundle: BundleDetail; agents: AgentView[]; answers: ProfileAgents[] }): JSX.Element {
   const skills = bundle.detail!.skills ?? [];
@@ -582,7 +590,7 @@ function Skills({ bundle, agents, answers }: { bundle: BundleDetail; agents: Age
                   )}
                 </td>
                 <td>{loadedBy(s, agents, answers)}</td>
-                <td className="mono">{show(s.files)}</td>
+                <td className="mono">{filesWords(s)}</td>
               </tr>
             ))}
           </tbody>
@@ -876,7 +884,7 @@ function Contents({ bundle }: { bundle: BundleDetail }): JSX.Element {
                   <td>{s.name}</td>
                   <td>{show(s.description)}</td>
                   <td>{s.agents === "all" ? "every agent" : s.agents && s.agents.length > 0 ? s.agents.join(", ") : "the agents whose skills name it"}</td>
-                  <td className="mono">{show(s.files)}</td>
+                  <td className="mono">{filesWords(s)}</td>
                 </tr>
               ))}
             </tbody>

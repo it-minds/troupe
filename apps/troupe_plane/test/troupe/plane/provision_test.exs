@@ -276,6 +276,22 @@ defmodule Troupe.Plane.ProvisionTest do
       refute Map.has_key?(repository["metadata"], "labels")
     end
 
+    test "an exported manifest names the profile's channel, never the composed one" do
+      {:ok, profile} =
+        Fleet.put_profile(%{name: "dev", config_bundle_channel: "profile:dev", spec: %{}})
+
+      assert Provision.repository_manifest(profile)["spec"]["configBundleChannel"] == "stable"
+
+      {:ok, profile} =
+        Fleet.put_profile(%{
+          name: "dev",
+          config_bundle_channel: "profile:dev",
+          spec: %{"configBundleChannel" => "tools"}
+        })
+
+      assert Provision.repository_manifest(profile)["spec"]["configBundleChannel"] == "tools"
+    end
+
     test "the plane never removes a profile a repository holds", context do
       assert {:error, :managed_by_gitops} = Provision.remove(context.profile, context.actor)
     end

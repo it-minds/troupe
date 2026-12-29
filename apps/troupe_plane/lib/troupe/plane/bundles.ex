@@ -195,7 +195,7 @@ defmodule Troupe.Plane.Bundles do
       %Bundle{}
       |> Bundle.changeset(%{
         channel: channel,
-        version: next_version(channel),
+        version: max(next_version(channel), Keyword.get(opts, :above, 0) + 1),
         hash: Bundle.hash(content),
         content: content,
         summary: Document.summary(parsed),
@@ -339,9 +339,10 @@ defmodule Troupe.Plane.Bundles do
     :ok
   end
 
-  defp next_version(channel) do
-    Repo.one(from(b in Bundle, where: b.channel == ^channel, select: coalesce(max(b.version), 0))) +
-      1
+  defp next_version(channel), do: highest_version([channel]) + 1
+
+  defp highest_version(channels) do
+    Repo.one(from(b in Bundle, where: b.channel in ^channels, select: coalesce(max(b.version), 0)))
   end
 
   defp actor(opts), do: %{subject: Keyword.get(opts, :by, "system")}
@@ -744,7 +745,9 @@ defmodule Troupe.Plane.Bundles do
                 name: skill.name,
                 description: skill.description,
                 agents: Map.get(skill, :agents),
-                files: skill.files |> Map.keys() |> Enum.sort()
+                files: skill.files |> Map.keys() |> Enum.sort(),
+                assets:
+                  Enum.sort(for {path, bytes} <- Map.get(skill, :assets, %{}), do: %{path: path, bytes: byte_size(bytes)})
               }
             end),
           mcp_servers:
@@ -804,10 +807,12 @@ defmodule Troupe.Plane.Bundles do
     end
   end
 
-  # The profiles whose bundle the plane composes with `channel` among its layers, each after
-  # the profiles it extends (`Troupe.Plane.Bundles.Effective`).
+  @doc """
+  The profiles whose composed bundle has `channel` among its layers, those with the
+  shortest chain first.
+  """
   @spec composed_on(String.t()) :: [String.t()]
-  defp composed_on(channel) do
+  def composed_on(channel) do
     for profile <- Fleet.list_profiles(),
         Effective.reserved?(profile.config_bundle_channel),
         {:ok, resolved} <- [Extends.resolve(profile.name)],
@@ -825,6 +830,25 @@ defmodule Troupe.Plane.Bundles do
   """
   @spec followers(String.t()) :: [String.t()]
   def followers(channel), do: Enum.uniq(profiles_on(channel) ++ composed_on(channel))
+
+  @doc """
+  Every profile's toolkit composed again, those with the shortest chain first, after what
+  lies under all of them changed. Answers each profile's state, as a publish does.
+  """
+  @spec refresh_all(map(), keyword()) :: %{String.t() => map()}
+  def refresh_all(actor, opts \\ []) do
+    Fleet.list_profiles()
+    |> Enum.map(&{chain_length(&1.name), &1.name})
+    |> Enum.sort()
+    |> Map.new(fn {_length, name} -> {name, projected(name, Extends.refresh(name, opts), actor)} end)
+  end
+
+  defp chain_length(name) do
+    case Extends.chain(name) do
+      {:ok, chain} -> length(chain)
+      {:error, _reason} -> 0
+    end
+  end
 
   @doc """
   Publish a profile's composed bundle on its own channel where it differs from what that
@@ -848,16 +872,23 @@ defmodule Troupe.Plane.Bundles do
     channel = profile.config_bundle_channel
 
     with true <- Effective.reserved?(channel),
-         {:ok, %{bundle: %{content: %{} = content, hash: hash}}} <- Extends.resolve(profile.name) do
+         {:ok, %{bundle: %{content: %{} = content, hash: hash, layers: layers}}} <-
+           Extends.resolve(profile.name) do
       if match?(%Bundle{hash: ^hash}, current(channel)),
         do: :unchanged,
-        else: publish_composed(profile.name, channel, content, opts)
+        else: publish_composed(profile.name, channel, content, above(layers, opts))
     else
       false -> :none
       {:ok, _nothing_published} -> :none
       {:error, reason} -> {:error, reason}
     end
   end
+
+  # A profile that moves to a composed channel takes its pinned sessions from another
+  # channel's numbers, and an update is offered for a higher one only: its version is above
+  # every one of the channels it is made from.
+  defp above(layers, opts),
+    do: Keyword.put(opts, :above, highest_version(Effective.channels(layers)))
 
   defp publish_composed(name, channel, content, opts) do
     case publish(channel, content, Keyword.merge(opts, project: false, by: "plane")) do

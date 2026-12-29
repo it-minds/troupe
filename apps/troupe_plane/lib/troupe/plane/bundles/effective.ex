@@ -56,9 +56,13 @@ defmodule Troupe.Plane.Bundles.Effective do
     "acp_agents" => "ACP agent"
   }
 
+  # A profile's name cannot hold a space, so this cannot be one.
+  @organisation "the organisation"
+
   @typedoc "A channel the chain follows, or the servers a profile wrote, each under its profile."
   @type layer ::
-          %{profile: String.t(), channel: String.t()} | %{profile: String.t(), servers: [map()]}
+          %{required(:profile) => String.t(), required(:channel) => String.t(), optional(:organisation) => true}
+          | %{profile: String.t(), servers: [map()]}
   @type entry :: %{
           kind: String.t(),
           name: String.t(),
@@ -88,12 +92,19 @@ defmodule Troupe.Plane.Bundles.Effective do
   The layers of a chain: `[{profile, channel, servers}]` from the one that extends nothing
   down, each profile with the channel it follows in effect and the MCP servers it wrote. Each
   channel is a layer once, under the first profile that follows it; a profile's servers are
-  a layer after its channel's, where it wrote any.
+  a layer after its channel's, where it wrote any. The organisation's channel, where there
+  is one, is the layer under every profile's own, and a profile that names it itself loads
+  it once.
   """
-  @spec layers([{String.t(), String.t(), [map()]}]) :: [layer()]
-  def layers(chain) do
+  @spec layers([{String.t(), String.t(), [map()]}], String.t() | nil) :: [layer()]
+  def layers(chain, organisation \\ nil) do
+    start =
+      if organisation,
+        do: {[%{profile: @organisation, channel: organisation, organisation: true}], MapSet.new([organisation])},
+        else: {[], MapSet.new()}
+
     {layers, _seen} =
-      Enum.reduce(chain, {[], MapSet.new()}, fn {profile, channel, servers}, {layers, seen} ->
+      Enum.reduce(chain, start, fn {profile, channel, servers}, {layers, seen} ->
         channels =
           if MapSet.member?(seen, channel), do: [], else: [%{profile: profile, channel: channel}]
 
@@ -115,6 +126,15 @@ defmodule Troupe.Plane.Bundles.Effective do
   @spec composed?([layer()]) :: boolean()
   def composed?(layers) do
     length(channels(layers)) > 1 or Enum.any?(layers, &Map.has_key?(&1, :servers))
+  end
+
+  @doc """
+  The channel the pods of `name` follow, given its layers: the plane's composed one where
+  there is something to compose, else the one channel. The single place that decides it.
+  """
+  @spec channel_in_effect(String.t(), [layer()]) :: String.t()
+  def channel_in_effect(name, layers) do
+    if composed?(layers), do: channel(name), else: hd(channels(layers))
   end
 
   @doc """
@@ -150,7 +170,9 @@ defmodule Troupe.Plane.Bundles.Effective do
 
         content =
           lists
-          |> Map.new(fn {kind, entries} -> {kind, Enum.map(entries, &strip/1)} end)
+          |> Map.new(fn {kind, entries} ->
+            {kind, Enum.map(entries, &(&1 |> strip() |> given_by(kind, from[{kind, &1["name"]}])))}
+          end)
           |> Map.put("schema", Document.schema())
           |> put_about(documents)
 
@@ -169,8 +191,11 @@ defmodule Troupe.Plane.Bundles.Effective do
   end
 
   # The profile's sentence is the nearest layer's that says one: a child's channel says
-  # what the child is for, and one that says nothing keeps what its parent's says.
+  # what the child is for, and one that says nothing keeps what its parent's says. The
+  # organisation's sentence is not a profile's.
   defp put_about(content, documents) do
+    documents = Enum.reject(documents, fn {layer, _content} -> layer[:organisation] end)
+
     case for({_layer, %{"about" => about}} <- documents, not is_nil(about), do: about) do
       [] -> content
       abouts -> Map.put(content, "about", List.last(abouts))
@@ -215,6 +240,8 @@ defmodule Troupe.Plane.Bundles.Effective do
       channel: Map.get(layer, :channel),
       spec: entry["spec"]
     }
+
+    source = if layer[:organisation], do: Map.put(source, :organisation, true), else: source
 
     entry = Map.delete(entry, "spec")
 
@@ -261,7 +288,14 @@ defmodule Troupe.Plane.Bundles.Effective do
 
   defp overrides?(_kind, _entry), do: false
 
-  defp strip(entry), do: Map.delete(entry, "override")
+  # `given_by` is the plane's word for a skill the organisation gave, so one an author wrote
+  # goes with the override flag.
+  defp strip(entry), do: Map.drop(entry, ["override", "given_by"])
+
+  defp given_by(entry, "skills", %{organisation: true}),
+    do: Map.put(entry, "given_by", "organisation")
+
+  defp given_by(entry, _kind, _source), do: entry
 
   # The resource's entry for a server: a profile's own as it wrote it, and a channel's as
   # the projection of its bundle writes it.

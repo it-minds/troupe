@@ -84,6 +84,17 @@ defmodule Troupe.Worker.BundlesTest do
   # A profile that extends another, on a channel of its own, has the bundle the plane
   # composes from both channels, published on a channel of the profile's: to the pod it is
   # one more document, fetched by one hash, with the parent's entries and its own.
+  test "a skill's asset is on the pod as bytes beside its SKILL.md", context do
+    bytes = <<137, 80, 78, 71, 0, 255>>
+    [skill] = @document["skills"]
+    document = %{@document | "skills" => [Map.put(skill, "assets", %{"logo.png" => Base.encode64(bytes)})]}
+    hash = Bundle.hash(document)
+    bundles = start(context, fetch: fn _ -> {:ok, fetched(document, hash, 3)} end)
+
+    assert {:ok, applied} = Bundles.announce(bundles, %{announcement(context) | "bundle_hash" => hash})
+    assert File.read!(Path.join(applied.dir, "skills/review-checklist/logo.png")) == bytes
+  end
+
   test "a profile's composed bundle is one document, loaded as any other", context do
     analyst = %{"name" => "analyst", "definition" => "---\nmode: primary\n---\nYou analyse."}
     warehouse = %{"name" => "warehouse", "url" => "https://warehouse.example/mcp"}

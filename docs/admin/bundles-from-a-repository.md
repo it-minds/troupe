@@ -76,8 +76,8 @@ document, hashed and never changed, which a pod fetches as any other. A changed 
 is the channel's next version within fifteen seconds. `admin.bundle.publish` keeps taking
 inline text only.
 
-The pass refuses a ConfigMap that is not there or that it may not read, one with no `data`
-or with `binaryData` (a skill's files are text), a `from` beside `files` or naming
+The pass refuses a ConfigMap that is not there or that it may not read, one with neither
+`data` nor `binaryData`, a `from` beside `files` or `assets` or naming
 anything but `configMap` and `items`, and the files an inline skill would be refused for
 (a path with `..` or a leading `/`, no `SKILL.md`, one skill over 512 KiB). The reason is
 said as any refusal is and the channel keeps its version.
@@ -119,6 +119,22 @@ are at most 512 KiB, and the whole resolved bundle at most 4 MiB.
 The plane may read any ConfigMap in its own namespace by name, and a bundle's content is
 shown to administrators: whoever may apply a `ConfigBundle` can show them the text of a
 ConfigMap there that has a `SKILL.md` key. A ConfigMap holds no secrets.
+
+## Files a skill carries
+
+A file that is not text, a template or an image, goes in the ConfigMap's `binaryData`; a
+Kustomize `configMapGenerator` puts such a file there by itself. Its keys become the
+skill's `assets`, base64, and `items` gives them paths as it does `data`'s. A bundle
+published by hand may say `assets: {path: base64}` on a skill.
+
+The 512 KiB a skill may be counts its text files only, since a model reads them. Assets count
+against the one limit on the whole bundle, 4 MiB of JSON, about 3 MiB of raw bytes since
+base64 adds a third; a ConfigMap stops at 1 MiB, so no one asset is larger.
+
+On the pod an asset is written beside `SKILL.md`, read-only to the session. The `skill` tool
+lists its path, its size and where a shell command reads it; its bytes never enter the
+conversation. Upgrade the workers before a skill carries one: a worker from before it loads
+the version without the files.
 
 ## What each hash is of
 

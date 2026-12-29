@@ -116,7 +116,10 @@ defmodule Troupe.Plane.Fleet.Profile do
     # direct mode.
     |> put_change(:extends, attrs[:extends])
     |> put_change(:own, attrs[:own])
-    |> put_change(:own_servers, nil)
+    # A manifest's `mcpServers` are the plane's to write, so a row a repository holds that
+    # extends nothing wrote none of its own. Left unsaid, a server its channel's bundle
+    # dropped would be taken for one the profile wrote.
+    |> put_change(:own_servers, if(attrs[:extends], do: nil, else: []))
     |> validate()
     |> derive_from_class()
   end

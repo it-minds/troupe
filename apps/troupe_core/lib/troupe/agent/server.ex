@@ -247,6 +247,10 @@ defmodule Troupe.Agent.Server do
   @spec definitions(pid()) :: Definitions.t()
   def definitions(pid), do: :gen_statem.call(pid, :definitions, 5_000)
 
+  @doc "Which layer each skill this session holds came from, by name (`Troupe.Skills.sources/1`)."
+  @spec skill_sources(pid()) :: [%{String.t() => String.t()}]
+  def skill_sources(pid), do: :gen_statem.call(pid, :skill_sources, 5_000)
+
   @doc """
   Which loop's iterations this agent takes (Decision 679): `Troupe.Session.Loop` names
   its loop when it starts or resumes one, and says when it ends. Process-local rather
@@ -1416,6 +1420,12 @@ defmodule Troupe.Agent.Server do
 
   defp common({:call, from}, :definitions, _state_name, state) do
     {:keep_state_and_data, [{:reply, from, state.definitions}]}
+  end
+
+  defp common({:call, from}, :skill_sources, _state_name, state) do
+    ws = state.workspace
+    found = Skills.found(state.bundle, ws.root_real, trusted: ws.trusted?)
+    {:keep_state_and_data, [{:reply, from, Skills.sources(found)}]}
   end
 
   # A person's own command (Decision 813), in every state: what it runs with, and its end,
