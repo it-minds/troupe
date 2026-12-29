@@ -363,18 +363,32 @@ defmodule Troupe.Session.Proposals.TriggerRule do
     %{kind: :read, tool: "web_fetch", text: text, rules: ["web_fetch"]}
   end
 
-  defp step("mcp." <> name, args, _data) do
-    with_args =
-      if args == %{},
-        do: "",
-        else: " with " <> Text.cut(Jason.encode!(args), @max_args_bytes)
+  defp step("mcp." <> name, args, data) do
+    # Only a call that saved names the argument as its own: a server's of that name is
+    # shown with the rest.
+    saved = data["saved"]
+    path = saved && is_binary(saved["path"]) && workspace_path(saved["path"])
+    shown = if saved, do: Map.delete(args, "save_answer_to"), else: args
 
-    %{
+    with_args =
+      if shown == %{},
+        do: "",
+        else: " with " <> Text.cut(Jason.encode!(shown), @max_args_bytes)
+
+    step = %{
       kind: :read,
       tool: "mcp",
       text: "Call the MCP tool #{name}#{with_args}",
       rules: ["mcp(#{name})"]
     }
+
+    if path,
+      do: %{
+        step
+        | text: step.text <> ", saving its answer to #{path} (save_answer_to)",
+          rules: step.rules ++ ["write_file(#{path})"]
+      },
+      else: step
   end
 
   defp step("shell", %{"command" => command}, data) when is_binary(command) do

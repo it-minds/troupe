@@ -298,6 +298,8 @@ export type {
   GateAnswer,
   GateAnswered,
   PublicationGate,
+  SaveGate,
+  SavedAnswer,
   TranscriptState,
   LaptopPresence,
   PendingInput,

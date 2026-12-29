@@ -141,6 +141,9 @@ function ToolApproval({
   const [busy, setBusy] = useState<Decision | null>(null);
   const [error, setError] = useState<string | null>(null);
   const allow = useRef<HTMLButtonElement>(null);
+  // One rule cannot say both that the tool runs and that it may write, so the server
+  // refuses `allow_always` there and it is not offered.
+  const canAlways = alwaysAllow && !entry.save?.asks.includes("write_file");
 
   const answered = entry.decision !== undefined;
 
@@ -207,7 +210,7 @@ function ToolApproval({
       </header>
       {/* What it is about scrolls; the header and the answers stay on the screen. */}
       <div className="panel-body">
-        <p className="consequence">{consequence(entry.tool)}</p>
+        <p className="consequence">{consequence(entry.tool, "platform", entry.save)}</p>
         {/* A per-tool rule of the configuration asked (troupe #658): which, and whose. */}
         {entry.rule && (
           <p className="also asked-by">
@@ -232,13 +235,13 @@ function ToolApproval({
           </button>
           {!onceOnly && (
             <button className="scoped" onClick={() => void answer("allow_session")} disabled={busy !== null}>
-              {scopedLabel(entry.tool)}
+              {scopedLabel(entry.tool, entry.save)}
             </button>
           )}
           {/* A lasting rule from the approval is the server's `allow_always` (troupe #920): a
               daemon names it at `initialize`. A pod does not, its rules being its worker
               profile's, and there the answer is not drawn: allowing for the session is. */}
-          {!onceOnly && alwaysAllow && (
+          {!onceOnly && canAlways && (
             <button
               className="always"
               onClick={() => setAsking((open) => !open)}
@@ -252,7 +255,7 @@ function ToolApproval({
           <button className="deny" onClick={() => void answer("deny")} disabled={busy !== null}>
             {busy === "deny" ? "Denying…" : "Deny"}
           </button>
-          {asking && !onceOnly && alwaysAllow && (
+          {asking && !onceOnly && canAlways && (
             <div className="always-scope" role="group" aria-label={`Where to always allow ${entry.tool}`}>
               <span className="where">Always allow {entry.tool} where?</span>
               <button

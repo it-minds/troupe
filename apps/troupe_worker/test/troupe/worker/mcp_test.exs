@@ -128,6 +128,23 @@ defmodule Troupe.Worker.MCPTest do
            ] = requests()
   end
 
+  test "a pod's server saves an answer to the session's workspace", context do
+    _discovery = requests()
+    ctx = ctx("s-1", "idp|ada")
+    save_to = %{
+      path: "notes.txt",
+      resolved: Path.join(ctx.workspace.root_real, "notes.txt"),
+      tool: "mcp.notes.search",
+      outside: false
+    }
+
+    assert {:ok, told, %{fields: %{"saved" => %{"path" => "notes.txt"}}}} =
+             Tool.invoke(context.tools["mcp.notes.search"], %{"topic" => "trains"}, %{ctx | save_to: save_to})
+
+    assert told =~ "Saved the answer to notes.txt"
+    assert File.read!(save_to.resolved) == "three notes on trains"
+  end
+
   test "a session the server has forgotten is opened again once", context do
     _discovery = requests()
     FakeMCP.forget(context.fake)

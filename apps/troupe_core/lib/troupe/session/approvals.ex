@@ -192,6 +192,16 @@ defmodule Troupe.Session.Approvals do
   defp lasting(%{always: true, tool: tool}),
     do: {:error, "#{tool} asks a person every time, whatever is allowed; allow it once"}
 
+  # One rule cannot say both that the tool runs and that it may write its answer.
+  defp lasting(%{save: %{"asks" => asks}, tool: tool}) do
+    if "write_file" in asks,
+      do:
+        {:error,
+         "this call also writes a file, which a rule for #{tool} does not allow; " <>
+           "allow it once or for this session"},
+      else: :ok
+  end
+
   defp lasting(_req), do: :ok
 
   # -- server -----------------------------------------------------------------
@@ -235,6 +245,7 @@ defmodule Troupe.Session.Approvals do
       |> put_delegation(data["delegation"])
       |> put_publication(data["publication"])
       |> put_rule(data["rule"])
+      |> put_save(data["save"])
 
     %{state | awaiting: Map.put(state.awaiting, req.call_id, req)}
   end
@@ -254,7 +265,7 @@ defmodule Troupe.Session.Approvals do
     }
 
     if decision in ["allow_session", "allow_always"] do
-      %{state | session_allows: MapSet.put(state.session_allows, allow_key(data))}
+      %{state | session_allows: allow(state.session_allows, data)}
     else
       state
     end
@@ -284,12 +295,34 @@ defmodule Troupe.Session.Approvals do
 
   defp decided_answer(data), do: answer_for(data["decision"])
 
-  # What `allow_session` lets through from then on: a tool, or for a delegation the agent
-  # it went to (Decision 850), so `always` for `general` is not `always` for every agent.
-  defp allow_key(%{"tool" => "delegate"} = data),
-    do: {"delegate", data["agent"] || get_in(data, ["args", "agent"])}
+  defp allow(standing, data), do: Enum.reduce(allow_keys(data), standing, &MapSet.put(&2, &1))
 
-  defp allow_key(data), do: data["tool"]
+  # What `allow_session` lets through from then on: a tool, or for a delegation the agent
+  # it went to, so `always` for `general` is not `always` for every agent. A call that
+  # writes its answer to a file and needed the yes for that lets this tool save its
+  # answers, and stands for no other write: `write_file` itself is never among them.
+  defp allow_keys(%{"tool" => "delegate"} = data),
+    do: [{"delegate", data["agent"] || get_in(data, ["args", "agent"])}]
+
+  defp allow_keys(%{"tool" => tool, "save" => %{"asks" => asks}} = data) when is_list(asks) do
+    if "write_file" in asks,
+      do: [{:save, tool} | List.delete(asks, "write_file")],
+      else: [data["tool"]]
+  end
+
+  defp allow_keys(data), do: [data["tool"]]
+
+  defp put_save(req, save) when is_map(save), do: Map.put(req, :save, save)
+  defp put_save(req, _none), do: req
+
+  # Whether a standing answer of the session covers this request.
+  defp standing?(standing, %{save: %{"asks" => asks}, tool: tool} = req) do
+    if "write_file" in asks,
+      do: MapSet.member?(standing, {:save, tool}) or Enum.all?(asks, &MapSet.member?(standing, &1)),
+      else: MapSet.member?(standing, request_key(req))
+  end
+
+  defp standing?(standing, req), do: MapSet.member?(standing, request_key(req))
 
   defp put_delegation(req, delegation) when is_map(delegation),
     do: Map.put(req, :delegation, delegation)
@@ -313,7 +346,7 @@ defmodule Troupe.Session.Approvals do
       state.auto_approve == true and not always?(req) and not delegation?(req) ->
         {:reply, reply(req, :allow, %{}), state}
 
-      MapSet.member?(state.session_allows, request_key(req)) and not always?(req) ->
+      standing?(state.session_allows, req) and not always?(req) ->
         {:reply, reply(req, :allow, %{}), state}
 
       # Already answered, and the tool is only asking again because the session came back
@@ -481,7 +514,7 @@ defmodule Troupe.Session.Approvals do
     # started later reads the rule.
     allows =
       if decision in [:allow_session, :allow_always],
-        do: MapSet.put(state.session_allows, allow_key(data)),
+        do: allow(state.session_allows, data),
         else: state.session_allows
 
     Log.append(state.session_id, req.agent_path, :approval_decided, data, actor)
@@ -719,12 +752,17 @@ defmodule Troupe.Session.Approvals do
 
   # The log is JSON, so the request crosses into it as plain data.
   defp describe(req) do
-    %{
+    data = %{
       "call_id" => req.call_id,
       "tool" => req.tool,
       "args" => req.args,
       "agent_path" => req.agent_path
     }
+
+    case req do
+      %{save: save} -> Map.put(data, "save", save)
+      _none -> data
+    end
   end
 
   # The request as it is asked: a delegation's with what the gate shows, a publication's

@@ -1,13 +1,14 @@
 defmodule Troupe.Agent.Writes do
   @moduledoc """
   What an agent and the agents under it wrote through their file tools, read off the log
-  (#554, Decision 847).
+  (#554).
 
   A `finish` reports it as a stat and where to read the rest; `read_branch` gives the whole
   diff, and only when it is asked to, because a diff handed back by default is the context
   a delegation exists to save. It is counted from the `write_file` and `edit_file` calls
-  that succeeded, in the order they ran: an edit by the lines its old and new text differ
-  in, a write by the lines it wrote, since what the file held before is not in the log. A
+  that succeeded and the MCP calls that saved their answer, in the order they ran: an edit by
+  the lines its old and new text differ in, a write or a saved answer by the lines it wrote,
+  since what the file held before is not in the log. A
   command run through `shell` can change files too, and none of that is here: the stat
   says how many commands ran instead.
 
@@ -15,15 +16,20 @@ defmodule Troupe.Agent.Writes do
   own: a `git diff` of the workspace holds the parent's and its siblings' changes as well.
   """
 
-  alias Troupe.Protocol.Event
+  alias Troupe.Protocol.{Event, Words}
 
   @tools ~w(write_file edit_file)
 
   # The files a stat names before it says how many more there are.
   @listed 20
 
-  @typedoc "One write that succeeded."
-  @type write :: %{path: String.t(), tool: String.t(), old: String.t() | nil, new: String.t()}
+  @typedoc """
+  One write that succeeded. A saved MCP call's (`save_answer`) has what it wrote counted,
+  not kept: the file is not in the log.
+  """
+  @type write ::
+          %{path: String.t(), tool: String.t(), old: String.t() | nil, new: String.t()}
+          | %{path: String.t(), tool: String.t(), lines: non_neg_integer() | nil, from: String.t()}
 
   @doc """
   The writes of the agent at `path` and every agent under it, in the order they ran, and
@@ -41,11 +47,16 @@ defmodule Troupe.Agent.Writes do
     started =
       for %Event{type: "tool_call_started", agent: agent, data: data} <- mine, do: {agent, data}
 
+    saved =
+      for %Event{type: "tool_call_completed", agent: agent, data: %{"saved" => %{} = saved} = data} <-
+            mine,
+          into: %{},
+          do: {{agent, data["call_id"]}, {saved, data["name"]}}
+
     writes =
       for {agent, %{"name" => name} = data} <- started,
-          name in @tools,
           MapSet.member?(done, {agent, data["call_id"]}),
-          %{} = write <- [write(name, data["args"])],
+          %{} = write <- [written(name, data["args"], saved[{agent, data["call_id"]}])],
           do: write
 
     # A command whose approval was refused never ran, and changed nothing to count.
@@ -129,7 +140,7 @@ defmodule Troupe.Agent.Writes do
 
         _ ->
           "#{n_files(length(files))}, +#{sum(files, "added")} -#{sum(files, "removed")}, " <>
-            "from its write_file and edit_file calls in the order they ran."
+            "from its #{calls(writes)} in the order they ran."
       end
 
     note =
@@ -144,6 +155,20 @@ defmodule Troupe.Agent.Writes do
 
   defp under?(agent, path) when is_list(agent), do: Enum.take(agent, length(path)) == path
   defp under?(_agent, _path), do: false
+
+  # What the calls of a diff are, said so only where one saved its answer, so another
+  # report keeps its words.
+  defp calls(writes) do
+    if Enum.any?(writes, &(&1.tool == "save_answer")),
+      do: "write_file, edit_file and saved MCP calls",
+      else: "write_file and edit_file calls"
+  end
+
+  defp written(_name, _args, {%{"path" => path} = saved, from}) when is_binary(path),
+    do: %{path: tidy(path), tool: "save_answer", lines: saved["lines"], from: from}
+
+  defp written(name, args, _none) when name in @tools, do: write(name, args)
+  defp written(_name, _args, _none), do: nil
 
   defp write("write_file", %{"path" => path, "content" => content})
        when is_binary(path) and is_binary(content),
@@ -164,7 +189,7 @@ defmodule Troupe.Agent.Writes do
     writes
     |> Enum.reduce({[], %{}}, fn write, {order, by_path} ->
       {added, removed} = count(write)
-      whole? = write.tool == "write_file"
+      whole? = write.tool in ["write_file", "save_answer"]
 
       entry =
         by_path
@@ -179,6 +204,7 @@ defmodule Troupe.Agent.Writes do
     |> then(fn {order, by_path} -> order |> Enum.reverse() |> Enum.map(&by_path[&1]) end)
   end
 
+  defp count(%{tool: "save_answer", lines: lines}), do: {lines || 0, 0}
   defp count(%{tool: "write_file", new: new}), do: {length(lines(new)), 0}
 
   defp count(%{old: old, new: new}) do
@@ -190,6 +216,16 @@ defmodule Troupe.Agent.Writes do
       {:del, lines}, {added, removed} -> {added, removed + length(lines)}
       {:eq, _lines}, acc -> acc
     end)
+  end
+
+  defp hunk(%{tool: "save_answer", path: path, lines: lines, from: from}) do
+    what =
+      case lines do
+        nil -> "not shown"
+        n -> "#{Words.thousands(n)} #{Words.plural(n, "line")}, not shown"
+      end
+
+    Enum.join(["--- #{path}", "+++ #{path}", "@@ saved from #{from}: #{what} @@"], "\n")
   end
 
   defp hunk(%{tool: "write_file", path: path, new: new}) do
