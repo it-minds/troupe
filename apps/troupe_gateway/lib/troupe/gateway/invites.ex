@@ -354,12 +354,12 @@ defmodule Troupe.Gateway.Invites do
 
   defp owned(session, plane) do
     owner = Map.get(session, :owner)
-    subject = Plane.subject(plane)
+    names = Plane.names(plane)
 
     cond do
       Map.get(session, :kind) != "private" -> {:error, :not_private}
-      subject == nil -> {:error, :unlinked}
-      owner in [nil, subject] -> :ok
+      names == [] -> {:error, :unlinked}
+      owner == nil or owner in names -> :ok
       true -> {:error, :not_owner}
     end
   end

@@ -119,6 +119,37 @@ defmodule Troupe.Gateway.PrivateTest do
       :ok = Plane.link(%{"subject" => "bob@example.test"}, name)
       assert Plane.linked?(name)
     end
+
+    test "the names the plane gives a person are kept for that person alone", ctx do
+      knows(ctx, "ada-oid@example.test", ["ada@example.test"])
+      :ok = link(ctx.name, ctx, "plane-token", "ada-oid@example.test")
+      assert :ok = Plane.handshake(ctx.name)
+      assert Plane.names(ctx.name) == ["ada-oid@example.test", "ada@example.test"]
+
+      :ok = link(ctx.name, ctx, "plane-token", "ada-oid@example.test")
+      assert Plane.names(ctx.name) == ["ada-oid@example.test", "ada@example.test"]
+
+      :ok = link(ctx.name, ctx, "plane-token", "bob@example.test")
+      assert Plane.names(ctx.name) == ["bob@example.test"]
+
+      :ok = Plane.unlink(ctx.name)
+      assert Plane.names(ctx.name) == []
+    end
+
+    test "names answered about somebody else are not taken", ctx do
+      knows(ctx, "ada-oid@example.test", ["ada@example.test"])
+      :ok = link(ctx.name, ctx, "plane-token", "bob@example.test")
+      assert :ok = Plane.handshake(ctx.name)
+      assert Plane.names(ctx.name) == ["bob@example.test"]
+    end
+
+    # The handshake is made outside the process, so its answer can come after another link.
+    test "names that arrive after somebody else linked are not theirs", ctx do
+      :ok = link(ctx.name, ctx, "plane-token", "bob@example.test")
+      late = {ctx.plane.url, "ada-oid@example.test", ["ada@example.test"]}
+      :ok = GenServer.call(ctx.name, {:served, nil, late})
+      assert Plane.names(ctx.name) == ["bob@example.test"]
+    end
   end
 
   describe "sealing" do
@@ -657,6 +688,8 @@ defmodule Troupe.Gateway.PrivateTest do
       # are his to carry on; Ada's is not, and is not asked about.
       FakePlane.renew(ctx.plane.state, "bob-token")
       :ok = link(ctx.name, ctx, "bob-token", "bob@example.test")
+      knows(ctx, "bob@example.test", [])
+      :ok = Plane.handshake(ctx.name)
       asked = length(FakePlane.calls(ctx.plane.state))
       bob_session = unique("p")
       nobodys = unique("p")
@@ -803,6 +836,70 @@ defmodule Troupe.Gateway.PrivateTest do
 
       # Claimed again with nothing diverged, nothing is kept aside.
       assert {:ok, %{"epoch" => 3}, nil} = restore.([])
+    end
+
+    test "a private session made under a former subject is carried on under the new one, with the key it had",
+         ctx do
+      session_id = unique("p")
+      {:ok, sealer, context} = start_private(session_id, ctx, kms_name: "ada@example.test")
+      send_event(context, sealer, 1)
+      assert {:ok, %{sealed_through: 1}} = Sealer.seal_now(sealer)
+
+      :ok = Plane.unlink(ctx.name)
+      assert [^session_id] = Private.suspend()
+      as_moved(ctx)
+
+      sessions = [%{id: session_id, owner: "ada@example.test"}]
+      log = Enum.map(1..3, &event/1)
+      assert {:ok, [^session_id]} = resume(ctx.name, sessions, log, "ada@example.test")
+      assert {:ok, %{sealed_through: 3}} = Sealer.seal_now(sealer_of(session_id))
+      assert FakePlane.row(ctx.plane.state, session_id)["epoch"] == context.epoch
+
+      assert {:ok, [first, second]} = Storage.list_segments(context.store, session_id)
+
+      for segment <- [first, second] do
+        assert {:ok, [_ | _]} =
+                 Storage.read_segment(context.store, session_id, context.data_key, segment.key)
+      end
+    end
+
+    test "one the plane never heard of is registered under the new subject", ctx do
+      :ok = Plane.unlink(ctx.name)
+      as_moved(ctx)
+      session_id = unique("p")
+
+      sessions = [%{id: session_id, owner: "ada@example.test"}]
+      assert {:ok, [^session_id]} = resume(ctx.name, sessions, Enum.map(1..3, &event/1))
+      assert {:ok, %{sealed_through: 3, segments: 1}} = Sealer.seal_now(sealer_of(session_id))
+      assert [_made] = registrations(ctx.plane.state, session_id)
+      assert FakePlane.row(ctx.plane.state, session_id)["last_seq"] == 3
+    end
+
+    # Two records of one person joined at the plane keep one key-manager name. Opening the
+    # session would make a second key under it and seal the rest where no one key reads all.
+    test "a session whose key is under another name is not sealed further", ctx do
+      session_id = unique("p")
+      {:ok, sealer, context} = start_private(session_id, ctx, kms_name: "old-name")
+      send_event(context, sealer, 1)
+      assert {:ok, %{sealed_through: 1}} = Sealer.seal_now(sealer)
+      :ok = Private.stop(session_id)
+
+      {resumed, said} =
+        with_log(fn ->
+          resume(ctx.name, [session_id], Enum.map(1..3, &event/1), "ada@example.test")
+        end)
+
+      assert resumed == {:ok, []}
+      refute Private.sealing?(session_id)
+      assert said =~ "not sealed here: its key is not under your name"
+
+      token = System.get_env("TROUPE_BAO_TOKEN") || Application.get_env(:troupe_worker, :kms, [])[:token]
+
+      assert {:error, :not_found} =
+               Troupe.KMS.OpenBao.fetch({:person, "ada@example.test"}, session_id,
+                 token: token,
+                 address: bao_address()
+               )
     end
   end
 
@@ -1335,6 +1432,26 @@ defmodule Troupe.Gateway.PrivateTest do
       assert calls_about(ctx.plane.state, id, asked) == []
     end
 
+    test "a person moved to another subject erases a private session made under the old one",
+         ctx do
+      requires_services(ctx)
+      {:ok, client} = Troupe.Protocol.Daemon.connect(endpoint: ctx.endpoint, spawn: false)
+      on_exit(fn -> if Process.alive?(client), do: Client.close(client) end)
+
+      assert {:ok, _identity} = Client.call(client, "identity.link", link_params(ctx))
+      id = create(client, ctx, private: true)
+
+      assert {:ok, _} =
+               Client.call(client, "identity.unlink", %{"command_id" => Client.command_id()})
+
+      knows(ctx, "ada-oid@example.test", ["ada@example.test"])
+      moved = linking("ada-oid@example.test", "plane-token", ctx)
+      assert {:ok, _identity} = Client.call(client, "identity.link", moved)
+      assert eventually(fn -> "ada@example.test" in Plane.names() end)
+
+      assert {:ok, %{"session_id" => ^id, "erased" => true}} = erase(client, id)
+    end
+
     test "a local session has no sealer, and stopping one is a no-op", ctx do
       {:ok, client} = Troupe.Protocol.Daemon.connect(endpoint: ctx.endpoint, spawn: false)
       on_exit(fn -> if Process.alive?(client), do: Client.close(client) end)
@@ -1358,6 +1475,20 @@ defmodule Troupe.Gateway.PrivateTest do
   end
 
   # -- helpers ----------------------------------------------------------------
+
+  # What the plane answers a daemon's handshake with: who it is talking to, and the
+  # subjects that person had before.
+  defp knows(ctx, subject, former) do
+    principal = %{"subject" => subject, "former_subjects" => former}
+    FakePlane.initialize_with(ctx.plane.state, {:ok, %{"principal" => principal}})
+  end
+
+  # Ada, linked again under the subject she was moved to.
+  defp as_moved(ctx) do
+    knows(ctx, "ada-oid@example.test", ["ada@example.test"])
+    :ok = link(ctx.name, ctx, "plane-token", "ada-oid@example.test")
+    :ok = Plane.handshake(ctx.name)
+  end
 
   defp services do
     store = ObjectStore.from_env()
@@ -1515,12 +1646,12 @@ defmodule Troupe.Gateway.PrivateTest do
 
   # `Private.resume/1` over these sessions, with `log` as what this disk holds of each. A
   # session is its id, or the index's entry for it where whose it is matters.
-  defp resume(plane, sessions, log) do
+  defp resume(plane, sessions, log, kms_name \\ nil) do
     Private.resume(
       plane: plane,
       device: "test-laptop",
       subscribe: fn _id -> :ok end,
-      key_manager: fn p, id -> fake_key_manager(p, id) end,
+      key_manager: fn p, id -> fake_key_manager(p, id, kms_name) end,
       sessions: Enum.map(sessions, &listed/1),
       backfill: fn _id, after_seq -> Enum.filter(log, &(&1.seq > after_seq)) end
     )
