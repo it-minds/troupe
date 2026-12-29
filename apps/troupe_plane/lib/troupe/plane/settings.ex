@@ -1126,6 +1126,9 @@ defmodule Troupe.Plane.Settings do
   def put(key, value, actor) do
     with {:ok, setting} <- editable(key),
          {:ok, parsed} <- parse(setting, value) do
+      # The channel is kept as it is read: what was typed, trimmed, and blank is none.
+      value = if key == "organisation_channel", do: parsed, else: value
+
       if resets?(value), do: reset(key, actor), else: store(setting, parsed, value, actor)
     end
   end
