@@ -15,6 +15,7 @@ defmodule Troupe.Plane.RerunChainTest do
   alias Troupe.Plane.Sessions.Session
   alias Troupe.Plane.Triggers.{Chain, Run}
   alias Troupe.Protocol.SessionId
+  alias Troupe.Sessions.Storage
 
   @moduletag timeout: 60_000
   @draft %{
@@ -185,24 +186,132 @@ defmodule Troupe.Plane.RerunChainTest do
     assert Sessions.get(run.session_id).sensitive_at
   end
 
-  test "a rerun from before has no head and starts empty", c do
-    trigger = rerun(c)
+  describe "a rerun turned on before there were heads" do
+    setup c do
+      store = own_object_bucket_on_exit()
+      trigger = rerun(c)
 
-    Repo.update_all(from(m in Made, where: m.trigger_id == ^trigger.id),
-      set: [head_session_id: nil, head_seq: nil, head_published_at: nil]
-    )
+      Repo.update_all(from(m in Made, where: m.trigger_id == ^trigger.id),
+        set: [head_session_id: nil, head_seq: nil, head_published_at: nil]
+      )
 
-    flush()
-    run = fire(trigger, c)
-    assert_receive {:pushed, "session.activate", pushed}, 5_000
-    refute Map.has_key?(pushed, "fork")
-    assert run.started_from_session_id == nil
-    assert Triggers.trigger_json(trigger)["starts_from"] == nil
-    assert Triggers.trigger_json(trigger)["kind"] == "rerun"
+      flush()
+      %{store: store, trigger: trigger}
+    end
 
-    :ok = Triggers.published(run.session_id, "art-weekly", 2)
-    sleep(c, run.session_id, 13)
-    assert Chain.head(trigger) == nil
+    test "starts from the newest files of the session it was turned on in, and the lists say so",
+         c do
+      archive(c, c.source.id, 3)
+      archive(c, c.source.id, 9)
+
+      assert Chain.head(c.trigger) == {c.source.id, 9}
+      from = %{"session_id" => c.source.id, "seq" => 9}
+      assert Triggers.trigger_json(c.trigger)["starts_from"] == from
+
+      assert {:ok, %{"triggers" => [%{"starts_from" => ^from}]}} =
+               Harness.call("trigger.own.list", %{}, %{user: c.ada, platform_admin?: false})
+
+      run = fire(c.trigger, c)
+      assert_receive {:pushed, "session.activate", %{"fork" => fork}}, 5_000
+      assert %{"parent" => parent, "seq" => 9, "reason" => "rerun"} = fork
+      assert parent == c.source.id
+      assert {run.started_from_session_id, run.started_from_seq} == {c.source.id, 9}
+    end
+
+    test "gets a head from the first run that publishes, and none from one that does not", c do
+      archive(c, c.source.id, 9)
+
+      silent = fire(c.trigger, c)
+      sleep(c, silent.session_id, 11)
+      assert Repo.get_by(Made, trigger_id: c.trigger.id).head_session_id == nil
+
+      published = fire(c.trigger, c)
+      :ok = Triggers.published(published.session_id, "art-weekly", 2)
+      sleep(c, published.session_id, 13)
+
+      assert %Made{head_session_id: id, head_seq: 13, head_published_at: %DateTime{}} =
+               Repo.get_by(Made, trigger_id: c.trigger.id)
+
+      assert id == published.session_id
+    end
+
+    test "keeps that session from the sweep until a run gives it a head", c do
+      assert c.source.id in Repo.all(Chain.heads())
+    end
+
+    test "starts empty where that session was erased, which fails no run", c do
+      archive(c, c.source.id, 9)
+
+      for state <- ["erasure_pending", "erased"] do
+        erase(c.source.id, state)
+        assert Chain.source(c.trigger) == {:ok, nil}
+        assert Triggers.trigger_json(c.trigger)["starts_from"] == nil
+      end
+
+      run = fire(c.trigger, c)
+      assert_receive {:pushed, "session.activate", pushed}, 5_000
+      refute Map.has_key?(pushed, "fork")
+      assert run.started_from_session_id == nil
+      assert Triggers.trigger_json(c.trigger)["kind"] == "rerun"
+    end
+
+    test "starts empty where that session never stored files", c do
+      assert Chain.source(c.trigger) == {:ok, nil}
+      assert Chain.head(c.trigger) == nil
+    end
+
+    test "does not start empty because storage could not be read", c do
+      config = Application.get_env(:troupe_protocol, :object_store)
+      unreadable = Keyword.put(config, :bucket, "none-1634")
+      Application.put_env(:troupe_protocol, :object_store, unreadable)
+      on_exit(fn -> Application.put_env(:troupe_protocol, :object_store, config) end)
+
+      assert {:error, %{data: %{reason: reason}}} = Triggers.run_by_hand(c.trigger, c.ada.subject)
+      assert reason =~ "could not be read"
+      assert [%Run{state: "failed", session_id: nil}] = Repo.all(Run)
+      assert Chain.head(c.trigger) == nil
+    end
+  end
+
+  describe "a rerun's run that ends without publishing" do
+    test "is done and says it published none, until it publishes", c do
+      trigger = rerun(c)
+      run = fire(trigger, c)
+
+      :ok = Triggers.turn_ended(run.session_id, nil)
+
+      assert %Run{outcome: "done", reason: "ended without publishing a version"} =
+               Repo.get(Run, run.id)
+
+      :ok = Triggers.published(run.session_id, "art-weekly", 2)
+      assert %Run{outcome: "done", reason: nil} = Repo.get(Run, run.id)
+
+      :ok = Triggers.turn_ended(run.session_id, nil)
+      assert %Run{reason: nil} = Repo.get(Run, run.id)
+    end
+
+    test "says so however it came to rest well, and keeps a failure's own reason", c do
+      trigger = rerun(c)
+
+      asleep = fire(trigger, c)
+      session = %{Sessions.get(asleep.session_id) | status: "done", done_reason: "finished"}
+
+      assert %Run{outcome: "done", reason: "ended without publishing a version"} =
+               Triggers.record_end(asleep, session)
+
+      sleep(c, asleep.session_id, 5)
+
+      looped = fire(trigger, c)
+      :ok = Triggers.loop_stopped(looped.session_id, "agent_done")
+      assert %Run{reason: "ended without publishing a version"} = Repo.get(Run, looped.id)
+
+      sleep(c, looped.session_id, 6)
+
+      failed = fire(trigger, c)
+      :ok = Triggers.turn_ended(failed.session_id, "tool_failures")
+      assert %Run{outcome: "failed", reason: reason} = Repo.get(Run, failed.id)
+      assert reason =~ "tools failed"
+    end
   end
 
   # -- helpers ----------------------------------------------------------------
@@ -247,6 +356,12 @@ defmodule Troupe.Plane.RerunChainTest do
     # The head moves after the row does.
     _ = :sys.get_state(Troupe.Plane.Singleton)
     Process.sleep(100)
+  end
+
+  # The names are what a listing reads; nothing here opens an archive.
+  defp archive(c, session_id, seq) do
+    {:ok, _} =
+      Storage.put_workspace(c.store, session_id, :crypto.strong_rand_bytes(32), seq, "files")
   end
 
   defp erase(id, state) do

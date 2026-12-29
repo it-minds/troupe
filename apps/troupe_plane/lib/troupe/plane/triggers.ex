@@ -45,6 +45,9 @@ defmodule Troupe.Plane.Triggers do
   # transcript, which stays in the session's log.
   @finish_part_bytes 4_096
 
+  # What a rerun's run that ended well says where it published no version.
+  @unpublished "ended without publishing a version"
+
   # Who ends a run whose session no pod holds: the fleet's sweep, not a person.
   @sweeper "system:sweeper"
 
@@ -1683,6 +1686,7 @@ defmodule Troupe.Plane.Triggers do
 
   defp put_end(%Run{id: id} = run, outcome, reason) do
     now = DateTime.utc_now()
+    reason = reason || unpublished(run, outcome)
 
     Repo.update_all(from(r in Run, where: r.id == ^id),
       set: [outcome: outcome, reason: reason, ended_at: now, updated_at: now]
@@ -1690,6 +1694,10 @@ defmodule Troupe.Plane.Triggers do
 
     %{run | outcome: outcome, reason: reason, ended_at: now}
   end
+
+  # A rerun is for a new version of its report: one that ends well without one says so.
+  defp unpublished(%Run{kind: "rerun", published_at: nil}, "done"), do: @unpublished
+  defp unpublished(%Run{}, _outcome), do: nil
 
   @doc """
   Keep the finish a run's root reported on the run's record: the parts of a delegation's
@@ -1746,6 +1754,12 @@ defmodule Troupe.Plane.Triggers do
 
     Repo.update_all(from(r in Run, where: r.session_id == ^session_id),
       set: [artifact_id: artifact_id, artifact_version: version, published_at: now, updated_at: now]
+    )
+
+    # A version published after the run came to rest takes back that it published none.
+    Repo.update_all(
+      from(r in Run, where: r.session_id == ^session_id and r.reason == @unpublished),
+      set: [reason: nil]
     )
 
     :ok
