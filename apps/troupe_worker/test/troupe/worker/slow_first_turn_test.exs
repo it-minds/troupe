@@ -121,20 +121,31 @@ defmodule Troupe.Worker.SlowFirstTurnTest do
     end
 
     test "an activation that fails twice once the tree is up leaves no tree", context do
-      # A state that cannot be written as JSON: laying it down raises after the tree is back,
-      # in the first manager and in the one that takes the tree up again.
-      unwritable = [%{"artifact" => "a1", "document" => self()}]
+      # A workspace whose `.git/info` is a file, as an agent's own command can leave one. An
+      # activation with a repository at the root writes its exclude list there once the tree
+      # is up, which raises in the first manager and in the one that takes the tree up again.
+      File.mkdir_p!(Path.join(context.workspace, ".git"))
+      File.write!(Path.join(context.workspace, ".git/info"), "")
 
-      capture_log(fn ->
-        assert {:error, {:activation_failed, _reason}} =
-                 Sessions.activate(
-                   context.session_id,
-                   activation(context) ++ [artifact_states: unwritable]
-                 )
-      end)
+      at_root = %{"owner" => "o", "name" => "r", "path" => "."}
 
-      assert Sessions.whereis(context.session_id) == nil
-      eventually(fn -> Troupe.Registry.whereis({:session, context.session_id}) == nil end, 10_000)
+      log =
+        capture_log(fn ->
+          assert {:error, {:activation_failed, _reason}} =
+                   Sessions.activate(
+                     context.session_id,
+                     activation(context) ++ [repository: at_root]
+                   )
+
+          assert Sessions.whereis(context.session_id) == nil
+
+          eventually(
+            fn -> Troupe.Registry.whereis({:session, context.session_id}) == nil end,
+            10_000
+          )
+        end)
+
+      assert log =~ ".git/info"
     end
   end
 end
