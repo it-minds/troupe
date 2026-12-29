@@ -272,7 +272,7 @@ defmodule Troupe.Plane.Identity do
   daemon takes a private session made under one of them as theirs.
 
   A value two people have used names neither: one that another person has as their subject,
-  key-manager name or former subject, or that a removed person had, is left out, since on a
+  key-manager name or former subject, or that a removed person ever had, is left out, since on a
   shared computer it cannot say whose a session is. The key-manager name counts as one of
   theirs, which covers a move made during a rollout by a replica that does not know the
   column.
@@ -305,15 +305,17 @@ defmodule Troupe.Plane.Identity do
     removed =
       Repo.all(
         from(t in Tombstone,
-          where: t.subject in ^known or t.kms_name in ^known,
-          select: {t.subject, t.kms_name}
+          where:
+            t.subject in ^known or t.kms_name in ^known or
+              fragment("? && ?", t.former_subjects, type(^known, {:array, :string})),
+          select: {t.subject, t.kms_name, t.former_subjects}
         )
       )
 
     taken =
       MapSet.new(
         Enum.flat_map(others, fn {subject, name, former} -> [subject, name | former] end) ++
-          Enum.flat_map(removed, &Tuple.to_list/1)
+          Enum.flat_map(removed, fn {subject, name, former} -> [subject, name | former] end)
       )
 
     Enum.reject(known, &MapSet.member?(taken, &1))
@@ -624,6 +626,7 @@ defmodule Troupe.Plane.Identity do
         user_name: user.user_name,
         display_name: user.display_name,
         kms_name: User.kms_name(user),
+        former_subjects: user.former_subjects,
         removed_by: by,
         removed_at: DateTime.utc_now()
       })

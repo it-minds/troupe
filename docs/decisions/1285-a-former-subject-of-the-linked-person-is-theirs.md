@@ -12,6 +12,7 @@ paths:
   - apps/troupe_gateway/lib/troupe/gateway/remote.ex
   - apps/troupe_plane/lib/troupe/plane/identity.ex
   - apps/troupe_plane/lib/troupe/plane/identity/user.ex
+  - apps/troupe_plane/lib/troupe/plane/identity/tombstone.ex
 gist: "users.former_subjects, answered in me less any value another person has or had; the daemon compares owner to all of them; the log's owner is never rewritten"
 ---
 
@@ -22,12 +23,12 @@ session is left alone, and the plane is asked nothing about it.
 
 - **Kept on the person's row.** `users.former_subjects` gains the subject a person leaves,
   in the transaction that moves them, by a sign-in or by an administrator settling a pair.
-  A migration fills it from the audit trail, replayed in order.
+  A tombstone keeps a removed person's. A migration fills both from the audit trail, in order.
 - **Answered in `me`,** and so in the `initialize` a daemon asks at each link with a token,
   before it carries anything on. The word is the plane's, on the person's own token, and
   never a client's.
 - **A value two people have used names neither.** One that another person or a removed
-  person has or had is left out: on a shared computer it cannot say whose a session is.
+  person ever had is left out: on a shared computer it cannot say whose a session is.
 - **Held for whom it was answered about.** The daemon keeps the names in memory beside the
   token and takes an answer only while the same person is linked at the same plane.
 - **The log is not rewritten.** `session_created` keeps the owner it was written with; the

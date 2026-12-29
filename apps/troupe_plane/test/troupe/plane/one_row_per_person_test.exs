@@ -322,6 +322,15 @@ defmodule Troupe.Plane.OneRowPerPersonTest do
         Repo.insert!(%User{subject: subject, kms_name: "name-" <> subject})
       end
 
+      tombstone =
+        Repo.insert!(%Tombstone{
+          former_id: Ecto.UUID.generate(),
+          subject: "f",
+          kms_name: "name-removed",
+          removed_by: "root@example.test",
+          removed_at: DateTime.utc_now()
+        })
+
       backfill = Module.concat(["Troupe.Plane.Repo.Migrations.PersonFormerSubjects"])
       assert :ok = backfill.backfill(Repo)
 
@@ -329,6 +338,7 @@ defmodule Troupe.Plane.OneRowPerPersonTest do
       assert Enum.sort(former["d"]) == ["a", "b"]
       assert former["c"] == ["a"]
       assert former["f"] == []
+      assert Repo.reload(tombstone).former_subjects == ["e"]
       assert former["h"] == ["g"]
       assert former["j"] == ["i"]
       assert former["l"] == []

@@ -369,6 +369,19 @@ defmodule Troupe.Plane.SubjectClaimTest do
       assert Identity.former_subjects(Identity.get_user(@ada_oid)) == []
     end
 
+    test "a removed person's earlier subjects are not named as somebody else's" do
+      assert {:ok, :rekeyed} = Identity.rekey(@ada_sub, @ada_oid)
+      assert {:ok, :rekeyed} = Identity.rekey(@ada_oid, "ada-third@example.test")
+      ada = Identity.get_user("ada-third@example.test")
+      {:ok, _tombstone, _effect} = Identity.remove_user(ada, "root@example.test")
+
+      # The value they held in between, now another person's, who moves on in turn.
+      {:ok, _newcomer} = Identity.upsert_user(%{subject: @ada_oid})
+      assert {:ok, :rekeyed} = Identity.rekey(@ada_oid, "newcomer@example.test")
+
+      assert Identity.former_subjects(Identity.get_user("newcomer@example.test")) == []
+    end
+
     test "a move by a replica that does not know the column is still named" do
       assert {:ok, :rekeyed} = Identity.rekey(@ada_sub, @ada_oid)
       Repo.update_all(from(u in User, where: u.subject == ^@ada_oid), set: [former_subjects: []])
