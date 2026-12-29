@@ -195,7 +195,7 @@ defmodule Troupe.Plane.Bundles do
       %Bundle{}
       |> Bundle.changeset(%{
         channel: channel,
-        version: next_version(channel),
+        version: max(next_version(channel), Keyword.get(opts, :above, 0) + 1),
         hash: Bundle.hash(content),
         content: content,
         summary: Document.summary(parsed),
@@ -339,9 +339,10 @@ defmodule Troupe.Plane.Bundles do
     :ok
   end
 
-  defp next_version(channel) do
-    Repo.one(from(b in Bundle, where: b.channel == ^channel, select: coalesce(max(b.version), 0))) +
-      1
+  defp next_version(channel), do: highest_version([channel]) + 1
+
+  defp highest_version(channels) do
+    Repo.one(from(b in Bundle, where: b.channel in ^channels, select: coalesce(max(b.version), 0)))
   end
 
   defp actor(opts), do: %{subject: Keyword.get(opts, :by, "system")}
@@ -848,16 +849,23 @@ defmodule Troupe.Plane.Bundles do
     channel = profile.config_bundle_channel
 
     with true <- Effective.reserved?(channel),
-         {:ok, %{bundle: %{content: %{} = content, hash: hash}}} <- Extends.resolve(profile.name) do
+         {:ok, %{bundle: %{content: %{} = content, hash: hash, layers: layers}}} <-
+           Extends.resolve(profile.name) do
       if match?(%Bundle{hash: ^hash}, current(channel)),
         do: :unchanged,
-        else: publish_composed(profile.name, channel, content, opts)
+        else: publish_composed(profile.name, channel, content, above(layers, opts))
     else
       false -> :none
       {:ok, _nothing_published} -> :none
       {:error, reason} -> {:error, reason}
     end
   end
+
+  # A profile that moves to a composed channel takes its pinned sessions from another
+  # channel's numbers, and an update is offered for a higher one only: its version is above
+  # every one of the channels it is made from.
+  defp above(layers, opts),
+    do: Keyword.put(opts, :above, highest_version(Effective.channels(layers)))
 
   defp publish_composed(name, channel, content, opts) do
     case publish(channel, content, Keyword.merge(opts, project: false, by: "plane")) do

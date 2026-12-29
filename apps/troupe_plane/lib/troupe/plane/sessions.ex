@@ -1073,25 +1073,31 @@ defmodule Troupe.Plane.Sessions do
         _ -> query
       end
 
+    # Before the write: it asks what the row was pinned to until now.
+    raise_reached(query, report["bundle_version"])
+
     case Repo.update_all(query, set: fields) do
       {0, _} ->
         if Repo.get(Session, session_id), do: {:error, :stale_epoch}, else: {:ok, 0}
 
       {count, _} ->
-        raise_reached(session_id, report["bundle_version"])
         {:ok, count}
     end
   end
 
   # A raise owed up to the version the pod's tree now runs on is taken.
-  defp raise_reached(session_id, version) when is_integer(version) do
+  defp raise_reached(reported, version) when is_integer(version) do
     Repo.update_all(
-      from(s in Session, where: s.id == ^session_id and s.bundle_raise_to <= ^version),
+      # A report of the version the row is still pinned to is the old tree: the raise it is
+      # owed may be to a lower number of another channel.
+      from(s in reported,
+        where: s.bundle_raise_to <= ^version and (is_nil(s.bundle_version) or s.bundle_version != ^version)
+      ),
       set: [bundle_raise_to: nil, bundle_raise_by: nil]
     )
   end
 
-  defp raise_reached(_session_id, _version), do: :ok
+  defp raise_reached(_reported, _version), do: :ok
 
   defp put_status_field(set, :status, status) when is_binary(status) do
     if status in Session.statuses(), do: Keyword.put(set, :status, status), else: set

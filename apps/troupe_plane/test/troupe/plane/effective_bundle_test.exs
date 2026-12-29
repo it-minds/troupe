@@ -206,6 +206,18 @@ defmodule Troupe.Plane.EffectiveBundleTest do
     end
   end
 
+  describe "a composed version's number" do
+    test "is above every version of the channels it is made from", context do
+      for _ <- 1..3, do: {:ok, _} = Bundles.publish("data", data_bundle(), announce: false)
+      {:ok, _} = Bundles.publish("standard-channel", standard_bundle(), announce: false)
+      {:ok, _} = Admin.profile_put(context.actor, standard())
+      {:ok, _} = Admin.profile_put(context.actor, data_team())
+
+      channel = Fleet.get_profile("data-team").config_bundle_channel
+      assert Bundles.current(channel).version == 4
+    end
+  end
+
   describe "the channels listed" do
     test "a composed profile is listed under the channel it names", context do
       {:ok, _} = Admin.profile_put(context.actor, standard())

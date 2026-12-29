@@ -378,6 +378,24 @@ defmodule Troupe.Plane.SessionBundleRaiseTest do
     end
   end
 
+  describe "a profile moved to another channel" do
+    test "the same number there is another version, and a report of the pinned one keeps the raise owed",
+         %{team: team, ada: ada, v1: v1} do
+      session = session(ada, team, "dormant", v1.version)
+      {:ok, other} = Bundles.publish("beta", bundle(["pr-reviewer"]), announce: false)
+      assert other.version == v1.version
+      {:ok, _} = Fleet.put_profile(%{name: "dev", config_bundle_channel: "beta", replicas: 1})
+
+      assert {:ok, row} = raise_it(session, ada)
+      assert row["bundle_raise_to"] == other.version
+      assert [_audited] = audit_rows(session)
+
+      # The old tree still running reports the number the row is pinned to: the raise stays.
+      {:ok, _} = Sessions.put_status(session.id, %{"bundle_version" => v1.version})
+      assert Sessions.get(session.id).bundle_raise_to == other.version
+    end
+  end
+
   # The migration's backfill, run over rows as they were before it: one pinned takes its
   # profile's channel, one pinned to nothing and one whose profile is gone keep none.
   test "a session pinned before the channel was recorded takes its profile's channel",
