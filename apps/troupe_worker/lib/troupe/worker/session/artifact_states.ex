@@ -36,12 +36,10 @@ defmodule Troupe.Worker.Session.ArtifactStates do
         do: File.rm(stale)
 
     for state <- states do
-      file = path(root, state["artifact"])
-
-      case Troupe.Paths.write_atomic(file, Jason.encode!(state, pretty: true)) do
-        :ok ->
-          :ok
-
+      with {:ok, json} <- encode(state),
+           :ok <- Troupe.Paths.write_atomic(path(root, state["artifact"]), json) do
+        :ok
+      else
         {:error, reason} ->
           Logger.warning(
             "troupe worker: artifact #{state["artifact"]}'s state not laid down: #{inspect(reason)}"
@@ -50,6 +48,15 @@ defmodule Troupe.Worker.Session.ArtifactStates do
     end
 
     :ok
+  end
+
+  # Only the kind of failure is named: the exception carries the value that would not
+  # encode, which is what a page's readers saved.
+  defp encode(state) do
+    case Jason.encode(state, pretty: true) do
+      {:ok, json} -> {:ok, json}
+      {:error, %kind{}} -> {:error, {:not_json, kind}}
+    end
   end
 
   # An artifact's id names a directory of its own and nothing above it.

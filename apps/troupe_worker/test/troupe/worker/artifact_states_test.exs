@@ -9,6 +9,8 @@ defmodule Troupe.Worker.ArtifactStatesTest do
 
   use Troupe.Worker.SessionCase, async: false
 
+  import ExUnit.CaptureLog
+
   alias Troupe.Worker.Session.ArtifactStates
 
   @moduletag timeout: 180_000
@@ -75,5 +77,24 @@ defmodule Troupe.Worker.ArtifactStatesTest do
 
     assert :ok = ArtifactStates.lay_down(root, nil)
     refute File.exists?(ArtifactStates.path(root, "art-ok"))
+  end
+
+  test "a state that cannot be encoded is logged and left, the rest written", context do
+    root = Path.join(context.base, "ws-unencodable")
+    File.mkdir_p!(root)
+
+    log =
+      capture_log(fn ->
+        assert :ok =
+                 ArtifactStates.lay_down(root, [
+                   state("art-bad", %{"private" => self()}, 1),
+                   state("art-ok", %{}, 1)
+                 ])
+      end)
+
+    assert log =~ "artifact art-bad's state not laid down"
+    refute log =~ "private"
+    refute File.exists?(ArtifactStates.path(root, "art-bad"))
+    assert File.exists?(ArtifactStates.path(root, "art-ok"))
   end
 end

@@ -224,6 +224,14 @@ defmodule Mix.Tasks.Troupe.Openbao.Policy do
     [roles-and-permissions.md §8](roles-and-permissions.md#8-openbao-policies), rendered by
     the same module.
 
+    OpenBao 2.6 and later refuse a person's policy whose templated name holds `/`, `*` or
+    `+`, so a person first known to the plane has those written as `_2F`, `_2A` and `_2B`.
+    One named before keeps their name, under which what they stored is: on 2.6, write
+    `troupe-person` and `troupe-invite` with `allow_wildcards_in_identity_templates=true`
+    (for `*` and `+`) or `allow_slashes_in_identity_templates=true` (for `/`) beside
+    `policy`, again after anything rewrites them, and weigh that a name holding one widens
+    what its own policy reaches.
+
     Where the setup Job does not write people's policies and roles (no
     `bao.setup.tokenSecret`, or a `jwt` mount made by hand), run these. The mount is `jwt`
     and the KV mount `secret` here. `troupe-invite` can go in at any time; write

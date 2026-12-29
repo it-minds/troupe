@@ -51,19 +51,21 @@ defmodule Troupe.Plane.Identity do
   end
 
   # A person's name at the key manager is fixed here, when they are first known, and
-  # nothing changes it afterwards. Their subject, so the key manager's tree
-  # reads as the people in it and a plane that never switches its claim sees what it
-  # always did. Where that is already somebody's name, which only a switched claim can
-  # make so, their own id, which nobody else's can be. A removed person's name is still
-  # theirs: what they stored is under it until it is erased, and somebody arriving later
-  # under the same subject is somebody new.
+  # nothing changes it afterwards. Their subject, written as the key manager takes it
+  # (`User.name_for/1`), so its tree reads as the people in it and a plane that never
+  # switches its claim sees what it always did. Where that is already somebody's name, which
+  # only a switched claim or two subjects written alike can make so, their own id, which
+  # nobody else's can be. A removed person's name is still theirs: what they stored is under
+  # it until it is erased, and somebody arriving later under the same subject is somebody new.
   defp new_user(subject) do
-    if Repo.exists?(from(u in User, where: u.kms_name == ^subject)) or
-         Repo.exists?(from(t in Tombstone, where: t.kms_name == ^subject)) do
+    name = User.name_for(subject)
+
+    if Repo.exists?(from(u in User, where: u.kms_name == ^name)) or
+         Repo.exists?(from(t in Tombstone, where: t.kms_name == ^name)) do
       id = Ecto.UUID.generate()
       %User{id: id, kms_name: id}
     else
-      %User{kms_name: subject}
+      %User{kms_name: name}
     end
   end
 
