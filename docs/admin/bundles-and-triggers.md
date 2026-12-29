@@ -82,6 +82,7 @@ the policy's egress check. Publishing to a channel a pod profile follows also re
 another and the plane composes the two channels' bundles: an entry named like one in the
 parent's bundle replaces it only with the flag
 ([profile-options.md](profile-options.md#a-profile-that-extends-another)).
+One channel may lie under every profile's own: [an organisation's skills](organisation-toolkit.md).
 
 **MCP entries.**
 

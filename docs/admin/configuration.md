@@ -235,7 +235,8 @@ deployment's, shown and not editable), **team defaults** (a team is enabled with
 the budget, its period, the idle timeout and erase-after set here; cache eviction, pins,
 whether members may control sessions and a person's monthly ceiling hold for every team
 at once), **sessions** (managed permission rules and MCP servers only, the default
-bundle channel), **sign in** (issuer, client, endpoints, scopes — the **Single sign-on**
+bundle channel; `organisation_channel` under provisioning,
+[an organisation's skills](organisation-toolkit.md)), **sign in** (issuer, client, endpoints, scopes — the **Single sign-on**
 card on the console's **Sign-in** page — and `subject_claim`, shown there and not editable), **client defaults**
 (the provider and models people's own machines take as their organisation's defaults,
 `client_key_help` and `client_key`, where a key comes from and one handed to everybody, and
