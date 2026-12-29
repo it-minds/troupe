@@ -33,7 +33,7 @@
 // A team admin reads the channels their teams' profiles follow, as the plane lets them;
 // publishing and retiring are a platform admin's.
 
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import type { JSX } from "react";
 import { accessWords, agentTemplate, bundleErrors, parseAgent, ruleParts, withBody, withFields } from "@troupe/client";
 import type { AgentFinding, BundleChannel, BundleDetail, BundlePreview, BundleSummary, ChannelGitops, McpCallTool, ProfileAgents } from "@troupe/client";
@@ -65,6 +65,23 @@ function HeldMark({ gitops }: { gitops: ChannelGitops | null }): JSX.Element {
 }
 
 /** What the last pass read of a channel a repository holds, and what it made. */
+/** The ConfigMaps the version was read from, and why the resource's file does not have its hash. */
+function ReadFrom({ maps }: { maps: NonNullable<ChannelGitops["configmaps"]> }): JSX.Element | null {
+  if (!maps.length) return null;
+  return (
+    <p>
+      Read from ConfigMaps{" "}
+      {maps.map(({ name, resource_version }, i) => (
+        <Fragment key={name}>
+          {i > 0 ? ", " : ""}
+          <code>{name}</code> (resource version {resource_version})
+        </Fragment>
+      ))}
+      : the resource's own file does not have this version's hash.
+    </p>
+  );
+}
+
 function lastRead(gitops: ChannelGitops): string {
   const read = gitops.generation === null ? "Last read" : `Last read: generation ${gitops.generation}`;
   const made = gitops.version === null ? "" : `, published as v${gitops.version}`;
@@ -296,6 +313,7 @@ export function Channel({ channel, opening = null }: { channel: string; opening?
                   <p>
                     It is the ConfigBundle <code>{gitops.resource}</code>. {lastRead(gitops)}
                   </p>
+                  <ReadFrom maps={gitops.configmaps ?? []} />
                   <GitopsProblem gitops={gitops} />
                 </Locked>
               ) : (
