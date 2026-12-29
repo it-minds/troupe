@@ -758,7 +758,16 @@ defmodule Troupe.Gateway.Remote do
 
   defp owned(%{owner: owner}, subject) when owner in [nil, subject], do: :ok
 
-  defp owned(%{owner: owner}, _subject) do
+  # An owner the plane says was the linked person's before is theirs. Only where the names
+  # are this person's: the daemon's own sign-in can be another person than the one linked.
+  defp owned(%{owner: owner}, subject) do
+    case Plane.names() do
+      [^subject | former] -> if owner in former, do: :ok, else: not_theirs(owner)
+      _others -> not_theirs(owner)
+    end
+  end
+
+  defp not_theirs(owner) do
     {:error,
      Error.new(:forbidden, %{reason: "the session is #{owner}'s, who offers it at their own link"})}
   end

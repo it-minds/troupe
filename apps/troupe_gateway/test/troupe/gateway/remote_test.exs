@@ -230,6 +230,25 @@ defmodule Troupe.Gateway.RemoteTest do
       {:ok, got} = Client.call(ctx.ada, "session.get", %{"session_id" => session.id})
       assert got["remote"] == nil
     end
+
+    test "a session made under a former subject is the linked person's to offer", ctx do
+      %{session: session} = start_session(ctx, default: {:text, "ok"})
+      moved = "ada-oid@example.test"
+      principal = %{"subject" => moved, "former_subjects" => [@ada]}
+      FakePlane.initialize_with(ctx.plane.state, {:ok, %{"principal" => principal}})
+
+      {:ok, _} =
+        Client.call(ctx.ada, "identity.link", %{
+          "command_id" => Client.command_id(),
+          "subject" => moved,
+          "plane_url" => ctx.plane.url,
+          "plane_token" => "plane-token"
+        })
+
+      assert eventually(fn -> @ada in Plane.names() end)
+
+      assert {:ok, %{"remote" => %{"state" => "online"}}} = offer(ctx, session.id)
+    end
   end
 
   describe "steering from another device" do

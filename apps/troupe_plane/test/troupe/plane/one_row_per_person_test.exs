@@ -24,6 +24,10 @@ defmodule Troupe.Plane.OneRowPerPersonTest do
                "../../../priv/repo/migrations/20261013000899_one_row_per_person.exs",
                __DIR__
              )
+  @former_migration Path.expand(
+                      "../../../priv/repo/migrations/20261229001589_person_former_subjects.exs",
+                      __DIR__
+                    )
 
   # Ada's `sub`, pairwise as Entra's is, and her `oid`.
   @sub "kX9vQ2pL7mN4rT8wY1zA3bC5dE6fG0hJ-pairwise"
@@ -287,6 +291,57 @@ defmodule Troupe.Plane.OneRowPerPersonTest do
       subject_claim("oid")
       {:ok, signed_in, _teams} = Login.from_claims(claims())
       assert signed_in.id == pushed.id
+    end
+  end
+
+  describe "people moved before their former subjects were kept" do
+    setup do
+      Code.ensure_loaded?(Troupe.Plane.Repo.Migrations.PersonFormerSubjects) ||
+        Code.require_file(@former_migration)
+
+      :ok
+    end
+
+    test "the former subjects of people moved before the upgrade are read from the audit trail" do
+      for {action, id, detail} <- [
+            {"person.rekey", "b", %{"from" => "a", "to" => "b"}},
+            # Somebody else, under the value the first person has left.
+            {"person.rekey", "c", %{"from" => "a", "to" => "c"}},
+            {"person.rekey", "d", %{"from" => "b", "to" => "d"}},
+            {"person.rekey", "f", %{"from" => "e", "to" => "f"}},
+            {"person.remove", "f", %{}},
+            {"person.merge", "h", %{"subject" => "h", "folded" => [%{"subject" => "g"}]}},
+            {"person.adopt", "j",
+             %{"subject" => "j", "row_subject" => "i", "folded" => %{"subject" => "j"}}},
+            {"person.adopt", "l", %{"subject" => "l", "row_subject" => "k", "folded" => nil}}
+          ] do
+        {:ok, _event} = Audit.record("root@example.test", action, id, detail)
+      end
+
+      for subject <- ["c", "d", "f", "h", "j", "l"] do
+        Repo.insert!(%User{subject: subject, kms_name: "name-" <> subject})
+      end
+
+      tombstone =
+        Repo.insert!(%Tombstone{
+          former_id: Ecto.UUID.generate(),
+          subject: "f",
+          kms_name: "name-removed",
+          removed_by: "root@example.test",
+          removed_at: DateTime.utc_now()
+        })
+
+      backfill = Module.concat(["Troupe.Plane.Repo.Migrations.PersonFormerSubjects"])
+      assert :ok = backfill.backfill(Repo)
+
+      former = Map.new(Identity.list_users(), &{&1.subject, &1.former_subjects})
+      assert Enum.sort(former["d"]) == ["a", "b"]
+      assert former["c"] == ["a"]
+      assert former["f"] == []
+      assert Repo.reload(tombstone).former_subjects == ["e"]
+      assert former["h"] == ["g"]
+      assert former["j"] == ["i"]
+      assert former["l"] == []
     end
   end
 

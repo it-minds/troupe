@@ -78,6 +78,12 @@ defmodule Troupe.Gateway.Private do
   the plane and their key at the key manager. It waits for its owner's next link (issue
   #386).
 
+  A person moved to another subject keeps theirs: the plane names the subjects they had
+  before (`Plane.names/1`), and a session owned by one of those is the linked person's.
+  The log's `owner` is never rewritten. One already sealed is sealed further only where
+  its first key is under the person's name at the key manager; a second key would leave a
+  sealed copy that no one key opens.
+
   ## Under Local only
 
   A client in Local only promised its person that nothing they do there reaches a plane,
@@ -579,8 +585,8 @@ defmodule Troupe.Gateway.Private do
 
   defp owned(session, plane) do
     owner = Map.get(session, :owner)
-    subject = Plane.subject(plane)
-    if owner in [nil, subject] or subject == nil, do: :ok, else: {:error, :not_owner}
+    names = Plane.names(plane)
+    if owner == nil or names == [] or owner in names, do: :ok, else: {:error, :not_owner}
   end
 
   defp erase_at_plane(session_id, plane, opts) do
@@ -624,8 +630,9 @@ defmodule Troupe.Gateway.Private do
   being erased is `apply_erasures/1`'s.
 
   Only the linked person's: a session whose `owner` is somebody else is left alone, the
-  plane is asked nothing about it, and the log says how many of whose. One with no owner
-  was made while nobody was linked, and is carried on by the link that comes. One under a
+  plane is asked nothing about it, and the log says how many of whose. An `owner` the plane
+  says was the linked person's before is them. One with no owner was made while nobody
+  was linked, and is carried on by the link that comes. One under a
   client's Local only is left alone too, and asked nothing about: it is sealed again once a
   client not in Local only gives it work (`carry_on/1`).
 
@@ -635,15 +642,17 @@ defmodule Troupe.Gateway.Private do
   def resume(opts \\ []) do
     plane = Keyword.get(opts, :plane, Plane)
     device = device(opts)
-    subject = Plane.subject(plane)
+    names = Plane.names(plane)
+    subject = List.first(names)
 
     {theirs, others} =
       opts
       |> Keyword.get_lazy(:sessions, &private_sessions/0)
       |> Enum.reject(&(sealing?(&1.id) or under_local_only?(&1.id)))
-      |> Enum.split_with(&(Map.get(&1, :owner) in [nil, subject]))
+      |> Enum.split_with(&(Map.get(&1, :owner) == nil or Map.get(&1, :owner) in names))
 
     left_alone(others, subject)
+    made_under_former(theirs, subject)
 
     resumed =
       theirs
@@ -702,6 +711,25 @@ defmodule Troupe.Gateway.Private do
     Logger.info(
       "troupe: private sessions left alone (#{whose}): this daemon is linked to #{subject}, and each is sealed when its owner links it again"
     )
+  end
+
+  # Once a link: how many were made under a former subject, and whose, and never a token.
+  defp made_under_former(theirs, subject) do
+    former =
+      theirs
+      |> Enum.map(&Map.get(&1, :owner))
+      |> Enum.reject(&(&1 in [nil, subject]))
+      |> Enum.frequencies()
+
+    if former != %{} do
+      whose = Enum.map_join(former, ", ", fn {owner, count} -> "#{count} of #{owner}" end)
+
+      Logger.info(
+        "troupe: private sessions made under a former subject (#{whose}) are #{subject}'s"
+      )
+    end
+
+    :ok
   end
 
   defp carry_on(session, plane, device, opts) do
@@ -764,6 +792,14 @@ defmodule Troupe.Gateway.Private do
       {:ok, _sealer, _context} ->
         forget(session.id)
         true
+
+      {:error, :key_elsewhere} ->
+        Logger.warning(
+          "troupe: #{session.id} is not sealed here: its key is not under your name at the " <>
+            "key manager (two rows of one person were joined there); this computer's copy is whole"
+        )
+
+        false
 
       {:error, reason} ->
         Logger.info("troupe: #{session.id} is local for now: #{inspect(reason)}")
@@ -865,25 +901,45 @@ defmodule Troupe.Gateway.Private do
   end
 
   # The store names the row's epoch in every request to sign a write, which is the fence a
-  # sealer meets before it writes (Decision 800).
+  # sealer meets before it writes.
   # It seals under the generation of the key the row names, one more for each invitation
   # taken back (#765).
   defp context(plane, subject, session_id, row, opts, exchange) do
     with {:ok, key_manager} <- exchange.(plane, session_id) do
       {name, kms_options} = Keyword.pop(key_manager, :name)
+      owner = {:person, name || subject}
+      kms = Keyword.get(opts, :kms, KMS.adapter())
       epoch = row["epoch"] || 1
 
-      Context.open(session_id,
-        team: {:person, name || subject},
-        epoch: epoch,
-        key_version: row["key_version"] || 1,
-        owner_subject: subject,
-        store: Keyword.get_lazy(opts, :store, fn -> store(session_id, plane, epoch) end),
-        state_dir: opts[:state_dir],
-        workspace: opts[:workspace],
-        kms: Keyword.get(opts, :kms, KMS.adapter()),
-        kms_options: kms_options
-      )
+      with :ok <- keeps_its_key(kms, owner, session_id, opts, kms_options) do
+        Context.open(session_id,
+          team: owner,
+          epoch: epoch,
+          key_version: row["key_version"] || 1,
+          owner_subject: subject,
+          store: Keyword.get_lazy(opts, :store, fn -> store(session_id, plane, epoch) end),
+          state_dir: opts[:state_dir],
+          workspace: opts[:workspace],
+          kms: kms,
+          kms_options: kms_options
+        )
+      end
+    end
+  end
+
+  # Opening makes a key where there is none. A session sealed before has its first one, which
+  # every sealed session has and only an erasure destroys, so one missing under this person's
+  # name means it is under another name (two records of one person were joined), and a second
+  # key would leave a sealed copy that no one key opens.
+  defp keeps_its_key(kms, owner, session_id, opts, kms_options) do
+    if (opts[:sealed_through] || 0) > 0 do
+      case kms.fetch(owner, session_id, kms_options) do
+        {:ok, _key} -> :ok
+        {:error, :not_found} -> {:error, :key_elsewhere}
+        {:error, reason} -> {:error, reason}
+      end
+    else
+      :ok
     end
   end
 
