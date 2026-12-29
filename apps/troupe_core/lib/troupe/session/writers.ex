@@ -4,6 +4,9 @@ defmodule Troupe.Session.Writers do
   since: the hash each agent's file tools last read or wrote of each path, and the
   `fs.upload` answers already given under an `idempotency_key`.
 
+  It also holds the hashes of files saved from a tool that returns outside text, which
+  `read_file` marks; those are read back from the session's log where this has none.
+
   In memory only, in one table owned by this process, never on disk: an upload key is
   kept an hour, which is longer than any client retries one, and a hash an agent read a
   day from when it was last read or written. A daemon or pod that restarts starts with
@@ -11,6 +14,8 @@ defmodule Troupe.Session.Writers do
   """
 
   use GenServer
+
+  alias Troupe.Session.Log
 
   @table __MODULE__
   @key_ttl_ms :timer.hours(1)
@@ -47,6 +52,69 @@ defmodule Troupe.Session.Writers do
     else
       _none -> nil
     end
+  end
+
+  @doc """
+  Record that `session_id` saved bytes whose hash is `hash` from `tool_name`, a tool that
+  returns outside text.
+  """
+  @spec saved(String.t() | nil, String.t(), String.t()) :: :ok
+  def saved(nil, _hash, _tool_name), do: :ok
+
+  def saved(session_id, hash, tool_name) do
+    if table?(), do: :ets.insert(@table, {{:outside, session_id, hash}, tool_name, now()})
+    :ok
+  end
+
+  @doc """
+  The marked tool `session_id` saved the bytes with `hash` from, or `nil`. The first ask
+  after a restart, or a day on, reads them back from the session's log, where each save
+  says its hash.
+  """
+  @spec outside(String.t() | nil, String.t()) :: String.t() | nil
+  def outside(nil, _hash), do: nil
+
+  def outside(session_id, hash) do
+    # A log that cannot be read leaves what this process recorded itself.
+    with true <- table?(),
+         _loaded = load(session_id),
+         [{_key, tool_name, _at}] <- :ets.lookup(@table, {:outside, session_id, hash}) do
+      tool_name
+    else
+      _none -> nil
+    end
+  end
+
+  # The entries, then the flag that says they are in, all with one time. A log that cannot
+  # be read sets no flag, so the next ask tries again.
+  defp load(session_id) do
+    flag = {:outside, session_id, :loaded}
+
+    if :ets.member(@table, flag) do
+      :ok
+    else
+      with {:ok, events} <- events(session_id), do: keep_saved(session_id, events, flag)
+    end
+  end
+
+  defp keep_saved(session_id, events, flag) do
+    at = now()
+
+    for %{type: "tool_call_completed", data: %{"saved" => %{"outside" => true} = saved} = data} <-
+          events do
+      :ets.insert(@table, {{:outside, session_id, saved["hash"]}, data["name"], at})
+    end
+
+    :ets.insert(@table, {flag, true, at})
+    :ok
+  end
+
+  defp events(session_id) do
+    {:ok, Log.replay(session_id)}
+  rescue
+    _no_log -> :error
+  catch
+    :exit, _reason -> :error
   end
 
   @doc """
@@ -100,6 +168,10 @@ defmodule Troupe.Session.Writers do
       {{{:key, :_, :_}, :_, :_, :"$1"}, [{:<, :"$1", keys}], [true]},
       {{{:read, :_, :_, :_}, :_, :"$1"}, [{:<, :"$1", reads}], [true]}
     ])
+
+    # The flags in a pass of their own before what they vouch for, so none outlives it.
+    :ets.select_delete(@table, [{{{:outside, :_, :loaded}, :_, :"$1"}, [{:<, :"$1", reads}], [true]}])
+    :ets.select_delete(@table, [{{{:outside, :_, :_}, :_, :"$1"}, [{:<, :"$1", reads}], [true]}])
 
     schedule_sweep()
     {:noreply, state}

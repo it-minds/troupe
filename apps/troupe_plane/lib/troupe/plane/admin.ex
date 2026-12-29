@@ -4403,11 +4403,15 @@ defmodule Troupe.Plane.Admin do
       generation: hold && hold.resource_generation,
       version: hold && hold.version,
       revision: hold && hold.source_revision,
+      configmaps: read_from(hold),
       problem: report && report.problem,
       problem_generation: report && report.generation,
       reasons: (report && report.reasons) || []
     }
   end
+
+  defp read_from(nil), do: []
+  defp read_from(hold), do: hold.resolved_from
 
   @doc """
   One version in full: the document, what it carries, and which pods have it.

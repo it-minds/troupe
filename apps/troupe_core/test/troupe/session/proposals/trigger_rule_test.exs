@@ -488,6 +488,35 @@ defmodule Troupe.Session.Proposals.TriggerRuleTest do
            ]
   end
 
+  test "a saved answer's step names its file and allows the call and that path" do
+    saved = %{"saved" => %{"path" => "data/orders.csv", "bytes" => 9, "hash" => "sha256:0"}}
+
+    draft =
+      drafted([
+        call("a", "mcp.sales.orders", %{"week" => "last", "save_answer_to" => "data/orders.csv"}, saved),
+        publish()
+      ])
+
+    assert draft["prompt_template"] =~
+             ~s|Call the MCP tool sales.orders with {"week":"last"}, saving its answer to data/orders.csv (save_answer_to)|
+
+    assert draft["terms"]["allow"] == ["publish_artifact", "mcp(sales.orders)", "write_file(data/orders.csv)"]
+  end
+
+  test "an answer saved outside the workspace gives the step a call without a save has" do
+    saved = %{"saved" => %{"path" => "team:x/orders.csv", "bytes" => 9, "hash" => "sha256:0"}}
+
+    draft =
+      drafted([
+        call("a", "mcp.sales.orders", %{"week" => "last", "save_answer_to" => "team:x/orders.csv"}, saved),
+        publish()
+      ])
+
+    assert draft["prompt_template"] =~ ~s|Call the MCP tool sales.orders with {"week":"last"}|
+    refute draft["prompt_template"] =~ "saving its answer"
+    assert draft["terms"]["allow"] == ["publish_artifact", "mcp(sales.orders)"]
+  end
+
   test "a person's own request with no read takes the publishing turn's steps" do
     rule = fold([created(), said("Make it"), shell("a", "node build.mjs"), publish()])
 

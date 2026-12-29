@@ -17,7 +17,6 @@ defmodule Troupe.MCP.Stdio do
 
   alias Troupe.{Config, Executable, MCP, Reaper, Views}
   alias Troupe.MCP.Tool
-  alias Troupe.Tools.Output
 
   require Logger
 
@@ -59,9 +58,9 @@ defmodule Troupe.MCP.Stdio do
         error: "not running"
       })
 
-  @doc "Call one of the server's tools; the text of its content blocks, or the error."
+  @doc "Call one of the server's tools; its result as it answered, or the error."
   @spec call_tool(String.t(), String.t(), String.t(), map()) ::
-          {:ok, String.t()} | {:error, String.t()}
+          {:ok, term()} | {:error, String.t()}
   def call_tool(session_id, name, tool, args) do
     GenServer.call(
       Troupe.Registry.mcp_server(session_id, name),
@@ -310,7 +309,7 @@ defmodule Troupe.MCP.Stdio do
   end
 
   defp reply_tool(from, %{"result" => result}, state) do
-    GenServer.reply(from, {:ok, Tool.render(result)})
+    GenServer.reply(from, {:ok, result})
     state
   end
 
@@ -341,8 +340,7 @@ defmodule Troupe.MCP.Stdio do
       run: fn args, ctx ->
         session_id
         |> call_tool(name, remote, args)
-        |> Output.cap_result(ctx)
-        |> Views.attach(&read_resource(session_id, name, &1), about_view, ctx)
+        |> Tool.finish(ctx, &read_resource(session_id, name, &1), about_view)
       end
     }
     |> Map.merge(Tool.said(listed))

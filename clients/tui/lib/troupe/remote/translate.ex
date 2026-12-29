@@ -553,7 +553,9 @@ defmodule Troupe.Remote.Translate do
              # proposed for a new one and whose, a new version's readers (`access`), its note.
              publication: if(is_map(data["publication"]), do: data["publication"]),
              # The per-tool rule of the configuration that asked, when one did (root #658).
-             rule: if(is_map(data["rule"]), do: data["rule"])
+             rule: if(is_map(data["rule"]), do: data["rule"]),
+             # A call that saves its answer to a file: where, and which tools need the yes.
+             save: if(is_map(data["save"]), do: data["save"])
            })
          ], memory}
 
@@ -1393,9 +1395,17 @@ defmodule Troupe.Remote.Translate do
       content: result_text(data),
       blob: data["blob"] || get_in(data, ["result", "blob"]),
       refused: if(is_binary(data["refused"]), do: data["refused"]),
-      view: view_said(data)
+      view: view_said(data),
+      saved: saved_said(data)
     }
   end
+
+  # An MCP call that wrote its answer to a file, where and how big.
+  defp saved_said(%{"saved" => %{"path" => path, "bytes" => bytes}})
+       when is_binary(path) and is_integer(bytes) and bytes >= 0,
+       do: "Saved to #{path} (#{Words.size(bytes)})"
+
+  defp saved_said(_data), do: nil
 
   # A call's view (root #1350): a page its server made for the result, which a terminal does
   # not frame; its link opens it in the console, and a view that was not kept says why.

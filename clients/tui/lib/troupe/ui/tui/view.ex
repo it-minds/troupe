@@ -2753,7 +2753,10 @@ defmodule Troupe.UI.TUI.View do
         Enum.any?(w.pending, &(&1.kind in [:approval, :budget]))
 
     once? = Model.relayed?(state.model)
-    always? = approval? and Model.always_allow?(state.model)
+
+    always? =
+      approval? and Model.always_allow?(state.model) and
+        not Enum.any?(w.pending, &Model.writes_file?/1)
 
     asking? =
       always? and Map.get(state, :always) != nil and

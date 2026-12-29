@@ -934,6 +934,13 @@ defmodule Troupe.Protocol.Bundle do
     end
   end
 
+  # A reference is resolved by the plane's GitOps pass, before the document gets here; a
+  # publish by hand carries its files itself.
+  defp skill(%{"name" => name, "from" => _} = raw)
+       when is_binary(name) and not is_map_key(raw, "files") do
+    {:error, "skill #{name}: from is read from a ConfigBundle resource only; give its files"}
+  end
+
   defp skill(other), do: {:error, "skill #{inspect(other)} needs a name and files"}
 
   defp skill_agents_ok(name, raw) do

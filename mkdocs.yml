@@ -151,6 +151,7 @@ nav:
       - Models and providers: user/models.md
       - Agents, commands and workflows: user/agents.md
       - MCP servers and skills: user/mcp.md
+      - Saving an MCP answer to a file: user/mcp-saved-answers.md
       - Instruction files and onboarding: user/instructions.md
       - Memory: user/memory.md
       - Artifacts: user/artifacts.md
@@ -181,6 +182,7 @@ nav:
       - "How a profile's MCP calls carry identity": admin/mcp-identity.md
       - Profiles from a repository: admin/gitops.md
       - Bundles and triggers: admin/bundles-and-triggers.md
+      - Bundles from a repository: admin/bundles-from-a-repository.md
       - Budgets: admin/budgets.md
       - Triggers from a repository: admin/triggers-from-a-repository.md
       - "A trigger fired by a sender's signature": admin/trigger-signatures.md

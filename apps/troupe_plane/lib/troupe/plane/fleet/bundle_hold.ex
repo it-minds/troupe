@@ -8,7 +8,8 @@ defmodule Troupe.Plane.Fleet.BundleHold do
   never with the channel's current version, so a version an administrator retires stays
   retired rather than being published again a pass later. `resource_generation` is the
   resource's `metadata.generation` at that read, and `source_revision` the revision its
-  `troupe.dev/revision` annotation named, shown and never trusted.
+  `troupe.dev/revision` annotation named, shown and never trusted. `resolved_from` names the
+  ConfigMaps a skill's files were read from, with each one's `resource_version`.
 
   While the row exists, `admin.bundle.publish` on the channel is refused; it goes when the
   resource does, and the channel is published by hand again with its versions kept.
@@ -25,6 +26,7 @@ defmodule Troupe.Plane.Fleet.BundleHold do
     field(:version, :integer)
     field(:resource_generation, :integer)
     field(:source_revision, :string)
+    field(:resolved_from, {:array, :map}, default: [])
 
     timestamps(type: :utc_datetime_usec)
   end
@@ -35,7 +37,14 @@ defmodule Troupe.Plane.Fleet.BundleHold do
   @spec changeset(t(), map()) :: Ecto.Changeset.t()
   def changeset(hold, attrs) do
     hold
-    |> cast(attrs, [:channel, :hash, :version, :resource_generation, :source_revision])
+    |> cast(attrs, [
+      :channel,
+      :hash,
+      :version,
+      :resource_generation,
+      :source_revision,
+      :resolved_from
+    ])
     |> validate_required([:channel, :hash, :version])
   end
 end

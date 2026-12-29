@@ -57,6 +57,29 @@ defmodule Troupe.MCPLocalTest do
     assert {:error, "nobody to greet"} = Tool.invoke(greet, %{"name" => "nobody"}, ctx(session, context))
   end
 
+  test "a stdio server's answer is saved to a file", context do
+    %{session: session} =
+      with_stub(context,
+        steps: [
+          {:tools, [{"mcp.stub.greet", %{"name" => "file", "save_answer_to" => "greeting.txt"}}]},
+          {:text_and_tools, "Saved.", [{"finish", finished("saved")}]}
+        ]
+      )
+
+    sid = session.id
+    _ = wait_for_tools(sid)
+    :ok = Troupe.subscribe(sid)
+    Troupe.send_input(sid, "say hello")
+
+    assert_receive {:troupe_event, ^sid, %Event{type: "tool_call_completed", data: data}}, 15_000
+    assert data["ok"] == true
+    assert data["saved"]["path"] == "greeting.txt"
+    assert File.read!(Path.join(context.workspace, "greeting.txt")) == "Hello, file!"
+    # A call that saved makes no view of the server's.
+    refute Map.has_key?(data, "view")
+    assert_receive {:troupe_event, ^sid, %Event{type: "agent_done", agent: ["root"]}}, 5_000
+  end
+
   test "the agent calls the server's tool like any other", context do
     %{session: session} =
       with_stub(context,

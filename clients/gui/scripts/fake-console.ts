@@ -94,7 +94,7 @@ if (process.env["GITOPS"]) {
   admin.gitopsSource = "https://git.example.com/platform/troupe.git";
   // stable's bundle is a ConfigBundle the repository holds; drafts' was refused before it
   // ever published; canary is published by hand as on a direct plane.
-  admin.bundleResources.set("stable", { held: true, generation: 4, version: 2, revision: "4f2a9c1" });
+  admin.bundleResources.set("stable", { held: true, generation: 4, version: 2, revision: "4f2a9c1", configmaps: [{ name: "skill-review", resource_version: "81204" }] });
   admin.bundleResources.set("drafts", { held: false, generation: null, version: null, problem: "refused", problem_generation: 1, reasons: ["unknown keys: agentz"] });
 }
 // The person's desktop app, beside what the plane has seen of them already, in the records

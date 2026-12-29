@@ -46,7 +46,8 @@ characters, so `git pushx` too. For the file tools (`read_file`, `write_file`, `
 `list_files`, `grep`, `glob`, `git_read`), a path: relative to the workspace unless it starts
 with `/`, a drive or `~`; `*` is any name, `**` any number of directories, and a path with
 neither is that path and everything under it. For `mcp`, `server.tool`, or a server's name
-alone for all its tools. Any other tool is named alone. A malformed rule refuses the file,
+alone for all its tools. A call that saves its answer to a file (`save_answer_to`) needs its
+`mcp(...)` rules and `write_file(...)` rules both. Any other tool is named alone. A malformed rule refuses the file,
 saying what to write instead: `Bash(npm test)` is `shell(npm test)` here.
 
 **A shell line is the commands it runs.** `mix test && git push` is two commands: the `deny`

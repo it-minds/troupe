@@ -45,6 +45,10 @@ defmodule Troupe.Tool.Ctx do
     # changed. The tool runs with their choice laid over its arguments already; this is
     # what lets it say so.
     answer: %{},
+    # Where this call's answer goes, set for an MCP call that asked for it to be saved
+    # (`Troupe.Tools.SaveAnswer`): the tool hands the answer there instead of back. `nil`
+    # for every other call.
+    save_to: nil,
     # The subject of the person whose input started this turn, a subagent's the turn's that
     # delegated to it; `nil` where no person's input did (a trigger's prompt, a watch, a
     # loop nobody typed into). What a server told who a turn is for is told.
@@ -74,6 +78,7 @@ defmodule Troupe.Tool.Ctx do
           turn_tools: [Troupe.Tool.handle()] | nil,
           turn_skills: Troupe.Skills.found() | nil,
           answer: %{optional(String.t()) => term()},
+          save_to: Troupe.Tools.SaveAnswer.save_to() | nil,
           turn_actor: String.t() | nil,
           depth: non_neg_integer(),
           max_depth: pos_integer(),
@@ -171,6 +176,10 @@ defmodule Troupe.Tool.Result do
   """
   @spec describe(term()) :: String.t()
   def describe(reason) when is_binary(reason), do: reason
+
+  # Why an MCP call's answer was not saved, in Troupe's own words: kept from the line a
+  # marked tool's text is put behind, since none of it is the server's to have said.
+  def describe({:not_saved, sentence}), do: sentence
 
   # A document on the scratchpad, which a compaction's pointer names, only `read_file`
   # reads, and only `show` and `patch` write: another file tool given one, `edit_file` as
@@ -350,7 +359,7 @@ defmodule Troupe.Tool do
 
   @type content :: String.t()
   @typedoc "What a call's `tool_call_completed` carries beside `ok`; never the model's."
-  @type fields :: %{String.t() => String.t() | integer() | boolean()}
+  @type fields :: %{String.t() => String.t() | integer() | boolean() | map()}
   @type updates :: %{optional(:todos) => [Troupe.Todo.t()], optional(:fields) => fields()}
   @type instruction ::
           {:delegate, agent :: String.t(), brief :: %{String.t() => String.t()}}

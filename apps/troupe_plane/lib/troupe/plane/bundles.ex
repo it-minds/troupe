@@ -251,7 +251,8 @@ defmodule Troupe.Plane.Bundles do
     * otherwise `{:published, bundle}`, the channel's next version by `system:gitops`,
       with the generation and revision on it, refused as `publish/3` refuses.
 
-  `meta` is `%{resource_generation, source_revision}`.
+  `meta` is `%{resource_generation, source_revision, resolved_from}`, `resolved_from` the
+  ConfigMaps a skill's files were read from, `[]` when left out.
   """
   @spec follow(String.t(), map(), map()) ::
           {:ok,
@@ -261,6 +262,7 @@ defmodule Troupe.Plane.Bundles do
            | {:published, Bundle.t()}}
           | {:error, term()}
   def follow(channel, content, meta) do
+    meta = Map.put_new(meta, :resolved_from, [])
     hash = Bundle.hash(content)
 
     taken =
@@ -285,8 +287,8 @@ defmodule Troupe.Plane.Bundles do
 
   defp kept(channel, hold, meta) do
     hold =
-      if {hold.resource_generation, hold.source_revision} ==
-           {meta.resource_generation, meta.source_revision},
+      if {hold.resource_generation, hold.source_revision, hold.resolved_from} ==
+           {meta.resource_generation, meta.source_revision, meta.resolved_from},
          do: hold,
          else: hold |> BundleHold.changeset(meta) |> Repo.update!()
 

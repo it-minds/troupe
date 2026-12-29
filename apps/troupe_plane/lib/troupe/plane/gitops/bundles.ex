@@ -7,11 +7,14 @@ defmodule Troupe.Plane.Gitops.Bundles do
 
   `metadata.name` is the channel and `spec` is the bundle document exactly as
   `admin.bundle.publish` takes it, in the document's own snake_case and with nothing
-  translated or filled in. So the hash of the spec is the hash of the version it becomes,
-  and anyone holding the repository's file can say which version on the plane is that
-  file: `admin.bundle.validate` answers the hash of a document without publishing it. A
-  channel that is not a Kubernetes name cannot be held, and one the plane composes for a
-  profile (`profile:<name>`) is never a resource's.
+  translated or filled in, except that a skill's `from` is resolved from the ConfigMap it
+  names (`Troupe.Plane.Gitops.SkillSources`). So the hash of a spec with no `from` is the
+  hash of the version it becomes, and anyone holding the repository's file can say which
+  version on the plane is that file: `admin.bundle.validate` answers the hash of a document
+  without publishing it. With a `from` the version's hash is that of the resolved document,
+  and the hold names the ConfigMaps it was read from. A channel that is not a Kubernetes
+  name cannot be held, and one the plane composes for a profile (`profile:<name>`) is never
+  a resource's.
 
   ## What a pass does with one
 
@@ -23,9 +26,11 @@ defmodule Troupe.Plane.Gitops.Bundles do
   content, and reports a version an administrator retired since rather than publishing it
   again. A refused one publishes nothing and the channel keeps its current version.
 
-  A resource whose generation is the one the hold last read, with nothing reported about
-  it, is not checked again: the content is the version the hold names. One that was refused
-  is read whole every pass, so a policy that changes can let it through.
+  A resource whose generation, and whose ConfigMaps' versions, are those the hold last
+  read, with nothing reported about it, is not checked again: the content is the version the
+  hold names. The ConfigMaps are read on every pass, since a resource's generation does not
+  move when one of them does. A resource that was refused is read whole every pass, so a
+  policy that changes can let it through.
 
   ## When the resource goes
 
@@ -38,6 +43,7 @@ defmodule Troupe.Plane.Gitops.Bundles do
   alias Troupe.Plane.{Audit, Bundles, Gitops, Reach}
   alias Troupe.Plane.Bundles.Effective
   alias Troupe.Plane.Fleet.BundleHold
+  alias Troupe.Plane.Gitops.SkillSources
 
   require Logger
 
@@ -86,11 +92,13 @@ defmodule Troupe.Plane.Gitops.Bundles do
       source_revision: revision(resource)
     }
 
-    attrs = Map.put(meta, :content, spec)
-
     with :ok <- usable(channel),
          :ok <- sized(spec),
-         :ok <- schema(spec) do
+         :ok <- schema(spec),
+         {:ok, content, resolved_from} <- SkillSources.resolve(spec) do
+      meta = Map.put(meta, :resolved_from, resolved_from)
+      attrs = Map.put(meta, :content, content)
+
       if read_before?(channel, meta, context), do: {:ok, attrs}, else: checked(channel, attrs)
     end
   end
@@ -142,8 +150,9 @@ defmodule Troupe.Plane.Gitops.Bundles do
 
   defp read_before?(channel, meta, context) do
     case Map.get(context.holds, channel) do
-      %BundleHold{resource_generation: generation} when is_integer(generation) ->
-        generation == meta.resource_generation and not MapSet.member?(context.reported, channel)
+      %BundleHold{resource_generation: generation} = hold when is_integer(generation) ->
+        generation == meta.resource_generation and hold.resolved_from == meta.resolved_from and
+          not MapSet.member?(context.reported, channel)
 
       _none ->
         false
@@ -165,7 +174,7 @@ defmodule Troupe.Plane.Gitops.Bundles do
 
   @impl Gitops
   def take(channel, attrs, hold, _resource) do
-    meta = Map.take(attrs, [:resource_generation, :source_revision])
+    meta = Map.take(attrs, [:resource_generation, :source_revision, :resolved_from])
 
     case Bundles.follow(channel, attrs.content, meta) do
       {:ok, {:unchanged, _hold}} ->
@@ -217,16 +226,20 @@ defmodule Troupe.Plane.Gitops.Bundles do
 
   # The admin path's detail, and which resource said so.
   defp record(action, channel, bundle, meta) do
-    {:ok, _} =
-      Audit.record(@actor, action, channel, %{
-        "version" => bundle.version,
-        "hash" => bundle.hash,
-        "summary" => bundle.summary,
-        "resource" => channel,
-        "generation" => meta.resource_generation,
-        "revision" => meta.source_revision
-      })
+    detail = %{
+      "version" => bundle.version,
+      "hash" => bundle.hash,
+      "summary" => bundle.summary,
+      "resource" => channel,
+      "generation" => meta.resource_generation,
+      "revision" => meta.source_revision
+    }
+
+    {:ok, _} = Audit.record(@actor, action, channel, with_configmaps(detail, meta))
   end
+
+  defp with_configmaps(detail, %{resolved_from: []}), do: detail
+  defp with_configmaps(detail, %{resolved_from: maps}), do: Map.put(detail, "configmaps", maps)
 
   # -- a hold with no resource ----------------------------------------------------
 

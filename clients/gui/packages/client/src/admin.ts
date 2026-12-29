@@ -867,12 +867,14 @@ export interface BundleSummary {
  * resource holds it (a person's publish is refused), the generation and the revision the
  * last pass read it at and the version that made, and any problem the pass reported:
  * `refused` (with the reasons), or `retired` where an administrator retired the version
- * the repository's content is.
+ * the repository's content is. `configmaps` are the ConfigMaps the skills' files were read
+ * from, which an older plane does not send.
  */
 export interface ChannelGitops extends GitopsState {
   resource: string;
   version: number | null;
   revision: string | null;
+  configmaps?: Array<{ name: string; resource_version: string }>;
 }
 
 /** One channel worth listing (`admin.bundle.channels`): its current version, who follows it, and what a repository says of it. */
