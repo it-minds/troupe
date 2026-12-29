@@ -101,16 +101,18 @@ the plane finds the files by it.
 **Each run goes on from the last.** It starts on a copy of the files the last run that
 published left when its session went to sleep, and on the same repositories, with a log of
 its own: no conversation is carried, and your session is not changed. A run that publishes
-nothing does not move where the next one starts. A run is as sensitive as the session it
-started from. The session whose files the next run starts from is not erased by the sweep;
-if somebody erases it, the next run fails and says so, rather than starting empty. A team
-admin can open a run's session, and so read the copy. A run's record names the session it
-started from.
+nothing does not move where the next one starts, and its record says it ended without
+publishing a version. A run is as sensitive as the session it started from. The session
+whose files the next run starts from is not erased by the sweep; if somebody erases it, the
+next run fails and says so, rather than starting empty. A team admin can open a run's
+session, and so read the copy. A run's record names the session it started from.
 
 ## Reruns turned on before runs carried files
 
-They start empty, with the prompt they have, and the lists say *starts with no files*. To
-give one its files, remove it and ask for it again in the session.
+The first time one runs, it starts on the newest files of the session it was turned on in,
+with the prompt it has, and it carries on from what it publishes. Only where that session was
+erased, or holds no files, does it start empty, and the lists say *starts with no files*. To
+give it files then, remove it and ask for it again in a session that has them.
 
 ## A schedule of your own
 

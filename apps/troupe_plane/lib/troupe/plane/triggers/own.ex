@@ -53,7 +53,7 @@ defmodule Troupe.Plane.Triggers.Own do
   alias Troupe.Plane.Identity.{ServicePrincipal, Team, User}
   alias Troupe.Plane.Proposals.Made
   alias Troupe.Plane.Settings.Ladder
-  alias Troupe.Plane.Triggers.{Cron, Run, Trigger}
+  alias Troupe.Plane.Triggers.{Chain, Cron, Run, Trigger}
   alias Troupe.Protocol.{Error, Lifespan}
 
   @max_prompt_bytes 65_536
@@ -775,15 +775,13 @@ defmodule Troupe.Plane.Triggers.Own do
       "session_id" => made && made.session_id,
       "artifact_id" => made && made.artifact_id,
       # The session and archive the next run starts on a copy of the files of, or null.
-      "starts_from" => starts_from(made)
+      "starts_from" => starts_from(Chain.next(made))
     }
     |> Map.merge(if(made, do: %{}, else: put_fields(trigger)))
   end
 
-  defp starts_from(%Made{head_session_id: session, head_seq: seq}) when is_binary(session),
-    do: %{"session_id" => session, "seq" => seq}
-
-  defp starts_from(_made), do: nil
+  defp starts_from({session, seq}), do: %{"session_id" => session, "seq" => seq}
+  defp starts_from(nil), do: nil
 
   defp put_fields(%Trigger{} = trigger) do
     %{
