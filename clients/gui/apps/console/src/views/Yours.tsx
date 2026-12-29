@@ -280,10 +280,11 @@ function Configuration({ session, onChanged }: { session: SessionRow; onChanged:
 }
 
 /**
- * The person's sessions on the plane, each saying where it opens: a session is read and
- * steered in the desktop app or the terminal, and one this person's role may see on
- * Sessions links there too. Which those are is what `admin.sessions.list` answers them; a
- * member is asked nothing administrative, and sees the sentence alone.
+ * The person's sessions on the plane, each saying where it opens: here, as themselves,
+ * except a private one, sealed on their computer; in the desktop app or the terminal; and
+ * one this person's role may see on Sessions links there too. Which those are is what
+ * `admin.sessions.list` answers them; a member is asked nothing administrative, and sees the
+ * rest.
  */
 function YourSessions(): JSX.Element {
   const { auth, admin, me, role, plane } = useConsole();
@@ -342,6 +343,11 @@ function YourSessions(): JSX.Element {
                         <Configuration session={s} onChanged={reload} />
                       </td>
                       <td>
+                        {s.kind !== "private" && (
+                          <>
+                            <a href={href({ page: "sessions", path: ["own", s.id] })}>Open here</a>,{" "}
+                          </>
+                        )}
                         <OpenInApp link={appLink({ kind: "session", id: s.id, plane: plane.url })} />, or in the terminal.
                         {onSessions.has(s.id) && (
                           <>
