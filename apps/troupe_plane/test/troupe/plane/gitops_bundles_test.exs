@@ -13,8 +13,10 @@ defmodule Troupe.Plane.GitopsBundlesTest do
   alias Troupe.Plane.{Admin, Audit, Bundles, FakeCluster, Fleet, Gitops, Identity, Repo}
   alias Troupe.Plane.Admin.API
   alias Troupe.Plane.Fleet.Bundle
+  alias Troupe.Plane.Fleet.Extends
   alias Troupe.Plane.Gitops.Bundles, as: GitopsBundles
   alias Troupe.Plane.Gitops.{Profiles, Triggers}
+  alias Troupe.Plane.Settings
   alias Troupe.Protocol.Bundle, as: Document
 
   @moduletag timeout: 60_000
@@ -336,7 +338,7 @@ defmodule Troupe.Plane.GitopsBundlesTest do
       flux(manifest("stable", document()))
       Gitops.sync_all()
 
-      assert Troupe.Plane.Fleet.Extends.own_servers(Fleet.get_profile("dev")) == []
+      assert Extends.own_servers(Fleet.get_profile("dev")) == []
       assert get_in(FakeCluster.get("WorkerProfile", "dev"), ["spec", "mcpServers"]) in [nil, []]
     end
 
@@ -346,7 +348,7 @@ defmodule Troupe.Plane.GitopsBundlesTest do
       flux(profile("dev", %{"configBundleChannel" => "stable"}))
       Gitops.sync_all()
 
-      {:ok, _} = Troupe.Plane.Settings.put("organisation_channel", "org", "test")
+      {:ok, _} = Settings.put("organisation_channel", "org", "test")
 
       for _pass <- 1..2 do
         Gitops.sync_all()

@@ -562,7 +562,6 @@ defmodule Troupe.Plane.Admin do
           %{channel: channel, profile: profile} = layer ->
             Map.merge(%{profile: profile, channel: channel}, Map.take(layer, [:organisation]))
 
-
           %{servers: servers, profile: profile} ->
             %{profile: profile, servers: Enum.map(servers, & &1["name"])}
         end),
@@ -642,12 +641,7 @@ defmodule Troupe.Plane.Admin do
   defp in_effect(attrs) do
     name = attrs["name"]
     row = Fleet.get_profile(name)
-    attrs = own_servers_only(attrs, row)
-    # A new profile that says no more than its name still has what lies under every one.
-    attrs =
-      if is_nil(row) and Settings.organisation_channel(),
-        do: Map.put_new(attrs, "spec", %{}),
-        else: attrs
+    attrs = attrs |> own_servers_only(row) |> under_organisation(row)
 
     kept = if row && row.extends, do: row.own || %{}, else: %{}
     own = Map.merge(kept, Map.take(attrs, Extends.written_keys()))
@@ -655,21 +649,7 @@ defmodule Troupe.Plane.Admin do
     case {presence(attrs["extends"]), row} do
       {nil, %{extends: parent}} when is_binary(parent) ->
         with {:ok, resolved} <- resolve_put(name, %{name => %{extends: parent, written: own}}) do
-          attrs = Extends.row_attrs(resolved)
-          # Extending nothing, it has one channel of its own, and follows it, unless
-          # something is composed with it.
-          named = presence(attrs["spec"]["configBundleChannel"]) || "stable"
-          layers = Bundles.Effective.layers([{name, named, servers_of(own["spec"])}], Settings.organisation_channel())
-          channel = Bundles.Effective.channel_in_effect(name, layers)
-
-          {:ok,
-           Map.merge(attrs, %{
-             "name" => name,
-             "extends" => nil,
-             "own" => nil,
-             "config_bundle_channel" => channel,
-             "own_servers" => servers_of(own["spec"])
-           })}
+          {:ok, on_its_own(name, Extends.row_attrs(resolved), own)}
         end
 
       {nil, _row} when is_map_key(attrs, "spec") ->
@@ -691,6 +671,29 @@ defmodule Troupe.Plane.Admin do
            |> Map.merge(%{"name" => name, "extends" => parent, "own" => own})}
         end
     end
+  end
+
+  # A new profile that says no more than its name still has what lies under every one.
+  defp under_organisation(attrs, nil) do
+    if Settings.organisation_channel(), do: Map.put_new(attrs, "spec", %{}), else: attrs
+  end
+
+  defp under_organisation(attrs, _row), do: attrs
+
+  # A profile that stops extending has one channel of its own, and follows it, unless
+  # something is composed with it.
+  defp on_its_own(name, attrs, own) do
+    named = presence(attrs["spec"]["configBundleChannel"]) || "stable"
+    servers = servers_of(own["spec"])
+    layers = Bundles.Effective.layers([{name, named, servers}], Settings.organisation_channel())
+
+    Map.merge(attrs, %{
+      "name" => name,
+      "extends" => nil,
+      "own" => nil,
+      "config_bundle_channel" => Bundles.Effective.channel_in_effect(name, layers),
+      "own_servers" => servers
+    })
   end
 
   # A profile's MCP servers are its own and its bundle's, composed (`Bundles.Effective`), so
