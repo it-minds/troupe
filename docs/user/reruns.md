@@ -64,7 +64,8 @@ what was answered.
   ([bundles-and-triggers.md](../admin/bundles-and-triggers.md#a-persons-own-triggers)); up to
   $1.00 a run unless you change it. Each run asks you to review it, and you are told of each.
 - **What each run may do unasked**: publish the next version, the reads and file writes of
-  those steps, and the programs their commands ran, nothing else. The card names them. A
+  those steps, and the programs their commands ran, nothing else. A step that saved a server's
+  answer to a file names the file, and the run may write that file. The card names them. A
   program allowed is allowed whole: `node` or `bash` runs any script. A command a rule
   cannot cover (a substitution, a here-document) is marked in the prompt, and the run may
   save it under `rerun/` and run the file. Where the profile asks before or denies one of
