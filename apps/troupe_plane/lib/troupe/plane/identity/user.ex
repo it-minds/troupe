@@ -91,6 +91,17 @@ defmodule Troupe.Plane.Identity.User do
   def kms_name(%__MODULE__{subject: subject}), do: subject
 
   @doc """
+  The name a person who is first known by `subject` is given at the key manager: the subject,
+  with `/`, `*` and `+` written as `_2F`, `_2A` and `_2B`. OpenBao 2.6 and later refuse those
+  three in a policy templated on a name, so a person named by one of them could reach nothing.
+  Every other subject is its own name. Two subjects can reach one name, which the caller
+  answers for, as it does for any name already taken.
+  """
+  @spec name_for(String.t()) :: String.t()
+  def name_for(subject),
+    do: String.replace(subject, ["/", "*", "+"], &("_" <> Base.encode16(&1)))
+
+  @doc """
   Set or clear this person's own ceiling.
 
   Separate from `changeset/2` on purpose: that one is what SCIM and a login write, and a

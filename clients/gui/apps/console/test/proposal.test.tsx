@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../src/App";
 import { NodeWebSocket } from "../../../packages/client/test/support/ws.js";
-import { PEOPLE, render, sees, signedInAs, startFake, visit, waitFor } from "./support";
+import { PEOPLE, render, sees, seesLink, signedInAs, startFake, visit, waitFor } from "./support";
 import type { FakeDeployment } from "./support";
 
 globalThis.WebSocket = NodeWebSocket as unknown as typeof WebSocket;
@@ -50,10 +50,11 @@ describe("a proposal in the console's session view", () => {
   it("runs it once now where the owner ticks the box, and says how the run stands and ended", async () => {
     const row = fake.plane.seed(PEOPLE.alice.subject, { id: "s-pod-7", title: "weekly numbers" });
     await signedInAs(fake, PEOPLE.alice);
-    // The console opens a pod session from the invitations alone.
-    fake.plane.invite(row.id, PEOPLE.alice.subject, "control", PEOPLE.alice.subject, { ownerName: "Alice" });
-    visit(`#/sessions/invited/${row.id}`);
+    visit("#/sessions/mine");
     unmount = render(<App />).unmount;
+    // No invitation: the owner opens their own session from Your sessions.
+    (await seesLink("Open here")).click();
+    await sees("Your session");
     await waitFor(() => document.querySelector('[role="status"]')?.textContent?.startsWith("Idle"), "the session attached");
 
     const draft = { ...made.draft, starts_from: "session" };
@@ -75,11 +76,20 @@ describe("a proposal in the console's session view", () => {
     await waitFor(() => record()?.textContent?.includes("Last ran Thu 24 Dec, 10:12 UTC: finished."), "the run's end", 8000);
   }, 20_000);
 
+  it("is not opened from another's address by anybody else, an administrator included", async () => {
+    const row = fake.plane.seed("ada@example.com", { id: "s-pod-8", title: "weekly numbers", visibility: "team" });
+    await signedInAs(fake, PEOPLE.alice);
+    visit(`#/sessions/own/${row.id}`);
+    unmount = render(<App />).unmount;
+    await sees("Only its owner opens a session here.");
+    expect(document.querySelector('[role="status"]')).toBeNull();
+    expect(document.querySelector("section.proposal")).toBeNull();
+  });
+
   it("shows somebody invited in that the owner was asked, no buttons, then the owner's answer", async () => {
     const row = fake.plane.seed("ada@example.com", { id: "s-pod-9", title: "weekly numbers" });
     await signedInAs(fake, PEOPLE.carol);
     fake.plane.invite(row.id, PEOPLE.carol.subject, "control", "ada@example.com", { ownerName: "Ada" });
-    // The console opens a pod session from the invitations alone.
     fake.plane.invite(row.id, PEOPLE.alice.subject, "control", PEOPLE.alice.subject, { ownerName: "Alice" });
     visit(`#/sessions/invited/${row.id}`);
     unmount = render(<App />).unmount;

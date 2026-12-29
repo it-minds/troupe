@@ -27,7 +27,7 @@ Anthropic's 1,024-token minimum, and the person is told once, naming the organis
 The enforced value is carried as `config.ceilings.max_tokens` (with its source, beside the
 budget's `max_turns` and `wall_clock`) and goes on every request as `Request.ceiling`.
 Where the agent aims a request, its `max_tokens` is the lowest of what it asked, the named
-model's `max_output` and the ceiling, so the summariser's 2,000 is held too. Both HTTP
+model's `max_output` and the ceiling, so the summariser's cap is held too. Both HTTP
 adapters send `Request.output_cap/1`, the cap held to the ceiling, so a request built
 anywhere else is held the same way.
 
