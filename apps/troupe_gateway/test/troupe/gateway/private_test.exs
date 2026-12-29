@@ -18,6 +18,7 @@ defmodule Troupe.Gateway.PrivateTest do
   import Troupe.Eventually
 
   alias Troupe.Gateway.{Daemon, FakePlane, LocalOnly, Plane, Private}
+  alias Troupe.KMS.OpenBao
   alias Troupe.ObjectStore
   alias Troupe.Protocol.{Client, Endpoint, Event}
   alias Troupe.Session.Log
@@ -896,7 +897,7 @@ defmodule Troupe.Gateway.PrivateTest do
       token = System.get_env("TROUPE_BAO_TOKEN") || Application.get_env(:troupe_worker, :kms, [])[:token]
 
       assert {:error, :not_found} =
-               Troupe.KMS.OpenBao.fetch({:person, "ada@example.test"}, session_id,
+               OpenBao.fetch({:person, "ada@example.test"}, session_id,
                  token: token,
                  address: bao_address()
                )
