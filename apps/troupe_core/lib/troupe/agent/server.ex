@@ -92,7 +92,6 @@ defmodule Troupe.Agent.Server do
   @default_tool_timeout 180_000
   # How long a view's tool call is waited on: a tool's own longest.
   @view_call_ms @default_tool_timeout
-  @summarizer_max_tokens 2_000
 
   # -- client -----------------------------------------------------------------
 
@@ -4419,11 +4418,22 @@ defmodule Troupe.Agent.Server do
           compact_head: Log.head_seq(state.session_id),
           compact_asked_again: false
         })
-        |> ask_summariser(drop, @summarizer_max_tokens, summarizer_instruction())
+        |> first_summary(drop)
 
       publish_state(state, :compacting)
       {:next_state, :compacting, state}
     end
+  end
+
+  # A summary's cap is sized from what is read: a tenth of the last prompt's tokens, at
+  # least 4,000 and at most 8,000, so a long conversation is not cut off and read twice.
+  # The instruction says a word limit under the cap, so the model stops on its own.
+  @summary_cap_min 4_000
+  @summary_cap_max 8_000
+
+  defp first_summary(state, drop) do
+    cap = state.last_input_tokens |> div(10) |> max(@summary_cap_min) |> min(@summary_cap_max)
+    ask_summariser(state, drop, cap, summarizer_instruction(cap))
   end
 
   defp ask_summariser(state, drop, cap, instruction) do
@@ -4455,20 +4465,18 @@ defmodule Troupe.Agent.Server do
   end
 
   # A summary the output cap cut off ends mid-thought, and it would stand for everything
-  # before it, so it is never applied. It is asked again once, briefer and with room: a
-  # cap of a tenth of what the first call read, at least 4,000 tokens and at most 8,000
-  # (and never past the model's own cap or an organisation's ceiling, as any call), and an
-  # instruction that says the last one was cut off and asks for fewer words than the cap.
-  # The first call is written as a summary given up on, `compaction_failed` with
-  # `truncated` and `asked_again`, so it is counted, and has its own ledger row, as any
-  # call; a second one cut off fails the compaction as a refused summary does.
-  @retry_cap_min 4_000
-  @retry_cap_max 8_000
+  # before it, so it is never applied. It is asked again once, briefer and with room: twice
+  # the first call's cap, at most 16,000 (and never past the model's own cap or an
+  # organisation's ceiling, as any call), and an instruction that says the last one was cut
+  # off and asks for fewer words than the first did. The first call is written as a summary
+  # given up on, `compaction_failed` with `truncated` and `asked_again`, so it is counted,
+  # and has its own ledger row, as any call; a second one cut off fails the compaction as a
+  # refused summary does.
+  @retry_cap_max 16_000
 
   defp summary_cut(%State{compact_asked_again: false} = state, %Response{} = response) do
-    read = Usage.total_input(response.usage)
-    cap = read |> div(10) |> max(@retry_cap_min) |> min(@retry_cap_max)
     cut_at = state.compact_cap
+    cap = min(cut_at * 2, @retry_cap_max)
 
     info(
       state,
@@ -4488,7 +4496,7 @@ defmodule Troupe.Agent.Server do
       state
       |> count_call(response.usage, cut_gateway(state, response))
       |> Map.put(:compact_asked_again, true)
-      |> ask_summariser(drop, cap, briefer_instruction(cap))
+      |> ask_summariser(drop, cap, briefer_instruction(cut_at))
 
     {:keep_state, state}
   end
@@ -4519,9 +4527,9 @@ defmodule Troupe.Agent.Server do
 
   defp cut_gateway(state, response), do: gateway_json(response.gateway, state, response, "cheap")
 
-  defp briefer_instruction(cap) do
+  defp briefer_instruction(cut_at) do
     "Your last summary of this was cut off at its length limit. Summarise everything above " <>
-      "as described, more briefly, in well under #{Words.count(div(cap * 3, 5), "word")}. " <>
+      "as described, more briefly, in well under #{Words.count(div(cut_at * 2, 5), "word")}. " <>
       "Output only the summary."
   end
 
@@ -4617,8 +4625,9 @@ defmodule Troupe.Agent.Server do
     |> String.trim()
   end
 
-  defp summarizer_instruction do
-    "Summarise everything above as described. Output only the summary."
+  defp summarizer_instruction(cap) do
+    "Summarise everything above as described, in at most #{Words.count(div(cap, 2), "word")}. " <>
+      "Output only the summary."
   end
 
   # The summariser's call is a model call like any other to whoever pays for it, so the

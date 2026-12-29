@@ -38,7 +38,7 @@ for that pool; a second knob for the same people would only disagree with it.
 **An agent's own.** An agent definition may say `max_tokens:`, which lowers the session's
 for that agent's calls and never raises it, so a profile or a person sets how much any call
 may write and a quick agent can ask for less. A report-writing agent gets more by its
-profile allowing more. The summariser keeps its own 2,000.
+profile allowing more. The summariser keeps its own cap.
 
 **The default stays 8192.** Following the catalog where it says more would raise every
 laptop's spend per call, unasked, and a reply cut at 8192 is already recovered; a profile
