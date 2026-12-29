@@ -93,6 +93,11 @@ export type Entry =
       view?: ToolView;
       /** Why a view the call had was not kept, in the harness's words. */
       viewError?: string;
+      /**
+       * An MCP call that wrote its answer to a workspace file (`save_answer_to`): where and
+       * how big, `content` the path, size and first lines. Absent from every other result.
+       */
+      saved?: SavedAnswer;
     }
   /**
    * What the model thought before it answered, kept where the reply it came before lands
@@ -168,6 +173,11 @@ export type Entry =
        * else the session's workspace. Absent from a server from before it.
        */
       cwd?: string;
+      /**
+       * A call that saves its answer to a file: the path, and which tools need the yes,
+       * `write_file` among them where the write asks. Absent from every other approval.
+       */
+      save?: SaveGate;
     }
   /**
    * A subagent handed a brief: `task` is its first message, the parts under their names,
@@ -814,6 +824,38 @@ export interface GateAnswer {
   reason?: string;
   /** With `allow_always`: where the person's rule is kept, the workspace's own file or their `config.yaml` (troupe #920). */
   scope?: "workspace" | "everywhere";
+}
+
+/** A saved MCP answer, as `tool_call_completed` says it. */
+export interface SavedAnswer {
+  path: string;
+  bytes: number;
+  /** For text. */
+  lines?: number;
+  /** Saved from a tool marked as returning outside text. */
+  outside?: boolean;
+}
+
+/** What an approval of a call that saves its answer asks about. */
+export interface SaveGate {
+  path: string;
+  asks: string[];
+}
+
+function savedOf(raw: unknown): SavedAnswer | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const s = raw as Record<string, unknown>;
+  const size = s["bytes"];
+  if (typeof s["path"] !== "string" || s["path"] === "" || typeof size !== "number") return undefined;
+  return { path: s["path"], bytes: size, ...(typeof s["lines"] === "number" ? { lines: s["lines"] } : {}), ...(s["outside"] === true ? { outside: true } : {}) };
+}
+
+function saveOf(raw: unknown): SaveGate | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const s = raw as Record<string, unknown>;
+  const asks = s["asks"];
+  if (typeof s["path"] !== "string" || s["path"] === "" || !Array.isArray(asks) || !asks.every((a) => typeof a === "string")) return undefined;
+  return { path: s["path"], asks: asks as string[] };
 }
 
 /** What `approval_decided` says the answer carried. */
@@ -1853,13 +1895,14 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
       const refused = str(d.data["refused"]) || undefined;
       const view = toolViewOf(d.data["view"]);
       const viewError = str(d.data["view_error"]) || undefined;
+      const saved = savedOf(d.data["saved"]);
       return {
         ...next,
         toolCounts: countCall(next.toolCounts, d.data),
         agentFacts: withFacts(next.agentFacts, d.agent, (was) => ({ ...was, calls: was.calls + 1 })),
         entries: changed(state.entries, callKey(id), (en) =>
           en.kind === "tool" && en.callId === id
-            ? { ...en, ok, content: contentOf(d.data["content"]), endedAt: writtenAt(d), ...(refused ? { refused } : {}), ...(view ? { view } : {}), ...(viewError ? { viewError } : {}) }
+            ? { ...en, ok, content: contentOf(d.data["content"]), endedAt: writtenAt(d), ...(refused ? { refused } : {}), ...(view ? { view } : {}), ...(viewError ? { viewError } : {}), ...(saved ? { saved } : {}) }
             : en.kind === "scratch" && en.callId === id
               ? { ...en, ok, error: ok ? undefined : errorOf(d.data["content"]) }
               : (en.kind === "approval" || en.kind === "question") && en.callId === id
@@ -2143,6 +2186,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
       const gate = gateOf(d.data["delegation"]);
       const publication = publicationOf(d.data["publication"]);
       const rule = ruleOf(d.data["rule"]);
+      const save = saveOf(d.data["save"]);
       const cwd = d.data["cwd"];
       return {
         ...next,
@@ -2158,6 +2202,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
           ...(gate ? { delegation: gate } : {}),
           ...(publication ? { publication } : {}),
           ...(rule ? { rule } : {}),
+          ...(save ? { save } : {}),
           ...(typeof cwd === "string" && cwd !== "" ? { cwd } : {}),
         }),
       };

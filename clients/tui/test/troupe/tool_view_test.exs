@@ -13,6 +13,7 @@ defmodule Troupe.ToolViewTest do
 
   alias Troupe.FakeRemote
   alias Troupe.Remote.Translate
+  alias Troupe.UI.TUI.Model
 
   @link "https://plane.example.test/console#/views/vw_1"
 
@@ -63,6 +64,58 @@ defmodule Troupe.ToolViewTest do
              completed(call("c2", error))
 
     assert [%{view: nil}] = completed(call("c3", %{}))
+  end
+
+  test "a saved call says where, and its approval too, with no Always allow" do
+    save = %{"path" => "data/orders.csv", "asks" => ["mcp.sales.orders", "write_file"]}
+
+    events = [
+      %{
+        "type" => "tool_call_started",
+        "data" => %{"call_id" => "c1", "name" => "mcp.sales.orders", "args" => %{}}
+      },
+      %{
+        "type" => "tool_call_completed",
+        "data" => %{
+          "call_id" => "c1",
+          "name" => "mcp.sales.orders",
+          "ok" => true,
+          "content" => "Saved the answer to data/orders.csv: 2 lines, 9 bytes.",
+          "saved" => %{"path" => "data/orders.csv", "bytes" => 90_214, "lines" => 2}
+        }
+      },
+      %{
+        "type" => "tool_call_started",
+        "data" => %{"call_id" => "c2", "name" => "mcp.sales.orders", "args" => %{}}
+      },
+      %{
+        "type" => "approval_requested",
+        "data" => %{
+          "call_id" => "c2",
+          "tool" => "mcp.sales.orders",
+          "args" => %{},
+          "agent_path" => ["root"],
+          "save" => save
+        }
+      }
+    ]
+
+    session = FakeRemote.session(id: "s-save", profile: "build", team: "eng", events: events)
+
+    {remote, url} =
+      start_remote!(sessions: [session], capabilities: %{"approval_allow_always" => true})
+
+    sid = attach!(connect!(remote, url), "s-save")
+    {pid, screen} = start_tui(sid)
+    eventually(fn -> Model.always_allow?(user_state(pid).model) end)
+    press(pid, "1")
+    press(pid, "e")
+
+    eventually(fn -> screen_text(pid, screen) =~ "Its answer is written to data/orders.csv" end)
+    text = screen_text(pid, screen)
+    assert text =~ "Saved to data/orders.csv (88.1 KiB)"
+    assert text =~ "APPROVAL: mcp.sales.orders (y allow / n deny / a allow for session)"
+    refute text =~ "w always allow"
   end
 
   test "the window shows the call's text and then its view's link" do

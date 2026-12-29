@@ -886,7 +886,8 @@ defmodule Troupe.UI.TUI.Model do
           delegation: d[:delegation],
           # An agent's publication (`publish_artifact`), for the person to say whom it is for.
           publication: d[:publication],
-          rule: d[:rule]
+          rule: d[:rule],
+          save: d[:save]
         })
         |> update_agent(path, fn a ->
           %{a | transcript: Enum.map(a.transcript, &attach_preview(&1, d))}
@@ -1172,6 +1173,7 @@ defmodule Troupe.UI.TUI.Model do
       |> sanitize()
       |> String.trim_trailing()
       |> with_view(d[:view])
+      |> with_view(d[:saved])
 
     status = if d.ok, do: :ok, else: :error
     t = %{t | status: status, result: result, lines: String.split(result, "\n")}
@@ -1183,7 +1185,8 @@ defmodule Troupe.UI.TUI.Model do
 
   defp complete_tool(entry, _d, _ts), do: entry
 
-  # The text a call answered, then the line about its view: its link, or why it was not kept.
+  # The text a call answered, then a line about it: its view's link or why it was not kept,
+  # or the file its answer was saved to.
   defp with_view(result, view) when is_binary(view),
     do: String.trim_leading(result <> "\n" <> sanitize(view))
 
@@ -3487,13 +3490,6 @@ defmodule Troupe.UI.TUI.Model do
     # Always allow where the server writes the person's rule.
     always? = not once_only and Map.get(view, :always_allow, false)
 
-    keys =
-      cond do
-        once_only -> "y allow once / n deny"
-        always? -> "y allow / n deny / a allow for session / w always allow"
-        true -> "y allow / n deny / a allow for session"
-      end
-
     [
       Enum.flat_map(w.pending, fn item ->
         who = if item.agent_path == path, do: "", else: "[#{item.agent_path}] "
@@ -3511,8 +3507,9 @@ defmodule Troupe.UI.TUI.Model do
           %{kind: :approval, name: name, preview: preview} = item ->
             [
               {:blank, ""},
-              {:pending, "#{who}APPROVAL: #{name} (#{keys})"}
+              {:pending, "#{who}APPROVAL: #{name} (#{approval_keys(item, once_only, always?)})"}
               | always_lines(item, always?, view) ++
+                  saved_to(item) ++
                   asked_by(item) ++
                   ((preview || "") |> sanitize() |> String.split("\n") |> Enum.map(&diff_line/1))
             ]
@@ -3540,6 +3537,26 @@ defmodule Troupe.UI.TUI.Model do
       end)
     ]
   end
+
+  # A rule cannot say both that a tool runs and that it may write its answer, so a call
+  # that asks for the write offers no Always allow.
+  defp approval_keys(_item, true = _once_only, _always?), do: "y allow once / n deny"
+
+  defp approval_keys(item, false, always?) do
+    if always? and not writes_file?(item),
+      do: "y allow / n deny / a allow for session / w always allow",
+      else: "y allow / n deny / a allow for session"
+  end
+
+  @doc "Whether a waiting approval asks for the write of an answer saved to a file."
+  @spec writes_file?(map()) :: boolean()
+  def writes_file?(%{save: %{"asks" => asks}}) when is_list(asks), do: "write_file" in asks
+  def writes_file?(_item), do: false
+
+  defp saved_to(%{save: %{"path" => path}}) when is_binary(path),
+    do: [{:system, "  Its answer is written to #{sanitize(path)}"}]
+
+  defp saved_to(_item), do: []
 
   # `w` asked where an Always allow's rule goes: the box says the two
   # places in the words the desktop app's buttons use, and the key for each.
