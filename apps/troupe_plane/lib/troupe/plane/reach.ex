@@ -24,7 +24,7 @@ defmodule Troupe.Plane.Reach do
   workers are.
   """
 
-  alias Troupe.Plane.{Bundles, Fleet, Provision}
+  alias Troupe.Plane.{Bundles, Fleet, Provision, Settings}
   alias Troupe.Plane.Fleet.{Profile, Provisioner}
   alias Troupe.Protocol.Bundle, as: Document
   alias Troupe.Protocol.Error
@@ -72,7 +72,9 @@ defmodule Troupe.Plane.Reach do
   # next publish.
   defp endpoints(spec) do
     channel = presence(spec["configBundleChannel"]) || "stable"
-    servers = list(spec["mcpServers"]) ++ Bundles.mcp_servers(channel)
+    servers =
+      list(spec["mcpServers"]) ++
+        Bundles.mcp_servers(channel) ++ Bundles.mcp_servers(Settings.organisation_channel())
 
     llm =
       case spec["llm"] do

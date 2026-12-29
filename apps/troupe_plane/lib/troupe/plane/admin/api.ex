@@ -1549,7 +1549,7 @@ defmodule Troupe.Plane.Admin.API do
       name: "admin.bundle.channels",
       function: :bundle_channels,
       summary:
-        "The channels: stable, every one a profile you administer follows, and on a gitops plane every one a ConfigBundle holds and every ConfigBundle the last pass refused that holds none yet. Each has its current version, the profiles that follow it and `gitops`, null where no resource names it: `locked` while a ConfigBundle holds it, the resource, the generation and revision the pass last read and the version that made, the ConfigMaps it was read from with their `resource_version`s (`configmaps`), and any problem (`refused` with the reasons, or `retired`).",
+        "The channels: stable, every one a profile you administer follows, and on a gitops plane every one a ConfigBundle holds and every ConfigBundle the last pass refused that holds none yet. Each has its current version, the profiles that follow it and `gitops`, null where no resource names it: `locked` while a ConfigBundle holds it, the resource, the generation and revision the pass last read and the version that made, the ConfigMaps it was read from with their `resource_version`s (`configmaps`), and any problem (`refused` with the reasons, or `retired`). `organisation` is true for the channel that lies under every profile's own (`organisation_channel`); its followers are the profiles that name it themselves.",
       risk: :read,
       arguments: []
     },
@@ -1557,7 +1557,7 @@ defmodule Troupe.Plane.Admin.API do
       name: "admin.bundle.get",
       function: :bundle_get,
       summary:
-        "One version of a channel: its document, its summary and its hash, its detail (agents with their mode and skills, skills with their files and the agents they open to, MCP servers with the Secret each needs) and adoption: for each profile on the channel, which of its pods run this version, a newer one or an older one, and whether every pod has it.",
+        "One version of a channel: its document, its summary and its hash, its detail (agents with their mode and skills, skills with their files and the agents they open to, MCP servers with the Secret each needs) and adoption: for each profile on the channel, which of its pods run this version, a newer one or an older one, and whether every pod has it; for the channel's current version also each profile whose toolkit is composed from it, against that profile's own composed version, with `composed`.",
       risk: :read,
       arguments: [
         %Argument{name: "channel", type: :string, required: true, description: "The channel."},
@@ -1819,7 +1819,7 @@ defmodule Troupe.Plane.Admin.API do
       function: :setting_put,
       role: :platform_admin,
       summary:
-        "Change one platform setting. Some take effect on the next call and some at the next restart; the answer says which.",
+        "Change one platform setting. Some take effect on the next call and some at the next restart; the answer says which. Changing `organisation_channel` composes every profile's toolkit again before answering, and `profiles` says each one's state; a channel with nothing published is refused.",
       risk: :write,
       arguments: [
         %Argument{

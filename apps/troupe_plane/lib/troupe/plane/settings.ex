@@ -52,6 +52,7 @@ defmodule Troupe.Plane.Settings do
 
   import Ecto.Query
 
+  alias Troupe.Plane.Bundles.Effective
   alias Troupe.Plane.Repo
   alias Troupe.Plane.Settings.Setting
   alias Troupe.Plane.Settings.Stored
@@ -105,6 +106,18 @@ defmodule Troupe.Plane.Settings do
       consequence:
         "In direct the console's profile editor changes the cluster when you apply. In gitops the profiles, the cluster policy and, unless the deployment leaves them to the plane, the triggers are the resources a repository holds and Flux (or anything like it) applies: the console shows them locked, the admin API refuses to change them, and the plane writes only what no repository could know — workers wanted, teams' volumes, MCP servers. Running a trigger by hand and minting its key still work. Deployment only.",
       effect: :restart
+    },
+    %Setting{
+      key: "organisation_channel",
+      label: "Channel under every profile's own",
+      unit: :text,
+      group: :provisioning,
+      type: :string,
+      summary:
+        "The toolkit channel whose agents, skills and MCP servers every profile has, under those of its own channel. Empty for none.",
+      consequence:
+        "Every profile's toolkit is composed again at once, and again at each publish to this channel. A profile replaces an entry of it only where its own channel's says override: true. Sessions running now keep the version they have.",
+      effect: :immediate
     },
     # The deployment's too, for the same reason: which of the two owns a trigger is how the
     # plane was deployed, and a console that could take the triggers back from a repository
@@ -1148,6 +1161,20 @@ defmodule Troupe.Plane.Settings do
   end
 
   @doc """
+  The channel whose toolkit lies under every profile's own, or `nil` for none.
+
+  Read from the database past the cache, and a read that fails raises: an unanswered read
+  must never look like "no organisation layer" and compose a bundle without it.
+  """
+  @spec organisation_channel() :: String.t() | nil
+  def organisation_channel do
+    case Repo.one(from(s in Stored, where: s.key == "organisation_channel", select: s.value)) do
+      channel when is_binary(channel) and channel != "" -> channel
+      _none -> nil
+    end
+  end
+
+  @doc """
   What the *deployment* said, ignoring any stored override.
 
   The ladder's bottom rung, and the one nothing inside the console can move: a plane's
@@ -1304,6 +1331,15 @@ defmodule Troupe.Plane.Settings do
       {hours, ""} when hours in 1..168 -> {:ok, hours}
       _other -> {:error, {:invalid, "must be a whole number of hours from 1 to 168"}}
     end
+  end
+
+  # A channel a person publishes to: one the plane composes is made from this one.
+  defp parse(%Setting{key: "organisation_channel"}, value) do
+    channel = String.trim(value)
+
+    if Effective.reserved?(channel),
+      do: {:error, {:invalid, "names the bundle the plane composes for one profile"}},
+      else: {:ok, channel}
   end
 
   defp parse(%Setting{type: :string}, value), do: {:ok, value}

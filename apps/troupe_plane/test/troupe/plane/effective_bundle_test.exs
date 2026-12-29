@@ -206,6 +206,143 @@ defmodule Troupe.Plane.EffectiveBundleTest do
     end
   end
 
+  describe "an organisation's channel" do
+    defp org_bundle(extra \\ %{}) do
+      Map.merge(
+        %{
+          "schema" => 1,
+          "skills" => [skill("house-style")],
+          "about" => %{"summary" => "The organisation's."}
+        },
+        extra
+      )
+    end
+
+    defp organisation(context, channel \\ "org") do
+      Admin.setting_put(context.actor, "organisation_channel", channel)
+    end
+
+    defp solo(context, channel \\ "tools") do
+      {:ok, _} =
+        Admin.profile_put(context.actor, %{
+          "name" => "solo",
+          "image" => @image,
+          "spec" => %{"configBundleChannel" => channel}
+        })
+    end
+
+    test "lies under every profile's own, each entry saying so", context do
+      {:ok, _} = Bundles.publish("tools", data_bundle(), announce: false)
+      {:ok, _} = Bundles.publish("org", org_bundle(), announce: false)
+      solo(context)
+      assert Fleet.get_profile("solo").config_bundle_channel == "tools"
+
+      assert {:ok, %{profiles: %{"solo" => _state}}} = organisation(context)
+
+      assert Fleet.get_profile("solo").config_bundle_channel == "profile:solo"
+      composed = Bundles.current("profile:solo").content
+      assert names(composed, "skills") == ["house-style", "sql"]
+
+      given = Map.new(composed["skills"], &{&1["name"], &1["given_by"]})
+      assert given == %{"house-style" => "organisation", "sql" => nil}
+
+      assert {:ok, got} = Admin.profile_get(context.actor, "solo", true)
+      assert [%{organisation: true, profile: "the organisation", channel: "org"} | _] =
+               got.effective.bundle.layers
+
+      entry = Enum.find(got.effective.bundle.entries, &(&1.name == "house-style"))
+      assert %{from: "the organisation", organisation: true} = entry
+      refute Enum.find(got.effective.bundle.entries, &(&1.name == "sql"))[:organisation]
+
+      # The sentence about one profile is not the organisation's to give.
+      refute Map.has_key?(composed, "about")
+    end
+
+    test "comes first in the chain, and a nearer entry replaces one only with override: true",
+         context do
+      {:ok, _} = Admin.profile_put(context.actor, standard())
+      {:ok, _} = Admin.profile_put(context.actor, data_team())
+      {:ok, _} = Bundles.publish("standard-channel", standard_bundle(), announce: false)
+      clash = %{"name" => "house-style", "files" => %{"SKILL.md" => "Ours."}}
+      {:ok, _} = Bundles.publish("data", data_bundle() |> Map.put("skills", [clash]), announce: false)
+      {:ok, _} = Bundles.publish("org", org_bundle(), announce: false)
+      {:ok, _} = organisation(context)
+
+      channel = Fleet.get_profile("data-team").config_bundle_channel
+      assert names(Bundles.current(channel).content, "skills") == ["house-style", "checklist"]
+
+      assert {:ok, got} = Admin.profile_get(context.actor, "data-team", true)
+      assert Enum.any?(got.effective.bundle.problems, &(&1 =~ "one the organisation gives it"))
+
+      overriding = Map.put(clash, "override", true)
+
+      {:ok, _} =
+        Bundles.publish("data", data_bundle() |> Map.put("skills", [overriding]), announce: false)
+
+      [style, _] = Bundles.current(channel).content["skills"]
+      assert style["files"]["SKILL.md"] == "Ours."
+      refute Map.has_key?(style, "given_by")
+    end
+
+    test "a publish there reaches every profile's composed bundle", context do
+      {:ok, _} = Bundles.publish("org", org_bundle(), announce: false)
+      {:ok, _} = organisation(context)
+      solo(context)
+      {:ok, _} = Admin.profile_put(context.actor, standard())
+
+      {:ok, _} =
+        Bundles.publish("org", org_bundle(%{"skills" => [skill("house-style"), skill("legal")]}))
+
+      for profile <- ["solo", "standard"] do
+        assert "legal" in names(Bundles.current("profile:" <> profile).content, "skills")
+      end
+    end
+
+    test "changing and emptying it composes again", context do
+      {:ok, _} = Bundles.publish("tools", data_bundle(), announce: false)
+      {:ok, _} = Bundles.publish("org", org_bundle(), announce: false)
+      {:ok, _} = Bundles.publish("org2", org_bundle(%{"skills" => [skill("legal")]}), announce: false)
+      solo(context)
+      {:ok, _} = organisation(context)
+
+      {:ok, %{profiles: %{"solo" => _}}} = organisation(context, "org2")
+      assert names(Bundles.current("profile:solo").content, "skills") == ["legal", "sql"]
+
+      assert {:ok, %{profiles: %{"solo" => _}}} = Admin.setting_reset(context.actor, "organisation_channel")
+      assert Fleet.get_profile("solo").config_bundle_channel == "tools"
+    end
+
+    test "names no channel with nothing published, nor one the plane composes", context do
+      assert {:error, %{data: %{reason: reason}}} = organisation(context, "org")
+      assert reason =~ "nothing is published on org"
+
+      assert {:error, %{data: %{reason: reserved}}} = organisation(context, "profile:solo")
+      assert reserved =~ "composes for one profile"
+    end
+
+    test "a profile that names it loads it as it is", context do
+      {:ok, published} = Bundles.publish("org", org_bundle(), announce: false)
+      {:ok, _} = organisation(context)
+      solo(context, "org")
+
+      assert Fleet.get_profile("solo").config_bundle_channel == "org"
+      assert Bundles.current("org").hash == published.hash
+
+      assert {:ok, listed} = Admin.bundle_channels(context.actor)
+      assert %{organisation: true, followers: ["solo"]} = Enum.find(listed, &(&1.channel == "org"))
+      assert %{organisation: false} = Enum.find(listed, &(&1.channel == "stable"))
+    end
+
+    test "its channel's adoption counts the profiles composed from it", context do
+      {:ok, org} = Bundles.publish("org", org_bundle(), announce: false)
+      {:ok, _} = organisation(context)
+      solo(context)
+
+      assert {:ok, %{adoption: adoption}} = Admin.bundle_get(context.actor, "org", org.version)
+      assert Enum.any?(adoption, &match?(%{profile: "solo", composed: true}, &1))
+    end
+  end
+
   describe "a composed version's number" do
     test "is above every version of the channels it is made from", context do
       for _ <- 1..3, do: {:ok, _} = Bundles.publish("data", data_bundle(), announce: false)

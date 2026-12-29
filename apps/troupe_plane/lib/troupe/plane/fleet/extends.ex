@@ -42,7 +42,7 @@ defmodule Troupe.Plane.Fleet.Extends do
 
   import Ecto.Query
 
-  alias Troupe.Plane.{Bundles, Fleet, Provision, Repo}
+  alias Troupe.Plane.{Bundles, Fleet, Provision, Repo, Settings}
   alias Troupe.Plane.Bundles.Effective
   alias Troupe.Plane.Fleet.Profile
   alias Troupe.Protocol.{AgentRule, Sensitive}
@@ -343,14 +343,14 @@ defmodule Troupe.Plane.Fleet.Extends do
   # it, so the resource and the pods' bundle say the same servers, and a publish composes
   # them again rather than overwriting what a profile wrote.
   defp with_bundle(resolved, name, channels) do
-    layers = Effective.layers(channels)
+    layers = Effective.layers(channels, Settings.organisation_channel())
     composed = Effective.compose(layers)
+    channel = Effective.channel_in_effect(name, layers)
 
     bundle =
       if Effective.composed?(layers) do
-        Map.put(composed, :channel, Effective.channel(name))
+        Map.put(composed, :channel, channel)
       else
-        [channel] = Effective.channels(layers)
         current = Bundles.current(channel)
         Map.merge(composed, %{channel: channel, content: nil, hash: current && current.hash})
       end

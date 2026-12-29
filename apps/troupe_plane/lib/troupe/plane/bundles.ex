@@ -805,10 +805,12 @@ defmodule Troupe.Plane.Bundles do
     end
   end
 
-  # The profiles whose bundle the plane composes with `channel` among its layers, each after
-  # the profiles it extends (`Troupe.Plane.Bundles.Effective`).
+  @doc """
+  The profiles whose composed bundle has `channel` among its layers, those with the
+  shortest chain first.
+  """
   @spec composed_on(String.t()) :: [String.t()]
-  defp composed_on(channel) do
+  def composed_on(channel) do
     for profile <- Fleet.list_profiles(),
         Effective.reserved?(profile.config_bundle_channel),
         {:ok, resolved} <- [Extends.resolve(profile.name)],
@@ -826,6 +828,25 @@ defmodule Troupe.Plane.Bundles do
   """
   @spec followers(String.t()) :: [String.t()]
   def followers(channel), do: Enum.uniq(profiles_on(channel) ++ composed_on(channel))
+
+  @doc """
+  Every profile's toolkit composed again, those with the shortest chain first, after what
+  lies under all of them changed. Answers each profile's state, as a publish does.
+  """
+  @spec refresh_all(map(), keyword()) :: %{String.t() => map()}
+  def refresh_all(actor, opts \\ []) do
+    Fleet.list_profiles()
+    |> Enum.map(&{chain_length(&1.name), &1.name})
+    |> Enum.sort()
+    |> Map.new(fn {_length, name} -> {name, projected(name, Extends.refresh(name, opts), actor)} end)
+  end
+
+  defp chain_length(name) do
+    case Extends.chain(name) do
+      {:ok, chain} -> length(chain)
+      {:error, _reason} -> 0
+    end
+  end
 
   @doc """
   Publish a profile's composed bundle on its own channel where it differs from what that
