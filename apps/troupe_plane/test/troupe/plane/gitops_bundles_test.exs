@@ -324,6 +324,22 @@ defmodule Troupe.Plane.GitopsBundlesTest do
                get_in(FakeCluster.get("WorkerProfile", "dev"), ["spec", "mcpServers"])
     end
 
+    test "a repository's profile that extends nothing has written no servers of its own" do
+      server = %{"name" => "wiki", "url" => "https://wiki.example.test/mcp"}
+      flux(manifest("stable", Map.put(document(), "mcp_servers", [server])))
+      flux(profile("dev", %{"configBundleChannel" => "stable"}))
+      Gitops.sync_all()
+
+      assert Fleet.get_profile("dev").own_servers == []
+
+      # A server its channel drops goes with it, never kept as the profile's own.
+      flux(manifest("stable", document()))
+      Gitops.sync_all()
+
+      assert Troupe.Plane.Fleet.Extends.own_servers(Fleet.get_profile("dev")) == []
+      assert get_in(FakeCluster.get("WorkerProfile", "dev"), ["spec", "mcpServers"]) in [nil, []]
+    end
+
     test "a cluster without the CRD reads every other kind, and the holds stay" do
       flux(manifest("stable", document()))
       pass()
