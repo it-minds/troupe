@@ -172,56 +172,8 @@ a pod through `tools.register`, never configured into the pod
 
 ### Bundles from a repository
 
-In `gitops` mode ([gitops.md](gitops.md)) a repository may hold a channel's bundle as a
-`ConfigBundle` resource in the plane's namespace, named for the channel, its `spec` the
-document exactly as `admin.bundle.publish` takes it. Every fifteen seconds, before the
-profiles, the plane lists them, so a profile and the prompt its bundle gives it can land in
-one commit and one pass.
-
-```yaml
-# bundles/stable.yaml
-apiVersion: troupe.dev/v1alpha1
-kind: ConfigBundle
-metadata:
-  name: stable
-  namespace: troupe-system
-  annotations:
-    troupe.dev/revision: 4f2a9c1   # optional, shown and never trusted
-spec:
-  schema: 1
-  agents:
-    - name: pr-reviewer
-      definition: |
-        ---
-        mode: primary
-        ---
-        You review pull requests against the house checklist.
-```
-
-- **Published on change.** A resource is checked as a publish is and, when its content's hash
-  differs from what this resource last published, becomes the channel's next version by
-  `system:gitops`, audited as `bundle.publish` with the resource's generation and revision.
-  The hash is `sha256:` over the spec's canonical JSON, which `admin.bundle.validate`
-  answers for the file, so a version can be matched to a commit. A first resource whose
-  content is already the channel's current version holds it with no new version
-  (`bundle.hold`). A revert commit is a new version carrying the old content: the number
-  never goes back.
-- **At most 1 MiB** of JSON (a bundle published by hand may be 4 MiB). Apply it
-  server-side, as Flux does: a client-side `kubectl apply` stops near 256 KiB. One the API
-  server refuses never reaches the plane; `flux get kustomizations` says why.
-- **Refused**, with the reasons in the log once, in `admin.bundle.channels` and on the
-  console's Toolkits page: the channel keeps its current version.
-- **Held.** `admin.bundle.publish` on the channel is refused as `managed_by_gitops`;
-  `admin.bundle.retire` stays a person's. The pass does not publish a retired version again
-  (it reports `retired`); a commit that changes the content does. Every other channel is
-  published by hand as before, so a plane moves one channel at a time.
-- **Removed.** A resource that goes releases its channel (`bundle.release`): no version is
-  retired, the current one stays, and pinned sessions notice nothing.
-
-Prompts, skill files, MCP server URLs and tool lists become as public as the repository; a
-credential never is, since a bundle names only the variable it is in. A channel whose name
-is not a Kubernetes name cannot be held. `admin.bundle.channels` lists each channel with its
-current version, its profiles and what the last pass made of it.
+In `gitops` mode a repository may hold a channel's bundle as a `ConfigBundle` resource:
+[Bundles from a repository](bundles-from-a-repository.md).
 
 ## 2. Triggers
 
