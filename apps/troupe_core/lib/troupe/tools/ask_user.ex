@@ -42,9 +42,8 @@ defmodule Troupe.Tools.AskUser do
   def description do
     "Ask the user a question and wait for the answer. Use it only when you genuinely " <>
       "cannot proceed without a decision from the user. Pass `options` to offer concrete " <>
-      "choices (at most #{@max_options}; the user picks by number and can still type " <>
-      "something else), and `multiple: true` when several may be chosen at once. " <>
-      "Ask questions that belong together in one call, as `questions`."
+      "choices (the user picks by number and can still type something else). " <>
+      "Ask related questions in one call, as `questions`."
   end
 
   @impl Troupe.Tool
@@ -53,28 +52,22 @@ defmodule Troupe.Tools.AskUser do
       "type" => "object",
       "properties" => %{
         "question" => %{"type" => "string"},
-        "options" =>
-          options_schema(
-            "Concrete answers to offer, at most #{@max_options}. Each is a plain string, or an object with `label` and an optional `description`."
-          ),
+        "options" => options_schema(),
         "multiple" => %{
           "type" => "boolean",
           "description" => "Whether more than one option may be selected. Defaults to false."
         },
         "questions" => %{
           "type" => "array",
-          "description" => "2 to #{@max_questions} questions, instead of `question`.",
+          "description" => "2 to #{@max_questions}, instead of `question`.",
           "items" => %{
             "type" => "object",
             "properties" => %{
-              "id" => %{
-                "type" => "string",
-                "description" => "Names the answer; q1, q2 by default."
-              },
+              "id" => %{"type" => "string"},
               "question" => %{"type" => "string"},
-              "options" => options_schema("As `options` above."),
+              "options" => %{"type" => "array"},
               "multiple" => %{"type" => "boolean"},
-              "required" => %{"type" => "boolean", "description" => "Defaults to true."}
+              "required" => %{"type" => "boolean", "description" => "Default true."}
             },
             "required" => ["question"]
           }
@@ -83,10 +76,11 @@ defmodule Troupe.Tools.AskUser do
     }
   end
 
-  defp options_schema(description) do
+  defp options_schema do
     %{
       "type" => "array",
-      "description" => description,
+      "description" =>
+        "Concrete answers to offer, at most #{@max_options}. Each is a plain string, or an object with `label` and an optional `description`.",
       "items" => %{
         "type" => "object",
         "properties" => %{
