@@ -156,7 +156,26 @@ shortened or turned off, it says so once, naming the limit and where it came fro
 organisation caps a model call's output at 1,000 tokens (https://plane.example.com), so
 reasoning is off for this session: …".
 
-Claude Opus 5 and later, Sonnet 5 and later, Fable and Mythos think whether or not
+`/effort high` sets the effort for the session you are in, from the next turn, and a
+resumed session keeps it; `/effort` alone says the value, where it comes from and the
+ceiling, and `/effort default` goes back to the model's own setting. In the desktop app the
+chip beside the agent does the same. `/temperature 0.2` sets a temperature on a model that
+takes one (none is sent beside an effort, nor to a Claude model from 4.7 on), and says why
+on one that does not. The choice is the session's: a subagent on the same model uses it, one
+on another model keeps that model's own setting, and so does a compaction's summary. A
+model its provider or its name says does not reason refuses `/effort`.
+
+`max_effort` is the highest effort a call may ask for, the seven words in order; `max`, the
+default, holds nothing, and an organisation may enforce it
+([its limits](configuration-layers.md#your-organisations-defaults-and-limits)). A higher
+effort, from a model entry or from `/effort`, is lowered to it, a number of tokens to what
+the word stands for, and the session says so once. A model that thinks when asked for
+nothing is sent the ceiling's word when the ceiling is `medium` or lower, and `low` where
+`none` or `minimal` is asked, the least it takes. Every other model with no effort set is
+sent none, ceiling or not: a word could switch reasoning on, so a ceiling does not lower
+what such a model does by itself.
+
+Claude Opus 5 and later, Sonnet 5 and later, Haiku 5.5, Fable and Mythos think whether or not
 `reasoning_effort` is set. With none (or `none`) they are sent no thinking settings and
 think at their own default effort, and what they thought is handed back to them on the
 next call, as it is when an effort is set, so a turn of tool calls goes on from the
@@ -166,7 +185,7 @@ Claude Fable 5.1, Opus 5.5 and Sonnet 5.5, and later versions, bind what they th
 the conversation it was made in, its tools included: an account that enforces the check
 refuses a call whose earlier thinking was made under other tools, and Troupe sends it
 again without that thinking. For those, an agent's tools stay the same all session: the
-task list's tools are offered from the first call, and `/loop`'s `goal_complete` on every
+task list's tools are offered from the first call, as for every model, and `/loop`'s `goal_complete` on every
 call of the session's main agent, refused outside a loop. Troupe tells these models by
 name. A gateway's alias that hides the name, such as `smart` for Sonnet 5.5, is said to
 bind with `binds_thinking`, on the model's entry or for every model of the provider;

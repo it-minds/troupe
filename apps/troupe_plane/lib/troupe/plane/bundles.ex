@@ -375,6 +375,22 @@ defmodule Troupe.Plane.Bundles do
     )
   end
 
+  @doc """
+  The base instruction the current version of a channel says (`instructions.base`, which may
+  be empty), or `nil`. Read by a select, so that `initialize` does not load a whole document.
+  """
+  @spec base_instructions(String.t()) :: String.t() | nil
+  def base_instructions(channel) do
+    Repo.one(
+      from(b in Bundle,
+        where: b.channel == ^channel and is_nil(b.retired_at),
+        order_by: [desc: b.version],
+        limit: 1,
+        select: fragment("?->'instructions'->>'base'", b.content)
+      )
+    )
+  end
+
   @doc "One version of a channel, retired or not."
   @spec get(String.t(), integer() | String.t()) :: Bundle.t() | nil
   def get(channel, version), do: Repo.get_by(Bundle, channel: channel, version: version)

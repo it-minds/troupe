@@ -302,7 +302,10 @@ defmodule Troupe.Protocol.Schema do
         "files" => required(:array),
         "searched" => optional({:array, :string}),
         "memory" => optional(:array),
-        "local_only" => optional(:string)
+        "local_only" => optional(:string),
+        # Which base instruction the turn ran under: `shipped`, `deployment` (a config file or
+        # a bundle set it) or `none`. Absent in a log from before it.
+        "base" => optional(:string)
       },
       # The organisation's memory documents an agent reads changed while the session ran
       # (#55): a save on the plane reached it, and its next turn read the new ones. Each
@@ -319,6 +322,14 @@ defmodule Troupe.Protocol.Schema do
       # carrying the `command_id` of the `session.goal.*` call that asked.
       "goal_set" => %{"text" => required(:string), "command_id" => optional(:string)},
       "goal_cleared" => %{"command_id" => optional(:string)},
+      # The session's own reasoning effort and temperature (`session.effort.set`), written
+      # by the root agent under whoever set them. The whole choice after the change, so
+      # one event is enough to fold: a key left out means no choice.
+      "session_effort_changed" => %{
+        "effort" => optional(:string),
+        "temperature" => optional(:number),
+        "command_id" => optional(:string)
+      },
       # A loop towards the goal (`session.loop.*`, Decision 679), written under the root
       # agent's path by the session's loop process. `loop_started` carries the protocol
       # command that asked; an iteration's `command_id` is the one its input carries, which
@@ -475,7 +486,9 @@ defmodule Troupe.Protocol.Schema do
       },
       # Something the configuration did to the session that the person is told, once a
       # session, under the root: `key` is the setting, `message` the sentence a client
-      # shows as it is. The one there is: an organisation's enforced `max_tokens` (`limit`,
+      # shows as it is. Key `max_effort`: a call's effort (`effort`, what was asked) is sent
+      # lowered to the limit `max_effort`, from `source` where an organisation set it. Key
+      # `max_tokens`: an organisation's enforced `max_tokens` (`limit`,
       # from `source`, the plane's URL or the managed file) shortened the thinking `model`'s
       # `effort` asks for to `thinking` tokens, 0 where it left none (issue #644). Key
       # `compaction`, under the agent it holds, each time it starts to: the prompt was still
@@ -494,6 +507,7 @@ defmodule Troupe.Protocol.Schema do
         "limit" => optional(:integer),
         "model" => optional(:string),
         "effort" => optional(:string),
+        "max_effort" => optional(:string),
         "thinking" => optional(:integer)
       },
       # A limit is near (Decision 655): once per dimension per agent.
@@ -591,20 +605,25 @@ defmodule Troupe.Protocol.Schema do
         "always" => optional(:object),
         "save" => optional(:object)
       },
-      # `ask_user` (Decision 651): the agent hands a decision to a person and waits.
+      # `ask_user`: the agent hands a decision to a person and waits.
       # `preview` is text the question is about, shown as it is beneath it: the prompt a
-      # workspace's command would send, when it asks before it is first sent (Decision 814).
+      # workspace's command would send, when it asks before it is first sent.
+      # `questions` is several asked at once, `[{id, question, options, multiple, required}]`;
+      # `question` then holds them all as one prompt, for a client that knows one question.
       "question_asked" => %{
         "call_id" => required(:string),
         "agent_path" => required({:array, :string}),
         "question" => required(:string),
         "options" => required(:array),
         "multiple" => required(:boolean),
-        "preview" => optional(:string)
+        "preview" => optional(:string),
+        "questions" => optional(:array)
       },
+      # `answers` is the answer of several questions, by id; `text` then says them in lines.
       "question_answered" => %{
         "call_id" => required(:string),
-        "text" => required(:string)
+        "text" => required(:string),
+        "answers" => optional(:object)
       },
       "approval_resolved" => %{
         "call_id" => required(:string),
@@ -1002,11 +1021,14 @@ defmodule Troupe.Protocol.Schema do
         "command_id" => required(:string),
         "session_id" => required(:string)
       },
+      # Several questions are answered with `answers`, by id, and `text` sent as `""`. A
+      # required one left blank is `invalid_params` with a `reason`, and they stay open.
       "question.answer" => %{
         "command_id" => required(:string),
         "session_id" => required(:string),
         "call_id" => required(:string),
-        "text" => required(:string)
+        "text" => required(:string),
+        "answers" => optional(:object)
       },
       # The owner's no to a proposal the harness made in a pod session: `later` (not in this
       # session) or `never` (not for its `key` again, kept on the plane). A yes is the
@@ -1237,6 +1259,16 @@ defmodule Troupe.Protocol.Schema do
       "session.goal.clear" => %{
         "command_id" => required(:string),
         "session_id" => required(:string)
+      },
+      # The session's reasoning effort and temperature. Setting activates a dormant
+      # session; reading wakes nothing. At least one of `effort` and `temperature`: `null`
+      # drops that choice and an absent one is left as it is.
+      "session.effort.get" => %{"session_id" => required(:string)},
+      "session.effort.set" => %{
+        "command_id" => required(:string),
+        "session_id" => required(:string),
+        "effort" => optional({:nullable, :string}),
+        "temperature" => optional({:nullable, :number})
       },
       # A loop towards the goal. Starting one activates a dormant session; stopping one
       # does not, because a dormant session's loop is not running. Reading it is reading
@@ -2112,4 +2144,7 @@ defmodule Troupe.Protocol.Schema do
   defp matches?({:array, inner}, value) do
     is_list(value) and Enum.all?(value, &matches?(inner, &1))
   end
+
+  # `null` is let through before this; a value is of the type the field names.
+  defp matches?({:nullable, inner}, value), do: matches?(inner, value)
 end

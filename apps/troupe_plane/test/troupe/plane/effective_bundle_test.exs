@@ -284,6 +284,33 @@ defmodule Troupe.Plane.EffectiveBundleTest do
       refute Map.has_key?(style, "given_by")
     end
 
+    test "its base lies under every profile's, and override: true replaces it", context do
+      solo(context)
+      {:ok, _} = Bundles.publish("tools", data_bundle(), announce: false)
+      {:ok, _} = Bundles.publish("org", org_bundle(), announce: false)
+      {:ok, _} = organisation(context)
+      composed = fn -> Bundles.current("profile:solo").content end
+
+      # No layer with a base: no key, so hashes that stood still stand.
+      refute Map.has_key?(composed.(), "instructions")
+
+      {:ok, _} = Bundles.publish("org", org_bundle(%{"instructions" => %{"base" => "Ours."}}))
+      assert composed.()["instructions"] == %{"base" => "Ours."}
+
+      mine = %{"base" => "Mine."}
+      {:ok, _} = Bundles.publish("tools", data_bundle() |> Map.put("instructions", mine))
+      assert composed.()["instructions"] == %{"base" => "Ours."}
+
+      assert {:ok, got} = Admin.profile_get(context.actor, "solo", true)
+
+      assert "solo's base instruction (on tools) is not used, since the organisation's is kept: " <>
+               "say override: true beside it in tools's bundle to replace it" in got.effective.bundle.problems
+
+      overriding = Map.put(mine, "override", true)
+      {:ok, _} = Bundles.publish("tools", data_bundle() |> Map.put("instructions", overriding))
+      assert composed.()["instructions"] == %{"base" => "Mine."}
+    end
+
     test "a publish there reaches every profile's composed bundle", context do
       {:ok, _} = Bundles.publish("org", org_bundle(), announce: false)
       {:ok, _} = organisation(context)

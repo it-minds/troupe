@@ -118,7 +118,7 @@ prose is never cut short: it is the thing the turn was for.
 | value | a turn draws |
 |---|---|
 | `quiet` (the default) | the strip, the answer, and what is never collapsed (§5) |
-| `tools` | the strip open (`▾`), the prose between calls, each call's frame open with a long result cut short, reasoning as its header alone |
+| `tools` | the strip open (`▾`), the prose between calls, every step on one line, shut, reasoning as its header alone |
 | `everything` | nothing collapsed: reasoning open, every result whole — what a bug report wants |
 
 It is a key on the config ladder (`transcript.detail`, `quiet` by default), set like any
@@ -126,11 +126,17 @@ other, and `/detail quiet | tools | everything` changes it for one session in ei
 client. The view is a client's own business: switching re-draws the whole history at the
 new level, and nothing is written to the session's log.
 
+**One control goes round the three.** The desktop app's button in the session's head and
+Ctrl-T in a session's window of the terminal take the session to the next level: quiet,
+tools, everything, quiet. In the desktop app a click on a turn's strip takes that turn
+alone to its next level, and choosing a level for the session puts every turn on it. In
+the desktop app at `tools` a click on a step opens that step alone, and it stays open
+while the turn goes on; a view a tool was made to show stands under its step, open or not.
+
 **One key opens the whole turn.** In the terminal, `e` opens every frame of the turn in
 view — the last one while the pane follows the tail, the one at the top of the view when
 it is scrolled — as `everything` draws it, and closes it again; at `everything` it closes
-the turn to `quiet`. The entry at the top of the view stays where it is. In the desktop
-app, a click on the strip does the same.
+the turn to `quiet`. The entry at the top of the view stays where it is.
 
 **Long frames.** A frame body past **24 lines** shows its first **20** and a line saying
 the rest, `… 42 more lines`; opening the turn expands it in place. A code, diff or data
@@ -154,7 +160,7 @@ Decision 159). Until the viewer exists, both clients cut such a frame as above.
 
 Whatever the level:
 
-- **a failed call** — its frame opens itself, the error in its header and its body;
+- **a failed or refused call** — its frame opens itself, the reason in its header and its body;
 - **an approval or a question** — the session waits on a person, so it is drawn whole, in
   the reserved colour (Decisions tui/0126 and tui/0149), and is never a joke;
 - **the turn's cost line**, where the client draws one;

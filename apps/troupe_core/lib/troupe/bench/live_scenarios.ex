@@ -614,7 +614,7 @@ defmodule Troupe.Bench.LiveScenarios do
   # Issue #465's other prefix change: the task list a turn begins with is in the system
   # prompt (Decision 792), so each turn after one that changed the list begins with a
   # system prompt the conversation's thinking was not made under. On the `plan` agent,
-  # which always has the list's tools (Decision 793): the first turn writes the list, and
+  # whose prompt is built around the list: the first turn writes the list, and
   # works out a number in it without a tool, which is what makes a model think and hand
   # back a block the later turns carry; the second and third each read a file and mark
   # items done. Two calls a run begin with a changed list where it is in the system prompt.
@@ -664,13 +664,11 @@ defmodule Troupe.Bench.LiveScenarios do
     |> Enum.map(fn {name, n, next} -> {"chain/#{name}.txt", "number: #{n}\nnext: #{next}\n"} end)
   end
 
-  # Issue #590 (Decision 867): an agent with every tool is offered the task list's tools
-  # once its turn has made ten model calls (Decision 793), and the tools are the start of
-  # every prompt, in front of any thinking a turn hands back. One turn on `build` with no
-  # list: the first call works a number out without a tool, which is what makes a model
-  # think and hand back a block every later call carries; then twelve files read one after
-  # another, each naming the next, so no two reads go in one response. The eleventh call
-  # and those after it are the ones a change of tools would make stale.
+  # Issue #590: the tools are the start of every prompt, in front of any thinking a turn
+  # hands back, so a change of them in a long turn would make it stale. One turn on `build`
+  # with no list: the first call works a number out without a tool, which is what makes a
+  # model think and hand back a block every later call carries; then twelve files read one
+  # after another, each naming the next, so no two reads go in one response.
   defp long_turn do
     %Scenario{
       name: "long_turn",

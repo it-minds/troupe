@@ -133,13 +133,16 @@ defmodule Troupe.Client do
   @callback shell_run(session_id(), String.t(), boolean()) :: {:ok, String.t()} | {:error, term()}
   @callback shell_cancel(session_id(), String.t()) :: :ok | {:error, term()}
   @callback approve(session_id(), String.t(), decision(), map()) :: :ok | {:error, term()}
-  @callback answer(session_id(), String.t(), String.t()) :: :ok | {:error, term()}
+  @callback answer(session_id(), String.t(), String.t() | %{String.t() => String.t()}) ::
+              :ok | {:error, term()}
   @callback answer_local(session_id(), String.t(), String.t()) :: :ok | {:error, term()}
   @callback edit_todo(session_id(), String.t(), term()) :: :ok | {:error, term()}
   @callback switch_profile(session_id(), String.t(), String.t()) :: :ok | {:error, term()}
   @callback goal(session_id()) :: {:ok, String.t() | nil} | {:error, term()}
   @callback set_goal(session_id(), String.t()) :: :ok | {:error, term()}
   @callback clear_goal(session_id()) :: :ok | {:error, term()}
+  @callback effort(session_id()) :: {:ok, map()} | {:error, term()}
+  @callback set_effort(session_id(), map()) :: :ok | {:error, term()}
   @callback loop(session_id()) :: {:ok, map() | nil} | {:error, term()}
   @callback start_loop(session_id(), pos_integer() | nil) :: :ok | {:error, term()}
   @callback stop_loop(session_id()) :: :ok | {:error, term()}
@@ -365,8 +368,9 @@ defmodule Troupe.Client do
   def approve(sid, call_id, decision, answer \\ %{}),
     do: impl(sid).approve(sid, call_id, decision, answer)
 
-  @spec answer(session_id(), String.t(), String.t()) :: :ok | {:error, term()}
-  def answer(sid, call_id, text), do: impl(sid).answer(sid, call_id, text)
+  @spec answer(session_id(), String.t(), String.t() | %{String.t() => String.t()}) ::
+          :ok | {:error, term()}
+  def answer(sid, call_id, answer), do: impl(sid).answer(sid, call_id, answer)
 
   @doc """
   Answers a question this client asked at the session's start (`:local_question`, TUI
@@ -393,6 +397,14 @@ defmodule Troupe.Client do
 
   @spec clear_goal(session_id()) :: :ok | {:error, term()}
   def clear_goal(sid), do: impl(sid).clear_goal(sid)
+
+  @doc "The session's reasoning effort and temperature, as `session.effort.get` answers them."
+  @spec effort(session_id()) :: {:ok, map()} | {:error, term()}
+  def effort(sid), do: impl(sid).effort(sid)
+
+  @doc "Sets `:effort`, `:temperature` or both from the next turn; `nil` drops one."
+  @spec set_effort(session_id(), map()) :: :ok | {:error, term()}
+  def set_effort(sid, change), do: impl(sid).set_effort(sid, change)
 
   @doc """
   The session's latest loop towards its goal as its log has it (`session.loop.get`), or

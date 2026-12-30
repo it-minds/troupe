@@ -39,7 +39,8 @@ person's own file, and anybody who can sign in can read it. `client_enforced` is
 set, a JSON object such as `{"approvals": "deny", "max_turns": 100}`, set on the console's
 **Organisation** screen or with `admin.setting.put`, audited like every setting. The plane answers both
 in `me.client_defaults` (as `defaults` and `enforced`, beside the fields older clients
-read). A signed-in machine's daemon fetches it whenever a client connects with a plane
+read). `defaults` also carries `instructions.base` where the organisation's
+[channel](organisation-toolkit.md) says one, which a person's own file replaces. A signed-in machine's daemon fetches it whenever a client connects with a plane
 token, keeps a copy in its state directory (`organisation.json`, with which plane and
 when), and uses that copy as it is while the plane cannot be reached; `troupe config pull`
 fetches it at once. The copy is the person's own file, so it is a default the person is
@@ -76,13 +77,14 @@ enforced:
     ask: ["mcp(tracker)"]
 ```
 
-`defaults:` takes any key a user's `config.yaml` takes except `trusted_workspaces`, and is
+`defaults:` takes any key a user's `config.yaml` takes except `trusted_workspaces` (`instructions.base` among them), and is
 checked the same way: a value of the wrong type refuses every session's start, naming the
 file and the line, and an unknown key warns. `enforced:` takes only these, each a ceiling:
 
 | Key | Enforced, a machine may |
 |---|---|
 | `max_tokens`, `max_turns`, `wall_clock_ms`, `max_depth` | set a lower number, not a higher one |
+| `max_effort` | set a lower effort, no higher one |
 | `approvals` | tighten `wait` to `deny`, not loosen `deny` |
 | `managed_mcp_servers_only`, `managed_permission_rules_only` | turn one on, not turn it off |
 | `provider`, `base_url` | nothing else: the session's provider is this one, and a named provider of another type or at another URL is refused |
@@ -106,8 +108,8 @@ of two limits on one key holds, and a provider or URL both fix is the managed fi
 a warning: the managed file is the one a person cannot change.
 
 **What a person sees**, and what a ceiling bounds (the question a session asks at an
-enforced `max_turns` or `wall_clock_ms`, and the room an enforced `max_tokens` leaves a
-model's thinking), are on the user's page:
+enforced `max_turns` or `wall_clock_ms`, the room an enforced `max_tokens` leaves a
+model's thinking, and the effort an enforced `max_effort` lowers), are on the user's page:
 [your organisation's defaults and limits](../user/configuration-layers.md#your-organisations-defaults-and-limits).
 
 **What it is not.** It is the organisation's word honoured by Troupe on the machine, not a

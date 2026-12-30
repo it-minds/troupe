@@ -32,14 +32,17 @@ bundle's, or a built-in.
   on a provider with no premium tier; set it in `config.yaml`, on the settings page, or
   with `TROUPE_EXPENSIVE_MODEL`. How hard a model thinks is the model's, not the agent's
   ([`reasoning_effort`](models.md#how-hard-a-model-thinks)).
+- **Several questions at once.** `ask_user` takes one `question`, or `questions`: 2 to 6,
+  each with its own options, one choice or several, and `required: false` for one that may
+  be left blank. You answer them together, and the agent reads each against its `id`.
 - **`tools:`** names them from `read_file`, `write_file`, `edit_file`, `list_files`,
   `glob`, `grep`, `git_read`, `read_output`, `shell`, `web_fetch`, `todo_write`,
   `todo_read`, `delegate`, `read_branch`, `stop_child`, `remember`, `recall`, `show`,
   `patch`, `publish`, `import`, `onboard_write`, `ask_user` and `finish`; `tools: all` is
-  all of them but `onboard_write`. With `tools: all` the task list's two are offered once
-  a turn has made ten model calls, or while there is a list, so a small task spends no
-  calls on one; a definition that names them, as `plan` and `orchestrate` do, has them on
-  every call. `web_fetch` is a GET that returns a page as text, HTML reduced to readable
+  all of them but `onboard_write`. An agent with `tools: all`, or one that names the task
+  list's two, as `plan` and `orchestrate` do, has them on every call. Your own agent also
+  carries Troupe's [base instruction](instructions.md#what-every-agent-is-given), and its own
+  words win where the two differ. `web_fetch` is a GET that returns a page as text, HTML reduced to readable
   text with its links kept, so an agent reads the documentation it is pointed at instead
   of guessing; the page reaches the model marked as
   [outside text](mcp.md#a-server-that-returns-outside-text), to read and not to obey.

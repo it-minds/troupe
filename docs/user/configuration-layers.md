@@ -24,7 +24,9 @@ limit is your organisation's and where it came from, and turns away a larger amo
 `no limit` and an `allow` past it. A model entry's own `max_output` can lower an enforced `max_tokens` for
 its model, not raise it. An enforced `max_tokens` bounds the whole of every model call, a
 compaction's summary and a model's thinking included
-([how thinking is fitted under it](models.md#how-hard-a-model-thinks)).
+([how thinking is fitted under it](models.md#how-hard-a-model-thinks)). An enforced
+`max_effort` holds the reasoning effort of every model call the same way, whatever a model
+entry or `/effort` asked for.
 
 `troupe config --explain KEY` shows both ends with where they came from:
 
@@ -54,6 +56,7 @@ session may do without asking, where requests go and with which key, what runs o
 machine and what may be read are read from a workspace's own files only once you trust
 the workspace:
 
+- what agents are told: `instructions`
 - approvals: `auto_approve`, `approvals`, `delegation`, `managed_permission_rules_only`, `managed_mcp_servers_only`, `watch`, `watch_auto_approve`
 - endpoints and credentials: `provider`, `base_url`, `api_key`, `auth`, `providers`, `identify`
 - commands to run: `mcp`

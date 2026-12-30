@@ -128,19 +128,23 @@ describe("notifications", () => {
     await waitFor(() => FakeNotification.sent.length === 3, "the question said");
     expect(FakeNotification.sent[2]!.body).toBe("Waiting for you: Formal or casual?");
 
+    daemon.ask(session.id, { call_id: "q-2", question: "2 questions:", questions: [{ id: "a", question: "Which colour?" }, { id: "b", question: "Which size?" }] });
+    await waitFor(() => FakeNotification.sent.length === 4, "the questions said");
+    expect(FakeNotification.sent[3]!.body).toBe("Waiting for you: 2 questions: Which colour?");
+
     // A loop's turns are its own business; the loop ending is the news.
     session.log.append("loop_started", { loop_id: "loop-1", max_iterations: 3, max_failures: 3, goal: "g" });
     session.log.append("turn_ended", {});
     session.log.append("loop_stopped", { loop_id: "loop-1", reason: "goal_complete", iterations: 1, summary: "done" });
-    await waitFor(() => FakeNotification.sent.length === 4, "the loop's end said");
-    expect(FakeNotification.sent[3]!.body).toBe("The loop is done: the goal is met");
+    await waitFor(() => FakeNotification.sent.length === 5, "the loop's end said");
+    expect(FakeNotification.sent[4]!.body).toBe("The loop is done: the goal is met");
 
     // Looking at it again: nothing, however much happens.
     focused = true;
     session.log.append("turn_ended", {});
-    daemon.ask(session.id, { call_id: "q-2", question: "And now?" });
+    daemon.ask(session.id, { call_id: "q-3", question: "And now?" });
     await sleep(300);
-    expect(FakeNotification.sent).toHaveLength(4);
+    expect(FakeNotification.sent).toHaveLength(5);
   });
 
   it("says a trigger's run ended, from the plane's watch, once per run, titled with the trigger (#1312)", async () => {

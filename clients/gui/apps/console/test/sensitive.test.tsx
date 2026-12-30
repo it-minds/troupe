@@ -173,7 +173,7 @@ describe("the profile editor", () => {
       provider: "",
       model: "",
       smallModel: "",
-      maxTokens: "",
+      maxTokens: "", maxEffort: "",
       secretName: "",
       secretKey: "",
       fqdns: "",

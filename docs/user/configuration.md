@@ -231,6 +231,7 @@ a key by, in the desktop app and the TUI alike.
 | `models.prices.<model>.cache_read` | number ≥ 0 |  | any |  | Dollars per million prompt tokens read from the cache. Unset: the input price. |
 | `models.prices.<model>.cache_write` | number ≥ 0 |  | any |  | Dollars per million prompt tokens written to the cache. Unset: the input price. |
 | `max_tokens` | integer ≥ 1 | `8192` | any; an organisation may enforce |  | The most output tokens one model call asks for. |
+| `max_effort` | `none` \| `minimal` \| `low` \| `medium` \| `high` \| `xhigh` \| `max` | `max` | any; an organisation may enforce |  | The highest reasoning effort one model call asks for: none, minimal, low, medium, high, xhigh or max. max holds nothing. |
 | `context_window` | integer ≥ 1 | `200000` | any | context window | The window, in tokens, assumed when neither a provider nor the catalog says; compaction is planned against it. |
 | `compact_at` | number, 0 to 1 | `0.75` | any | compact at | The share of the window at which an agent summarises older turns. A tool result over 16 KiB it read before then is sent from then on as a stub `read_output` expands. |
 | `llm_timeout_ms` | integer ≥ 1 | `300000` | any |  | How long one model call may take before it is given up on. |
@@ -327,6 +328,8 @@ a key by, in the desktop app and the TUI alike.
 | `memory_max_chars` | integer ≥ 1 | `6000` | any |  | How much of the brief goes into a prompt. |
 | `memory_max_age_days` | integer ≥ 1 | `7` | any |  | How old the brief may be before it counts as stale. |
 | `instructions_max_chars` | integer ≥ 1 | `16000` | any |  | How many characters of instruction files (`AGENTS.md`, `.agents/AGENTS.md` and `.troupe/rules`, every scope together) go into a prompt; the nearest are kept whole first. |
+| `instructions` | settings |  | user; project if trusted |  | What every agent is told beside its own instructions. |
+| `instructions.base` | string |  | user; project if trusted |  | The base instruction every agent carries, in place of Troupe's own. Empty is none; unset is Troupe's own. |
 
 ### This machine
 
@@ -349,5 +352,5 @@ a key by, in the desktop app and the TUI alike.
 | `ui.mode` | `system` \| `light` \| `dark` | `system` | any | light or dark | Light or dark in the desktop app, or `system` to follow the computer. |
 | `ui.notifications` | boolean | `false` | any | notifications | The desktop app says when a session nobody is reading finishes a turn or waits for you. Off until a person turns it on, which is when the browser or the system is asked. |
 | `transcript` | settings |  | any |  | How the clients draw a transcript. The daemon keeps it and acts on none of it. |
-| `transcript.detail` | `quiet` \| `tools` \| `everything` | `quiet` | any | transcript detail | How much of a turn the clients draw open: `quiet`, its answer with its working one strip above it; `tools`, its tool calls open and its reasoning collapsed; `everything`, nothing collapsed. A failed call, an approval, a question and what follows a budget stop are open at every level. `/detail` changes it for one session. |
+| `transcript.detail` | `quiet` \| `tools` \| `everything` | `quiet` | any | transcript detail | How much of a turn the clients draw open: `quiet`, its answer with its working one strip above it; `tools`, its steps listed, each shut to one line; `everything`, nothing collapsed. A failed call, an approval, a question and what follows a budget stop are open at every level. `/detail` changes it for one session. |
 <!-- config-keys:end -->

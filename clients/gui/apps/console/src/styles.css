@@ -2037,6 +2037,36 @@ pre.manifest {
   gap: var(--space-2);
   margin-top: var(--space-2);
 }
+/* Several questions in one form: a section each, and an option stays pressed. */
+.remote-session .approval fieldset {
+  min-width: 0;
+  margin: var(--space-3) 0 0;
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border: var(--bw-hairline) solid var(--border-strong);
+}
+.remote-session .approval legend {
+  max-width: 100%;
+  padding: 0 var(--space-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.remote-session .approval legend .optional {
+  font: var(--t-note);
+  color: var(--text-secondary);
+}
+.remote-session .approval button[aria-pressed="true"] {
+  background: var(--text-body);
+  color: var(--text-inverse);
+}
+.remote-session .approval fieldset input {
+  flex: 1 1 200px;
+}
+.remote-session .approval .answers .also {
+  align-self: center;
+}
+.remote-session .approval .also.refused {
+  color: var(--error-fg);
+}
 /* What the harness offers the owner (troupe #1208): an offer's quiet edge in the
    transcript, none of the approval's waiting colour, since nothing waits on it. */
 .remote-session .proposal {

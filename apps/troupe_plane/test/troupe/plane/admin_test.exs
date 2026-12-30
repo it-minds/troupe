@@ -1161,6 +1161,17 @@ defmodule Troupe.Plane.AdminTest do
       assert gone.changes["about"] == %{"from" => %{summary: "Files issues."}, "to" => nil}
     end
 
+    test "a changed base instruction is a changed field", context do
+      document = fn base -> %{"schema" => 1, "instructions" => %{"base" => base}} end
+      assert {:ok, _} = Admin.bundle_publish(context.root, "stable", document.("Ours."))
+
+      assert {:ok, preview} = Admin.bundle_preview(context.root, "stable", document.("Theirs."))
+      assert preview.changes == %{"instructions.base" => %{"from" => "Ours.", "to" => "Theirs."}}
+
+      assert {:ok, gone} = Admin.bundle_preview(context.root, "stable", %{"schema" => 1})
+      assert gone.changes["instructions"] == %{"from" => %{base: "Ours.", override: false}, "to" => nil}
+    end
+
     test "an MCP host is checked against the same policy publishing uses", context do
       Application.put_env(:troupe_plane, :egress_allowed, fn host ->
         host == "mcp.jira.example"
@@ -1312,6 +1323,28 @@ defmodule Troupe.Plane.AdminTest do
       end
 
       assert Fleet.get_profile("long-dev").spec["llm"]["maxTokens"] == 32_000
+    end
+
+    test "llm.maxEffort is kept when it is one of the words and refused otherwise", context do
+      llm = %{"endpoint" => "https://llm.example.test/v1"}
+      profile = %{"name" => "long-dev", "image" => "ghcr.io/troupe/worker:1"}
+      with_cap = &Map.put(profile, "spec", %{"llm" => Map.put(llm, "maxEffort", &1)})
+
+      assert {:ok, _} = Admin.profile_put(context.root, with_cap.("medium"))
+      assert Fleet.get_profile("long-dev").spec["llm"]["maxEffort"] == "medium"
+
+      for value <- ["enormous", 3] do
+        assert {:error, error} = Admin.profile_put(context.root, with_cap.(value))
+        assert error.message == "invalid_params"
+
+        assert error.data.reason =~
+                 "llm.maxEffort must be one of none, minimal, low, medium, high, xhigh, max"
+      end
+
+      assert {:error, error} =
+               Admin.profile_put(context.root, Map.put(profile, "spec", %{"llm" => %{"maxEffort" => "low"}}))
+
+      assert error.data.reason =~ "llm.maxEffort"
     end
 
     # The resource declares it, optional and with no default of its own, so a profile kept

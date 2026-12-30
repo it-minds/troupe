@@ -11,6 +11,7 @@ defmodule Troupe.Protocol.Bundle do
 
       {"schema": 1,
        "about":       {"summary": "Reviews pull requests against the house checklist."},
+       "instructions": {"base": "Cite the ticket in every change."},
        "agents":      [{"name": "pr-reviewer", "definition": "---\\nmode: primary\\n---\\nYou review…"}],
        "skills":      [{"name": "review-checklist", "description": "How we review…",
                         "agents": ["build", "pr-reviewer"],
@@ -62,6 +63,15 @@ defmodule Troupe.Protocol.Bundle do
   `"all"`, since a line for a tool a session never has describes something absent. It is
   optional and additive, so schema 1 holds it; a worker from before it refuses a document
   whose top level carries one, so a bundle says it once its pods run a Troupe that reads it.
+
+  ## `instructions`, what every agent is told beside its own
+
+  `instructions: {base, override}` replaces the base instruction every agent carries
+  (`Troupe.Instructions.Harness`) with `base`, at most 8,192 bytes; an empty string sends
+  none. A document without it leaves Troupe's own. `override: true` lets a document laid over
+  another replace the one below it. A base may not hold `{env:`, which a laptop's config file
+  would read as a variable. Optional and additive, as `about` is, and refused by a worker
+  from before it, so a bundle says it once its pods run a Troupe that reads it.
 
   ## An ACP agent is an entitlement, like an agent or a skill
 
@@ -122,6 +132,7 @@ defmodule Troupe.Protocol.Bundle do
   # In characters: the profile's sentence leads a page, a server's lines sit in a card.
   @max_profile_summary 200
   @max_server_line 120
+  @max_base_bytes 8 * 1024
 
   @type agent :: %{name: String.t(), definition: String.t(), parsed: AgentDefinition.t()}
   @typedoc """
@@ -194,10 +205,14 @@ defmodule Troupe.Protocol.Bundle do
           description: String.t() | nil
         }
 
-  @typedoc "A document as checked. `about` is the profile's sentence where it says one."
+  @typedoc """
+  A document as checked. `about` is the profile's sentence where it says one, `instructions`
+  the base instruction.
+  """
   @type t :: %{
           optional(:acp_agents) => [acp_agent()],
           optional(:about) => %{summary: String.t()} | nil,
+          optional(:instructions) => %{base: String.t(), override: boolean()} | nil,
           required(:schema) => 0 | 1,
           required(:agents) => [agent()],
           required(:skills) => [skill()],
@@ -414,7 +429,8 @@ defmodule Troupe.Protocol.Bundle do
 
   @doc """
   Write a bundle's agents and skills under `dir`: `agents/<name>.md` and
-  `skills/<name>/<file>`, plus `bundle.json` with the document itself.
+  `skills/<name>/<file>`, `instructions/base.md` where the bundle says a base, plus
+  `bundle.json` with the document itself.
 
   Written into a scratch directory beside `dir` and renamed into place, so a reader
   never sees half a bundle; a `dir` that already exists is left alone, because a
@@ -446,6 +462,7 @@ defmodule Troupe.Protocol.Bundle do
           end)
         end)
 
+        write_base!(scratch, Map.get(bundle, :instructions))
         File.write!(Path.join(scratch, "bundle.json"), Jason.encode!(content))
         File.mkdir_p!(Path.dirname(dir))
 
@@ -460,6 +477,29 @@ defmodule Troupe.Protocol.Bundle do
       after
         File.rm_rf(scratch)
       end
+    end
+  end
+
+  # An empty base is written as an empty file: it means none, which no file would not.
+  defp write_base!(_scratch, nil), do: :ok
+
+  defp write_base!(scratch, %{base: base}) do
+    File.mkdir_p!(Path.join(scratch, "instructions"))
+    File.write!(Path.join([scratch, "instructions", "base.md"]), base)
+  end
+
+  @doc """
+  The base instruction of a materialised bundle's directory, or `nil` where `dir` is `nil` or
+  the bundle says none of its own. Every turn of every agent reads it, which is why it is a
+  small file of its own rather than a decode of `bundle.json`.
+  """
+  @spec base_instructions(Path.t() | nil) :: String.t() | nil
+  def base_instructions(nil), do: nil
+
+  def base_instructions(dir) do
+    case File.read(Path.join([dir, "instructions", "base.md"])) do
+      {:ok, base} -> base
+      {:error, _reason} -> nil
     end
   end
 
@@ -689,6 +729,7 @@ defmodule Troupe.Protocol.Bundle do
            collect(Map.get(content, "mcp_servers", []), &server(&1, egress_allowed?)),
          {:ok, acp_agents} <- collect(Map.get(content, "acp_agents", []), &acp_agent/1),
          {:ok, about} <- profile_about(Map.get(content, "about")),
+         {:ok, instructions} <- instructions(Map.get(content, "instructions")),
          :ok <- unique(:agents, agents),
          :ok <- unique(:skills, skills),
          :ok <- unique(:mcp_servers, servers),
@@ -702,10 +743,45 @@ defmodule Troupe.Protocol.Bundle do
          skills: skills,
          mcp_servers: servers,
          acp_agents: acp_agents,
-         about: about
+         about: about,
+         instructions: instructions
        }}
     end
   end
+
+  # The base instruction's section: a base, empty or not, and whether it replaces the one below.
+  defp instructions(nil), do: {:ok, nil}
+
+  defp instructions(%{} = section) do
+    with :ok <- about_keys("instructions", section, ~w(base override)),
+         {:ok, base} <- base_text(section["base"]),
+         {:ok, override} <- base_override(Map.get(section, "override", false)) do
+      {:ok, %{base: base, override: override}}
+    end
+  end
+
+  defp instructions(other),
+    do: {:error, ["instructions is an object with a base, not #{inspect(other)}"]}
+
+  defp base_text(nil), do: {:error, ["instructions: base is required; an empty one sends none"]}
+
+  defp base_text(base) when is_binary(base) do
+    cond do
+      byte_size(base) > @max_base_bytes ->
+        {:error, ["instructions: base is at most #{@max_base_bytes} bytes"]}
+
+      String.contains?(base, "{env:") ->
+        {:error, ["instructions: base cannot hold {env:, which a config file reads as a variable"]}
+
+      true ->
+        {:ok, base}
+    end
+  end
+
+  defp base_text(other), do: {:error, ["instructions: base is text, not #{inspect(other)}"]}
+
+  defp base_override(override) when is_boolean(override), do: {:ok, override}
+  defp base_override(other), do: {:error, ["instructions: override is true or false, not #{inspect(other)}"]}
 
   # The profile's sentence: one, and short enough to lead its page.
   defp profile_about(nil), do: {:ok, nil}
@@ -895,7 +971,7 @@ defmodule Troupe.Protocol.Bundle do
       else: :ok
   end
 
-  @known ~w(schema about agents skills mcp_servers acp_agents)
+  @known ~w(schema about instructions agents skills mcp_servers acp_agents)
   defp only_known_keys(content) do
     case Map.keys(content) -- @known do
       [] -> :ok

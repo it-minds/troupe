@@ -261,6 +261,30 @@ describe("a relayed approval (troupe #899)", () => {
     await sees("Asked: Which branch? · answered: develop", transcript);
   });
 
+  it("several questions are answered in one form", async () => {
+    await opened(fake, "s-ask-1", "control");
+    typed(await waitFor(() => document.querySelector<HTMLTextAreaElement>(".composer textarea"), "the prompt"), "ask: Which colour? | red | blue ;; +Which extras? | tests | docs ;; ?Anything else?");
+    button("Send")!.click();
+
+    const asked = await waitFor(() => document.querySelector<HTMLElement>('[aria-label="The agent asks"]'), "the form");
+    await waitFor(() => asked.textContent!.includes("The session has 3 questions"), "the count");
+    for (const prompt of ["Which colour?", "Which extras?", "Anything else?"]) expect(asked.textContent).toContain(prompt);
+    const send = await waitFor(() => button("Send answers", asked), "send");
+    expect(send.disabled).toBe(true);
+
+    button("blue", asked)!.click();
+    button("tests", asked)!.click();
+    button("docs", asked)!.click();
+    await waitFor(() => !send.disabled, "every required question answered");
+    expect(asked.textContent).toContain("2 of 3 answered");
+    send.click();
+
+    const answered = await waitFor(() => fake.worker.calls.find((c) => c.method === "question.answer" && c.params["answers"]), "one answer with the answers");
+    expect(answered.params["answers"]).toEqual({ q1: "blue", q2: "tests, docs" });
+    await sees("Asked 3 questions", transcript);
+    await sees("Anything else? · left blank", transcript);
+  });
+
   it("a follower sees the approval and is offered no answer", async () => {
     await opened(fake, "s-follow-2", "observe");
     // Somebody who steers it asks for a command; the follower reads it.

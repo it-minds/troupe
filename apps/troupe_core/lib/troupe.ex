@@ -517,6 +517,81 @@ defmodule Troupe do
     end)
   end
 
+  @doc """
+  The session's reasoning effort and temperature as `session.effort.get` answers them: asked
+  of the root agent, or, where the tree is not up or the root does not answer in time, the
+  choice as the log has it, with nothing known of the model. Wakes nothing.
+  """
+  @spec effort(String.t()) :: map()
+  def effort(session_id) do
+    case with_root(session_id, &asked_effort/1) do
+      {:error, reason} when reason in [:no_session, :no_answer] ->
+        Troupe.Agent.Effort.dormant(effort_in_log(session_id))
+
+      view ->
+        view
+    end
+  end
+
+  defp asked_effort(pid) do
+    Agent.effort(pid)
+  catch
+    :exit, _no_answer -> {:error, :no_answer}
+  end
+
+  defp effort_in_log(session_id) do
+    root = Session.root_path()
+
+    session_id
+    |> events()
+    |> Enum.reduce(%{effort: nil, temperature: nil}, fn
+      %{type: "session_effort_changed", agent: ^root, data: data}, _held ->
+        %{effort: data["effort"], temperature: data["temperature"]}
+
+      _event, held ->
+        held
+    end)
+  end
+
+  @doc """
+  Set the session's reasoning effort or temperature: `change` holds `:effort`,
+  `:temperature` or both, `nil` to drop one. The root agent writes `session_effort_changed`
+  under `actor` from its next turn. `{:error, {:refused, sentence}}` where the model or the
+  ceiling does not allow it.
+  """
+  @spec set_effort(String.t(), map(), Troupe.Protocol.Event.Actor.t() | nil, keyword()) ::
+          :ok | {:error, :no_session | :busy | {:refused, String.t()}}
+  def set_effort(session_id, change, actor \\ nil, opts \\ []) when is_map(change) and map_size(change) > 0 do
+    with :ok <- check_words(change) do
+      with_root(session_id, &put_effort(&1, change, actor, opts))
+    end
+  end
+
+  defp put_effort(pid, change, actor, opts) do
+    with :ok <- Agent.check_effort(pid, change) do
+      Agent.set_effort(pid, change, actor, opts)
+    end
+  catch
+    :exit, _no_answer -> {:error, :busy}
+  end
+
+  defp check_words(change) do
+    effort = Map.get(change, :effort)
+    temperature = Map.get(change, :temperature)
+
+    cond do
+      effort != nil and effort not in Troupe.Protocol.Effort.words() ->
+        {:error,
+         {:refused, "The reasoning effort is one of #{Enum.join(Troupe.Protocol.Effort.words(), ", ")}."}}
+
+      temperature != nil and not (is_number(temperature) and temperature >= 0 and temperature <= 1) ->
+        {:error, {:refused, "The temperature is a number from 0 to 1."}}
+
+      true ->
+        :ok
+    end
+  end
+
   @doc "Clear the session's goal; the root agent writes `goal_cleared` if it had one."
   @spec clear_goal(String.t(), Troupe.Protocol.Event.Actor.t() | nil, keyword()) ::
           :ok | {:error, :no_session}
@@ -586,10 +661,16 @@ defmodule Troupe do
     end
   end
 
-  @doc "Answer a question an agent asked with `ask_user`. First answer wins."
-  @spec answer(String.t(), String.t(), String.t(), Troupe.Protocol.Event.Actor.t() | nil) :: :ok
-  def answer(session_id, call_id, text, actor \\ nil) do
-    Questions.answer(session_id, call_id, text, actor)
+  @doc """
+  Answer a question an agent asked with `ask_user`. First complete answer wins.
+
+  `answer` is one text, or `%{answers: %{id => text}}` for several questions asked at once.
+  `{:error, sentence}` is an answer that does not fit, and the question waits on.
+  """
+  @spec answer(String.t(), String.t(), String.t() | %{answers: map()}, Troupe.Protocol.Event.Actor.t() | nil) ::
+          :ok | {:error, String.t()}
+  def answer(session_id, call_id, answer, actor \\ nil) do
+    Questions.answer(session_id, call_id, answer, actor)
   end
 
   @doc """
@@ -815,8 +896,8 @@ defmodule Troupe do
   Starting a session with an existing id is all it takes: every agent rebuilds its
   own state by replaying its own events. A `:task` may ride along — a worker passes
   the prompt a session was created with — and it is safe to, because the root agent
-  seeds a task only when its own log is empty, so a session activated a second time
-  replays its first input rather than repeating it.
+  seeds a task only when it has never started (no `agent_started` of its own), so a
+  session activated a second time replays its first input rather than repeating it.
   """
   @spec resume(String.t(), keyword()) :: {:ok, session()} | {:error, term()}
   def resume(session_id, opts \\ []) do

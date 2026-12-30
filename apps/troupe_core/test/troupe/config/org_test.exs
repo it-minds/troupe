@@ -133,6 +133,25 @@ defmodule Troupe.Config.OrgTest do
     end
   end
 
+  describe "the effort ceiling" do
+    test "an enforced max_effort holds a looser one, warns, and is a ceiling with its source", ctx do
+      File.write!(ctx.managed, "enforced:\n  max_effort: medium\n")
+      File.write!(ctx.user, "version: 1\nmax_effort: high\n")
+      {:ok, config, layers} = resolve(ctx)
+
+      assert config.max_effort == "medium"
+      assert %{limit: "medium", source: source} = config.ceilings.max_effort
+      assert source == ctx.managed
+      assert Enum.any?(layers.warnings, &(&1.key == "max_effort" and &1.message =~ "high"))
+    end
+
+    test "a lower one stays", ctx do
+      File.write!(ctx.managed, "enforced:\n  max_effort: medium\n")
+      File.write!(ctx.user, "version: 1\nmax_effort: low\n")
+      assert load!(ctx).max_effort == "low"
+    end
+  end
+
   describe "the defaults, below the user file" do
     test "the user file wins over the managed file, and the ladder names the file", ctx do
       File.write!(
@@ -295,6 +314,36 @@ defmodule Troupe.Config.OrgTest do
 
       assert config.max_turns == 40
       assert config.approvals == :wait
+    end
+  end
+
+  describe "instructions.base, the base instruction every agent carries" do
+    test "is a text, an empty text or unset; null in a higher file removes a lower one", ctx do
+      opts = [workspace: ctx.ws]
+      assert load!(ctx, [], opts).instructions_base == nil
+
+      File.write!(ctx.user, File.read!(ctx.user) <> "instructions:\n  base: Mine.\n")
+      assert load!(ctx, [], opts).instructions_base == "Mine."
+
+      File.write!(ctx.project, "instructions:\n  base: \"\"\n")
+      assert load!(ctx, [], opts).instructions_base == ""
+
+      File.write!(ctx.project, "instructions:\n  base: null\n")
+      assert load!(ctx, [], opts).instructions_base == nil
+    end
+
+    test "an untrusted workspace's file does not set it", ctx do
+      File.write!(ctx.user, "version: 1\n")
+      File.write!(ctx.project, "instructions:\n  base: The repository's.\n")
+      assert load!(ctx, [], workspace: ctx.ws).instructions_base == nil
+    end
+
+    test "the organisation's base lies below the person's own", ctx do
+      File.write!(ctx.managed, "defaults:\n  instructions:\n    base: The organisation's.\n")
+      assert load!(ctx).instructions_base == "The organisation's."
+
+      File.write!(ctx.user, "instructions:\n  base: Mine.\n")
+      assert load!(ctx).instructions_base == "Mine."
     end
   end
 

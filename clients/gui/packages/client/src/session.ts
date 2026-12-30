@@ -13,6 +13,7 @@ import type {
   FsListing,
   EventEnvelope,
   GoalResult,
+  SessionEffort,
   LlmDeltaData,
   LoopInfo,
   LoopStarted,
@@ -390,14 +391,15 @@ export class SessionView {
   /**
    * `question.answer`, for the agent's `ask_user` and the harness's budget question
    * alike. Options are answered with their labels, joined with a comma when several were
-   * chosen; free text is always allowed. First answer wins.
+   * chosen; free text is always allowed. Several questions asked at once take a record by
+   * id instead, and a required one left out is refused. First complete answer wins.
    */
-  async answerQuestion(callId: string, text: string): Promise<void> {
+  async answerQuestion(callId: string, answer: string | Record<string, string>): Promise<void> {
     await this.conn.call("question.answer", {
       command_id: this.conn.nextCommandId(),
       session_id: this.sessionId,
       call_id: callId,
-      text,
+      ...(typeof answer === "string" ? { text: answer } : { text: "", answers: answer }),
     });
   }
 
@@ -556,6 +558,20 @@ export class SessionView {
 
   async clearGoal(): Promise<void> {
     await this.conn.call("session.goal.clear", { command_id: this.conn.nextCommandId(), session_id: this.sessionId });
+  }
+
+  /** `session.effort.get`: the session's reasoning effort and temperature; wakes nothing. */
+  getEffort(): Promise<SessionEffort> {
+    return this.conn.call<SessionEffort>("session.effort.get", { session_id: this.sessionId });
+  }
+
+  /**
+   * `session.effort.set`, from the next turn: `null` drops a choice and an absent one is
+   * left as it is. Activating; the effect is `session_effort_changed`. Refused `conflict`,
+   * its `reason` a sentence, where the model or the ceiling will not take it.
+   */
+  async setEffort(change: { effort?: string | null; temperature?: number | null }): Promise<void> {
+    await this.conn.call("session.effort.set", { command_id: this.conn.nextCommandId(), session_id: this.sessionId, ...change });
   }
 
   /**

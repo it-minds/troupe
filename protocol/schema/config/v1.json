@@ -310,6 +310,20 @@
       ],
       "minimum": 1
     },
+    "max_effort": {
+      "description": "The highest reasoning effort one model call asks for: none, minimal, low, medium, high, xhigh or max. max holds nothing. An organisation may enforce it, and nothing on this machine then goes past it.",
+      "default": "max",
+      "enum": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        null
+      ]
+    },
     "context_window": {
       "description": "The window, in tokens, assumed when neither a provider nor the catalog says; compaction is planned against it.",
       "default": 200000,
@@ -990,6 +1004,26 @@
       ],
       "minimum": 1
     },
+    "instructions": {
+      "description": "What every agent is told beside its own instructions. Read from a project's file only in a trusted workspace.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "base": {
+          "description": "The base instruction every agent carries, in place of Troupe's own. Empty is none; unset is Troupe's own.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
     "trusted_workspaces": {
       "description": "Workspaces whose own files may set the keys marked trusted. A path trusts everything under it. Read only from the user's config.yaml.",
       "type": [
@@ -1097,7 +1131,7 @@
       ],
       "properties": {
         "detail": {
-          "description": "How much of a turn the clients draw open: `quiet`, its answer with its working one strip above it; `tools`, its tool calls open and its reasoning collapsed; `everything`, nothing collapsed. A failed call, an approval, a question and what follows a budget stop are open at every level. `/detail` changes it for one session.",
+          "description": "How much of a turn the clients draw open: `quiet`, its answer with its working one strip above it; `tools`, its steps listed, each shut to one line; `everything`, nothing collapsed. A failed call, an approval, a question and what follows a budget stop are open at every level. `/detail` changes it for one session.",
           "default": "quiet",
           "enum": [
             "quiet",

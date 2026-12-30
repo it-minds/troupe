@@ -58,6 +58,7 @@ import type {
   OnboardingSuggested,
   Principal,
   ProfileOffering,
+  SessionEffort,
   ProfileSwitch,
   RepositoryName,
   SessionKind,
@@ -895,13 +896,17 @@ export interface SessionHandle {
   /** Answer an approval; a delegation's may carry an agent, the edited parts and a word back. */
   respond(callId: string, decision: ApprovalDecision, answer?: GateAnswer): Promise<void>;
   /** Answer a question — the agent's, or the harness's about the budget. */
-  answer(callId: string, text: string): Promise<void>;
+  answer(callId: string, answer: string | Record<string, string>): Promise<void>;
   cancel(): Promise<void>;
   /** The agent this session runs from its next turn (`profile.switch`, troupe Decision 841). */
   switchProfile(profile: string): Promise<ProfileSwitch>;
   /** The goal every later turn works towards (`session.goal.*`); the effect is its event. */
   setGoal(text: string): Promise<void>;
   clearGoal(): Promise<void>;
+  /** The session's reasoning effort and temperature; null before the answer, and on a server without the method. */
+  effort: SessionEffort | null;
+  /** Sets or drops them from the next turn (`session.effort.set`); a refusal throws with the server's sentence. */
+  setEffort(change: { effort?: string | null; temperature?: number | null }): Promise<void>;
   /** A loop towards the goal, up to `max` iterations or the session's own cap. */
   startLoop(max?: number): Promise<void>;
   stopLoop(): Promise<void>;
@@ -1155,9 +1160,9 @@ export function useSessionView(
     if (v) await following(() => v.respondApproval(callId, decision, answer));
   }, [following]);
 
-  const answer = useCallback(async (callId: string, text: string) => {
+  const answer = useCallback(async (callId: string, given: string | Record<string, string>) => {
     const v = ref.current;
-    if (v) await following(() => v.answerQuestion(callId, text));
+    if (v) await following(() => v.answerQuestion(callId, given));
   }, [following]);
 
   const cancel = useCallback(async () => {
@@ -1180,6 +1185,27 @@ export function useSessionView(
   const clearGoal = useCallback(async () => {
     const v = ref.current;
     if (v) await following(() => v.clearGoal());
+  }, [following]);
+
+  // Asked once attached and again after whatever may move it: the model, the ceiling and
+  // the entry's own value are in no log, so the events alone do not say it.
+  const [effort, setEffortState] = useState<SessionEffort | null>(null);
+  useEffect(() => {
+    if (!view) return setEffortState(null);
+    let live = true;
+    Promise.resolve()
+      .then(() => view.getEffort())
+      .then((e) => live && setEffortState(e && typeof e === "object" && "effort" in e ? e : null))
+      .catch(() => live && setEffortState(null));
+    return () => {
+      live = false;
+    };
+  }, [view, state.effortRound]);
+
+  const setEffort = useCallback(async (change: { effort?: string | null; temperature?: number | null }) => {
+    const v = ref.current;
+    if (!v) throw new Error("not attached");
+    await following(() => v.setEffort(change));
   }, [following]);
 
   const startLoop = useCallback(async (max?: number) => {
@@ -1226,7 +1252,7 @@ export function useSessionView(
     }
   }, []);
 
-  return { state, status, detail, view, send, respond, answer, cancel, switchProfile, setGoal, clearGoal, startLoop, stopLoop, readBlob, offer, answerOffer, loadEarlier, earlier, error };
+  return { state, status, detail, view, send, respond, answer, cancel, switchProfile, setGoal, clearGoal, effort, setEffort, startLoop, stopLoop, readBlob, offer, answerOffer, loadEarlier, earlier, error };
 }
 
 // The start this app began for each session it started, by daemon connection: a screen

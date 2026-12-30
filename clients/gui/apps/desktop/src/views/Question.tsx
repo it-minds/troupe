@@ -1,20 +1,22 @@
 // A question for a person. Two askers, one panel.
 //
 // The agent's `ask_user` hands a decision over: a question, sometimes options, and free
-// text always allowed. The harness's budget question (troupe-remote Decision 660) is the
-// other asker: a limit is reached, and somebody has to say how much more and for how
-// long (troupe-remote Decision 699) — a size for this run, this session or this
-// workspace, no limit for the session, or stop, from the options the harness offers, or
+// text always allowed. The harness's budget question is the other asker: a limit is
+// reached, and somebody has to say how much more and for how long — a size for this run,
+// this session or this workspace, no limit for the session, or stop, from the options the harness offers, or
 // an amount typed in. Both arrive as `question_asked`, both are answered with
 // `question.answer`, and both sit where the approval panel sits — the one place on the
 // screen a person is waited on. A question about a text carries it as `preview`, shown as
 // it is under the question: the harness asks so before a workspace's command is first
-// sent while `auto_approve` is on, with the prompt it would send (troupe Decision 814).
+// sent while `auto_approve` is on, with the prompt it would send.
+//
+// Several questions asked at once are one card: a section each, and one button that sends
+// all the answers, on when every question that must be answered has one.
 
 import { useState } from "react";
 import type { JSX } from "react";
-import type { Entry } from "@troupe/client";
-import { LEGACY_BUDGET_OPTIONS, errorText } from "@troupe/client";
+import type { AskedQuestion, Draft, Entry } from "@troupe/client";
+import { EMPTY_DRAFT, LEGACY_BUDGET_OPTIONS, answersOf, errorText, missingOf, pickOption, typeWords } from "@troupe/client";
 import { Pill } from "./bits";
 import { Mask } from "./brand";
 
@@ -46,14 +48,15 @@ export function QuestionPanel({
   entry: Question;
   /** False on a read-only session: the answers are absent, not disabled. */
   canAnswer: boolean;
-  onAnswer: (text: string) => Promise<void>;
+  /** One text, or for several questions the answers by their id. */
+  onAnswer: (answer: string | Record<string, string>) => Promise<void>;
 }): JSX.Element {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const answer = async (value: string): Promise<void> => {
-    if (busy || !value.trim()) return;
-    setBusy(value);
+  const answer = async (value: string | Record<string, string>): Promise<void> => {
+    if (busy !== null || (typeof value === "string" && !value.trim())) return;
+    setBusy(typeof value === "string" ? value : "");
     setError(null);
     try {
       await onAnswer(value);
@@ -65,14 +68,20 @@ export function QuestionPanel({
   };
 
   const budget = entry.asked === "budget";
+  const several = entry.questions;
+  const heading = several ? `The session has ${several.length} questions` : "The session has a question";
 
   return (
     <section className="approval question">
       <header>
         <Mask size={26} />
         <Pill status="waiting" />
-        <h2>{budget ? "A limit is reached. How much more, and for how long?" : "The session has a question"}</h2>
+        <h2>{budget ? "A limit is reached. How much more, and for how long?" : heading}</h2>
       </header>
+      {several ? (
+        <BatchAnswers questions={several} canAnswer={canAnswer} busy={busy !== null} error={error} onAnswer={answer} />
+      ) : (
+      <>
       {/* The question scrolls; the header and the answers stay on the screen. */}
       <div className="panel-body">
         <p className="consequence">{entry.question}</p>
@@ -92,7 +101,93 @@ export function QuestionPanel({
       ) : (
         <Answers entry={entry} busy={busy} onAnswer={answer} />
       )}
+      </>
+      )}
     </section>
+  );
+}
+
+/**
+ * Several questions: each a section with its options as buttons that stay pressed and a
+ * line for own words; one button sends them all. Picking an option in a single choice
+ * clears typed words and typing clears the pick; a multiple choice sends both.
+ */
+function BatchAnswers({
+  questions,
+  canAnswer,
+  busy,
+  error,
+  onAnswer,
+}: {
+  questions: AskedQuestion[];
+  canAnswer: boolean;
+  busy: boolean;
+  error: string | null;
+  onAnswer: (answers: Record<string, string>) => Promise<void>;
+}): JSX.Element {
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const draftOf = (id: string): Draft => drafts[id] ?? EMPTY_DRAFT;
+  // From the draft as it is, so two clicks in one go both count.
+  const change = (id: string, next: (draft: Draft) => Draft): void => setDrafts((d) => ({ ...d, [id]: next(d[id] ?? EMPTY_DRAFT) }));
+  const answers = answersOf(questions, drafts);
+  const complete = missingOf(questions, answers).length === 0;
+  const send = (): void => {
+    if (complete && !busy) void onAnswer(answers);
+  };
+
+  return (
+    <>
+      <div className="panel-body">
+        {questions.map((q, at) => (
+          <fieldset key={q.id} disabled={busy}>
+            <legend>
+              {at + 1}. {q.question}
+              {!q.required && <span className="optional"> optional</span>}
+            </legend>
+            {canAnswer && q.options.length > 0 && (
+              <div className="answers">
+                {q.options.map((o) => (
+                  <button key={o.label} type="button" aria-pressed={draftOf(q.id).picked.includes(o.label)} onClick={() => change(q.id, (d) => pickOption(q, d, o.label))} title={o.description ?? undefined}>
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {canAnswer && (
+              <div className="answers">
+                <input
+                  value={draftOf(q.id).words}
+                  onChange={(e) => {
+                    const words = e.target.value;
+                    change(q.id, (d) => typeWords(q, d, words));
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter") return;
+                    e.preventDefault();
+                    send();
+                  }}
+                  placeholder={q.options.length === 0 ? "Your answer" : q.multiple ? "And in your own words" : "Or answer in your own words"}
+                  aria-label={`Your answer to question ${at + 1}`}
+                />
+              </div>
+            )}
+          </fieldset>
+        ))}
+      </div>
+      {error && <p className="also error">{error}</p>}
+      {canAnswer ? (
+        <div className="answers send">
+          <button type="button" className="allow" onClick={send} disabled={busy || !complete}>
+            {busy ? "Answering…" : "Send answers"}
+          </button>
+          <span className="also">
+            {Object.keys(answers).length} of {questions.length} answered
+          </span>
+        </div>
+      ) : (
+        <p className="also">You can read this session but not answer for it.</p>
+      )}
+    </>
   );
 }
 
@@ -202,6 +297,21 @@ export function AnswerRecord({ entry, self, several = false }: { entry: Question
         Limit reached — {words.toLowerCase()}
         {by ? `, answered by ${by}` : ""}.
       </p>
+    );
+  }
+  if (entry.questions && entry.answers) {
+    const answers = entry.answers;
+    return (
+      <div className="note">
+        Asked {entry.questions.length} questions — {by ? `answered by ${by}` : "answered"}:
+        <ul>
+          {entry.questions.map((q) => (
+            <li key={q.id}>
+              {q.question} — {answers[q.id] ?? "left blank"}
+            </li>
+          ))}
+        </ul>
+      </div>
     );
   }
   return (

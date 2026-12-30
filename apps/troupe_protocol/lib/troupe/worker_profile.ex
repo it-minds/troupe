@@ -13,6 +13,7 @@ defmodule Troupe.WorkerProfile do
   """
 
   alias Troupe.Protocol.Digest
+  alias Troupe.Protocol.Effort
 
   defmodule Team do
     @moduledoc "One team's volume, as a profile sees it."
@@ -286,6 +287,7 @@ defmodule Troupe.WorkerProfile do
     :llm_small_model,
     # The most output one model call asks for, a pod's `max_tokens`; `nil` is the default.
     :llm_max_tokens,
+    :llm_max_effort,
     :llm_secret_name,
     :llm_secret_key,
     # Each pod's own disk. `nil` for either means the operator's default: 20Gi, on the
@@ -333,6 +335,7 @@ defmodule Troupe.WorkerProfile do
       llm_model: get_in(spec, ["llm", "model"]),
       llm_small_model: get_in(spec, ["llm", "smallModel"]),
       llm_max_tokens: get_in(spec, ["llm", "maxTokens"]),
+      llm_max_effort: max_effort(get_in(spec, ["llm", "maxEffort"])),
       llm_prices: get_in(spec, ["llm", "prices"]) || %{},
       llm_secret_name: get_in(spec, ["llm", "secretRef", "name"]),
       llm_secret_key: get_in(spec, ["llm", "secretRef", "key"]) || "api-key",
@@ -357,6 +360,9 @@ defmodule Troupe.WorkerProfile do
   end
 
   defp image(_spec), do: ""
+
+  # A word outside the list is no ceiling the pods could hold to, so none is given.
+  defp max_effort(word), do: if(word in Effort.words(), do: word)
 
   defp team(entry) do
     %Team{

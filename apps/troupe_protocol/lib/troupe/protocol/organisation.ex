@@ -25,7 +25,7 @@ defmodule Troupe.Protocol.Organisation do
   reads it.
   """
 
-  alias Troupe.Protocol.{PermissionRule, Words}
+  alias Troupe.Protocol.{Effort, PermissionRule, Words}
 
   @type kind :: :ceiling | :fixed | :rules | {:order, [term()]}
 
@@ -40,6 +40,7 @@ defmodule Troupe.Protocol.Organisation do
     {"managed_permission_rules_only", {:order, [false, true]}, :boolean},
     {"permissions", :rules, :rules},
     {"max_tokens", :ceiling, {:integer, 1}},
+    {"max_effort", {:order, Effort.loosest_first()}, {:enum, Effort.words()}},
     {"max_turns", :ceiling, {:integer, 1}},
     {"wall_clock_ms", :ceiling, {:integer, 1}},
     {"max_depth", :ceiling, {:integer, 0}}

@@ -397,6 +397,48 @@ defmodule Troupe.Protocol.BundleTest do
               ["skill review: from is read from a ConfigBundle resource only; give its files"]}
   end
 
+  describe "instructions, the base every agent carries" do
+    test "a base, empty or not, and nothing else" do
+      assert {:ok, %{instructions: %{base: "Cite the ticket.", override: false}}} =
+               Bundle.validate(document(%{"instructions" => %{"base" => "Cite the ticket."}}))
+
+      assert {:ok, %{instructions: %{base: "", override: true}}} =
+               Bundle.validate(document(%{"instructions" => %{"base" => "", "override" => true}}))
+
+      assert {:ok, %{instructions: nil}} = Bundle.validate(document())
+
+      for {section, message} <- [
+            {%{}, "instructions: base is required; an empty one sends none"},
+            {%{"base" => "a", "title" => "x"}, "instructions: unknown keys: title"},
+            {%{"base" => String.duplicate("a", 8_193)}, "instructions: base is at most 8192 bytes"},
+            {%{"base" => "Read {env:X}."},
+             "instructions: base cannot hold {env:, which a config file reads as a variable"},
+            {%{"base" => "a", "override" => "yes"}, "instructions: override is true or false, not \"yes\""},
+            {%{"base" => 3}, "instructions: base is text, not 3"},
+            {"Cite.", "instructions is an object with a base, not \"Cite.\""}
+          ] do
+        assert Bundle.validate(document(%{"instructions" => section})) == {:error, [message]}
+      end
+    end
+
+    @tag :tmp_dir
+    test "a materialised bundle gives its base back", %{tmp_dir: dir} do
+      for {section, expected} <- [
+            {%{"base" => "Cite the ticket."}, "Cite the ticket."},
+            {%{"base" => ""}, ""},
+            {nil, nil}
+          ] do
+        content = if section, do: document(%{"instructions" => section}), else: document()
+        {:ok, bundle} = Bundle.validate(content)
+        to = Path.join(dir, "v#{System.unique_integer([:positive])}")
+        assert :ok = Bundle.materialize(bundle, content, to)
+        assert Bundle.base_instructions(to) == expected
+      end
+
+      assert Bundle.base_instructions(nil) == nil
+    end
+  end
+
   describe "schema 0" do
     test "a legacy document is its mcp_servers and nothing else" do
       legacy = %{

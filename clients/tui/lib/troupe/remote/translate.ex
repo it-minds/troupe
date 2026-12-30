@@ -618,30 +618,31 @@ defmodule Troupe.Remote.Translate do
         {[emit.(:remote_note, %{text: truncated(data)})], memory}
 
       # `preview` is what the question is about, drawn as it is under it: the prompt a
-      # workspace's command would send (troupe Decision 814).
+      # workspace's command would send. `questions` is several asked at once, which
+      # `question` only holds as one prompt.
       "question_asked" ->
-        {[
-           emit.(:question_asked, %{
-             call_id: call_id(data),
-             question: to_string(data["question"] || ""),
-             options: options(data),
-             multiple: data["multiple"] == true,
-             preview: if(is_binary(data["preview"]), do: data["preview"])
-           })
-         ], memory}
+        asked = %{
+          call_id: call_id(data),
+          question: to_string(data["question"] || ""),
+          options: options(data),
+          multiple: data["multiple"] == true,
+          preview: if(is_binary(data["preview"]), do: data["preview"])
+        }
+
+        {[emit.(:question_asked, with_questions(asked, data))], memory}
 
       # Who answered is the event's actor: `by` their name, or their
       # subject, and `mine?` the person here, for a window several people steer.
       "question_answered" ->
-        {[
-           emit.(
-             :question_answered,
-             Map.merge(
-               %{call_id: call_id(data), text: to_string(data["text"] || "")},
-               answered_by(event, memory)
-             )
-           )
-         ], memory}
+        answered = %{call_id: call_id(data), text: to_string(data["text"] || "")}
+
+        answered =
+          case data["answers"] do
+            %{} = answers -> Map.put(answered, :answers, answers)
+            _ -> answered
+          end
+
+        {[emit.(:question_answered, Map.merge(answered, answered_by(event, memory)))], memory}
 
       # A workspace's command that asked first and was not sent: the harness's sentence
       # says how to run it later (troupe Decision 814).
@@ -836,6 +837,11 @@ defmodule Troupe.Remote.Translate do
 
       "goal_cleared" ->
         {[emit.(:goal_cleared, %{})], memory}
+
+      # The session's effort and temperature, the whole choice: the window says what moved.
+      "session_effort_changed" ->
+        {[emit.(:effort_changed, %{effort: data["effort"], temperature: data["temperature"]})],
+         memory}
 
       # A loop towards the goal (issue #59): its own events, because the window keeps where
       # it is and the status line shows it while it runs.
@@ -1445,6 +1451,24 @@ defmodule Troupe.Remote.Translate do
   end
 
   defp options(_data), do: []
+
+  defp with_questions(asked, %{"questions" => [_ | _] = parts}) do
+    Map.put(
+      asked,
+      :questions,
+      for %{"id" => id, "question" => question} = part <- parts, is_binary(id) do
+        %{
+          id: id,
+          question: to_string(question),
+          options: options(part),
+          multiple: part["multiple"] == true,
+          required: part["required"] != false
+        }
+      end
+    )
+  end
+
+  defp with_questions(asked, _data), do: asked
 
   defp decision(data) do
     case data["decision"] do

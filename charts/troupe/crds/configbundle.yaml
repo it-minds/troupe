@@ -58,6 +58,17 @@ spec:
                   type: object
                   x-kubernetes-preserve-unknown-fields: true
                   description: "The profile's sentence for a reader: {summary}."
+                instructions:
+                  type: object
+                  x-kubernetes-preserve-unknown-fields: true
+                  description: "The base instruction every agent carries: {base, override}."
+                  properties:
+                    base:
+                      type: string
+                      description: Replaces Troupe's own base instruction; empty is none.
+                    override:
+                      type: boolean
+                      description: Replaces the organisation's base on a profile's channel.
                 agents:
                   type: array
                   description: "Agent definitions: {name, definition}."

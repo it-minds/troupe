@@ -51,6 +51,8 @@ defmodule Troupe.Protocol.Relay do
     "session.events" => :observe,
     "session.list" => :observe,
     "session.goal.get" => :observe,
+    "session.effort.get" => :observe,
+    "session.effort.set" => :control,
     "session.loop.get" => :observe,
     "blob.get" => :observe,
     "agents.list" => :observe,

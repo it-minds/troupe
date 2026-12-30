@@ -157,6 +157,30 @@ export const COMMANDS: CommandEntry[] = [
     example: "/goal make the suite green",
   },
   {
+    name: "effort",
+    aliases: [],
+    section: "session",
+    summary: "How hard the model reasons, for this session",
+    usage: "/effort [none|minimal|low|medium|high|xhigh|max|default]",
+    args: [arg("effort", false, "text")],
+    availability: "always",
+    source: "builtin",
+    detail: "Sets the reasoning effort from the next turn; default drops it. /effort alone says it.",
+    example: "/effort high",
+  },
+  {
+    name: "temperature",
+    aliases: [],
+    section: "session",
+    summary: "The model's temperature, for this session",
+    usage: "/temperature [0..1|off]",
+    args: [arg("temperature", false, "text")],
+    availability: "always",
+    source: "builtin",
+    detail: "Sets the temperature from the next turn, on a model that takes one; off drops it.",
+    example: "/temperature 0.2",
+  },
+  {
     name: "loop",
     aliases: [],
     section: "session",
@@ -208,7 +232,7 @@ export const COMMANDS: CommandEntry[] = [
     availability: "always",
     source: "builtin",
     detail:
-      "Quiet shows a turn's answer with its working one strip above it; tools opens the tool calls; everything collapses nothing. " +
+      "Quiet shows a turn's answer with its working one strip above it; tools lists the steps, each shut to one line; everything collapses nothing. " +
       "For this session's screen; the transcript.detail setting is the default.",
     example: "/detail everything",
   },

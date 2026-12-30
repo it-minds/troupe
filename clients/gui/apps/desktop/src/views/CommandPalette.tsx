@@ -87,6 +87,8 @@ export interface PaletteActions {
   sessionAgents?: (() => Promise<AgentRow[]>) | undefined;
   /** Switch the session to an agent, as the head does: absent where the person may only read it. */
   switchAgent?: ((name: string) => Promise<void>) | undefined;
+  /** Opens the effort's dialog, as its chip does: absent where the person may only read it or the server has no effort. */
+  effort?: (() => void) | undefined;
   /** The agent the session runs now. */
   currentAgent?: string | null | undefined;
   /**
@@ -122,6 +124,11 @@ interface RunContext extends PaletteActions {
  * open; `undefined` closes it. A name with no entry cannot be run from this app and is
  * shown greyed, with the reason from `NOT_HERE`.
  */
+/** A refusal's own sentence, from the server. */
+function refusal(e: unknown): string {
+  return e instanceof TroupeRpcError && typeof e.data?.["reason"] === "string" ? e.data["reason"] : errorText(e);
+}
+
 const RUNNERS: Record<string, (ctx: RunContext, args: string) => Promise<string | undefined> | string | undefined> = {
   cancel: async ({ view }) => {
     await view.cancel();
@@ -155,6 +162,33 @@ const RUNNERS: Record<string, (ctx: RunContext, args: string) => Promise<string 
     }
     await v.setGoal(args);
     return `goal set: ${args}`;
+  },
+  // The session's reasoning effort, as the terminal client's /effort: alone it opens the
+  // chip's dialog, `default` drops the choice.
+  effort: async ({ view, effort }, args) => {
+    if (args === "") return effort ? void effort() : "this session's reasoning effort cannot be changed from here";
+    try {
+      await view.setEffort({ effort: args === "default" ? null : args });
+      return undefined;
+    } catch (e) {
+      return refusal(e);
+    }
+  },
+  temperature: async ({ view }, args) => {
+    if (args === "") {
+      const t = view.effort?.temperature;
+      if (!t) return "this server does not say the temperature";
+      if (t.takes === false) return t.why ?? "this model takes no temperature";
+      return t.value === null ? "Temperature is the model's default." : `Temperature is ${t.value}, set in this session.`;
+    }
+    const value = args === "off" ? null : Number(args);
+    if (value !== null && !Number.isFinite(value)) return "usage: /temperature [0..1|off]";
+    try {
+      await view.setEffort({ temperature: value });
+      return undefined;
+    } catch (e) {
+      return refusal(e);
+    }
   },
   loop: async ({ view }, args) => {
     const v = view.view;

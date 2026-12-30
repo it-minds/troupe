@@ -76,6 +76,7 @@ defmodule Troupe.Agent.Server do
   }
 
   alias Troupe.Protocol.Digest
+  alias Troupe.Protocol.Effort
   alias Troupe.Protocol.Event
   alias Troupe.Protocol.Principal
   alias Troupe.Protocol.Words
@@ -188,6 +189,26 @@ defmodule Troupe.Agent.Server do
     send(pid, {:goal, text, actor, Keyword.get(opts, :command_id)})
     :ok
   end
+
+  @doc """
+  Set the session's reasoning effort or temperature: `change` holds `:effort`,
+  `:temperature` or both, `nil` to drop one. Applied at the next turn boundary, since a
+  provider refuses thinking switched on inside a tool loop; `check_effort/2` says whether
+  it may be. `:command_id` in `opts` is echoed in `session_effort_changed`.
+  """
+  @spec set_effort(pid(), map(), Event.Actor.t() | nil, keyword()) :: :ok
+  def set_effort(pid, change, actor \\ nil, opts \\ []) do
+    send(pid, {:effort, change, %{actor: actor, command_id: Keyword.get(opts, :command_id)}})
+    :ok
+  end
+
+  @doc "Whether the session may take `change`, or the sentence it is refused with."
+  @spec check_effort(pid(), map()) :: :ok | {:error, {:refused, String.t()}}
+  def check_effort(pid, change), do: :gen_statem.call(pid, {:check_effort, change}, 5_000)
+
+  @doc "What the next call sends for effort and temperature, as `session.effort.get` answers it."
+  @spec effort(pid()) :: map()
+  def effort(pid), do: :gen_statem.call(pid, :effort, 5_000)
 
   @doc """
   Say that the GitHub repositories the session holds moved, as its pod cloned or took one
@@ -373,7 +394,10 @@ defmodule Troupe.Agent.Server do
       turn: %Spend{},
       fake: Keyword.get(opts, :fake),
       restart_limit: limit,
-      turn_actor: Keyword.get(opts, :turn_actor)
+      turn_actor: Keyword.get(opts, :turn_actor),
+      # A subagent on its parent's model is given the session's choice; a root's is in its log.
+      effort: Keyword.get(opts, :effort),
+      temperature: Keyword.get(opts, :temperature)
     }
 
     state = apply_definition_budget(state)
@@ -403,13 +427,16 @@ defmodule Troupe.Agent.Server do
   # before under this tree", and an agent whose log is empty on its first start has still
   # started.
   defp replay(state, task, cold_start?, repair) do
-    events = state.session_id |> Log.replay(state.agent_path) |> readable(state, repair)
+    logged = Log.replay(state.session_id, state.agent_path)
+    events = readable(logged, state, repair)
 
-    case events do
+    case started?(logged) do
       # Never started under this path before. This is the only branch that seeds a
-      # task: a session activated again with the same prompt finds its events here and
-      # replays the input it already took rather than taking it twice.
-      [] ->
+      # task: a session activated again with the same prompt finds its start here and
+      # replays the input it already took rather than taking it twice. An empty log
+      # is not the test: others write under an agent's path before the agent starts, as
+      # the mark of a session that is sensitive from its first activation is.
+      false ->
         log(state, :agent_started, started_data(state))
 
         case task do
@@ -417,7 +444,7 @@ defmodule Troupe.Agent.Server do
           text -> {state, {:seed, text}}
         end
 
-      _ ->
+      true ->
         state =
           events
           |> Enum.reduce(state, &fold_event(&1, folded_actor(&1, &2)))
@@ -437,6 +464,10 @@ defmodule Troupe.Agent.Server do
         {if(takes_up_turn?(action), do: open_batch(state, events), else: state), action}
     end
   end
+
+  # Whether this agent has been up under its path, by what only the agent itself writes.
+  defp started?(events),
+    do: Enum.any?(events, &(&1.type in ["agent_started", "agent_restarted"]))
 
   # What the agent folds: its events but those a `log_repaired` skipped. On a wake past what
   # it cannot read (`Troupe.repair/2`), each event up to `through` that its fold raises on
@@ -492,14 +523,17 @@ defmodule Troupe.Agent.Server do
       else: state
   end
 
-  # The session was told its thinking is held to the organisation's output ceiling, under
-  # the root: a restart claims that for the session again, so it is not told twice. The
-  # session's, not a part of the agent's state.
-  @told %{"key" => "max_tokens"}
-
+  # The session was told a call is held to a ceiling, on its thinking or on its effort,
+  # under the root: a restart claims that for the session again, so it is not told twice.
+  # The session's, not a part of the agent's state.
   defp told(state, events) do
-    if Enum.any?(events, &match?(%Event{type: "config_note", data: @told}, &1)),
-      do: Log.first?(state.session_id, held_key(state))
+    for %Event{type: "config_note", data: %{"key" => key}} <- events do
+      case key do
+        "max_tokens" -> Log.first?(state.session_id, held_key(state))
+        "max_effort" -> Log.first?(state.session_id, effort_held_key(state))
+        _other -> nil
+      end
+    end
 
     state
   end
@@ -526,6 +560,11 @@ defmodule Troupe.Agent.Server do
   # `FoldTest` reads both forms.
   defp fold_event(%Event{type: "goal_set", data: data}, state), do: %{state | goal: data["text"]}
   defp fold_event(%Event{type: "goal_cleared"}, state), do: %{state | goal: nil}
+
+  # The session's own effort and temperature, the whole choice each time: a key left out is
+  # no choice.
+  defp fold_event(%Event{type: "session_effort_changed", data: data}, state),
+    do: %{state | effort: data["effort"], temperature: data["temperature"]}
 
   # The session's configuration moved to another bundle version: kept, so the turn context
   # that says so is the same after a restart and is not sent twice.
@@ -1061,6 +1100,8 @@ defmodule Troupe.Agent.Server do
     {:keep_state, do_switch_profile(state, name, definitions, meta)}
   end
 
+  def idle(:info, {:effort, change, meta}, state), do: {:keep_state, put_effort(state, change, meta)}
+
   # Resting, nothing is in flight but what it left running in the background (Decision 853),
   # which a cancel stops.
   def idle(:info, :cancel, %State{background: background} = state) when map_size(background) > 0,
@@ -1132,6 +1173,8 @@ defmodule Troupe.Agent.Server do
   def thinking(:info, {:switch_profile, _name, _definitions, _meta}, _state),
     do: {:keep_state_and_data, :postpone}
 
+  def thinking(:info, {:effort, _change, _meta}, _state), do: {:keep_state_and_data, :postpone}
+
   def thinking(event_type, event, state), do: common(event_type, event, :thinking, state)
 
   # -- :acting ----------------------------------------------------------------
@@ -1196,6 +1239,8 @@ defmodule Troupe.Agent.Server do
   def acting(:info, {:switch_profile, _name, _definitions, _meta}, _state),
     do: {:keep_state_and_data, :postpone}
 
+  def acting(:info, {:effort, _change, _meta}, _state), do: {:keep_state_and_data, :postpone}
+
   def acting(event_type, event, state), do: common(event_type, event, :acting, state)
 
   # -- :waiting ---------------------------------------------------------------
@@ -1222,6 +1267,8 @@ defmodule Troupe.Agent.Server do
 
   def waiting(:info, {:switch_profile, _name, _definitions, _meta}, _state),
     do: {:keep_state_and_data, :postpone}
+
+  def waiting(:info, {:effort, _change, _meta}, _state), do: {:keep_state_and_data, :postpone}
 
   def waiting(event_type, event, state), do: common(event_type, event, :waiting, state)
 
@@ -1293,6 +1340,8 @@ defmodule Troupe.Agent.Server do
   def compacting(:info, {:switch_profile, _name, _definitions, _meta}, _state),
     do: {:keep_state_and_data, :postpone}
 
+  def compacting(:info, {:effort, _change, _meta}, _state), do: {:keep_state_and_data, :postpone}
+
   def compacting(event_type, event, state), do: common(event_type, event, :compacting, state)
 
   # -- :done ------------------------------------------------------------------
@@ -1331,6 +1380,8 @@ defmodule Troupe.Agent.Server do
   # was switched to. It wakes nothing; one whose budget ran out stays done.
   def done(:info, {:switch_profile, name, definitions, meta}, state),
     do: {:keep_state, do_switch_profile(state, name, definitions, meta)}
+
+  def done(:info, {:effort, change, meta}, state), do: {:keep_state, put_effort(state, change, meta)}
 
   def done(event_type, event, state), do: common(event_type, event, :done, state)
 
@@ -1411,6 +1462,16 @@ defmodule Troupe.Agent.Server do
 
   defp common({:call, from}, :goal, _state_name, state) do
     {:keep_state_and_data, [{:reply, from, state.goal}]}
+  end
+
+  defp common({:call, from}, :effort, _state_name, state) do
+    view = Troupe.Agent.Effort.view(state.config, state.definition.model, chosen_effort(state))
+    {:keep_state_and_data, [{:reply, from, view}]}
+  end
+
+  defp common({:call, from}, {:check_effort, change}, _state_name, state) do
+    said = Troupe.Agent.Effort.check(state.config, state.definition.model, chosen_effort(state), change)
+    {:keep_state_and_data, [{:reply, from, said}]}
   end
 
   defp common({:call, from}, :repositories, _state_name, state) do
@@ -1754,6 +1815,7 @@ defmodule Troupe.Agent.Server do
         request = state |> build_request(definition) |> Request.identified()
         {prefix, changed} = prefix_changes(state.prefix, request)
         :ok = note_held(state, request)
+        :ok = note_effort_held(state, request)
         state = announce_context(state)
 
         log(
@@ -1934,7 +1996,27 @@ defmodule Troupe.Agent.Server do
       extra: request_extra(state)
     }
     |> aim(state, definition.model)
+    |> chosen(state, definition.model)
   end
+
+  # The session's own effort and temperature, over what `aim/3` took from the model's entry,
+  # held to the same ceiling. The summariser does not come through here.
+  defp chosen(request, %State{effort: nil, temperature: nil}, _model), do: request
+
+  defp chosen(%Request{} = request, %State{config: config} = state, model) do
+    in_force = Config.effort_in_force(config, model, state.effort)
+    warm = Config.takes_temperature?(config, model, in_force.value)
+
+    %{
+      request
+      | reasoning_effort: in_force.value,
+        effort_from: in_force.source,
+        effort_asked: in_force.asked,
+        temperature: if(warm != false, do: state.temperature)
+    }
+  end
+
+  defp chosen_effort(state), do: %{effort: state.effort, temperature: state.temperature}
 
   # An agent's own `max_tokens` lowers the session's (a profile's on a pod, the setting on a
   # machine) and never raises it: what an administrator or a person allowed holds.
@@ -1962,6 +2044,7 @@ defmodule Troupe.Agent.Server do
   defp aim(%Request{} = request, %State{config: config} = state, model) do
     target = Config.target(config, model)
     ceiling = output_ceiling(config)
+    in_force = Config.effort_in_force(config, model, nil)
 
     %{
       request
@@ -1972,7 +2055,9 @@ defmodule Troupe.Agent.Server do
         max_tokens:
           Enum.min(Enum.reject([request.max_tokens, target.max_output, ceiling], &is_nil/1)),
         ceiling: ceiling,
-        reasoning_effort: target.reasoning_effort,
+        reasoning_effort: in_force.value,
+        effort_from: in_force.source,
+        effort_asked: in_force.asked,
         thinking: Config.thinking(config, model),
         thinking_binding:
           if(config.thinking_binding in ["drop_block", "error"], do: config.thinking_binding),
@@ -2016,6 +2101,23 @@ defmodule Troupe.Agent.Server do
   end
 
   defp held_key(%State{session_id: session_id}), do: {:thinking_held, session_id}
+  defp effort_held_key(%State{session_id: session_id}), do: {:effort_held, session_id}
+
+  # Where the ceiling lowers the effort a call asks for, the person is told, once a session,
+  # as for the output ceiling.
+  defp note_effort_held(%State{} = state, %Request{effort_asked: asked, reasoning_effort: sent} = request) do
+    if Effort.higher?(asked, sent) and Log.first?(state.session_id, effort_held_key(state)) do
+      {:ok, _seq} =
+        Log.append(
+          state.session_id,
+          Troupe.Session.root_path(),
+          :config_note,
+          Troupe.Agent.Effort.held_note(state.config, request.model, asked, sent)
+        )
+    end
+
+    :ok
+  end
 
   defp held_note(%State{config: config}, %Request{} = request, %{asked: asked, given: given}) do
     %{limit: limit, source: source} = config.ceilings.max_tokens
@@ -2389,12 +2491,13 @@ defmodule Troupe.Agent.Server do
 
   defp load_instructions(%State{} = state) do
     focus = Instructions.focus(state.conversation)
-    loaded = Instructions.load(state.workspace.root_real, state.config, focus, harness: harness(state))
+    {base, base_text} = Instructions.Harness.base(state.config, state.bundle)
+    loaded = Instructions.load(state.workspace.root_real, state.config, focus, harness: harness(state, base_text))
     local_only? = state.agent_path == ["root"] and Troupe.LocalOnly.session?(state.session_id)
     say_local_only? = local_only? and not state.local_only_said
 
     if state.instructions == nil or loaded.digest != state.instructions.digest or say_local_only? do
-      provenance = Instructions.provenance(loaded)
+      provenance = loaded |> Instructions.provenance() |> Map.put("base", Atom.to_string(base))
       provenance = if say_local_only?, do: Map.put(provenance, "local_only", Troupe.LocalOnly.line()), else: provenance
       log(state, :instructions_loaded, provenance)
     end
@@ -2404,11 +2507,11 @@ defmodule Troupe.Agent.Server do
 
   defp instructions_due(%State{} = state), do: %{state | instructions_due: true}
 
-  # The root's word on where a file goes (`Instructions.Harness`), with what is open for one
-  # in this session: the tools this turn offers it that store files, whether an artifact can
-  # be published from here, and where the workspace is. A subagent has none: the agent that
-  # delegated says what its task delivers, and where.
-  defp harness(%State{agent_path: ["root"]} = state) do
+  # Troupe's word to every agent (`Instructions.Harness`): the base, and for the main agent
+  # also what is open for a file in this session, the tools this turn offers it that store
+  # files, whether an artifact can be published from here, and where the workspace is. A
+  # subagent's brief says where its work goes, so it has the base without them.
+  defp harness(%State{agent_path: ["root"]} = state, base) do
     tools = Tools.available(effective_definition(state), base_ctx(state, ""))
 
     artifact =
@@ -2432,10 +2535,10 @@ defmodule Troupe.Agent.Server do
       reruns: state.reruns
     }
 
-    %{text: Instructions.Harness.text(open), open: Instructions.Harness.json(open)}
+    %{text: Instructions.Harness.text(base, open), open: Instructions.Harness.json(open)}
   end
 
-  defp harness(_child), do: nil
+  defp harness(_child, base), do: %{text: Instructions.Harness.text(base, nil), open: nil}
 
   # The organisation's memory a save on the plane gave the session since this agent's
   # configuration was resolved (`Troupe.Session.PlaneMemory`), taken as a turn begins and
@@ -3252,7 +3355,6 @@ defmodule Troupe.Agent.Server do
       bundle: state.bundle,
       todos: state.todos,
       children: State.background_paths(state),
-      turn_calls: state.turn.calls,
       depth: State.depth(state),
       max_depth: state.config.max_depth,
       budget: state.budget,
@@ -4069,7 +4171,7 @@ defmodule Troupe.Agent.Server do
       fake: state.fake,
       # Its calls are for whoever the turn that delegated to it is for.
       turn_actor: state.turn_actor
-    ]
+    ] ++ delegated_choice(state, definition)
 
     # The one place the two kinds of delegate differ. Everything around it — the child path,
     # the sequence, the monitor, `delegation_started`, the budget slice — is the same,
@@ -4363,6 +4465,15 @@ defmodule Troupe.Agent.Server do
   # Anthropic's own `input_tokens` excludes what its cache served, so a warm 200k
   # conversation reads in the hundreds by that figure and compaction would never fire.
   #
+  # The session's effort was chosen for the model the delegating agent runs on: a child on
+  # another keeps its model's own, which may be all it takes.
+  defp delegated_choice(state, child) do
+    if Config.resolve_model(state.config, child.model || state.config.model) ==
+         Config.resolve_model(state.config, state.definition.model || state.config.model),
+       do: [effort: state.effort, temperature: state.temperature],
+       else: []
+  end
+
   # Not while compacting is held: with a context window close to what the prompt is before
   # any conversation, what a compaction leaves is still over the threshold, and the next call
   # would compact again, and every call after it.
@@ -4460,6 +4571,7 @@ defmodule Troupe.Agent.Server do
       |> aim(state, state.config.small_model)
 
     :ok = note_held(state, request)
+    :ok = note_effort_held(state, request)
 
     state =
       state
@@ -5154,6 +5266,24 @@ defmodule Troupe.Agent.Server do
 
   defp command_data(nil), do: %{}
   defp command_data(command_id), do: %{"command_id" => command_id}
+
+  # -- effort -----------------------------------------------------------------
+
+  # The same choice again writes nothing, as a goal set twice does.
+  defp put_effort(state, change, meta) do
+    before = chosen_effort(state)
+    now = Map.merge(before, change)
+
+    if now == before do
+      state
+    else
+      data =
+        for {key, value} <- now, value != nil, into: command_data(meta.command_id), do: {Atom.to_string(key), value}
+
+      log(state, :session_effort_changed, data, meta.actor)
+      %{state | effort: now.effort, temperature: now.temperature}
+    end
+  end
 
   # -- reruns -----------------------------------------------------------------
 

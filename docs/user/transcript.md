@@ -8,15 +8,16 @@ began, above the answer: `▸ 7 steps · 1 failed · grep, read_file, edit_file 
 design both clients follow is [docs/design/frames.md](../design/frames.md), and the TUI's
 own way of drawing it is [below](#in-the-terminal).
 
-- **In the desktop app** a click on that line opens the whole turn, every frame in it, and
-  another click shuts it. The switch *Every turn's working open*, `≡` beside the session
-  head's ⋯ (not on a phone's narrow head), opens every turn's working at once and shuts it
-  again. `/detail quiet`, `/detail tools` or `/detail everything` in the command palette changes how much of every
-  turn is open in this session's window, and draws the history again: `tools` opens each call's frame, its result cut past 24 lines
-  to its first 20 (a press on `… 42 more lines` shows the rest in place) and its reasoning
-  to `▸ thinking · 12s`; `everything` collapses nothing, arguments included, which is what
-  a bug report wants. Whatever the level, a call that failed is open with its error, an
-  approval or a question waits in its panel, and everything after a budget ran out is open.
+- **In the desktop app** there are three levels, and the button beside the session head's ⋯
+  (not on a phone's narrow head) goes round them: `▸` quiet, `≡` tools, `▾` everything.
+  A click on a turn's line takes that turn alone to the next level. `/detail quiet`,
+  `/detail tools` or `/detail everything` in the command palette does the same as the button,
+  and draws the history again: `tools` lists each turn's steps, each shut to one line, and a
+  click opens one, its result cut past 24 lines to its first 20 (a press on `… 42 more
+  lines` shows the rest in place), with reasoning kept to `▸ thinking · 12s`; `everything`
+  collapses nothing, arguments included, which is what a bug report wants. Whatever the
+  level, a call that failed or was refused is open with its reason, an approval or a question
+  waits in its panel, and everything after a budget ran out is open.
 - **The answer** is rendered from its Markdown: headings, lists nested to any depth,
   tables, quotes, and each fenced block a frame of its own, code with its language and
   path, a `diff` with `+n −m`, and `csv`, `tsv` or `json` as a table with its row count.
@@ -31,7 +32,7 @@ own way of drawing it is [below](#in-the-terminal).
   in the colour that means you.
 - **The default** for every session is the `transcript.detail` setting (`quiet`, `tools`
   or `everything`), from your `config.yaml`, a repository's `.troupe/config.yaml` or your
-  organisation's, as any setting. `/detail`, and the head's switch, change it for one
+  organisation's, as any setting. `/detail`, and the head's button, change it for one
   session: the desktop app keeps that choice for the session on this computer, across
   restarts, until the session is erased, and writes nothing to a setting or to the
   session's log, which is the same at every level.
@@ -53,9 +54,11 @@ default (`quiet`) a turn reads:
 `e` opens the turn you are reading (the last one while the pane follows the tail, the one
 at the top of the view when you have scrolled) as `everything` draws it, and `e` again
 closes it. `/detail quiet`, `/detail tools` or `/detail everything` sets how much of every
-turn is open on this session's screen and draws the history again: `tools` opens each
-call's frame and keeps reasoning to its header (`▸ thinking · 12s`), `everything`
-collapses nothing. A frame longer than 24 lines shows its first 20 and `… 42 more lines`,
+turn is open on this session's screen and draws the history again, and Ctrl-T in a
+session's window goes to the next of the three, whether you have typed or not, keeping your
+place: `tools` lists each step on one line (a failed or refused call keeps its result) and
+keeps reasoning to its header (`▸ thinking · 12s`), `everything` collapses nothing. A
+frame longer than 24 lines shows its first 20 and `… 42 more lines`,
 and opening its turn shows the rest in place; a scratchpad document stays a card that
 `/scratch` opens.
 

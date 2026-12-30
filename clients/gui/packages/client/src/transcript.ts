@@ -7,6 +7,7 @@
 // under load without changing what the transcript says.
 
 import { upgradedText } from "./bundle.js";
+import type { AskedQuestion } from "./questions.js";
 import { repositoryChangedText } from "./repositories.js";
 import { named } from "./people.js";
 import { type ProposalDecision, type ProposalResult, type ProposalState, proposalOf } from "./proposals.js";
@@ -229,6 +230,13 @@ export type Entry =
       options: QuestionOption[];
       multiple: boolean;
       asked: "agent" | "budget";
+      /**
+       * Several questions asked at once, answered together by id; absent for one, and
+       * where a server sends none, when `question` says them all.
+       */
+      questions?: AskedQuestion[];
+      /** What each of them was answered with, by id; absent where one text answered all. */
+      answers?: Record<string, string>;
       /**
        * Text the question is about, shown as it is beneath it: the prompt a workspace's
        * command would send, when it asks before it is first sent (troupe Decision 814).
@@ -488,6 +496,12 @@ export interface TranscriptState {
   context: ContextFill | undefined;
   /** The session's goal from `goal_set`, until `goal_cleared`: what every turn works towards. */
   goal: string | undefined;
+  /** The session's own reasoning effort, from `session_effort_changed`; undefined for none. */
+  effort: string | undefined;
+  /** The session's own temperature, likewise. */
+  temperature: number | undefined;
+  /** Counts what may move the effort a call sends: a change, a switch, a note. A client asks again. */
+  effortRound: number;
   /** The latest loop towards the goal, running or how it ended; undefined before the first. */
   loop: LoopState | undefined;
   /**
@@ -710,6 +724,9 @@ export const emptyTranscript: TranscriptState = {
   usage: undefined,
   context: undefined,
   goal: undefined,
+  effort: undefined,
+  temperature: undefined,
+  effortRound: 0,
   loop: undefined,
   onboarding: undefined,
   scratch: [],
@@ -2015,6 +2032,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
           options: optionsOf(d.data["options"]),
           multiple: d.data["multiple"] === true,
           asked: "agent",
+          ...askedQuestions(d.data["questions"]),
           ...(typeof preview === "string" ? { preview } : {}),
           answer: undefined,
           closed: false,
@@ -2035,6 +2053,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
     case "tool_failures_ask_answered": {
       const callId = str(d.data["call_id"]);
       const answer = str(d.data["text"] ?? d.data["decision"]);
+      const answers = answersById(d.data["answers"]);
       // A person's answer names who gave it; the harness's own word names nobody.
       const person = d.type === "question_answered" && d.actor?.kind === "user" ? d.actor : undefined;
       const by = person?.subject;
@@ -2043,7 +2062,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
         ...next,
         entries: changed(state.entries, callKey(callId), (en) =>
           en.kind === "question" && en.callId === callId && en.answer === undefined
-            ? { ...en, answer, ...(typeof by === "string" && by !== "" ? { answeredBy: by } : {}), ...(byName ? { answeredByName: byName } : {}) }
+            ? { ...en, answer, ...answers, ...(typeof by === "string" && by !== "" ? { answeredBy: by } : {}), ...(byName ? { answeredByName: byName } : {}) }
             : en,
         ),
       };
@@ -2103,7 +2122,11 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
     // harness's own sentence (troupe #644, an organisation's output ceiling shortened the
     // thinking).
     case "config_note":
-      return { ...next, entries: added(state.entries, { kind: "system", ...base, type: d.type, text: str(d.data["message"], "a setting was held") }) };
+      return {
+        ...next,
+        effortRound: state.effortRound + 1,
+        entries: added(state.entries, { kind: "system", ...base, type: d.type, text: str(d.data["message"], "a setting was held") }),
+      };
 
     // The organisation's memory changed while the session ran (troupe #55): a save on the
     // plane reached it, and this turn read the new versions. The harness's own sentence.
@@ -2254,6 +2277,25 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
     case "goal_set":
       return { ...next, goal: str(d.data["text"]), entries: added(state.entries, { kind: "system", ...base, type: d.type, text: `goal: ${str(d.data["text"])}` }) };
 
+    // The session's own effort and temperature (the whole choice): one line for each that moved.
+    case "session_effort_changed": {
+      const effort = typeof d.data["effort"] === "string" ? d.data["effort"] : undefined;
+      const temperature = num(d.data["temperature"]) ?? undefined;
+      const said = [
+        ...(effort !== state.effort ? [effort ? `Reasoning effort is now ${effort}.` : "Reasoning effort is the model's default again."] : []),
+        ...(temperature !== state.temperature
+          ? [temperature === undefined ? "Temperature is the model's default again." : `Temperature is now ${temperature}.`]
+          : []),
+      ];
+      return {
+        ...next,
+        effort,
+        temperature,
+        effortRound: state.effortRound + 1,
+        entries: said.reduce((entries, text) => added(entries, { kind: "system", ...base, type: d.type, text }), state.entries),
+      };
+    }
+
     case "goal_cleared":
       return { ...next, goal: undefined, entries: added(state.entries, { kind: "system", ...base, type: d.type, text: "goal cleared" }) };
 
@@ -2323,6 +2365,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
       return {
         ...next,
         profile: str(d.data["to"]) || next.profile,
+        effortRound: state.effortRound + 1,
         entries: added(state.entries, { kind: "system", ...base, type: d.type, text: systemText(d) }),
       };
 
@@ -2539,6 +2582,24 @@ function budgetQuestion(base: { seq: number; agent: string[] }, callId: string, 
 /** The budget question's own words and options, once the question it rides on arrives. */
 function fillBudget(entries: Entry[], callId: string, question: string, options: QuestionOption[]): Entry[] {
   return changed(entries, callKey(callId), (en) => (en.kind === "question" && en.callId === callId && en.asked === "budget" ? { ...en, question, options } : en));
+}
+
+/** `questions` off a `question_asked`, or nothing where any of them is not one. */
+function askedQuestions(v: unknown): { questions?: AskedQuestion[] } {
+  if (!Array.isArray(v) || v.length === 0) return {};
+  const questions = v.flatMap((o): AskedQuestion[] => {
+    const q = typeof o === "object" && o !== null ? (o as Record<string, unknown>) : {};
+    const { id, question } = q;
+    if (typeof id !== "string" || typeof question !== "string") return [];
+    return [{ id, question, options: optionsOf(q["options"]), multiple: q["multiple"] === true, required: q["required"] !== false }];
+  });
+  return questions.length === v.length ? { questions } : {};
+}
+
+function answersById(v: unknown): { answers?: Record<string, string> } {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return {};
+  const answers = Object.entries(v).filter((e): e is [string, string] => typeof e[1] === "string");
+  return { answers: Object.fromEntries(answers) };
 }
 
 function optionsOf(v: unknown): QuestionOption[] {

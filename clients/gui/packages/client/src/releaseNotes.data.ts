@@ -8,6 +8,156 @@ import type { ReleaseNotes } from "./releaseNotes.js";
 
 export const RELEASES: readonly ReleaseNotes[] = [
   {
+    "version": "0.67.0-beta",
+    "date": "2026-12-30",
+    "title": "Effort per session, questions in one ask, and a base every agent carries",
+    "summary": "How hard a model thought was set once in a config file, an agent asked one question per round trip, the transcript's middle level drew every result, and only the shipped `build` agent was told how work is done here. Now a session's reasoning effort is set from the chat within a ceiling the organisation and the profile set, an agent asks several questions at once, the middle level lists a turn's steps each shut to one line, and every agent, custom ones included, carries a base instruction a deployment can replace. A session sensitive from its first activation runs its prompt again.",
+    "entries": [
+      {
+        "tag": "new",
+        "headline": "Set how hard the model reasons, for one session",
+        "detail": "`/effort` in either client, or the chip beside the agent in the desktop composer, sets it from the next turn, and a resumed session keeps it.",
+        "refs": [
+          1520
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "A session's temperature, on models that take one",
+        "detail": "`/temperature` sets it, and says why on a model that does not.",
+        "refs": [
+          1520
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "A ceiling on reasoning effort",
+        "detail": "An organisation enforces `max_effort`, and a worker profile sets `llm.maxEffort`; every model call is held to it, and the chat says once when it lowers one. The console's profile form has \"Most reasoning effort\", and a profile's page says the limit.",
+        "refs": [
+          1520
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "An agent can ask several questions at once",
+        "detail": "They are shown together in the desktop app, the console and the terminal, single choice, multiple choice and free text mixed, and you answer them in one go.",
+        "refs": [
+          1653
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "A question can be optional",
+        "detail": "The agent marks it, you may leave it blank, and the agent is told that you did.",
+        "refs": [
+          1653
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "Ctrl-T changes how much the terminal shows",
+        "detail": "It goes round the three detail levels and keeps your place in the transcript.",
+        "refs": [
+          1654
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "Every agent knows how to share out work",
+        "detail": "Troupe tells every agent, your own and subagents included, to hand large work to subagents, keep a task list for work in steps, and offer a workflow for a plan that will run again.",
+        "refs": [
+          1655
+        ]
+      },
+      {
+        "tag": "new",
+        "headline": "A deployment can say it in its own words",
+        "detail": "Set `instructions.base` in `config.yaml` or in a toolkit to replace Troupe's base instruction, or set it empty to send none; the organisation's toolkit gives it to every profile and to signed-in laptops.",
+        "refs": [
+          1655
+        ]
+      },
+      {
+        "tag": "improved",
+        "headline": "One button goes round the three levels",
+        "detail": "In the desktop app's session head: all shut, steps listed, all open. A click on one turn's strip does the same for that turn.",
+        "refs": [
+          1654
+        ]
+      },
+      {
+        "tag": "improved",
+        "headline": "The log says which base a turn ran under",
+        "detail": "`instructions_loaded` says `shipped`, `deployment` or `none`.",
+        "refs": [
+          1655
+        ]
+      },
+      {
+        "tag": "changed",
+        "headline": "The transcript's middle level lists the steps, each shut to one line",
+        "detail": "At `tools` you see what an agent did, step by step, and open the step you want; before, every result was drawn. Set `everything` to have them all open.",
+        "refs": [
+          1654
+        ]
+      },
+      {
+        "tag": "changed",
+        "headline": "`/effort` refuses a model whose provider says it does not reason",
+        "detail": "",
+        "refs": [
+          1520
+        ]
+      },
+      {
+        "tag": "changed",
+        "headline": "The task list is there from the start",
+        "detail": "An agent with every tool is offered `todo_write` from its first call, where it used to wait for ten.",
+        "refs": [
+          1655
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "A session that is sensitive from its first activation runs its prompt",
+        "detail": "Since 0.66.0 a rerun of a sensitive session started on its files and never ran; it runs now.",
+        "refs": [
+          1652
+        ]
+      },
+      {
+        "tag": "fixed",
+        "headline": "Claude Haiku 5.5's thinking between tool calls is kept in the conversation",
+        "detail": "As it is for the other Claude 5 models.",
+        "refs": [
+          1520
+        ]
+      },
+      {
+        "tag": "security",
+        "headline": "The VS Code client's build takes minimatch 11.0.31",
+        "detail": "Past the superlinear glob-matching advisory.",
+        "refs": []
+      },
+      {
+        "tag": "admin",
+        "headline": "The WorkerProfile resource has a new field, `llm.maxEffort`",
+        "detail": "Apply the chart's CRDs before the release. Nothing changes until a ceiling or an effort is set.",
+        "refs": [
+          1520
+        ]
+      },
+      {
+        "tag": "admin",
+        "headline": "Upgrade before you publish a base",
+        "detail": "A plane or worker from before this version refuses a toolkit with `instructions`, so publish one only when every pod runs 0.67.0-beta; apply the updated ConfigBundle CRD if the plane reads toolkits from a repository.",
+        "refs": [
+          1655
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.66.0-beta",
     "date": "2026-12-30",
     "title": "Bundles come from the repository with no script, and old reruns find files",

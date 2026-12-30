@@ -69,6 +69,15 @@ defmodule Troupe.CommandsTest do
     assert "settings" in names
   end
 
+  test "the effort and the temperature are session entries with their usage" do
+    by_name = Map.new(Commands.builtins(), &{&1["name"], &1})
+
+    assert %{"section" => "session", "usage" => "/effort [none|minimal|low|medium|high|xhigh|max|default]"} =
+             by_name["effort"]
+
+    assert %{"section" => "session", "usage" => "/temperature [0..1|off]"} = by_name["temperature"]
+  end
+
   # A row says what it does in words true in every client, and a client whose way of
   # running it differs has its own; what only the terminal client can do is `tui`.
   test "each client reads its own words where a row has them, and the neutral ones elsewhere" do

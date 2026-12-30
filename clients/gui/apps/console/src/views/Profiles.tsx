@@ -553,6 +553,7 @@ const READ_HERE = [
   "llm.model",
   "llm.smallModel",
   "llm.maxTokens",
+  "llm.maxEffort",
   "llm.secretRef",
   "llm.prices",
   "egress.fqdns",
@@ -1052,6 +1053,7 @@ function RuntimeTab({ f, view, retry }: { f: Facts; view: Load<ProfileView>; ret
           ["Model", tagged(show(at(spec, "llm.model")), f.sourceOf("llm.model"))],
           ["Small model", tagged(show(at(spec, "llm.smallModel")), f.sourceOf("llm.smallModel"))],
           ["Output per model call", tagged(typeof at(spec, "llm.maxTokens") === "number" ? `at most ${count(at(spec, "llm.maxTokens") as number, "token")}` : "Troupe's default, 8192 tokens", f.sourceOf("llm.maxTokens"))],
+          ["Most reasoning effort", tagged(typeof at(spec, "llm.maxEffort") === "string" ? `up to ${String(at(spec, "llm.maxEffort"))}` : "no limit", f.sourceOf("llm.maxEffort"))],
           ["Credential", tagged(at(spec, "llm.secretRef") ? <span className="mono">{`${show(at(spec, "llm.secretRef.name"))} · ${show(at(spec, "llm.secretRef.key") ?? "api-key")}`}</span> : "—", f.sourceOf("llm.secretRef"))],
           ["Prices, per million tokens", tagged(Object.keys(prices).length ? Object.entries(prices).map(([m, v]) => `${m}: ${show(v?.input)} in, ${show(v?.output)} out`).join("; ") : "none: the gateway's", f.sourceOf("llm.prices"))],
         ]}
@@ -1562,6 +1564,7 @@ const FORM_PATHS = [
   ["llm", "model"],
   ["llm", "smallModel"],
   ["llm", "maxTokens"],
+  ["llm", "maxEffort"],
   ["llm", "secretRef"],
   ["egress", "fqdns"],
   ["egress", "gitHosts"],
@@ -1638,7 +1641,9 @@ function dollars(micros: unknown): string {
 }
 
 /** The `llm` fields a profile may set only beside `llm.endpoint`, as the plane names them. */
-const LLM_FIELDS = ["provider", "model", "smallModel", "secretRef", "prices", "maxTokens"];
+/** The reasoning effort's words, least first: what `llm.maxEffort` may be. */
+const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+const LLM_FIELDS = ["provider", "model", "smallModel", "secretRef", "prices", "maxTokens", "maxEffort"];
 
 /**
  * The plane's rule, said at the field before anything is sent: every `llm` field but the
@@ -1668,6 +1673,8 @@ interface Form {
   smallModel: string;
   /** The most output tokens one model call asks for, as typed; empty is the default, or the parent's. */
   maxTokens: string;
+  /** The highest reasoning effort a session may ask for; empty is no limit, or the parent's. */
+  maxEffort: string;
   secretName: string;
   secretKey: string;
   fqdns: string;
@@ -1720,6 +1727,7 @@ function formOf(detail: ProfileDetail | null): Form {
     model: text(at(spec, "llm.model")),
     smallModel: text(at(spec, "llm.smallModel")),
     maxTokens: text(at(spec, "llm.maxTokens")),
+    maxEffort: text(at(spec, "llm.maxEffort")),
     secretName: text(at(spec, "llm.secretRef.name")),
     secretKey: text(at(spec, "llm.secretRef.key")),
     fqdns: lines(at(spec, "egress.fqdns")),
@@ -1759,6 +1767,7 @@ export function draftOf(
       model: form.model.trim(),
       smallModel: form.smallModel.trim(),
       maxTokens: whole(form.maxTokens),
+      maxEffort: form.maxEffort,
       secretRef: compact({ name: form.secretName.trim(), key: form.secretKey.trim() }),
     }),
     egress: compact({ fqdns: split(form.fqdns), gitHosts: split(form.gitHosts) }),
@@ -2039,6 +2048,21 @@ export function ProfileEditor({
         hint={`The most one model call of a session asks for, held to the model's own limit; an agent may ask for less. ${parent ? `Empty is ${parent}'s; a number above ${parent}'s has ${parent}'s in effect.` : "Empty is Troupe's default, 8192."}`}
       >
         {(p) => <input {...p} value={form.maxTokens} placeholder={theirs ?? undefined} onChange={(e) => set({ maxTokens: e.target.value })} inputMode="numeric" />}
+      </Field>
+      <Field
+        label="Most reasoning effort"
+        hint={`The highest reasoning effort a session may ask for. ${parent ? `Empty is ${parent}'s; a higher one has ${parent}'s in effect.` : "Empty is no limit."}`}
+      >
+        {(p) => (
+          <select {...p} value={form.maxEffort} onChange={(e) => set({ maxEffort: e.target.value })}>
+            <option value="">{theirs ?? "no limit"}</option>
+            {EFFORTS.map((w) => (
+              <option key={w} value={w}>
+                {w}
+              </option>
+            ))}
+          </select>
+        )}
       </Field>
       <Field
         label="Credential: secret name"

@@ -2,6 +2,7 @@
 // call leaves in a transcript. Words, not markup, so the desktop app and the console say
 // the same of the same call: each app draws them its own way.
 
+import { questionTitle } from "./questions.js";
 import { isBlobRef } from "./transcript.js";
 import type { Entry, SaveGate } from "./transcript.js";
 import { bytes } from "./words.js";
@@ -114,7 +115,7 @@ export function toolTarget(name: string, args: unknown): string {
       case "finish":
         return str(a["summary"])?.slice(0, 60);
       case "ask_user":
-        return str(a["question"]);
+        return str(a["question"]) || (Array.isArray(a["questions"]) ? questionTitle(a) : undefined);
       default:
         return undefined;
     }

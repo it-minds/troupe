@@ -107,7 +107,7 @@ defmodule Troupe.Tools.DelegateContractTest do
       [request | _] = Fake.requests_for(fake, "explore")
       first = request.messages |> List.first() |> Message.text()
 
-      assert first == """
+      brief = """
              Goal: Say where the retry logic lives.
 
              Context: It was moved out of lib/client.ex last week.
@@ -121,7 +121,10 @@ defmodule Troupe.Tools.DelegateContractTest do
 
       [started] = events_of_type(session.id, "delegation_started")
       assert started.data["brief"] == @brief
-      assert started.data["task"] == first
+      assert started.data["task"] == brief
+
+      # The turn's context follows it: the instructions every agent carries.
+      assert String.starts_with?(first, brief <> "\n<turn_context>")
     end
   end
 

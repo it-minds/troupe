@@ -36,6 +36,7 @@ import type { AddressInfo } from "node:net";
 import { WebSocketServer, type WebSocket } from "ws";
 import { FakeAgents, agentHash, checkAgent } from "./agents.js";
 import { COMMANDS, DEFINED, expandDefined } from "./commands.js";
+import { EFFORT_MODEL, effortView, setFakeEffort, type FakeEffortModel } from "./effort.js";
 import { inEffect, parse, render, type FakeLevel } from "./entries.js";
 import { COMPACT_SUMMARY, SessionLog, type LoggedEvent } from "./log.js";
 import { PROVIDER_TYPES, SETUP_KINDS } from "./provider-types.js";
@@ -564,8 +565,14 @@ export class FakeDaemon {
   commands: typeof COMMANDS = [...COMMANDS];
   /** What `session.compact` is refused with, as the daemon's `conflict` reason; `null` compacts. */
   compactRefusal: string | null = null;
+  /** The model a session's effort is asked of: its ceiling and what it takes. */
+  effortModel: FakeEffortModel = { ...EFFORT_MODEL };
+  /** A daemon from before `session.effort.*`: the method is unknown to it. */
+  effortUnknown = false;
   /** What `commands.list` is refused with, as the daemon's `conflict` reason; `null` lists. */
   commandsRefusal: string | null = null;
+  /** What `question.answer` with `answers` is refused with, as `invalid_params`; `null` takes them. */
+  answersRefusal: string | null = null;
   readonly sessions = new Map<string, Session>();
   readonly calls: Array<{ method: string; params: Record<string, unknown> }> = [];
   /** Who the daemon says its user is. `null` until somebody links an identity. */
@@ -1857,7 +1864,9 @@ evoked where nothing is set and there was a sign-in. */
       case "question.answer": {
         if (!session) return reply(ws, id, null, { code: -32005, message: "not_found" });
         const actor = { kind: "user", subject: this.principal.subject };
-        session.log.append("question_answered", { call_id: params["call_id"], text: params["text"] ?? "" }, actor);
+        const answers = params["answers"] as Record<string, string> | undefined;
+        if (answers && this.answersRefusal) return reply(ws, id, null, { code: -32602, message: "invalid_params", data: { reason: this.answersRefusal } });
+        session.log.append("question_answered", { call_id: params["call_id"], text: params["text"] ?? "", ...(answers ? { answers } : {}) }, actor);
         const callId = String(params["call_id"] ?? "");
         const asked = this.askedCommands.get(callId);
         if (asked) {
@@ -1869,6 +1878,17 @@ evoked where nothing is set and there was a sign-in. */
 
       // The goal and the loop, as the daemon keeps them (PROTOCOL.md §6): the answer is
       // the acknowledgement and the event is the effect.
+      case "session.effort.get":
+        if (this.effortUnknown) return reply(ws, id, null, { code: -32601, message: "method_not_found" });
+        if (!session) return reply(ws, id, null, { code: -32005, message: "not_found" });
+        return reply(ws, id, effortView(session, this.effortModel));
+
+      case "session.effort.set": {
+        if (!session) return reply(ws, id, null, { code: -32005, message: "not_found" });
+        const refused = setFakeEffort(session, params, this.effortModel, this.principal.subject);
+        return refused ? reply(ws, id, null, refused) : reply(ws, id, { accepted: true });
+      }
+
       case "session.goal.set": {
         if (!session) return reply(ws, id, null, { code: -32005, message: "not_found" });
         const text = String(params["text"] ?? "").trim();

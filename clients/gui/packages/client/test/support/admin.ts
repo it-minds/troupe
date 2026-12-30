@@ -19,6 +19,7 @@ import { FakeChannels, PLACEHOLDERS, PRESETS, preset, render, sample, templatePr
 import { FakeNews, newsAudited } from "./news.js";
 import { FakeFeedback } from "./feedback.js";
 import { HARNESS_TOOLS, monthStart } from "./profiles.js";
+import { EFFORTS } from "./effort.js";
 import { PROVIDER_TYPES } from "./provider-types.js";
 import { MAX_DEPTH, WRITTEN_KEYS, composeBundle, empty as emptyResolved, fieldsOf, merge as mergeExtends, rowOf } from "./extends.js";
 import type { Resolved } from "./extends.js";
@@ -53,7 +54,7 @@ const TRIGGER_KEYS = ["principal", "profile", "agent", "enabled", "source", "pro
 const TRIGGER_DEFAULTS: Record<string, unknown> = { enabled: true, visibility: "team", review: "required", notify: [], concurrency: 1, lifespan: "throwaway" };
 
 /** The `llm` fields a profile may set only beside `llm.endpoint`. */
-const LLM_FIELDS = ["provider", "model", "smallModel", "secretRef", "prices", "maxTokens"];
+const LLM_FIELDS = ["provider", "model", "smallModel", "secretRef", "prices", "maxTokens", "maxEffort"];
 
 /** The plane's sentence for `llm` settings without an endpoint, or null where they have one or set nothing. */
 export function llmProblem(llm: Record<string, unknown>): string | null {
@@ -647,6 +648,7 @@ export const ENFORCEABLE = [
   { key: "managed_permission_rules_only", kind: "order", order: [false, true], meaning: "the loosest it may be", type: "boolean" },
   { key: "permissions", kind: "rules", meaning: "added to its own rules, the strictest holding", type: "rules" },
   { key: "max_tokens", kind: "ceiling", meaning: "the most it may be", type: "integer", min: 1 },
+  { key: "max_effort", kind: "order", order: [...EFFORTS].reverse(), meaning: "the loosest it may be", type: "enum", values: EFFORTS },
   { key: "max_turns", kind: "ceiling", meaning: "the most it may be", type: "integer", min: 1 },
   { key: "wall_clock_ms", kind: "ceiling", meaning: "the most it may be", type: "integer", min: 1 },
   { key: "max_depth", kind: "ceiling", meaning: "the most it may be", type: "integer", min: 0 },
@@ -3894,6 +3896,10 @@ export class FakeAdmin {
       const cap = (llm as Record<string, unknown>)["maxTokens"];
       if (cap !== undefined && cap !== null && !(Number.isInteger(cap) && (cap as number) > 0)) {
         return refuse(INVALID_PARAMS, "invalid_params", { reason: `spec: llm.maxTokens must be a whole number of tokens above 0, not ${JSON.stringify(cap)}` });
+      }
+      const effort = (llm as Record<string, unknown>)["maxEffort"];
+      if (effort !== undefined && effort !== null && !EFFORTS.includes(effort as string)) {
+        return refuse(INVALID_PARAMS, "invalid_params", { reason: `spec: llm.maxEffort must be one of ${EFFORTS.join(", ")}` });
       }
       const problem = llmProblem(llm as Record<string, unknown>);
       if (problem) return refuse(INVALID_PARAMS, "invalid_params", { reason: `spec: ${problem}` });

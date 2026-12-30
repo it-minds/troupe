@@ -43,7 +43,7 @@ defmodule Troupe.Config.Schema do
 
   alias Troupe.LLM.Providers.Compatible
   alias Troupe.LLM.ProviderType
-  alias Troupe.Protocol.Allowance
+  alias Troupe.Protocol.{Allowance, Effort}
 
   @version 1
   @id "https://troupe.dev/schema/config/v1.json"
@@ -273,6 +273,14 @@ defmodule Troupe.Config.Schema do
           default: Allowance.max_tokens(),
           field: :max_tokens,
           enforce: :ceiling
+        ),
+        spec(
+          "max_effort",
+          {:enum, Effort.words()},
+          "The highest reasoning effort one model call asks for: none, minimal, low, medium, high, xhigh or max. max holds nothing.",
+          default: "max",
+          field: :max_effort,
+          enforce: :order
         ),
         spec(
           "context_window",
@@ -645,6 +653,21 @@ defmodule Troupe.Config.Schema do
           "How many characters of instruction files (`AGENTS.md`, `.agents/AGENTS.md` and `.troupe/rules`, every scope together) go into a prompt; the nearest are kept whole first.",
           default: 16_000,
           field: :instructions_max_chars
+        ),
+        spec(
+          "instructions",
+          {:object,
+           [
+             spec(
+               "base",
+               :string,
+               "The base instruction every agent carries, in place of Troupe's own. Empty is none; unset is " <>
+                 "Troupe's own.",
+               field: :instructions_base
+             )
+           ]},
+          "What every agent is told beside its own instructions.",
+          scope: :trusted
         )
       ]),
       group("This machine", [
@@ -733,7 +756,7 @@ defmodule Troupe.Config.Schema do
                "detail",
                {:enum, ~w(quiet tools everything)},
                "How much of a turn the clients draw open: `quiet`, its answer with its working one strip above it; " <>
-                 "`tools`, its tool calls open and its reasoning collapsed; `everything`, nothing collapsed. " <>
+                 "`tools`, its steps listed, each shut to one line; `everything`, nothing collapsed. " <>
                  "A failed call, an approval, a question and what follows a budget stop are open at every level. " <>
                  "`/detail` changes it for one session.",
                default: "quiet",
