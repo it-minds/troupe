@@ -47,7 +47,7 @@ describe("the scratchpad", () => {
     row.click();
     await waitFor(() => daemon.calls.some((c) => c.method === "session.loop.get"), "the screen attached");
     // Nothing in the scratchpad, nothing to switch on in the head.
-    await headSwitch("Every turn's working open");
+    await headSwitch("Transcript detail: quiet");
     const scratchSwitch = (): HTMLButtonElement | null => document.querySelector<HTMLButtonElement>('.session-head button.head-switch[aria-label="Scratchpad"]');
     expect(scratchSwitch()).toBeNull();
 

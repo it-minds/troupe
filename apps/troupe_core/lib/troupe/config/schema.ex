@@ -741,7 +741,7 @@ defmodule Troupe.Config.Schema do
                "detail",
                {:enum, ~w(quiet tools everything)},
                "How much of a turn the clients draw open: `quiet`, its answer with its working one strip above it; " <>
-                 "`tools`, its tool calls open and its reasoning collapsed; `everything`, nothing collapsed. " <>
+                 "`tools`, its steps listed, each shut to one line; `everything`, nothing collapsed. " <>
                  "A failed call, an approval, a question and what follows a budget stop are open at every level. " <>
                  "`/detail` changes it for one session.",
                default: "quiet",

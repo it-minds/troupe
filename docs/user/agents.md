@@ -32,6 +32,9 @@ bundle's, or a built-in.
   on a provider with no premium tier; set it in `config.yaml`, on the settings page, or
   with `TROUPE_EXPENSIVE_MODEL`. How hard a model thinks is the model's, not the agent's
   ([`reasoning_effort`](models.md#how-hard-a-model-thinks)).
+- **Several questions at once.** `ask_user` takes one `question`, or `questions`: 2 to 6,
+  each with its own options, one choice or several, and `required: false` for one that may
+  be left blank. You answer them together, and the agent reads each against its `id`.
 - **`tools:`** names them from `read_file`, `write_file`, `edit_file`, `list_files`,
   `glob`, `grep`, `git_read`, `read_output`, `shell`, `web_fetch`, `todo_write`,
   `todo_read`, `delegate`, `read_branch`, `stop_child`, `remember`, `recall`, `show`,

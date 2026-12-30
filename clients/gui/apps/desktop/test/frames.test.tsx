@@ -112,12 +112,21 @@ function palette(command: string): Promise<void> {
   })();
 }
 
-/** The head's switch for every turn's working, beside the ⋯. */
-const foldItem = (): HTMLButtonElement => document.querySelector<HTMLButtonElement>(`.session-head button.head-switch[aria-label="Every turn's working open"]`)!;
+/** What the head's button says at each level, its label and its title. */
+const LEVEL_SAYS = {
+  quiet: { label: "Transcript detail: quiet", title: "Now quiet: each turn's thinking and tool steps are in its strip. Click to list the steps." },
+  tools: { label: "Transcript detail: tools", title: "Now tools: each turn's steps are listed, each shut. Click for everything." },
+  everything: { label: "Transcript detail: everything", title: "Now everything: each turn's thinking and tool steps are open. Click for quiet." },
+};
 
-/** Use the fold, the way a person does: the head's switch. */
-async function useFold(): Promise<void> {
-  (await headSwitch("Every turn's working open")).click();
+/** The head's button for every turn's working, beside the ⋯. */
+const foldItem = (): HTMLButtonElement => document.querySelector<HTMLButtonElement>(".session-head button.head-switch.fold")!;
+
+/** Use it, the way a person does, and wait for the level it went to. */
+async function useFold(to: keyof typeof LEVEL_SAYS): Promise<void> {
+  foldItem().click();
+  await waitFor(() => foldItem().getAttribute("aria-label") === LEVEL_SAYS[to].label, `the button at ${to}`);
+  expect(foldItem().title).toBe(LEVEL_SAYS[to].title);
 }
 
 describe("a turn, quiet by default", () => {
@@ -186,8 +195,8 @@ describe("the levels", () => {
     await open(session.workspace);
     await settled();
 
-    // Tools: the strip open above every call's frame, open; reasoning its header alone; the
-    // prose between the calls drawn.
+    // Tools: the strip open above every step, each shut to its line but the failed one;
+    // reasoning its header alone; the prose between the calls drawn.
     await waitFor(() => strips()[0]?.textContent?.startsWith("▾ 4 steps"), "the strip open");
     expect(heads()).toEqual([
       "✓ list_files lib · 2 lines",
@@ -195,8 +204,8 @@ describe("the levels", () => {
       "✓ read_file lib/p.ex · 3 lines",
       "✓ shell mix test · 1 test, 0 failures",
     ]);
-    expect(toolFrames().every((f) => f.open)).toBe(true);
-    // A file read is numbered source.
+    expect(toolFrames().map((f) => f.open)).toEqual([false, true, false, false]);
+    // A file read is numbered source, there once its step is opened.
     expect([...toolFrames()[2]!.querySelectorAll(".numbered .n")].map((n) => n.textContent)).toEqual(["1", "2", "3"]);
     expect(stream().textContent).toContain("Looking at the files first.");
     // Reasoning is live only, and this session was replayed: there is none to draw.
@@ -205,6 +214,7 @@ describe("the levels", () => {
     // /detail everything, for this session: nothing collapsed, and the calls' arguments open.
     await palette("detail everything");
     await waitFor(() => toolFrames()[0]?.querySelector<HTMLDetailsElement>("details.args")?.open, "the arguments open");
+    expect(toolFrames().every((f) => f.open)).toBe(true);
     expect(strips()[0]!.textContent?.startsWith("▾")).toBe(true);
 
     // /detail quiet: back to the strip, the same history drawn again.
@@ -286,25 +296,85 @@ describe("the levels", () => {
     turn(session);
     await settled();
 
+    // One press lists the turn's steps, each shut but the failed one.
+    expect(strips()[0]!.title).toBe("List this turn's steps");
     strips()[0]!.click();
-    await waitFor(() => strips()[0]?.getAttribute("aria-expanded") === "true", "the turn open");
+    await waitFor(() => strips()[0]?.getAttribute("aria-expanded") === "true", "the steps listed");
+    expect(toolFrames().map((f) => f.open)).toEqual([false, true, false, false]);
+    expect(reasoning()?.open).toBe(false);
+
+    // The next opens everything in it, the reasoning it saw stream too.
+    expect(strips()[0]!.title).toBe("Open everything in this turn");
+    strips()[0]!.click();
+    await waitFor(() => toolFrames().every((f) => f.open), "the turn open");
     expect(strips()[0]!.textContent).toBe("▾ 4 steps · 1 failed · list_files, read_file, shell");
     expect(toolFrames()).toHaveLength(4);
-    // The reasoning it saw stream is there, open, with what the model thought.
     const thought = reasoning()!;
     expect(thought.open).toBe(true);
     expect(thought.querySelector("summary")?.textContent).toBe("thinking");
     expect(thought.querySelector(".frame")?.textContent).toBe("The parser drops the last line.");
 
+    expect(strips()[0]!.title).toBe("Shut this turn's working");
     strips()[0]!.click();
     await waitFor(() => strips()[0]?.getAttribute("aria-expanded") === "false", "the turn shut");
     expect(reasoning()).toBeNull();
     expect(toolFrames()).toHaveLength(1);
   });
 
-  // One control folds and unfolds the whole transcript (troupe #1117): it is /detail's
-  // choice for this session, quiet or everything, so the two never disagree.
-  it("folds and unfolds every turn's working from the head's switch, the live turn too, and agrees with /detail", async () => {
+  it("keeps a failed and a refused step open where steps are listed", async () => {
+    daemon.projects[WORKSPACE] = { "transcript.detail": "tools" };
+    const session = daemon.seed(WORKSPACE);
+    session.log.append("user_input", { source: "user", text: "try" }, { kind: "user", subject: "ada" });
+    call(session, "a", "read_file", { path: "nope" }, false, "No such file");
+    session.log.append("tool_call_started", { call_id: "b", name: "shell", args: { command: "rm -rf /" } });
+    session.log.append("tool_call_completed", { call_id: "b", ok: false, refused: "rule", content: "refused by a rule" });
+    call(session, "c", "list_files", { path: "lib" }, true, "lib/a\nlib/b");
+    await open(session.workspace);
+
+    await waitFor(() => toolFrames().length === 3, "the steps");
+    expect(toolFrames().map((f) => f.open)).toEqual([true, true, false]);
+  });
+
+  it("keeps a step opened by hand open while the turn goes on, its neighbours shut", async () => {
+    daemon.projects[WORKSPACE] = { "transcript.detail": "tools" };
+    const session = daemon.seed(WORKSPACE);
+    session.log.append("user_input", { source: "user", text: "look" }, { kind: "user", subject: "ada" });
+    call(session, "a", "list_files", { path: "lib" }, true, "lib/a\nlib/b");
+    call(session, "b", "list_files", { path: "test" }, true, "test/a\ntest/b");
+    await open(session.workspace);
+    await waitFor(() => toolFrames().length === 2, "the steps");
+    expect(toolFrames().some((f) => f.open)).toBe(false);
+
+    toolFrames()[0]!.querySelector("summary")!.click();
+    await waitFor(() => toolFrames()[0]!.open, "the first opened");
+    call(session, "c", "shell", { command: "mix test" }, true, "1 test\n0 failures");
+    await waitFor(() => toolFrames().length === 3, "the turn going on");
+    expect(toolFrames().map((f) => f.open)).toEqual([true, false, false]);
+  });
+
+  it("shows a listed step's view under it without opening the step", async () => {
+    daemon.projects[WORKSPACE] = { "transcript.detail": "tools" };
+    const session = daemon.seed(WORKSPACE);
+    session.log.append("user_input", { source: "user", text: "greet" }, { kind: "user", subject: "ada" });
+    session.log.append("tool_call_started", { call_id: "g", name: "mcp.stub.greet", args: { name: "Ada" } });
+    session.log.append("tool_call_completed", {
+      call_id: "g",
+      name: "mcp.stub.greet",
+      ok: true,
+      content: "Hello",
+      view: { id: "vw_x", server: "stub", link: "http://example.test/v", blocked: [] },
+    });
+    await open(session.workspace);
+
+    const frame = await waitFor(() => toolFrames()[0], "the step");
+    const view = await waitFor(() => stream().querySelector(".view-frame, .view-link"), "the view's card");
+    expect(frame.open).toBe(false);
+    expect(frame.contains(view)).toBe(false);
+  });
+
+  // The head's button goes round the three levels (troupe #1117): it is /detail's choice
+  // for this session, so the two never disagree.
+  it("goes round quiet, the steps listed and everything from the head's button, the live turn too, and agrees with /detail", async () => {
     const session = daemon.seed(WORKSPACE);
     await open(session.workspace);
     turn(session);
@@ -317,63 +387,69 @@ describe("the levels", () => {
     await waitFor(() => stream().textContent?.includes("and the lexer"), "the live turn");
     const thoughts = (): HTMLDetailsElement[] => [...stream().querySelectorAll<HTMLDetailsElement>(".reasoning-frame")];
 
-    // Quiet by default: the switch is off, and nothing is open.
-    await headSwitch("Every turn's working open");
-    expect(foldItem().getAttribute("aria-pressed")).toBe("false");
-    expect(foldItem().title).toBe("Now quiet: each turn's thinking and tool steps are in its strip");
+    // Quiet by default: nothing is open.
+    await headSwitch(LEVEL_SAYS.quiet.label);
+    expect(foldItem().getAttribute("aria-pressed")).toBeNull();
+    expect(foldItem().title).toBe(LEVEL_SAYS.quiet.title);
+    expect(foldItem().textContent).toBe("▸");
     expect(thoughts()).toHaveLength(0);
 
-    // Unfold: every drawn turn open, the live turn's thinking with them.
-    await useFold();
-    await waitFor(() => strips().length === 2 && strips().every((s) => s.getAttribute("aria-expanded") === "true"), "every turn open");
+    // Steps: every turn's listed, each shut but the failed ones; thinking shut.
+    await useFold("tools");
+    await waitFor(() => strips().length === 2 && strips().every((s) => s.getAttribute("aria-expanded") === "true"), "every turn listed");
     expect(toolFrames()).toHaveLength(8);
+    expect(toolFrames().filter((f) => f.open)).toHaveLength(2);
+    expect(thoughts().every((t) => !t.open)).toBe(true);
+    expect(foldItem().textContent).toBe("≡");
+
+    // Everything: every step and the live turn's thinking open.
+    await useFold("everything");
+    await waitFor(() => toolFrames().every((f) => f.open), "every step open");
     expect(thoughts().every((t) => t.open)).toBe(true);
     expect(thoughts().some((t) => t.textContent?.includes("The lexer next."))).toBe(true);
-    expect(foldItem().getAttribute("aria-pressed")).toBe("true");
-    expect(foldItem().title).toBe("Now everything: each turn's thinking and tool steps are open");
+    expect(foldItem().textContent).toBe("▾");
 
-    // Fold: every turn shut again, the live thinking too; the failed calls stay open.
-    await useFold();
+    // Round to quiet: every turn shut again; the failed calls stay open.
+    await useFold("quiet");
     await waitFor(() => strips().every((s) => s.getAttribute("aria-expanded") === "false"), "every turn shut");
     expect(thoughts()).toHaveLength(0);
     expect(toolFrames()).toHaveLength(2);
-    expect(foldItem().getAttribute("aria-pressed")).toBe("false");
 
-    // /detail moves the control, and the control moves what /detail says.
+    // /detail moves the button, and the button moves what /detail says.
     await palette("detail tools");
-    await waitFor(() => foldItem().getAttribute("aria-pressed") === "true", "the control at tools");
-    expect(foldItem().title).toBe("Now tools: each turn's tool steps are open, its thinking shut");
-    await useFold();
-    await waitFor(() => strips().every((s) => s.getAttribute("aria-expanded") === "false"), "folded from tools");
+    await waitFor(() => foldItem().getAttribute("aria-label") === LEVEL_SAYS.tools.label, "the button at tools");
+    await useFold("everything");
     document.querySelector<HTMLButtonElement>('.composer button[aria-label="Commands"]')!.click();
     const field = await waitFor(() => document.querySelector<HTMLInputElement>('.palette input[aria-label="Command"]'), "the palette");
     type(field, "detail");
     await waitFor(() => document.querySelector('.palette .row[aria-selected="true"]:not(.unavailable) .name')?.textContent === "/detail", "the /detail row, runnable");
     field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
-    await waitFor(() => document.querySelector(".palette .notice")?.textContent === "transcript detail: quiet, for this session (the setting says quiet)", "the level the control chose");
+    await waitFor(() => document.querySelector(".palette .notice")?.textContent === "transcript detail: everything, for this session (the setting says quiet)", "the level the button chose");
   });
 
-  it("keeps a turn opened or shut by hand until the control is used again", async () => {
+  it("keeps a turn taken to a level by hand until the button is used again", async () => {
     const session = daemon.seed(WORKSPACE);
     await open(session.workspace);
     turn(session);
     turn(session, { ids: "u" });
     await waitFor(() => stream()?.querySelectorAll(".note.turn-cost").length === 2, "both turns");
-    const expanded = (): string[] => strips().map((s) => s.getAttribute("aria-expanded") ?? "");
+    const titles = (): string => strips().map((s) => s.title.split(" ")[0]).join();
 
-    // Unfolded, then the first turn shut by hand: it stays shut, the other open.
-    await useFold();
-    await waitFor(() => expanded().join() === "true,true", "both open");
+    // Steps listed for both, then the first turn taken to everything by hand.
+    await useFold("tools");
+    await waitFor(() => titles() === "Open,Open", "both listed");
     strips()[0]!.click();
-    await waitFor(() => expanded().join() === "false,true", "the first shut by hand");
+    await waitFor(() => titles() === "Shut,Open", "the first open by hand");
+    strips()[0]!.click();
+    await waitFor(() => titles() === "List,Open", "and shut by hand");
 
-    // The next use of the control draws every turn as it says, the hand's choice gone.
-    await useFold();
-    await waitFor(() => expanded().join() === "false,false", "both folded");
+    // The next press of the button draws every turn as it says, the hand's choice gone.
+    await useFold("everything");
+    await waitFor(() => titles() === "Shut,Shut", "both open");
     strips()[1]!.click();
-    await waitFor(() => expanded().join() === "false,true", "the second opened by hand");
-    await useFold();
-    await waitFor(() => expanded().join() === "true,true", "both unfolded, the second too");
+    await waitFor(() => titles() === "Shut,List", "the second shut by hand");
+    await useFold("quiet");
+    await waitFor(() => titles() === "List,List", "both shut");
   });
 
   it("says how long a call and the working took, from the events' times", async () => {

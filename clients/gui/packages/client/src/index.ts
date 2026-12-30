@@ -132,6 +132,8 @@ export {
 } from "./transcript.js";
 export { ONCE_ONLY_SENTENCE, callConsequence, callEvidence, callHeadline, callScopedLabel, counted, decisionWords, toolGlyph, toolOutcome, toolTarget } from "./calls.js";
 export type { CallEvidence, CallWhere } from "./calls.js";
+export { EMPTY_DRAFT, answersOf, missingOf, pickOption, questionTitle, typeWords, valueOf } from "./questions.js";
+export type { AskedQuestion, Draft } from "./questions.js";
 export { foldScratch, scratchDocumentOf, scratchVersion } from "./scratch.js";
 export { ago, bytes, countWords, durationWords, errorText, inWords, moneyWords, sessionStateWords } from "./words.js";
 export { trimEnd } from "./text.js";

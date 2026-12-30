@@ -146,8 +146,8 @@ export function InlineApprovals({
           key={entry.callId}
           entry={entry}
           canAnswer={row.yourRole !== "viewer"}
-          onAnswer={async (text) => {
-            await view?.answerQuestion(entry.callId, text);
+          onAnswer={async (answer) => {
+            await view?.answerQuestion(entry.callId, answer);
             onAnswered();
           }}
         />

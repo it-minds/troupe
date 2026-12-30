@@ -896,7 +896,7 @@ export interface SessionHandle {
   /** Answer an approval; a delegation's may carry an agent, the edited parts and a word back. */
   respond(callId: string, decision: ApprovalDecision, answer?: GateAnswer): Promise<void>;
   /** Answer a question — the agent's, or the harness's about the budget. */
-  answer(callId: string, text: string): Promise<void>;
+  answer(callId: string, answer: string | Record<string, string>): Promise<void>;
   cancel(): Promise<void>;
   /** The agent this session runs from its next turn (`profile.switch`, troupe Decision 841). */
   switchProfile(profile: string): Promise<ProfileSwitch>;
@@ -1160,9 +1160,9 @@ export function useSessionView(
     if (v) await following(() => v.respondApproval(callId, decision, answer));
   }, [following]);
 
-  const answer = useCallback(async (callId: string, text: string) => {
+  const answer = useCallback(async (callId: string, given: string | Record<string, string>) => {
     const v = ref.current;
-    if (v) await following(() => v.answerQuestion(callId, text));
+    if (v) await following(() => v.answerQuestion(callId, given));
   }, [following]);
 
   const cancel = useCallback(async () => {

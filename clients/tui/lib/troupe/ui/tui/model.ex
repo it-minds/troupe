@@ -16,6 +16,7 @@ defmodule Troupe.UI.TUI.Model do
   alias Troupe.Event
   alias Troupe.Protocol.Words
   alias Troupe.UI.{Lines, ModelError}
+  alias Troupe.UI.TUI.QuestionDraft
 
   @typedoc "A tool call in a transcript. `lines` is `result` split for rendering; `preview` is the approval preview (a diff for edits), when one was shown; `started_at` and `ended_at` are the times its events carried, for the duration its frame's header says (TUI Decision 161)."
   @type tool_entry :: %{
@@ -546,11 +547,9 @@ defmodule Troupe.UI.TUI.Model do
 
           if several? and asked,
             do:
-              push(
-                ensure_agent(w, asked.agent_path),
-                asked.agent_path,
-                {:system, answered(asked, e.data)}
-              ),
+              Enum.reduce(answered(asked, e.data), ensure_agent(w, asked.agent_path), fn line, w ->
+                push(w, asked.agent_path, {:system, line})
+              end),
             else: w
         end)
 
@@ -898,7 +897,7 @@ defmodule Troupe.UI.TUI.Model do
         end)
 
       :question_asked ->
-        ask(w, %{
+        item = %{
           kind: :question,
           call_id: d.call_id,
           agent_path: path,
@@ -906,7 +905,9 @@ defmodule Troupe.UI.TUI.Model do
           options: question_options(d),
           multiple: d[:multiple] == true,
           preview: d[:preview]
-        })
+        }
+
+        ask(w, with_parts(item, d[:questions]))
 
       # The budget question (Decision 120): its words and options come from the question
       # it rides on, which the translation folds into this event.
@@ -1470,6 +1471,22 @@ defmodule Troupe.UI.TUI.Model do
   defp describe(nil), do: nil
   defp describe(text), do: one_line(text)
 
+  # Several questions asked at once are one waiting item: each part on one line where it is
+  # drawn, and the item's own prompt their count and the first.
+  defp with_parts(item, [_ | _] = parts) do
+    parts =
+      Enum.map(parts, fn part ->
+        %{part | question: one_line(part.question), options: question_options(part)}
+      end)
+
+    Map.merge(item, %{questions: parts, question: question_title(parts)})
+  end
+
+  defp with_parts(item, _parts), do: item
+
+  defp question_title([%{question: first} | _] = parts),
+    do: "#{length(parts)} questions: #{first}"
+
   # What a collapsed tool line says after `name input`: the outcome, in a few words. A call a
   # sensitive session's rule refused says so; its body is the harness's sentence.
   defp summary(%{refused: "sensitive"}), do: "refused: the session is sensitive"
@@ -1528,6 +1545,10 @@ defmodule Troupe.UI.TUI.Model do
   defp summarize_input("stop_child", %{"child" => c}), do: c
   defp summarize_input("finish", %{"summary" => s}), do: String.slice(s, 0, 60)
   defp summarize_input("ask_user", %{"question" => q}), do: q
+
+  defp summarize_input("ask_user", %{"questions" => [%{"question" => first} | rest]}),
+    do: "#{length(rest) + 1} questions: #{first}"
+
   defp summarize_input(_, input), do: input |> Jason.encode!() |> String.slice(0, 60)
 
   # What `read_branch` was asked to read, in words: the list, a branch, a subagent of it,
@@ -1589,7 +1610,16 @@ defmodule Troupe.UI.TUI.Model do
   # answered ("you" for the person here) and what they said.
   defp answered(asked, d) do
     who = if d.mine?, do: "you", else: d.by
-    "“#{asked.question}” answered by #{who}: #{one_line(d.text)}"
+
+    case {asked, d} do
+      {%{questions: parts}, %{answers: answers}} ->
+        Enum.map(parts, fn part ->
+          "“#{part.question}” answered by #{who}: #{one_line(answers[part.id] || "left blank")}"
+        end)
+
+      _ ->
+        ["“#{asked.question}” answered by #{who}: #{one_line(d.text)}"]
+    end
   end
 
   defp push_step(w, _path, nil), do: w
@@ -2350,13 +2380,14 @@ defmodule Troupe.UI.TUI.Model do
   ## Frames (TUI Decision 161)
 
   @typedoc """
-  How much of a transcript is drawn open (TUI Decision 161, `docs/design/frames.md`).
-  `detail` is the session's `transcript.detail`: `:quiet`, a turn's answer with its working
-  one strip above it; `:tools`, tool frames open and reasoning collapsed; `:everything`,
-  nothing collapsed. `open` holds the turns `e` turned the other way, by their number in
-  the agent's transcript. `turn_lines` false leaves out the lines that say what the
-  window's own agent's turns cost, which the side box says where it is drawn (TUI
-  Decision 160). `now` times what still runs.
+  How much of a transcript is drawn open (`docs/design/frames.md`). `detail` is the
+  session's `transcript.detail`: `:quiet`, a turn's answer with its working one strip
+  above it; `:tools`, its steps listed, each its head line alone, and reasoning collapsed;
+  `:everything`, nothing collapsed. A failed or refused call keeps its result at every
+  level. `open` holds the turns `e` turned the other way, by their number in the agent's
+  transcript. `turn_lines` false leaves out the lines that say what the window's own
+  agent's turns cost, which the side box says where it is drawn. `now` times what still
+  runs.
   """
   @type view :: %{
           detail: :quiet | :tools | :everything,
@@ -2370,6 +2401,12 @@ defmodule Troupe.UI.TUI.Model do
   @doc "What `transcript.detail` takes, the default first."
   @spec details() :: [atom()]
   def details, do: @details
+
+  @doc "The level after a level, round the three: quiet, tools, everything, quiet."
+  @spec next_detail(:quiet | :tools | :everything) :: :quiet | :tools | :everything
+  def next_detail(:quiet), do: :tools
+  def next_detail(:tools), do: :everything
+  def next_detail(:everything), do: :quiet
 
   @doc "The level a `transcript.detail` value names, or `nil` for one that names none."
   @spec detail(term()) :: :quiet | :tools | :everything | nil
@@ -2558,7 +2595,11 @@ defmodule Troupe.UI.TUI.Model do
   defp entry_block({:reasoning, r}, _mode), do: [reasoning_head(r.ms, false)]
   defp entry_block({:tool, t}, {_role, :everything, _, _}), do: tool_frame(t, :full)
   defp entry_block({:tool, t}, {:failed, _level, _, _}), do: tool_frame(t, :capped)
-  defp entry_block({:tool, t}, {:step, :tools, _, _}), do: tool_frame(t, :capped)
+  # Listed: a step is its head line, but a refused one says why it did not run.
+  defp entry_block({:tool, %{refused: why} = t}, {:step, :tools, _, _}) when is_binary(why),
+    do: tool_frame(t, :capped)
+
+  defp entry_block({:tool, t}, {:step, :tools, _, _}), do: [{head_kind(t.status), head_segments(t)}]
   defp entry_block({:tool, _t}, {:step, :quiet, _, _}), do: []
   # The summary as a quote under its header: capped as prose is, whole with the turn open.
   defp entry_block({:earlier, e}, {_role, level, _, _}),
@@ -3543,6 +3584,10 @@ defmodule Troupe.UI.TUI.Model do
 
           # A question about a text — the prompt a workspace's command would send (troupe
           # Decision 814) — has it under the question, line for line, before the answers.
+          %{kind: :question, questions: parts} ->
+            [{:blank, ""}, {:pending, "#{who}QUESTIONS: #{length(parts)}, answered together"}] ++
+              batch_lines(item, selection)
+
           %{kind: :question, question: q} ->
             [{:blank, ""}, {:pending, "#{who}QUESTION: #{q}"}] ++
               preview_lines(item) ++ question_lines(item, selection)
@@ -4032,6 +4077,64 @@ defmodule Troupe.UI.TUI.Model do
     do: "digits toggle · Enter sends the ticked options · or type an answer and press Enter"
 
   defp hint(_single), do: "press a digit to choose · or type an answer and press Enter"
+
+  # Several questions: the one the keys are on with its options and hint, every other on a
+  # line with what it has, and the Send row under them.
+  defp batch_lines(item, selection) do
+    draft = QuestionDraft.for_call(selection, item)
+
+    parts =
+      item.questions
+      |> Enum.with_index()
+      |> Enum.flat_map(fn {part, at} -> part_lines(part, at, draft) end)
+
+    parts ++ send_lines(item, draft)
+  end
+
+  defp part_lines(part, at, %{at: at} = draft) do
+    selected = QuestionDraft.entry(draft, part.id).selected
+
+    options =
+      part.options
+      |> Enum.with_index(1)
+      |> Enum.map(fn {opt, n} -> option_line(opt, n, part.multiple, opt.label in selected) end)
+
+    words =
+      case QuestionDraft.entry(draft, part.id).words do
+        "" -> []
+        words -> [{:body, "     in your words: #{one_line(words)}"}]
+      end
+
+    optional = if part.required, do: "", else: " (optional)"
+
+    [{:pending, "▸ #{at + 1}. #{part.question}#{optional}"}] ++
+      options ++ words ++ [{:system, batch_hint(part)}]
+  end
+
+  defp part_lines(part, at, draft) do
+    state =
+      case QuestionDraft.value(draft, part) do
+        "" -> {:muted, if(part.required, do: "needs an answer", else: "optional")}
+        value -> {:body, one_line(value)}
+      end
+
+    [{:body, [{:body, "  #{at + 1}. #{part.question} — "}, state]}]
+  end
+
+  defp send_lines(item, %{at: :send}),
+    do: [
+      {:pending, "▸ Send"},
+      {:system, "Enter sends · a digit goes back to that question (1-#{length(item.questions)})"}
+    ]
+
+  defp send_lines(_item, _draft), do: [{:body, "  Send"}]
+
+  defp batch_hint(%{options: []}), do: "type an answer and press Enter · Tab next question"
+
+  defp batch_hint(%{multiple: true}),
+    do: "digits toggle · Enter moves on · or type words and Enter · Tab next"
+
+  defp batch_hint(_single), do: "press a digit · or type an answer and Enter · Tab next"
 
   # The reader's ticks only count while they belong to the question on screen: a
   # question answered and replaced by another must not inherit them.

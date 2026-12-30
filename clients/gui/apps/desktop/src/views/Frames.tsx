@@ -580,9 +580,10 @@ function Result({ entry, readBlob, full }: { entry: ToolEntry; readBlob: (b: str
 
 /**
  * A tool frame: its header on the chat — glyph, name, target, outcome and how long it
- * took — and what came back under it on the rendered surface. A brief and a finish are
- * read as their parts; any other call's arguments are under the result, open at
- * `everything`, which is what a bug report wants.
+ * took — and what came back under it on the rendered surface. It is shut to its header
+ * below `everything`, a failed or refused call apart; a brief and a finish are read as
+ * their parts, and any other call's arguments are under the result. A view the call was
+ * made to show stands under the frame, open or not.
  */
 export function ToolFrame({ entry, level, readBlob }: { entry: ToolEntry; level: Detail; readBlob: (b: string) => Promise<string> }): JSX.Element {
   const head = toolHead(entry);
@@ -594,8 +595,11 @@ export function ToolFrame({ entry, level, readBlob }: { entry: ToolEntry; level:
   const result = <Result entry={entry} readBlob={readBlob} full={full} />;
   const hasResult = entry.content !== undefined && (isBlobRef(entry.content) || !saidInHead(entry));
 
+  // Not controlled: React writes `open` only when its value changes, so a step opened by
+  // hand stays open while its turn goes on.
   return (
-    <details className={`tool-frame ${state}`} open>
+    <>
+    <details className={`tool-frame ${state}`} open={full || entry.ok === false}>
       <summary className="frame-head">
         <span className="glyph">{head.glyph}</span> <span className="name">{head.name}</span>
         {head.target && (
@@ -623,8 +627,9 @@ export function ToolFrame({ entry, level, readBlob }: { entry: ToolEntry; level:
           <pre>{JSON.stringify(entry.args, null, 2)}</pre>
         </details>
       )}
-      <CallView entry={entry} />
     </details>
+    <CallView entry={entry} />
+    </>
   );
 }
 
@@ -659,11 +664,18 @@ export function SummaryFrame({ text, open }: { text: string; open: boolean }): J
   );
 }
 
-/** A turn's working as one line where it began; a click opens the whole turn, and shuts it. */
-export function StripLine({ strip, onToggle }: { strip: Strip; onToggle: () => void }): JSX.Element {
+/** What a press on a turn's strip does next, round the three levels. */
+const STRIP_NEXT: Record<Detail, string> = {
+  quiet: "List this turn's steps",
+  tools: "Open everything in this turn",
+  everything: "Shut this turn's working",
+};
+
+/** A turn's working as one line where it began; a click takes the turn to its next level. */
+export function StripLine({ strip, level, onToggle }: { strip: Strip; level: Detail; onToggle: () => void }): JSX.Element {
   const p = stripParts(strip);
   return (
-    <button type="button" className="strip" aria-expanded={strip.open} onClick={onToggle} title={strip.open ? "Shut this turn's working" : "Open this turn's working"}>
+    <button type="button" className="strip" aria-expanded={strip.open} onClick={onToggle} title={STRIP_NEXT[level]}>
       {p.glyph} {p.steps}
       {p.failed && <span className="failed"> · {p.failed}</span>}
       {p.refused && <span className="refused"> · {p.refused}</span>}

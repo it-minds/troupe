@@ -28,7 +28,7 @@ import type { BlobRef, CurtainPhase, Entry, LineKind, TranscriptState } from "@t
 // A call's glyph, target and outcome are the client's, so the console's tool lines say the same.
 export { bytes, counted, glyph, outcome, target };
 
-/** How much of a turn is open (`transcript.detail`): the answer alone, its calls too, or nothing collapsed. */
+/** How much of a turn is open (`transcript.detail`): the answer alone, its steps listed and each shut, or nothing collapsed. */
 export type Detail = "quiet" | "tools" | "everything";
 
 export const DETAILS: readonly Detail[] = ["quiet", "tools", "everything"];
@@ -194,17 +194,17 @@ export interface Drawn {
   turn: string;
 }
 
-/** The other way from a level, for a turn a click opened: everything, or quiet from everything. */
-export function flip(level: Detail): Detail {
-  return level === "everything" ? "quiet" : "everything";
+/** The level after a level, round the three: quiet, tools, everything, quiet. */
+export function nextDetail(level: Detail): Detail {
+  return DETAILS[(DETAILS.indexOf(level) + 1) % DETAILS.length]!;
 }
 
 /**
- * Every entry with how it is drawn at `detail`, the turns in `opened` the other way (a
- * click on the strip). From the first budget stop on, nothing is collapsed: what happened
+ * Every entry with how it is drawn at `detail`, the turns in `opened` at the level a click
+ * on their strip took them to. From the first budget stop on, nothing is collapsed: what happened
  * after the money ran out is all on screen.
  */
-export function layout(entries: Entry[], opts: { detail: Detail; opened: ReadonlySet<string>; now: number }, cache?: LayoutCache): Drawn[] {
+export function layout(entries: Entry[], opts: { detail: Detail; opened: ReadonlyMap<string, Detail>; now: number }, cache?: LayoutCache): Drawn[] {
   const stop = entries.findIndex((e) => (e.kind === "system" && e.type === "budget_exhausted") || (e.kind === "question" && e.asked === "budget"));
   const openFrom = stop < 0 ? Infinity : stop;
 
@@ -214,7 +214,7 @@ export function layout(entries: Entry[], opts: { detail: Detail; opened: Readonl
   // it. Otherwise the same `Drawn` objects come back, and the screen draws nothing anew.
   const kept = new Set<string>();
   const drawn = turns(entries).flatMap((t) => {
-    const level = opts.opened.has(t.key) ? flip(opts.detail) : opts.detail;
+    const level = opts.opened.get(t.key) ?? opts.detail;
     const slice = entries.slice(t.start, t.end);
     const openAt = Math.min(Math.max(openFrom - t.start, 0), slice.length);
     const now = slice.some((e) => e.kind === "tool" && e.ok === undefined) ? opts.now : null;

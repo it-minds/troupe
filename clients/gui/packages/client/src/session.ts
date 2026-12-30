@@ -391,14 +391,15 @@ export class SessionView {
   /**
    * `question.answer`, for the agent's `ask_user` and the harness's budget question
    * alike. Options are answered with their labels, joined with a comma when several were
-   * chosen; free text is always allowed. First answer wins.
+   * chosen; free text is always allowed. Several questions asked at once take a record by
+   * id instead, and a required one left out is refused. First complete answer wins.
    */
-  async answerQuestion(callId: string, text: string): Promise<void> {
+  async answerQuestion(callId: string, answer: string | Record<string, string>): Promise<void> {
     await this.conn.call("question.answer", {
       command_id: this.conn.nextCommandId(),
       session_id: this.sessionId,
       call_id: callId,
-      text,
+      ...(typeof answer === "string" ? { text: answer } : { text: "", answers: answer }),
     });
   }
 

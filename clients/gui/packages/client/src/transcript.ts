@@ -7,6 +7,7 @@
 // under load without changing what the transcript says.
 
 import { upgradedText } from "./bundle.js";
+import type { AskedQuestion } from "./questions.js";
 import { repositoryChangedText } from "./repositories.js";
 import { named } from "./people.js";
 import { type ProposalDecision, type ProposalResult, type ProposalState, proposalOf } from "./proposals.js";
@@ -229,6 +230,13 @@ export type Entry =
       options: QuestionOption[];
       multiple: boolean;
       asked: "agent" | "budget";
+      /**
+       * Several questions asked at once, answered together by id; absent for one, and
+       * where a server sends none, when `question` says them all.
+       */
+      questions?: AskedQuestion[];
+      /** What each of them was answered with, by id; absent where one text answered all. */
+      answers?: Record<string, string>;
       /**
        * Text the question is about, shown as it is beneath it: the prompt a workspace's
        * command would send, when it asks before it is first sent (troupe Decision 814).
@@ -2024,6 +2032,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
           options: optionsOf(d.data["options"]),
           multiple: d.data["multiple"] === true,
           asked: "agent",
+          ...askedQuestions(d.data["questions"]),
           ...(typeof preview === "string" ? { preview } : {}),
           answer: undefined,
           closed: false,
@@ -2044,6 +2053,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
     case "tool_failures_ask_answered": {
       const callId = str(d.data["call_id"]);
       const answer = str(d.data["text"] ?? d.data["decision"]);
+      const answers = answersById(d.data["answers"]);
       // A person's answer names who gave it; the harness's own word names nobody.
       const person = d.type === "question_answered" && d.actor?.kind === "user" ? d.actor : undefined;
       const by = person?.subject;
@@ -2052,7 +2062,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
         ...next,
         entries: changed(state.entries, callKey(callId), (en) =>
           en.kind === "question" && en.callId === callId && en.answer === undefined
-            ? { ...en, answer, ...(typeof by === "string" && by !== "" ? { answeredBy: by } : {}), ...(byName ? { answeredByName: byName } : {}) }
+            ? { ...en, answer, ...answers, ...(typeof by === "string" && by !== "" ? { answeredBy: by } : {}), ...(byName ? { answeredByName: byName } : {}) }
             : en,
         ),
       };
@@ -2572,6 +2582,24 @@ function budgetQuestion(base: { seq: number; agent: string[] }, callId: string, 
 /** The budget question's own words and options, once the question it rides on arrives. */
 function fillBudget(entries: Entry[], callId: string, question: string, options: QuestionOption[]): Entry[] {
   return changed(entries, callKey(callId), (en) => (en.kind === "question" && en.callId === callId && en.asked === "budget" ? { ...en, question, options } : en));
+}
+
+/** `questions` off a `question_asked`, or nothing where any of them is not one. */
+function askedQuestions(v: unknown): { questions?: AskedQuestion[] } {
+  if (!Array.isArray(v) || v.length === 0) return {};
+  const questions = v.flatMap((o): AskedQuestion[] => {
+    const q = typeof o === "object" && o !== null ? (o as Record<string, unknown>) : {};
+    const { id, question } = q;
+    if (typeof id !== "string" || typeof question !== "string") return [];
+    return [{ id, question, options: optionsOf(q["options"]), multiple: q["multiple"] === true, required: q["required"] !== false }];
+  });
+  return questions.length === v.length ? { questions } : {};
+}
+
+function answersById(v: unknown): { answers?: Record<string, string> } {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return {};
+  const answers = Object.entries(v).filter((e): e is [string, string] => typeof e[1] === "string");
+  return { answers: Object.fromEntries(answers) };
 }
 
 function optionsOf(v: unknown): QuestionOption[] {
