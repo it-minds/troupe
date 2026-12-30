@@ -52,7 +52,10 @@ defmodule Troupe.Tools.AskUser do
       "type" => "object",
       "properties" => %{
         "question" => %{"type" => "string"},
-        "options" => options_schema(),
+        "options" =>
+          options_schema(
+            "Concrete answers to offer, at most #{@max_options}. Each is a plain string, or an object with `label` and an optional `description`."
+          ),
         "multiple" => %{
           "type" => "boolean",
           "description" => "Whether more than one option may be selected. Defaults to false."
@@ -65,7 +68,7 @@ defmodule Troupe.Tools.AskUser do
             "properties" => %{
               "id" => %{"type" => "string"},
               "question" => %{"type" => "string"},
-              "options" => %{"type" => "array"},
+              "options" => options_schema("As `options` above."),
               "multiple" => %{"type" => "boolean"},
               "required" => %{"type" => "boolean", "description" => "Default true."}
             },
@@ -76,11 +79,12 @@ defmodule Troupe.Tools.AskUser do
     }
   end
 
-  defp options_schema do
+  # A question in a list offers its options in the same shape: an array with no item
+  # schema is refused by some providers, and a model needs to know an option is an object.
+  defp options_schema(description) do
     %{
       "type" => "array",
-      "description" =>
-        "Concrete answers to offer, at most #{@max_options}. Each is a plain string, or an object with `label` and an optional `description`.",
+      "description" => description,
       "items" => %{
         "type" => "object",
         "properties" => %{
