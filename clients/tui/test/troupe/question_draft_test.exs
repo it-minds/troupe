@@ -6,14 +6,29 @@ defmodule Troupe.UI.TUI.QuestionDraftTest do
   alias Troupe.UI.TUI.QuestionDraft
 
   @parts [
-    %{id: "a", question: "A?", options: [%{label: "x"}, %{label: "y"}], multiple: false, required: true},
-    %{id: "b", question: "B?", options: [%{label: "p"}, %{label: "q"}], multiple: true, required: true},
+    %{
+      id: "a",
+      question: "A?",
+      options: [%{label: "x"}, %{label: "y"}],
+      multiple: false,
+      required: true
+    },
+    %{
+      id: "b",
+      question: "B?",
+      options: [%{label: "p"}, %{label: "q"}],
+      multiple: true,
+      required: true
+    },
     %{id: "c", question: "C?", options: [], multiple: false, required: false}
   ]
 
   test "Tab goes round the questions and the Send row" do
     draft = QuestionDraft.new("1")
-    ats = Enum.scan(1..4, draft, fn _, d -> QuestionDraft.move(d, @parts, 1) end) |> Enum.map(& &1.at)
+
+    ats =
+      Enum.scan(1..4, draft, fn _, d -> QuestionDraft.move(d, @parts, 1) end) |> Enum.map(& &1.at)
+
     assert ats == [1, 2, :send, 0]
     assert QuestionDraft.move(draft, @parts, -1).at == :send
   end

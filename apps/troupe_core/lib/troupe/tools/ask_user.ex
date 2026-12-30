@@ -44,8 +44,7 @@ defmodule Troupe.Tools.AskUser do
       "cannot proceed without a decision from the user. Pass `options` to offer concrete " <>
       "choices (at most #{@max_options}; the user picks by number and can still type " <>
       "something else), and `multiple: true` when several may be chosen at once. " <>
-      "Put questions that belong together in one call, as `questions` (2 to #{@max_questions}); " <>
-      "ask one at a time only when the next depends on the answer."
+      "Ask questions that belong together in one call, as `questions`."
   end
 
   @impl Troupe.Tool
@@ -53,28 +52,29 @@ defmodule Troupe.Tools.AskUser do
     %{
       "type" => "object",
       "properties" => %{
-        "question" => %{"type" => "string", "description" => "One question. Not with `questions`."},
-        "options" => options_schema(),
-        "multiple" => multiple_schema(),
+        "question" => %{"type" => "string"},
+        "options" =>
+          options_schema(
+            "Concrete answers to offer, at most #{@max_options}. Each is a plain string, or an object with `label` and an optional `description`."
+          ),
+        "multiple" => %{
+          "type" => "boolean",
+          "description" => "Whether more than one option may be selected. Defaults to false."
+        },
         "questions" => %{
           "type" => "array",
-          "description" =>
-            "2 to #{@max_questions} questions asked together and answered together. Not with `question`.",
+          "description" => "2 to #{@max_questions} questions, instead of `question`.",
           "items" => %{
             "type" => "object",
             "properties" => %{
               "id" => %{
                 "type" => "string",
-                "description" =>
-                  "Names the answer: 1 to 40 letters, digits, `_` or `-`. Defaults to q1, q2 and so on."
+                "description" => "Names the answer; q1, q2 by default."
               },
               "question" => %{"type" => "string"},
-              "options" => options_schema(),
-              "multiple" => multiple_schema(),
-              "required" => %{
-                "type" => "boolean",
-                "description" => "Whether it must be answered. Defaults to true."
-              }
+              "options" => options_schema("As `options` above."),
+              "multiple" => %{"type" => "boolean"},
+              "required" => %{"type" => "boolean", "description" => "Defaults to true."}
             },
             "required" => ["question"]
           }
@@ -83,11 +83,10 @@ defmodule Troupe.Tools.AskUser do
     }
   end
 
-  defp options_schema do
+  defp options_schema(description) do
     %{
       "type" => "array",
-      "description" =>
-        "Concrete answers to offer, at most #{@max_options}. Each is a plain string, or an object with `label` and an optional `description`.",
+      "description" => description,
       "items" => %{
         "type" => "object",
         "properties" => %{
@@ -97,10 +96,6 @@ defmodule Troupe.Tools.AskUser do
         "required" => ["label"]
       }
     }
-  end
-
-  defp multiple_schema do
-    %{"type" => "boolean", "description" => "Whether more than one option may be selected. Defaults to false."}
   end
 
   @impl Troupe.Tool
@@ -127,7 +122,10 @@ defmodule Troupe.Tools.AskUser do
   # The time the question waits on the person is not the agent's working time.
   defp ask(ctx, question) do
     asked = Map.merge(%{call_id: ctx.call_id, agent_path: ctx.agent_path}, question)
-    Server.waiting_on_person(ctx.agent_pid, ctx.call_id, fn -> Questions.ask(ctx.session_id, asked) end)
+
+    Server.waiting_on_person(ctx.agent_pid, ctx.call_id, fn ->
+      Questions.ask(ctx.session_id, asked)
+    end)
   end
 
   defp request(args) do
@@ -254,7 +252,8 @@ defmodule Troupe.Tools.AskUser do
 
   defp answered({:error, :unattended}, _parts), do: unattended()
 
-  defp unattended, do: {:error, "nobody is attached to this session to answer; decide yourself or finish"}
+  defp unattended,
+    do: {:error, "nobody is attached to this session to answer; decide yourself or finish"}
 
   @doc "The largest number of options a question may offer, one per digit key."
   @spec max_options() :: pos_integer()
@@ -293,7 +292,8 @@ defmodule Troupe.Tools.AskUser do
 
   defp normalize_options(_other), do: []
 
-  defp normalize_option(label) when is_binary(label), do: %{label: one_line(label), description: nil}
+  defp normalize_option(label) when is_binary(label),
+    do: %{label: one_line(label), description: nil}
 
   defp normalize_option(option) when is_map(option) do
     label =
@@ -307,7 +307,9 @@ defmodule Troupe.Tools.AskUser do
     %{label: one_line(label), description: description(option)}
   end
 
-  defp normalize_option(other) when is_number(other), do: %{label: to_string(other), description: nil}
+  defp normalize_option(other) when is_number(other),
+    do: %{label: to_string(other), description: nil}
+
   defp normalize_option(_other), do: %{label: "", description: nil}
 
   defp description(option) do

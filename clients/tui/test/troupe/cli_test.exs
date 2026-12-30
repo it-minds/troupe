@@ -956,7 +956,9 @@ defmodule Troupe.CLITest do
     ]
 
     {sid, _, _} =
-      start_session!(script: [{:tools, [{"ask_user", %{"questions" => questions}}]}, {:finish, "asked"}])
+      start_session!(
+        script: [{:tools, [{"ask_user", %{"questions" => questions}}]}, {:finish, "asked"}]
+      )
 
     {io, _} = printer!(sid)
 

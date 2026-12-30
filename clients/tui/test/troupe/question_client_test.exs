@@ -78,7 +78,12 @@ defmodule Troupe.QuestionClientTest do
         %{
           "questions" => [
             %{"id" => "colour", "question" => "Which colour?", "options" => ["red", "blue"]},
-            %{"id" => "extras", "question" => "Which extras?", "options" => ["tests", "docs"], "multiple" => true},
+            %{
+              "id" => "extras",
+              "question" => "Which extras?",
+              "options" => ["tests", "docs"],
+              "multiple" => true
+            },
             %{"id" => "why", "question" => "Anything else?"}
           ]
         }}
@@ -93,7 +98,9 @@ defmodule Troupe.QuestionClientTest do
 
     say!(sid, "ask me")
     asked = await_event("root", :question_asked)
-    assert [%{id: "colour"}, %{id: "extras", multiple: true}, %{id: "why", options: []}] = asked.data.questions
+
+    assert [%{id: "colour"}, %{id: "extras", multiple: true}, %{id: "why", options: []}] =
+             asked.data.questions
 
     eventually(fn -> Map.has_key?(user_state(pid).model.windows, "root") end)
     press(pid, "1")
@@ -130,7 +137,13 @@ defmodule Troupe.QuestionClientTest do
 
     press(pid, "enter")
     answered = await_event("root", :question_answered)
-    assert answered.data.answers == %{"colour" => "blue", "extras" => "tests, docs", "why" => "it is calm"}
+
+    assert answered.data.answers == %{
+             "colour" => "blue",
+             "extras" => "tests, docs",
+             "why" => "it is calm"
+           }
+
     await_done()
     eventually(fn -> screen_text(pid, session) =~ "Noted." end)
   end

@@ -1239,19 +1239,36 @@ defmodule Troupe.RemoteTranslateTest do
           "options" => [],
           "multiple" => false,
           "questions" => [
-            %{"id" => "a", "question" => "A?", "options" => [%{"label" => "x", "description" => nil}], "multiple" => true},
+            %{
+              "id" => "a",
+              "question" => "A?",
+              "options" => [%{"label" => "x", "description" => nil}],
+              "multiple" => true
+            },
             %{"id" => "b", "question" => "B?", "options" => [], "required" => false}
           ]
         })
       )
 
     assert asked.data.questions == [
-             %{id: "a", question: "A?", options: [%{label: "x", description: nil}], multiple: true, required: true},
+             %{
+               id: "a",
+               question: "A?",
+               options: [%{label: "x", description: nil}],
+               multiple: true,
+               required: true
+             },
              %{id: "b", question: "B?", options: [], multiple: false, required: false}
            ]
 
     [answered] =
-      translate(durable("question_answered", %{"call_id" => "q2", "text" => "a: x", "answers" => %{"a" => "x"}}))
+      translate(
+        durable("question_answered", %{
+          "call_id" => "q2",
+          "text" => "a: x",
+          "answers" => %{"a" => "x"}
+        })
+      )
 
     assert answered.data == %{call_id: "q2", text: "a: x", answers: %{"a" => "x"}}
   end

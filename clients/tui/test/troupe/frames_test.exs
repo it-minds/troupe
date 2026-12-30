@@ -806,7 +806,8 @@ defmodule Troupe.FramesTest do
 
   test "against the daemon: e opens the turn and closes it, /detail re-draws, the log is as it was" do
     script = [
-      {:text_and_tools, "Looking.", [{"list_files", %{}}, {"shell", %{"command" => "echo hi; echo there"}}]},
+      {:text_and_tools, "Looking.",
+       [{"list_files", %{}}, {"shell", %{"command" => "echo hi; echo there"}}]},
       {:text, "All good."}
     ]
 
