@@ -42,6 +42,12 @@ defmodule Troupe.Protocol.Bundle do
   hoping. Sizes are bounded: the whole document by what the plane's router admits,
   one skill by what a system prompt could sensibly disclose.
 
+  A skill may carry `assets` beside `files`: a map of paths to base64, for files that are
+  not text, decoded and written beside `SKILL.md`. They count against the whole document's
+  limit only: the limit on a skill is on `files`, the text a model reads. A worker from
+  before them ignores the key and still loads the version. `given_by` on a skill's entry is
+  written by the plane alone, where the organisation's channel gave it.
+
   The egress check — is this host one the cluster policy lets a pod reach — is the
   caller's, because only the plane can read the policy. `validate/2` takes it as a
   function so the rule lives once.
@@ -274,10 +280,22 @@ defmodule Troupe.Protocol.Bundle do
   defp skill_fields(skill) do
     fields = %{"description" => skill.description, "files" => skill.files}
 
-    case Map.get(skill, :agents) do
-      nil -> fields
-      agents -> Map.put(fields, "agents", word(agents))
+    fields =
+      case Map.get(skill, :agents) do
+        nil -> fields
+        agents -> Map.put(fields, "agents", word(agents))
+      end
+
+    case Map.get(skill, :assets, %{}) do
+      assets when map_size(assets) == 0 -> fields
+      assets -> Map.put(fields, "assets", Map.new(assets, fn {path, bytes} -> {path, digest(bytes)} end))
     end
+  end
+
+  # Enough to say a file changed, never its bytes: a diff compares this.
+  defp digest(bytes) do
+    hash = :crypto.hash(:sha256, bytes) |> Base.encode16(case: :lower) |> binary_part(0, 12)
+    "#{byte_size(bytes)} bytes, sha256:#{hash}"
   end
 
   @doc """
@@ -421,10 +439,10 @@ defmodule Troupe.Protocol.Bundle do
           skill_dir = Path.join([scratch, "skills", skill.name])
           File.mkdir_p!(skill_dir)
 
-          Enum.each(skill.files, fn {relative, text} ->
+          Enum.each(Enum.concat(skill.files, Map.get(skill, :assets, %{})), fn {relative, bytes} ->
             path = Path.join(skill_dir, relative)
             File.mkdir_p!(Path.dirname(path))
-            File.write!(path, text)
+            File.write!(path, bytes)
           end)
         end)
 
@@ -445,9 +463,13 @@ defmodule Troupe.Protocol.Bundle do
     end
   end
 
+  @typedoc "A file of a skill: how large it is, and whether it is text."
+  @type size :: %{bytes: non_neg_integer(), text?: boolean()}
+
   @doc "The skill named, from a materialised directory: its `SKILL.md` body and its files."
   @spec read_skill(Path.t(), String.t()) ::
-          {:ok, %{name: String.t(), body: String.t(), files: [String.t()]}} | {:error, :not_found}
+          {:ok, %{name: String.t(), body: String.t(), files: [String.t()], sizes: %{String.t() => size()}}}
+          | {:error, :not_found}
   def read_skill(dir, name) do
     # A backslash is a separator here, as it is to the glob below, so the manifest is read
     # from the directory whose files are listed and the files are relative to it.
@@ -459,7 +481,8 @@ defmodule Troupe.Protocol.Bundle do
   a directory a person keeps skills in (`Troupe.Skills.Local`).
   """
   @spec read_skill_dir(Path.t(), String.t()) ::
-          {:ok, %{name: String.t(), body: String.t(), files: [String.t()]}} | {:error, :not_found}
+          {:ok, %{name: String.t(), body: String.t(), files: [String.t()], sizes: %{String.t() => size()}}}
+          | {:error, :not_found}
   def read_skill_dir(skill_dir, name) do
     skill_dir = String.replace(skill_dir, "\\", "/")
     manifest = Path.join(skill_dir, "SKILL.md")
@@ -477,23 +500,56 @@ defmodule Troupe.Protocol.Bundle do
         |> Enum.map(&Path.relative_to(&1, skill_dir))
         |> Enum.sort()
 
-      {:ok, %{name: name, body: String.trim(body), files: files}}
+      sizes = Map.new(files, &{&1, size(Path.join(skill_dir, &1))})
+
+      {:ok, %{name: name, body: String.trim(body), files: files, sizes: sizes}}
     else
       _ -> {:error, :not_found}
     end
   end
 
+  # How much of a file is read to say whether it is text.
+  @text_probe 4096
+
+  defp size(path) do
+    bytes =
+      case File.stat(path) do
+        {:ok, %{size: size}} -> size
+        {:error, _reason} -> 0
+      end
+
+    %{bytes: bytes, text?: text?(path, bytes)}
+  end
+
+  defp text?(path, bytes) do
+    case File.open(path, [:read, :binary], &IO.binread(&1, @text_probe)) do
+      {:ok, head} when is_binary(head) -> valid_head?(head, bytes > @text_probe)
+      {:ok, :eof} -> true
+      _unreadable -> false
+    end
+  end
+
+  # A probe that stops inside a character is cut back to the last whole one, at most three
+  # bytes.
+  defp valid_head?(head, cut?) do
+    drops = if cut?, do: 0..3, else: 0..0
+
+    Enum.any?(drops, &String.valid?(binary_part(head, 0, byte_size(head) - &1)))
+  end
+
   @doc """
   Name and description of every skill in a materialised directory, for a prompt, with the
   agents its entry in the directory's `bundle.json` opens it to (`skill_agents/1`), where
-  it says; no `agents` where it says nothing or there is no `bundle.json` to say it.
+  it says; no `agents` where it says nothing or there is no `bundle.json` to say it. A skill
+  the organisation gave says so in `given_by`.
   """
   @spec list_skills(Path.t()) :: [
           %{
             required(:name) => String.t(),
             required(:description) => String.t(),
             required(:dir) => Path.t(),
-            optional(:agents) => :all | [String.t()]
+            optional(:agents) => :all | [String.t()],
+            optional(:given_by) => String.t()
           }
         ]
   def list_skills(dir) do
@@ -502,12 +558,7 @@ defmodule Troupe.Protocol.Bundle do
     dir
     |> Path.join("skills")
     |> list_skills_in()
-    |> Enum.map(fn skill ->
-      case Map.get(opened, skill.name) do
-        nil -> skill
-        agents -> Map.put(skill, :agents, agents)
-      end
-    end)
+    |> Enum.map(fn skill -> Map.merge(skill, Map.get(opened, skill.name, %{})) end)
   end
 
   defp opened_skills(dir) do
@@ -516,10 +567,23 @@ defmodule Troupe.Protocol.Bundle do
     with {:ok, text} <- File.read(path),
          {:ok, %{"skills" => skills}} when is_list(skills) <- Jason.decode(text) do
       for %{"name" => name} = entry <- skills, is_binary(name), into: %{} do
-        {name, skill_agents(entry)}
+        {name, said(entry)}
       end
     else
       _none -> %{}
+    end
+  end
+
+  defp said(entry) do
+    said =
+      case skill_agents(entry) do
+        nil -> %{}
+        agents -> %{agents: agents}
+      end
+
+    case entry["given_by"] do
+      "organisation" -> Map.put(said, :given_by, "organisation")
+      _none -> said
     end
   end
 
@@ -919,6 +983,7 @@ defmodule Troupe.Protocol.Bundle do
              {:error, "skill #{inspect(name)}: not a valid name"},
          :ok <- override_ok("skill", name, raw),
          :ok <- files_ok(name, files),
+         {:ok, assets} <- assets_ok(name, files, Map.get(raw, "assets")),
          {:ok, manifest} <- Map.fetch(files, "SKILL.md") |> manifest_present(name),
          :ok <- manifest_name(name, manifest),
          :ok <- requires_ok(name, manifest),
@@ -929,9 +994,17 @@ defmodule Troupe.Protocol.Bundle do
          name: name,
          description: to_string(raw["description"] || ""),
          agents: agents,
-         files: files
+         files: files,
+         assets: assets
        }}
     end
+  end
+
+  # A reference is resolved by the plane's GitOps pass, before the document gets here; a
+  # publish by hand carries its files itself.
+  defp skill(%{"name" => name, "from" => _} = raw)
+       when is_binary(name) and not is_map_key(raw, "files") do
+    {:error, "skill #{name}: from is read from a ConfigBundle resource only; give its files"}
   end
 
   defp skill(other), do: {:error, "skill #{inspect(other)} needs a name and files"}
@@ -979,15 +1052,50 @@ defmodule Troupe.Protocol.Bundle do
     end
   end
 
+  defp relative?(path) do
+    is_binary(path) and path != "" and not String.starts_with?(path, "/") and
+      not String.contains?(path, "\\") and
+      not Enum.any?(Path.split(path), &(&1 == ".."))
+  end
+
+  # The files that are not text, decoded: base64 under a relative path that no text file has
+  # and that is not a directory of one.
+  defp assets_ok(_name, _files, nil), do: {:ok, %{}}
+
+  defp assets_ok(name, files, %{} = assets) do
+    paths = Map.keys(assets)
+    every = paths ++ Map.keys(files)
+    bad = Enum.reject(paths, &(relative?(&1) and not String.ends_with?(&1, "/")))
+
+    cond do
+      bad != [] ->
+        {:error, "skill #{name}: file names must be relative: #{inspect(bad)}"}
+
+      both = Enum.find(paths, &Map.has_key?(files, &1)) ->
+        {:error, "skill #{name}: #{both} is in both files and assets"}
+
+      under = Enum.find(every, fn path -> Enum.any?(every, &String.starts_with?(&1, path <> "/")) end) ->
+        {:error, "skill #{name}: #{under} is both a file and a directory"}
+
+      true ->
+        decode_assets(name, assets)
+    end
+  end
+
+  defp assets_ok(name, _files, _other),
+    do: {:error, "skill #{name}: assets is a map of paths to base64"}
+
+  defp decode_assets(name, assets) do
+    Enum.reduce_while(assets, {:ok, %{}}, fn {path, encoded}, {:ok, decoded} ->
+      case is_binary(encoded) && Base.decode64(encoded, ignore: :whitespace) do
+        {:ok, bytes} -> {:cont, {:ok, Map.put(decoded, path, bytes)}}
+        _not -> {:halt, {:error, "skill #{name}: asset #{path} is not base64"}}
+      end
+    end)
+  end
+
   defp files_ok(name, files) do
-    bad =
-      files
-      |> Map.keys()
-      |> Enum.reject(fn path ->
-        is_binary(path) and path != "" and not String.starts_with?(path, "/") and
-          not String.contains?(path, "\\") and
-          not Enum.any?(Path.split(path), &(&1 == ".."))
-      end)
+    bad = files |> Map.keys() |> Enum.reject(&relative?/1)
 
     text = files |> Map.values() |> Enum.reject(&is_binary/1)
 

@@ -58,6 +58,8 @@ defmodule Troupe.Agent.FirstByteTest do
       await_state(sid, [:idle], 5_000)
 
       assert events_of_type(sid, :compacted) == []
+      assert [%{data: %{"limit" => "first_byte", "request_id" => id}}] = events_of_type(sid, :compaction_failed)
+      assert is_binary(id)
       assert eventually(fn -> streams(sid) == [] end, 1_000), "the summariser's stream is still running"
     end
   end

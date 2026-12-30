@@ -235,8 +235,8 @@ deployment's, shown and not editable), **team defaults** (a team is enabled with
 the budget, its period, the idle timeout and erase-after set here; cache eviction, pins,
 whether members may control sessions and a person's monthly ceiling hold for every team
 at once), **sessions** (managed permission rules and MCP servers only, the default
-bundle channel), **sign in** (issuer, client, endpoints, scopes — the **Single sign-on**
-card on the console's **Sign-in** page — and `subject_claim`, shown there and not editable), **client defaults**
+bundle channel, and [the organisation's](organisation-toolkit.md)), **sign in** (issuer, client, endpoints,
+scopes — the **Single sign-on** card on the console's **Sign-in** page — and `subject_claim`, shown there and not editable), **client defaults**
 (the provider and models people's own machines take as their organisation's defaults,
 `client_key_help` and `client_key`, where a key comes from and one handed to everybody, and
 `client_enforced`, what those machines may not go past: [the config.yaml a session reads](client-config.md#defaults-and-limits-for-peoples-machines)),
@@ -290,6 +290,8 @@ daemons. Their servers stay connected, and a private session sealed before
 the move restores on another device as before. A daemon from before Decision 755 looks
 under the new subject instead and is refused, so a moved person's private sessions on that
 machine stay local, unsealed, until the daemon is upgraded.
+Private sessions made under a former subject follow once that computer is linked under the new one
+(`/unlink yes`, or *Stop using my account here* and *Use my account*); a shared subject does not.
 
 What does not move:
 

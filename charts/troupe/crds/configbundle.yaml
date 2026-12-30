@@ -10,6 +10,10 @@
 # that never matches. The spec keeps what it is not told about, so that a misspelt key
 # reaches the plane and is reported instead of being dropped on the way.
 #
+# A skill may name a ConfigMap in this namespace in place of its files, which the plane
+# reads on every pass and puts in before the version is hashed: its data as the skill's
+# files, its binaryData as the skill's assets.
+#
 # At most 1 MiB (1048576 bytes of the spec as JSON); a bundle published by hand may be
 # 4 MiB. Apply it server-side: a client-side kubectl apply copies the object into an
 # annotation, and annotations stop at 256 KiB.
@@ -42,7 +46,7 @@ spec:
               x-kubernetes-preserve-unknown-fields: true
               description: >-
                 The bundle document as admin.bundle.publish takes it, at most 1 MiB
-                (1048576 bytes as JSON). The plane publishes it as the channel named by
+                (1048576 bytes as JSON), with each skill's from resolved first. The plane publishes it as the channel named by
                 metadata.name when its hash differs from the version this resource last
                 published, as system:gitops.
               properties:
@@ -62,10 +66,35 @@ spec:
                     x-kubernetes-preserve-unknown-fields: true
                 skills:
                   type: array
-                  description: "Skills: {name, description, agents, files}."
+                  description: "Skills: {name, description, agents, files}, or from in place of files."
                   items:
                     type: object
                     x-kubernetes-preserve-unknown-fields: true
+                    properties:
+                      from:
+                        type: object
+                        x-kubernetes-preserve-unknown-fields: true
+                        description: >-
+                          Where the skill's files are, in place of files: a ConfigMap in this
+                          namespace, read on every pass. SKILL.md is required among them.
+                          A ConfigMap's binaryData keys become assets.
+                        properties:
+                          configMap:
+                            type: string
+                            description: The ConfigMap's name.
+                          items:
+                            type: array
+                            description: >-
+                              Which keys to take and the path each has in the skill, as a
+                              volume's items. Every key under its own name where absent.
+                            items:
+                              type: object
+                              x-kubernetes-preserve-unknown-fields: true
+                              properties:
+                                key:
+                                  type: string
+                                path:
+                                  type: string
                 mcp_servers:
                   type: array
                   description: >-

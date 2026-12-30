@@ -79,20 +79,22 @@ defmodule Troupe.Plane.Sessions.Toolkit do
     end
   end
 
-  # The current bundle of the channel the session's pin names, each channel read once.
+  # The current bundle of the channel the session's profile follows now, each channel read once.
   defp current_of(session, cache) do
     {channel, cache} = channel_of(session, cache)
     current_bundle(channel, cache)
   end
 
-  # The channel the session's pin names: its row's, else its profile's, each profile read once.
-  defp channel_of(%Session{bundle_channel: channel}, cache) when is_binary(channel), do: {channel, cache}
+  # The channel the session's profile follows, which may have moved since the session was
+  # pinned, else the one its row names where the profile is gone; each profile read once.
+  defp channel_of(%Session{profile: profile, bundle_channel: pinned}, %{profiles: profiles} = cache) do
+    {channel, cache} =
+      case Map.fetch(profiles, profile) do
+        {:ok, channel} -> {channel, cache}
+        :error -> remember_profile(profile, Fleet.get_profile(profile), cache)
+      end
 
-  defp channel_of(%Session{profile: profile}, %{profiles: profiles} = cache) do
-    case Map.fetch(profiles, profile) do
-      {:ok, channel} -> {channel, cache}
-      :error -> remember_profile(profile, Fleet.get_profile(profile), cache)
-    end
+    {channel || pinned, cache}
   end
 
   defp remember_profile(profile, row, %{profiles: profiles} = cache) do

@@ -260,7 +260,15 @@ function describeBundle(content: Record<string, unknown>): Record<string, unknow
   return {
     schema: content["schema"] ?? 0,
     agents: entries(content, "agents").map((a) => ({ name: a["name"], mode: front(a["definition"], "mode"), description: front(a["definition"], "description"), skills: a["skills"] ?? [] })),
-    skills: entries(content, "skills").map((s) => ({ name: s["name"], description: s["description"] ?? null, agents: s["agents"] ?? null, files: Object.keys((s["files"] ?? {}) as Record<string, unknown>).sort() })),
+    skills: entries(content, "skills").map((s) => ({
+      name: s["name"],
+      description: s["description"] ?? null,
+      agents: s["agents"] ?? null,
+      files: Object.keys((s["files"] ?? {}) as Record<string, unknown>).sort(),
+      assets: Object.entries((s["assets"] ?? {}) as Record<string, string>)
+        .map(([path, encoded]) => ({ path, bytes: atob(encoded).length }))
+        .sort((a, b) => a.path.localeCompare(b.path)),
+    })),
     mcp_servers: entries(content, "mcp_servers").map((m) => ({
       name: m["name"],
       url: m["url"],
@@ -439,6 +447,8 @@ export interface FakeBundleResource {
   generation: number | null;
   version: number | null;
   revision?: string | null;
+  /** The ConfigMaps a held channel's version was read from. */
+  configmaps?: Array<{ name: string; resource_version: string }>;
   problem?: "refused" | "retired" | null;
   problem_generation?: number | null;
   reasons?: string[];
@@ -672,6 +682,7 @@ const SETTINGS: Setting[] = [
     summary: "Whether this plane writes profiles to the cluster, or reads them from resources a repository puts there.",
     consequence: "Deployment only.",
   },
+  { key: "organisation_channel", group: "provisioning", type: "string", summary: "The toolkit channel whose agents, skills and MCP servers every profile has, under those of its own channel. Empty for none.", consequence: "Every profile's toolkit is composed again at once, and again at each publish to this channel." },
   { key: "default_budget_micros", group: "team_defaults", type: "integer", summary: "What a new team may spend; 0 is no ceiling.", consequence: "Existing teams keep theirs." },
   { key: "default_budget_period", group: "team_defaults", type: "enum", values: ["monthly", "never"], fallback: "monthly", summary: "Whether a new team's ceiling turns over each month or is a total.", consequence: "Existing teams keep theirs." },
   { key: "default_idle_timeout_seconds", group: "team_defaults", type: "integer", fallback: 1800, summary: "How long a session sits idle before it is put to sleep.", consequence: "No team may set a longer one." },
@@ -870,6 +881,7 @@ const NAMING: Record<string, { label: string; unit: string; choices?: Array<{ va
   client_key: { label: "Key for everybody", unit: "text" },
   client_enforced: { label: "What machines may not go past", unit: "text" },
   managed_mcp_servers_only: { label: "Only the profile's MCP servers", unit: "switch" },
+  organisation_channel: { label: "Channel under every profile's own", unit: "text" },
   default_bundle_channel: { label: "Channel a new profile follows", unit: "text" },
   throwaway_erase_after_hours: { label: "Erase a throwaway session after", unit: "hours" },
   artifacts_enabled: { label: "Artifacts may be published", unit: "switch" },
@@ -2020,7 +2032,8 @@ export class FakeAdmin {
         if (!admin) return notAdmin;
         const profiles = this.profilesFor(subject);
         const resources = this.mode === "gitops" ? [...this.bundleResources.keys()] : [];
-        const channels = [...new Set(["stable", ...profiles.map((p) => p.channel ?? "stable"), ...resources])].sort((a, b) => (a === "stable" ? -1 : b === "stable" ? 1 : a.localeCompare(b)));
+        const organisation = this.settingText("organisation_channel");
+        const channels = [...new Set(["stable", ...(organisation ? [organisation] : []), ...profiles.map((p) => p.channel ?? "stable"), ...resources])].sort((a, b) => (a === "stable" ? -1 : b === "stable" ? 1 : a.localeCompare(b)));
         return {
           result: channels.map((channel) => {
             const current = this.current(channel);
@@ -2029,6 +2042,7 @@ export class FakeAdmin {
               channel,
               current: current ? this.bundleSummary(current) : null,
               followers: profiles.filter((p) => (p.channel ?? "stable") === channel).map((p) => p.name),
+              organisation: channel === organisation,
               gitops: r
                 ? {
                     locked: r.held,
@@ -2037,6 +2051,7 @@ export class FakeAdmin {
                     generation: r.held ? r.generation : null,
                     version: r.held ? r.version : null,
                     revision: r.held ? (r.revision ?? null) : null,
+                    configmaps: r.held ? (r.configmaps ?? []) : [],
                     problem: r.problem ?? null,
                     problem_generation: r.problem_generation ?? null,
                     reasons: r.reasons ?? [],
@@ -3663,7 +3678,7 @@ export class FakeAdmin {
 
   /** The bundle a profile's pods load, each entry with the profile whose channel gave it, as `effective.bundle` answers. */
   private effectiveBundle(channels: Array<[string, string]>): Record<string, unknown> {
-    const composed = composeBundle(channels, (channel) => this.current(channel)?.content ?? null);
+    const composed = composeBundle(channels, (channel) => this.current(channel)?.content ?? null, this.settingText("organisation_channel"));
     const single = composed.composed ? null : this.current(composed.channel);
     return { ...composed, hash: single ? single.hash : null };
   }
@@ -4645,6 +4660,12 @@ export class FakeAdmin {
   settingOn(key: string): boolean {
     const setting = SETTINGS.find((s) => s.key === key);
     return setting ? this.valueOf(setting) === true : false;
+  }
+
+  /** A text setting's value, or empty. */
+  settingText(key: string): string {
+    const setting = SETTINGS.find((s) => s.key === key);
+    return setting ? String(this.valueOf(setting) ?? "") : "";
   }
 
   private valueOf(setting: Setting): unknown {

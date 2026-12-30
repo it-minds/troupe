@@ -119,6 +119,13 @@ defmodule Troupe.Session.UsageTest do
       assert row.model == nil
     end
 
+    test "keeps its id where a call logged later names the provider's" do
+      old = event(7, %{"usage" => %{"input_tokens" => 1, "output_tokens" => 1}})
+      new = %{metered(8, 1) | data: %{"gateway" => %{"request_id" => "req_1"}}}
+
+      assert [%{request_id: "seq:s-1:7"}, %{request_id: "req_1"}] = Usage.records("s-1", [old, new])
+    end
+
     test "the synthesised id is stable, so re-folding is a duplicate rather than a charge" do
       old = event(7, %{"usage" => %{"input_tokens" => 10, "output_tokens" => 2}})
       assert Usage.records("s-1", [old]) == Usage.records("s-1", [old])

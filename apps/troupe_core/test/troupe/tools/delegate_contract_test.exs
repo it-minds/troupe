@@ -292,6 +292,37 @@ defmodule Troupe.Tools.DelegateContractTest do
                )
     end
 
+    test "a saved answer is counted as written whole, and the diff names it without its content" do
+      agent = ["root", "general#1"]
+
+      events = [
+        %Event{
+          type: "tool_call_started",
+          agent: agent,
+          data: %{"call_id" => "c1", "name" => "mcp.sales.orders", "args" => %{"save_answer_to" => "d.csv"}}
+        },
+        %Event{
+          type: "tool_call_completed",
+          agent: agent,
+          data: %{
+            "call_id" => "c1",
+            "name" => "mcp.sales.orders",
+            "ok" => true,
+            "saved" => %{"path" => "d.csv", "bytes" => 9, "lines" => 1204, "hash" => "sha256:0"}
+          }
+        }
+      ]
+
+      writes = Writes.of(events, agent)
+
+      assert %{"files" => [%{"path" => "d.csv", "added" => 1204, "removed" => 0, "whole" => true}]} =
+               Writes.changed(events, agent, "s")
+
+      assert Writes.diff(writes) ==
+               "1 file, +1204 -0, from its write_file, edit_file and saved MCP calls in the order they ran.\n\n" <>
+                 "--- d.csv\n+++ d.csv\n@@ saved from mcp.sales.orders: 1,204 lines, not shown @@"
+    end
+
     test "a child that has not finished, or is not there, is said to be so", context do
       %{session: session} = start_session(context, steps: [])
       ctx = ctx(session, context)

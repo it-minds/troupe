@@ -30,6 +30,9 @@
     "refused": {
       "type": "string"
     },
+    "saved": {
+      "type": "object"
+    },
     "skill": {
       "type": "string"
     },

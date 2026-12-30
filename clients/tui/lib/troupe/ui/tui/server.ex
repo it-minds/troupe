@@ -2305,6 +2305,16 @@ defmodule Troupe.UI.TUI.Server do
   defp approval_error(:unknown_call), do: "that request is no longer outstanding"
   defp approval_error(reason), do: to_message(reason)
 
+  # `w` on a call's approval: asks where the rule goes, or, where the server names no
+  # places, writes it for this workspace.
+  defp allow_always(state, item) do
+    cond do
+      Model.relayed?(state.model) -> notice(state, @once_only)
+      Model.always_allow?(state.model) -> %{state | always: item.call_id}
+      true -> always_allow(state, item, "workspace")
+    end
+  end
+
   # Always allow: the person's rule for the whole tool, written by the
   # server where `scope` says, and the call allowed. A refusal (managed rules only, a
   # workspace not trusted, a pod) is the server's sentence; the request keeps waiting.
@@ -4862,12 +4872,13 @@ defmodule Troupe.UI.TUI.Server do
       %{publication: %{}} ->
         put_win(state, "w")
 
+      %{save: %{"asks" => asks}} = item ->
+        if "write_file" in asks,
+          do: put_win(state, "w"),
+          else: allow_always(state, item)
+
       item ->
-        cond do
-          Model.relayed?(state.model) -> notice(state, @once_only)
-          Model.always_allow?(state.model) -> %{state | always: item.call_id}
-          true -> always_allow(state, item, "workspace")
-        end
+        allow_always(state, item)
     end
   end
 

@@ -33,6 +33,13 @@ defmodule Troupe.LLM.GatewayTest do
       assert %Gateway{request_id: "specific"} = Gateway.from_headers(headers)
     end
 
+    test "reads Anthropic's request-id, after a gateway's own headers" do
+      assert %Gateway{request_id: "req_01abc"} = Gateway.from_headers(%{"request-id" => ["req_01abc"]})
+
+      both = %{"request-id" => ["req_01abc"], "x-litellm-call-id" => ["gw"]}
+      assert %Gateway{request_id: "gw"} = Gateway.from_headers(both)
+    end
+
     test "a gateway that says nothing leaves both empty, which is a fact and not an error" do
       assert %Gateway{request_id: nil, cost_micros: nil} = Gateway.from_headers(%{})
     end

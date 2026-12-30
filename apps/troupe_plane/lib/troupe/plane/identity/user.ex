@@ -45,6 +45,11 @@ defmodule Troupe.Plane.Identity.User do
     # found again. Not in `changeset/2`, which is what SCIM and a login write.
     field(:kms_name, :string)
 
+    # The subjects this person was known by before the present one, written where they are
+    # moved and nowhere else, so `me` can name them to their daemon. Not in `changeset/2`,
+    # as `kms_name` is not.
+    field(:former_subjects, {:array, :string}, default: [])
+
     # This person's own spend ceiling, in millionths, across every team they are in, per
     # calendar month in UTC. Zero and `nil` both mean no ceiling: somebody who has never
     # been given one should not be unable to work.
@@ -89,6 +94,17 @@ defmodule Troupe.Plane.Identity.User do
   @spec kms_name(t()) :: String.t()
   def kms_name(%__MODULE__{kms_name: name}) when is_binary(name), do: name
   def kms_name(%__MODULE__{subject: subject}), do: subject
+
+  @doc """
+  The name a person who is first known by `subject` is given at the key manager: the subject,
+  with `/`, `*` and `+` written as `_2F`, `_2A` and `_2B`. OpenBao 2.6 and later refuse those
+  three in a policy templated on a name, so a person named by one of them could reach nothing.
+  Every other subject is its own name. Two subjects can reach one name, which the caller
+  answers for, as it does for any name already taken.
+  """
+  @spec name_for(String.t()) :: String.t()
+  def name_for(subject),
+    do: String.replace(subject, ["/", "*", "+"], &("_" <> Base.encode16(&1)))
 
   @doc """
   Set or clear this person's own ceiling.

@@ -21,6 +21,12 @@ defmodule Troupe.Gateway.Plane do
   seals nothing, loses nothing, and catches up the moment somebody signs in. The failure
   mode of the alternative is a stolen file that reads a person's whole estate.
 
+  ## The person's former subjects
+
+  A handshake's `principal` names the subjects the plane knew this person by before. They
+  are held beside the token, for the person the answer was about, so a private session
+  made under one of them is still theirs (`names/1`).
+
   ## Everything here is allowed to fail
 
   A laptop is offline most of the time it is on. `call/2` answers `{:error, :unlinked}`
@@ -61,7 +67,7 @@ defmodule Troupe.Gateway.Plane do
   @name __MODULE__
   @timeout 15_000
 
-  defstruct [:url, :token, :subject, :expires_at, :refused, :revision, :not_taken]
+  defstruct [:url, :token, :subject, :expires_at, :refused, :revision, :not_taken, former: []]
 
   @type link :: %{url: String.t(), token: String.t(), subject: String.t()}
 
@@ -105,6 +111,17 @@ defmodule Troupe.Gateway.Plane do
   @doc "Who the plane thinks this machine's person is, if anybody has said."
   @spec subject(GenServer.server()) :: String.t() | nil
   def subject(server \\ @name), do: GenServer.call(server, :subject)
+
+  @doc """
+  Every subject that is the linked person: the one linked now first, then those the plane
+  said were theirs before; `[]` with nobody linked. One answer, so both are of one moment.
+  """
+  @spec names(GenServer.server()) :: [String.t()]
+  def names(server \\ @name) do
+    GenServer.call(server, :names)
+  catch
+    :exit, _not_running -> []
+  end
 
   @doc "Where the plane linked to is, if anybody has said."
   @spec url(GenServer.server()) :: String.t() | nil
@@ -180,10 +197,11 @@ defmodule Troupe.Gateway.Plane do
 
       case request(state, "initialize", hello) do
         {:ok, answer} ->
-          GenServer.call(server, {:served, revision_of(answer)})
+          asked = {state.url, state.subject, former_of(answer, state.subject)}
+          GenServer.call(server, {:served, revision_of(answer), asked})
 
         {:error, {:rpc, %{"code" => -32_601}}} ->
-          GenServer.call(server, {:served, nil})
+          GenServer.call(server, {:served, nil, {state.url, state.subject, []}})
 
         {:error, {:rpc, %{"code" => -32_016} = error}} ->
           refused(server, state.url, error["data"], version)
@@ -214,6 +232,13 @@ defmodule Troupe.Gateway.Plane do
     do: revision
 
   defp revision_of(_answer), do: nil
+
+  # Only where the answer's principal is who the handshake was made for.
+  defp former_of(%{"principal" => %{"subject" => subject, "former_subjects" => former}}, subject)
+       when is_binary(subject) and is_list(former),
+       do: Enum.filter(former, &(is_binary(&1) and String.trim(&1) != ""))
+
+  defp former_of(_answer, _subject), do: []
 
   @doc """
   The `policy.revision` the plane's last served handshake named: a digest of its signed
@@ -264,7 +289,8 @@ defmodule Troupe.Gateway.Plane do
        token: trim(attrs["plane_token"] || attrs[:plane_token]) || kept.token,
        subject: subject,
        expires_at: attrs["expires_at"] || attrs[:expires_at] || kept.expires_at,
-       refused: refusal_kept(state, url)
+       refused: refusal_kept(state, url),
+       former: former_kept(state, subject, url)
      }}
   end
 
@@ -277,8 +303,17 @@ defmodule Troupe.Gateway.Plane do
     {:reply, :ok, %{state | refused: sentence}}
   end
 
-  def handle_call({:served, revision}, _from, state),
-    do: {:reply, :ok, %{state | refused: nil, revision: revision, not_taken: nil}}
+  # The handshake is an HTTP call made outside this process, and somebody else may have
+  # linked while it was in flight: the names are taken only while who it was asked for is
+  # still linked at the plane it was asked of. Taken by another's link they would seal the
+  # first person's sessions under their own key.
+  def handle_call({:served, revision, {url, subject, former}}, _from, state) do
+    state = %{state | refused: nil, revision: revision, not_taken: nil}
+
+    if subject == state.subject and same_plane?(state.url, url),
+      do: {:reply, :ok, %{state | former: former}},
+      else: {:reply, :ok, state}
+  end
 
   # Said once, not at every poll that hears it again.
   def handle_call({:not_taken, why}, _from, state) do
@@ -303,6 +338,11 @@ defmodule Troupe.Gateway.Plane do
   end
 
   def handle_call(:subject, _from, state), do: {:reply, state.subject, state}
+
+  def handle_call(:names, _from, %__MODULE__{subject: nil} = state), do: {:reply, [], state}
+
+  def handle_call(:names, _from, state),
+    do: {:reply, [state.subject | List.delete(state.former, state.subject)], state}
   def handle_call(:url, _from, state), do: {:reply, state.url, state}
 
   def handle_call(:state, _from, %__MODULE__{url: url, token: token} = state)
@@ -357,8 +397,14 @@ defmodule Troupe.Gateway.Plane do
   defp held_for(_state, _subject), do: %__MODULE__{}
 
   # A refusal is this plane's word on this build, and stands until a handshake with it says
-  # otherwise; another plane has said nothing yet (Decision 868).
+  # otherwise; another plane has said nothing yet.
   defp refusal_kept(state, url), do: if(same_plane?(state.url, url), do: state.refused)
+
+  # The former subjects are the plane's word on one person, held for them at that plane.
+  defp former_kept(%{subject: subject} = state, subject, url),
+    do: if(same_plane?(state.url, url), do: state.former, else: [])
+
+  defp former_kept(_state, _subject, _url), do: []
 
   # The same plane however its URL was spelled: the clients agree on all but a trailing
   # slash.

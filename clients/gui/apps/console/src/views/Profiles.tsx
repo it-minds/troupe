@@ -1478,9 +1478,28 @@ function BundleInEffect({ name, bundle }: { name: string; bundle: EffectiveBundl
   return (
     <>
       <p className="note">
-        {bundle.composed
-          ? `One toolkit, composed by the plane from ${bundle.layers.map((l) => (l.channel ? `${l.channel} (${l.profile}'s)` : `${l.profile}'s own servers`)).join(" and ")}: each agent, skill and server is added to the ones above it, and replaces one of the same name only where it says override: true. A publish to any of these channels reaches ${name}'s pods, and keeps the servers a profile wrote itself.`
-          : `${bundle.channel}'s, as it is published.`}
+        {bundle.composed ? (
+          <>
+            One toolkit, composed by the plane from{" "}
+            {bundle.layers.map((l, i) => (
+              <span key={`${l.profile}-${l.channel ?? "servers"}`}>
+                {i > 0 && " and "}
+                {l.organisation && l.channel ? (
+                  <>
+                    <a href={href({ page: "bundles", path: [l.channel] })}>{l.channel}</a> (the organisation's)
+                  </>
+                ) : l.channel ? (
+                  `${l.channel} (${l.profile}'s)`
+                ) : (
+                  `${l.profile}'s own servers`
+                )}
+              </span>
+            ))}
+            : each agent, skill and server is added to the ones above it, and replaces one of the same name only where it says override: true. A publish to any of these channels reaches {name}'s pods, and keeps the servers a profile wrote itself.
+          </>
+        ) : (
+          `${bundle.channel}'s, as it is published.`
+        )}
         {bundle.hash && <span className="mono"> {bundle.hash}</span>}
       </p>
       {bundle.entries.length === 0 ? (
@@ -1501,7 +1520,13 @@ function BundleInEffect({ name, bundle }: { name: string; bundle: EffectiveBundl
                   <td>{KIND_WORDS[e.kind] ?? e.kind}</td>
                   <td className="mono">{e.name}</td>
                   <td>
-                    {e.from === name ? <span>{e.from}</span> : <a href={href({ page: "profiles", path: [e.from] })}>{e.from}</a>}
+                    {e.organisation && e.channel ? (
+                      <a href={href({ page: "bundles", path: [e.channel] })}>the organisation</a>
+                    ) : e.from === name ? (
+                      <span>{e.from}</span>
+                    ) : (
+                      <a href={href({ page: "profiles", path: [e.from] })}>{e.from}</a>
+                    )}
                     <span className="hint">{e.channel ? ` on ${e.channel}` : ", its own"}</span>
                   </td>
                 </tr>

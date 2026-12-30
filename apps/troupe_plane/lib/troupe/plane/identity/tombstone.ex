@@ -28,6 +28,9 @@ defmodule Troupe.Plane.Identity.Tombstone do
     field(:user_name, :string)
     field(:display_name, :string)
     field(:kms_name, :string)
+    # The subjects they were known by before `subject`, so none of them is ever named as
+    # somebody else's.
+    field(:former_subjects, {:array, :string}, default: [])
     field(:removed_by, :string)
     field(:removed_at, :utc_datetime_usec)
 
@@ -47,6 +50,7 @@ defmodule Troupe.Plane.Identity.Tombstone do
       :user_name,
       :display_name,
       :kms_name,
+      :former_subjects,
       :removed_by,
       :removed_at
     ])

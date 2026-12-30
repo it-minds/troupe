@@ -159,10 +159,10 @@ describe("what is a person's own", () => {
     const row = () => [...(sessions()?.querySelectorAll("tbody tr") ?? [])].find((r) => r.textContent?.includes("Tidy the icons")) ?? null;
     await waitFor(() => row(), "carol's session");
     await sees("Open in the app, or in the terminal.", row);
-    // A member has no Sessions page, so nothing links there; the one link opens the app
-    // at this session (#959).
+    // A member has no Sessions page, so nothing links there; the links open the session
+    // here and in the app (#959).
     // at once: the row was waited for above, and drawn whole
-    expect([...row()!.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([`troupe://session/s-carol-1?plane=${encodeURIComponent(fake.plane.baseUrl)}`]);
+    expect([...row()!.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["#/sessions/own/s-carol-1", `troupe://session/s-carol-1?plane=${encodeURIComponent(fake.plane.baseUrl)}`]);
 
     visit("#/memory");
     const memory = () => document.querySelector<HTMLElement>('[aria-label="Your memory"]');
@@ -186,10 +186,10 @@ describe("what is a person's own", () => {
     const row = (title: string) => [...(sessions()?.querySelectorAll("tbody tr") ?? [])].find((r) => r.textContent?.includes(title)) ?? null;
     await waitFor(() => row("Icons, again")?.querySelector("a"), "the link to Sessions");
     const app = (id: string) => `troupe://session/${id}?plane=${encodeURIComponent(fake.plane.baseUrl)}`;
-    expect([...row("Icons, again")!.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["#/sessions/s-4b81d003", app("s-4b81d003"), "#/sessions/s-4b81d003"]);
+    expect([...row("Icons, again")!.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["#/sessions/s-4b81d003", "#/sessions/own/s-4b81d003", app("s-4b81d003"), "#/sessions/s-4b81d003"]);
     await sees("Open in the app, or in the terminal.", () => row("Icons, again"));
     // at once: drawn in the same answer as the row waited for above
-    expect([...row("Not on Sessions")!.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([app("s-bob-elsewhere")]);
+    expect([...row("Not on Sessions")!.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["#/sessions/own/s-bob-elsewhere", app("s-bob-elsewhere")]);
     await sees("Open in the app, or in the terminal.", () => row("Not on Sessions"));
   });
 

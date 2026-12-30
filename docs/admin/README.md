@@ -17,6 +17,8 @@ and backups on top.
 | [mcp-identity.md](mcp-identity.md) | How a profile's MCP calls carry identity: naming the person behind a call ("acting for"), and making, registering and rotating the key a profile signs its client assertions with |
 | [gitops.md](gitops.md) | Profiles held in a repository: what the plane reads, the manifests, and switching a running plane |
 | [bundles-and-triggers.md](bundles-and-triggers.md) | Config bundles and MCP servers, triggers and the scheduler, unattended terms |
+| [bundles-from-a-repository.md](bundles-from-a-repository.md) | A channel's bundle held in a repository as a `ConfigBundle`, and skills read from ConfigMaps |
+| [organisation-toolkit.md](organisation-toolkit.md) | One channel's toolkit under every profile's own: an organisation's skills |
 | [budgets.md](budgets.md) | Money budgets: the ceilings and who sets each, periods, reservation then spend, what happens at a cap, unpriced calls, the reconcile |
 | [trigger-signatures.md](trigger-signatures.md) | A webhook trigger fired by a sender's HMAC signature (Linear, Slack, Standard Webhooks) beside its key, and where the secret is |
 | [web-push.md](web-push.md) | A person's browser, a phone's included, told that a trigger's run ended with the app closed: the setting, the push services the plane must reach, the key, and what is sent |

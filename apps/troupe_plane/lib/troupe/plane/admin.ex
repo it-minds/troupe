@@ -559,7 +559,9 @@ defmodule Troupe.Plane.Admin do
       # A channel, or a profile's own servers, by name.
       layers:
         Enum.map(bundle.layers, fn
-          %{channel: channel, profile: profile} -> %{profile: profile, channel: channel}
+          %{channel: channel, profile: profile} = layer ->
+            Map.merge(%{profile: profile, channel: channel}, Map.take(layer, [:organisation]))
+
           %{servers: servers, profile: profile} ->
             %{profile: profile, servers: Enum.map(servers, & &1["name"])}
         end),
@@ -639,25 +641,15 @@ defmodule Troupe.Plane.Admin do
   defp in_effect(attrs) do
     name = attrs["name"]
     row = Fleet.get_profile(name)
-    attrs = own_servers_only(attrs, row)
+    attrs = attrs |> own_servers_only(row) |> under_organisation(row)
+
     kept = if row && row.extends, do: row.own || %{}, else: %{}
     own = Map.merge(kept, Map.take(attrs, Extends.written_keys()))
 
     case {presence(attrs["extends"]), row} do
       {nil, %{extends: parent}} when is_binary(parent) ->
         with {:ok, resolved} <- resolve_put(name, %{name => %{extends: parent, written: own}}) do
-          attrs = Extends.row_attrs(resolved)
-          # Extending nothing, it has one channel, and follows it.
-          channel = presence(attrs["spec"]["configBundleChannel"]) || "stable"
-
-          {:ok,
-           Map.merge(attrs, %{
-             "name" => name,
-             "extends" => nil,
-             "own" => nil,
-             "config_bundle_channel" => channel,
-             "own_servers" => servers_of(own["spec"])
-           })}
+          {:ok, on_its_own(name, Extends.row_attrs(resolved), own)}
         end
 
       {nil, _row} when is_map_key(attrs, "spec") ->
@@ -679,6 +671,29 @@ defmodule Troupe.Plane.Admin do
            |> Map.merge(%{"name" => name, "extends" => parent, "own" => own})}
         end
     end
+  end
+
+  # A new profile that says no more than its name still has what lies under every one.
+  defp under_organisation(attrs, nil) do
+    if Settings.organisation_channel(), do: Map.put_new(attrs, "spec", %{}), else: attrs
+  end
+
+  defp under_organisation(attrs, _row), do: attrs
+
+  # A profile that stops extending has one channel of its own, and follows it, unless
+  # something is composed with it.
+  defp on_its_own(name, attrs, own) do
+    named = presence(attrs["spec"]["configBundleChannel"]) || "stable"
+    servers = servers_of(own["spec"])
+    layers = Bundles.Effective.layers([{name, named, servers}], Settings.organisation_channel())
+
+    Map.merge(attrs, %{
+      "name" => name,
+      "extends" => nil,
+      "own" => nil,
+      "config_bundle_channel" => Bundles.Effective.channel_in_effect(name, layers),
+      "own_servers" => servers
+    })
   end
 
   # A profile's MCP servers are its own and its bundle's, composed (`Bundles.Effective`), so
@@ -2805,14 +2820,16 @@ defmodule Troupe.Plane.Admin do
   """
   @spec setting_put(actor(), String.t(), String.t()) :: result()
   def setting_put(actor, key, value) do
-    with :ok <- require_platform_admin(actor) do
+    with :ok <- require_platform_admin(actor),
+         :ok <- published_there(key, value) do
       before = Settings.get(key)
+      organisation = Settings.organisation_channel()
 
       case Settings.put(key, value, actor.subject) do
         {:ok, applied} ->
           changes = Audit.diff(%{key => before}, %{key => applied.value})
           {:ok, _} = Audit.record(actor.subject, setting_put_kind(value), key, changes)
-          {:ok, Map.put(applied, :changes, changes)}
+          {:ok, applied |> Map.put(:changes, changes) |> composed_again(key, organisation, actor)}
 
         {:error, reason} ->
           {:error, setting_error(key, reason)}
@@ -2825,18 +2842,47 @@ defmodule Troupe.Plane.Admin do
   def setting_reset(actor, key) do
     with :ok <- require_platform_admin(actor) do
       before = Settings.get(key)
+      organisation = Settings.organisation_channel()
 
       case Settings.reset(key, actor.subject) do
         {:ok, applied} ->
           changes = Audit.diff(%{key => before}, %{key => applied.value})
           {:ok, _} = Audit.record(actor.subject, "setting.reset", key, changes)
-          {:ok, Map.put(applied, :changes, changes)}
+          {:ok, applied |> Map.put(:changes, changes) |> composed_again(key, organisation, actor)}
 
         {:error, reason} ->
           {:error, setting_error(key, reason)}
       end
     end
   end
+
+  # A channel with nothing published on it would give every profile nothing, so it is named
+  # only once there is something there.
+  defp published_there("organisation_channel" = key, value) when is_binary(value) do
+    channel = String.trim(value)
+
+    if channel == "" or Bundles.Effective.reserved?(channel) or Bundles.current(channel) != nil do
+      :ok
+    else
+      {:error,
+       Error.new(:invalid_params, %{
+         setting: key,
+         reason: "nothing is published on #{channel}: publish it, then name it here"
+       })}
+    end
+  end
+
+  defp published_there(_key, _value), do: :ok
+
+  # What lies under every profile's toolkit changed: each is composed again before the
+  # call answers.
+  defp composed_again(answer, "organisation_channel", before, actor) do
+    if Settings.organisation_channel() == before,
+      do: answer,
+      else: Map.put(answer, :profiles, Bundles.refresh_all(actor))
+  end
+
+  defp composed_again(answer, _key, _before, _actor), do: answer
 
   # An empty value is a reset (`Settings.put/3`), and the audit log says what happened.
   defp setting_put_kind(value),
@@ -4352,11 +4398,19 @@ defmodule Troupe.Plane.Admin do
   def bundle_channels(actor) do
     with :ok <- require_admin(actor) do
       profiles = profiles_for(actor)
-      followed = Enum.group_by(profiles, &(&1.config_bundle_channel || "stable"), & &1.name)
-      {holds, reports} = bundle_gitops(actor, Map.keys(followed))
+      # By the channel each names: a composed profile's row follows a channel of the plane's
+      # own, which nobody publishes to and nobody lists.
+      followed =
+        profiles
+        |> Enum.group_by(&Fleet.Extends.named_channel/1, & &1.name)
+        |> Map.reject(fn {channel, _names} -> Bundles.Effective.reserved?(channel) end)
+
+      organisation = Settings.organisation_channel()
+      under = List.wrap(organisation)
+      {holds, reports} = bundle_gitops(actor, Map.keys(followed) ++ under)
 
       channels =
-        (["stable"] ++ Map.keys(followed) ++ Map.keys(holds) ++ Map.keys(reports))
+        (["stable"] ++ under ++ Map.keys(followed) ++ Map.keys(holds) ++ Map.keys(reports))
         |> Enum.uniq()
         |> Enum.sort_by(&{&1 != "stable", &1})
 
@@ -4366,6 +4420,7 @@ defmodule Troupe.Plane.Admin do
            channel: channel,
            current: channel |> Bundles.current() |> then(&(&1 && bundle_summary(&1))),
            followers: Map.get(followed, channel, []),
+           organisation: channel == organisation,
            gitops: channel_gitops(channel, Map.get(holds, channel), Map.get(reports, channel))
          }
        end}
@@ -4403,11 +4458,15 @@ defmodule Troupe.Plane.Admin do
       generation: hold && hold.resource_generation,
       version: hold && hold.version,
       revision: hold && hold.source_revision,
+      configmaps: read_from(hold),
       problem: report && report.problem,
       problem_generation: report && report.generation,
       reasons: (report && report.reasons) || []
     }
   end
+
+  defp read_from(nil), do: []
+  defp read_from(hold), do: hold.resolved_from
 
   @doc """
   One version in full: the document, what it carries, and which pods have it.
@@ -4426,8 +4485,26 @@ defmodule Troupe.Plane.Admin do
        |> Map.merge(%{
          content: bundle.content,
          detail: Bundles.describe(bundle),
-         adoption: Enum.map(Bundles.profiles_on(channel), &Bundles.adoption(&1, bundle.hash))
+         adoption: adoption_of(channel, bundle)
        })}
+    end
+  end
+
+  # The profiles following the channel, and, for its current version, each whose composed
+  # bundle is made from it, against what its own composed channel has now.
+  defp adoption_of(channel, bundle) do
+    following = Enum.map(Bundles.profiles_on(channel), &Bundles.adoption(&1, bundle.hash))
+    current = Bundles.current(channel)
+
+    if current && current.version == bundle.version,
+      do: following ++ composed_adoption(channel),
+      else: following
+  end
+
+  defp composed_adoption(channel) do
+    for name <- Bundles.composed_on(channel),
+        composed = Bundles.current(Bundles.Effective.channel(name)) do
+      name |> Bundles.adoption(composed.hash) |> Map.put(:composed, true)
     end
   end
 

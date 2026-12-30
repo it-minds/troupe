@@ -257,6 +257,10 @@ defmodule Troupe.Protocol.Schema do
         # where the view could not be kept, in a sentence.
         "view" => optional(:object),
         "view_error" => optional(:string),
+        # An MCP call's whose answer was saved to a workspace file: `path`, `bytes`, `lines`
+        # (text only), `hash` (`sha256:<hex>`), and `outside: true` for a tool marked as
+        # returning outside text. The answer itself is not in the log.
+        "saved" => optional(:object),
         # Why a call that did not run was refused, where a client shows it apart from a
         # failure: `sensitive`, a sensitive session's rule. Absent on every other result.
         "refused" => optional(:string),
@@ -401,7 +405,16 @@ defmodule Troupe.Protocol.Schema do
         "prompt_bytes" => optional(:object),
         "stopped" => optional(:object),
         "truncated" => optional(:boolean),
-        "asked_again" => optional(:boolean)
+        "asked_again" => optional(:boolean),
+        # What the summariser's call was, in `llm_error`'s words for a failed call. Absent
+        # from a log written before them.
+        "request_id" => optional(:string),
+        "gateway" => optional(:object),
+        "limit" => optional(:string),
+        "received" => optional(:string),
+        "bytes" => optional(:integer),
+        "seconds" => optional(:number),
+        "last_byte_at" => optional(:string)
       },
       # What the log comes to at `through`, the root's rest after the root's `compacted` at
       # `compacted`, written by the session itself (`Troupe.Session.Checkpoint`). A cache in
@@ -552,7 +565,9 @@ defmodule Troupe.Protocol.Schema do
         "cwd" => optional(:string),
         "delegation" => optional(:object),
         "publication" => optional(:object),
-        "rule" => optional(:object)
+        "rule" => optional(:object),
+        # A call that saves its answer: the `path` and the tools that need the yes (`asks`).
+        "save" => optional(:object)
       },
       # A delegation's decision names the `agent` it went to when it was allowed, the
       # `brief` as the person edited it and which parts (`edited`), and the person's word
@@ -573,7 +588,8 @@ defmodule Troupe.Protocol.Schema do
         "visibility" => optional(:string),
         "teams" => optional({:array, :string}),
         "owner" => optional(:string),
-        "always" => optional(:object)
+        "always" => optional(:object),
+        "save" => optional(:object)
       },
       # `ask_user` (Decision 651): the agent hands a decision to a person and waits.
       # `preview` is text the question is about, shown as it is beneath it: the prompt a

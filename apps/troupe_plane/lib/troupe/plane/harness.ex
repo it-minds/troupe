@@ -555,6 +555,9 @@ defmodule Troupe.Plane.Harness do
     {:ok,
      %{
        "subject" => user.subject,
+       # The subjects they were known by before, so a daemon takes a private session it made
+       # under one of them as theirs. Almost always empty.
+       "former_subjects" => Identity.former_subjects(user),
        "display_name" => user.display_name,
        "email" => user.email,
        "kind" => user.kind,
@@ -2377,9 +2380,11 @@ defmodule Troupe.Plane.Harness do
     end
   end
 
-  # Already on it: the row, and nothing written.
-  defp raise_to(%Session{bundle_version: version} = session, _team, _channel, %{version: version}, user),
-    do: {:ok, session_json(session, user)}
+  # Already on it: the row, and nothing written. The same number on another channel is
+  # another version.
+  defp raise_to(%Session{bundle_version: version, bundle_channel: pinned} = session, _team, channel, %{version: version}, user)
+       when is_nil(pinned) or pinned == channel,
+       do: {:ok, session_json(session, user)}
 
   defp raise_to(session, team, channel, target, user) do
     with :ok <- agent_on(session, team, channel, target),

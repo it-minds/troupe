@@ -13,8 +13,10 @@ defmodule Troupe.Plane.GitopsBundlesTest do
   alias Troupe.Plane.{Admin, Audit, Bundles, FakeCluster, Fleet, Gitops, Identity, Repo}
   alias Troupe.Plane.Admin.API
   alias Troupe.Plane.Fleet.Bundle
+  alias Troupe.Plane.Fleet.Extends
   alias Troupe.Plane.Gitops.Bundles, as: GitopsBundles
   alias Troupe.Plane.Gitops.{Profiles, Triggers}
+  alias Troupe.Plane.Settings
   alias Troupe.Protocol.Bundle, as: Document
 
   @moduletag timeout: 60_000
@@ -324,6 +326,40 @@ defmodule Troupe.Plane.GitopsBundlesTest do
                get_in(FakeCluster.get("WorkerProfile", "dev"), ["spec", "mcpServers"])
     end
 
+    test "a repository's profile that extends nothing has written no servers of its own" do
+      server = %{"name" => "wiki", "url" => "https://wiki.example.test/mcp"}
+      flux(manifest("stable", Map.put(document(), "mcp_servers", [server])))
+      flux(profile("dev", %{"configBundleChannel" => "stable"}))
+      Gitops.sync_all()
+
+      assert Fleet.get_profile("dev").own_servers == []
+
+      # A server its channel drops goes with it, never kept as the profile's own.
+      flux(manifest("stable", document()))
+      Gitops.sync_all()
+
+      assert Extends.own_servers(Fleet.get_profile("dev")) == []
+      assert get_in(FakeCluster.get("WorkerProfile", "dev"), ["spec", "mcpServers"]) in [nil, []]
+    end
+
+    test "a profile the organisation's channel lies under stays on its composed one, pass after pass" do
+      flux(manifest("stable", document()))
+      flux(manifest("org", document("legal")))
+      flux(profile("dev", %{"configBundleChannel" => "stable"}))
+      Gitops.sync_all()
+
+      {:ok, _} = Settings.put("organisation_channel", "org", "test")
+
+      for _pass <- 1..2 do
+        Gitops.sync_all()
+
+        row = Fleet.get_profile("dev")
+        assert row.config_bundle_channel == "profile:dev"
+        assert Bundles.current("profile:dev")
+        assert row.spec["configBundleChannel"] == "stable"
+      end
+    end
+
     test "a cluster without the CRD reads every other kind, and the holds stay" do
       flux(manifest("stable", document()))
       pass()
@@ -525,6 +561,343 @@ defmodule Troupe.Plane.GitopsBundlesTest do
   defp agent(name),
     do: %{"name" => name, "definition" => "---\nmode: primary\n---\nYou are #{name}."}
 
+  # -- a skill from a ConfigMap --------------------------------------------------
+
+  @manifest """
+  ---
+  name: review
+  description: How we review.
+  agents: [pr-reviewer]
+  ---
+  Read the diff first.
+  """
+
+  defp config_map(name, data, more \\ %{}) do
+    FakeCluster.put(
+      Map.merge(
+        %{
+          "apiVersion" => "v1",
+          "kind" => "ConfigMap",
+          "metadata" => %{"name" => name, "namespace" => FakeCluster.namespace()},
+          "data" => data
+        },
+        more
+      )
+    )
+  end
+
+  defp referencing(skill \\ %{}) do
+    entry = Map.merge(%{"name" => "review", "from" => %{"configMap" => "skill-review"}}, skill)
+
+    %{
+      "schema" => 1,
+      "agents" => [
+        %{"name" => "pr-reviewer", "definition" => "---\nmode: primary\n---\nYou review."}
+      ],
+      "skills" => [entry]
+    }
+  end
+
+  defp resolved_skill(channel) do
+    [skill] = Bundles.current(channel).content["skills"]
+    skill
+  end
+
+  defp version_of(name),
+    do: get_in(FakeCluster.get("ConfigMap", name), ["metadata", "resourceVersion"])
+
+  describe "a skill from a ConfigMap" do
+    setup do
+      config_map("skill-review", %{"SKILL.md" => @manifest})
+      :ok
+    end
+
+    test "is read into the version, which is inline and hashed as such" do
+      flux(manifest("stable", referencing()))
+      assert %{"stable" => %{state: :created, problem: nil}} = pass()
+
+      bundle = Bundles.current("stable")
+      skill = resolved_skill("stable")
+
+      assert skill["files"] == %{"SKILL.md" => @manifest}
+      refute Map.has_key?(skill, "from")
+      assert skill["description"] == "How we review."
+      assert skill["agents"] == ["pr-reviewer"]
+      assert bundle.hash == Document.hash(bundle.content)
+    end
+
+    test "an entry's own description and agents win over the frontmatter's" do
+      flux(manifest("stable", referencing(%{"description" => "Ours.", "agents" => "all"})))
+      pass()
+
+      assert %{"description" => "Ours.", "agents" => "all"} = resolved_skill("stable")
+    end
+
+    test "the same skill inline and by reference is one version" do
+      inline =
+        referencing()
+        |> put_in(["skills"], [
+          %{
+            "name" => "review",
+            "description" => "How we review.",
+            "agents" => ["pr-reviewer"],
+            "files" => %{"SKILL.md" => @manifest}
+          }
+        ])
+
+      flux(manifest("stable", inline))
+      pass()
+      assert Bundles.hold("stable").resolved_from == []
+
+      flux(manifest("stable", referencing()))
+      assert %{"stable" => %{state: :unchanged, problem: nil}} = pass()
+
+      assert versions("stable") == [1]
+
+      assert Bundles.hold("stable").resolved_from == [
+               %{"name" => "skill-review", "resource_version" => version_of("skill-review")}
+             ]
+    end
+
+    test "a ConfigMap edited alone is the next version" do
+      applied = flux(manifest("stable", referencing()))
+      pass()
+      assert %{"stable" => %{state: :unchanged}} = pass()
+
+      config_map("skill-review", %{"SKILL.md" => @manifest <> "Then the tests.\n"})
+      assert %{"stable" => %{state: :changed, generation: generation}} = pass()
+      assert generation == applied["metadata"]["generation"]
+
+      assert versions("stable") == [2, 1]
+      assert Bundles.current("stable").published_by == "system:gitops"
+      assert resolved_skill("stable")["files"]["SKILL.md"] =~ "Then the tests."
+
+      assert [event | _] = trail()
+      assert event.action == "bundle.publish"
+
+      assert event.detail["configmaps"] == [
+               %{"name" => "skill-review", "resource_version" => version_of("skill-review")}
+             ]
+    end
+
+    test "a ConfigMap touched without a change publishes nothing and is named at its new resource version" do
+      flux(manifest("stable", referencing()))
+      pass()
+      before = version_of("skill-review")
+
+      config_map("skill-review", %{"SKILL.md" => @manifest})
+      assert %{"stable" => %{state: :unchanged, problem: nil}} = pass()
+
+      assert versions("stable") == [1]
+      assert version_of("skill-review") != before
+      assert [%{"resource_version" => kept}] = Bundles.hold("stable").resolved_from
+      assert kept == version_of("skill-review")
+    end
+
+    test "items give a key a path, and only the keys listed are taken" do
+      config_map("skill-review", %{
+        "SKILL.md" => @manifest,
+        "check.py" => "print('ok')",
+        "notes.txt" => "unlisted"
+      })
+
+      items = [
+        %{"key" => "SKILL.md", "path" => "SKILL.md"},
+        %{"key" => "check.py", "path" => "scripts/check.py"}
+      ]
+
+      flux(
+        manifest(
+          "stable",
+          referencing(%{"from" => %{"configMap" => "skill-review", "items" => items}})
+        )
+      )
+
+      assert %{"stable" => %{state: :created, problem: nil}} = pass()
+
+      assert resolved_skill("stable")["files"] == %{
+               "SKILL.md" => @manifest,
+               "scripts/check.py" => "print('ok')"
+             }
+    end
+
+    test "binaryData is a skill's assets, counted against the bundle and never against the skill" do
+      big = :binary.copy(<<255, 0>>, 300 * 1024)
+
+      config_map("skill-review", %{"SKILL.md" => @manifest}, %{
+        "binaryData" => %{"template" => Base.encode64(big), "logo" => "aGk="}
+      })
+
+      items = [
+        %{"key" => "SKILL.md", "path" => "SKILL.md"},
+        %{"key" => "template", "path" => "assets/template.docx"}
+      ]
+
+      flux(
+        manifest(
+          "stable",
+          referencing(%{"from" => %{"configMap" => "skill-review", "items" => items}})
+        )
+      )
+
+      assert %{"stable" => %{state: :created, problem: nil}} = pass()
+
+      skill = resolved_skill("stable")
+      assert skill["files"] == %{"SKILL.md" => @manifest}
+      assert skill["assets"] == %{"assets/template.docx" => Base.encode64(big)}
+
+      # Every key under its own name where nothing picks.
+      flux(manifest("stable", referencing(%{"from" => %{"configMap" => "skill-review"}})))
+      pass()
+      assert Map.keys(resolved_skill("stable")["assets"]) == ["logo", "template"]
+    end
+
+    test "each refusal keeps the current version and is said" do
+      flux(manifest("stable", document()))
+      pass()
+
+      config_map("empty", %{})
+
+      ns = FakeCluster.namespace()
+      good = %{"key" => "SKILL.md", "path" => "SKILL.md"}
+
+      cases = [
+        {%{"configMap" => "absent"}, nil,
+         "skill review: ConfigMap absent is not in the plane's namespace #{ns}"},
+        {%{"configMap" => "skill-review"}, 403,
+         "skill review: the plane may not read ConfigMap skill-review: apply this release's chart, whose Role lets it"},
+        {%{"configMap" => "skill-review"}, 503,
+         "skill review: ConfigMap skill-review could not be read (ServiceUnavailable); the next pass tries again"},
+        {%{"configMap" => "empty"}, nil, "skill review: ConfigMap empty has no data"},
+        {"skill-review", nil,
+         "skill review: from names a ConfigMap, as {configMap: <name>}"},
+        {%{}, nil, "skill review: from names a ConfigMap, as {configMap: <name>}"},
+        {%{"secret" => "x"}, nil,
+         "skill review: from takes configMap and items, not secret"},
+        {%{"configMap" => "Skill_Review"}, nil,
+         "skill review: from.configMap \"Skill_Review\" is not a ConfigMap's name"},
+        {%{"configMap" => "skill-review", "items" => "SKILL.md"}, nil,
+         "skill review: from.items is a list of {key, path}"},
+        {%{"configMap" => "skill-review", "items" => []}, nil,
+         "skill review: from.items is a list of {key, path}"},
+        {%{"configMap" => "skill-review", "items" => [%{"key" => "SKILL.md"}]}, nil,
+         "skill review: from.items is a list of {key, path}"},
+        {%{"configMap" => "skill-review", "items" => [good, %{"key" => "no", "path" => "n"}]},
+         nil, "skill review: ConfigMap skill-review has no key no"},
+        {%{"configMap" => "skill-review", "items" => [good, good]}, nil,
+         "skill review: from.items gives SKILL.md twice"}
+      ]
+
+      for {from, refused, sentence} <- cases do
+        FakeCluster.refuse_reads("ConfigMap", refused)
+        flux(manifest("stable", referencing(%{"from" => from})))
+
+        capture_log(fn ->
+          assert %{"stable" => %{state: :refused, problem: "refused", reasons: reasons}} = pass()
+          assert reasons == [sentence], inspect({from, refused, reasons})
+        end)
+
+        assert Gitops.report("ConfigBundle", "stable").reasons == [sentence]
+        assert versions("stable") == [1]
+      end
+    end
+
+    test "from with files, or with no name, is refused, and every refusal of a resource is said" do
+      both = %{
+        "name" => "review",
+        "from" => %{"configMap" => "skill-review"},
+        "files" => %{"SKILL.md" => @manifest}
+      }
+
+      spec =
+        referencing()
+        |> put_in(["skills"], [both, %{"from" => %{"configMap" => "skill-review"}}])
+
+      flux(manifest("stable", spec))
+
+      capture_log(fn ->
+        assert %{"stable" => %{state: :refused, reasons: reasons}} = pass()
+
+        assert reasons == [
+                 "skill review has both from and files: say one",
+                 "a skill with from needs a name"
+               ]
+      end)
+
+      assert versions("stable") == []
+    end
+
+    test "a skill over 512 KiB, with a bad path or with no SKILL.md is refused as an inline one" do
+      config_map("big", %{"SKILL.md" => @manifest, "a" => String.duplicate("x", 525_000)})
+      config_map("no-manifest", %{"other.md" => "x"})
+
+      config_map("other-name", %{"SKILL.md" => "---\nname: other\n---\nx"})
+
+      escape = [
+        %{"key" => "SKILL.md", "path" => "SKILL.md"},
+        %{"key" => "SKILL.md", "path" => "../escape"}
+      ]
+
+      for {from, expected} <- [
+            {%{"configMap" => "big"}, "the most a skill may be is 524288"},
+            {%{"configMap" => "no-manifest"}, "skill review has no SKILL.md"},
+            {%{"configMap" => "other-name"}, "skill review: SKILL.md says its name is \"other\""},
+            {%{"configMap" => "skill-review", "items" => escape},
+             "skill review: file names must be relative: [\"../escape\"]"}
+          ] do
+        flux(manifest("stable", referencing(%{"from" => from})))
+
+        capture_log(fn ->
+          assert %{"stable" => %{state: :refused, reasons: [reason]}} = pass()
+          assert reason =~ expected
+        end)
+      end
+
+      assert versions("stable") == []
+    end
+
+    test "a read that fails is reported, and the next pass that reads it clears it" do
+      flux(manifest("stable", referencing()))
+      pass()
+
+      FakeCluster.refuse_reads("ConfigMap", 503)
+
+      capture_log(fn ->
+        assert %{"stable" => %{state: :refused, reasons: [reason]}} = pass()
+        assert reason =~ "could not be read (ServiceUnavailable)"
+      end)
+
+      assert Bundles.current("stable").version == 1
+      assert Gitops.report("ConfigBundle", "stable")
+
+      FakeCluster.refuse_reads("ConfigMap", nil)
+      assert %{"stable" => %{state: :unchanged, problem: nil}} = pass()
+      assert Gitops.report("ConfigBundle", "stable") == nil
+    end
+
+    test "admin.bundle.channels names the ConfigMaps", context do
+      flux(manifest("stable", referencing()))
+      flux(manifest("beta", document()))
+      pass()
+
+      assert {:ok, listed} = API.call("admin.bundle.channels", %{}, context.root)
+      by = Map.new(listed, &{&1.channel, &1})
+
+      assert by["stable"].gitops.configmaps == [
+               %{"name" => "skill-review", "resource_version" => version_of("skill-review")}
+             ]
+
+      assert by["beta"].gitops.configmaps == []
+    end
+
+    test "a resource with no from reads no ConfigMap" do
+      FakeCluster.refuse_reads("ConfigMap", 403)
+      flux(manifest("stable", document()))
+
+      assert %{"stable" => %{state: :created, problem: nil}} = pass()
+    end
+  end
+
   describe "the CRD" do
     setup do
       crd =
@@ -559,6 +932,18 @@ defmodule Troupe.Plane.GitopsBundlesTest do
       assert spec["description"] =~ "1 MiB"
     end
 
+    test "describes from and keeps what it is not told about", %{crd: crd} do
+      [%{"schema" => %{"openAPIV3Schema" => schema}}] = crd["spec"]["versions"]
+
+      skill = schema["properties"]["spec"]["properties"]["skills"]["items"]
+      assert skill["x-kubernetes-preserve-unknown-fields"]
+
+      from = skill["properties"]["from"]
+      assert from["x-kubernetes-preserve-unknown-fields"]
+      assert Enum.sort(Map.keys(from["properties"])) == ~w(configMap items)
+      refute Map.has_key?(from, "required")
+    end
+
     test "fills nothing in, since a default would be content nobody committed", %{crd: crd} do
       refute defaults?(crd), "the ConfigBundle CRD has a default"
     end
@@ -578,7 +963,10 @@ defmodule Troupe.Plane.GitopsBundlesTest do
       assert gitops =~
                ~s(resources: ["configbundles"]\n    verbs: ["get", "list", "watch"]\n)
 
+      assert gitops =~ ~s(resources: ["configmaps"]\n    verbs: ["get"]\n)
+
       refute direct |> String.split("{{- end }}") |> hd() =~ "configbundles"
+      refute direct |> String.split("{{- end }}") |> hd() =~ "configmaps"
     end
   end
 

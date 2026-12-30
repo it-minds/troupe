@@ -621,6 +621,18 @@ describe("a profile that extends another", () => {
     expect((fake.admin.profiles.find((p) => p.name === "data-team")!.spec!["egress"] as Record<string, unknown>)["fqdns"]).toEqual(["llm-gw.example.com", "mcp.example.com", "hooks.example.com", "wiki.example.com"]);
   });
 
+  it("writes an entry the organisation's channel gave as the organisation's, linking the channel and no profile", async () => {
+    const skill = { name: "house-style", files: { "SKILL.md": "---\nname: house-style\n---\nWrite plainly." } };
+    await fake.admin.call(PEOPLE.alice.subject, "admin.bundle.publish", { channel: "org", content: { schema: 1, agents: [], skills: [skill], mcp_servers: [] } });
+    await fake.admin.call(PEOPLE.alice.subject, "admin.setting.put", { key: "organisation_channel", value: "org" });
+    await open("#/profiles/dev/agents");
+    await opens("The toolkit its pods load: composed");
+    const row = await waitFor(() => [...document.querySelectorAll<HTMLTableRowElement>("table.bundle-in-effect tbody tr")].find((r) => (r.cells[1]?.textContent ?? "") === "house-style"), "house-style");
+    expect(row!.cells[2]?.textContent).toBe("the organisation on org");
+    expect(row!.cells[2]?.querySelector("a")?.getAttribute("href")).toBe("#/bundles/org");
+    await sees("org (the organisation's)");
+  });
+
   it("lists the toolkit its pods load, each entry with the profile whose channel gave it", async () => {
     const analyst = { name: "analyst", definition: "---\nmode: primary\ndescription: Analyses.\n---\nYou analyse." };
     const clash = { name: "jira", url: "https://mcp.example.com/other-jira" };

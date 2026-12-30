@@ -64,7 +64,8 @@ what was answered.
   ([bundles-and-triggers.md](../admin/bundles-and-triggers.md#a-persons-own-triggers)); up to
   $1.00 a run unless you change it. Each run asks you to review it, and you are told of each.
 - **What each run may do unasked**: publish the next version, the reads and file writes of
-  those steps, and the programs their commands ran, nothing else. The card names them. A
+  those steps, and the programs their commands ran, nothing else. A step that saved a server's
+  answer to a file names the file, and the run may write that file. The card names them. A
   program allowed is allowed whole: `node` or `bash` runs any script. A command a rule
   cannot cover (a substitution, a here-document) is marked in the prompt, and the run may
   save it under `rerun/` and run the file. Where the profile asks before or denies one of
@@ -81,7 +82,8 @@ what was answered.
   **Run it once now**, a box that is off until you tick it, also starts one run as the card
   is turned on, to check the draft; it spends what a run spends. The line then says how that
   run went, and where it did not start the rerun is on all the same.
-- **Console**: the same card where a session opens in the console.
+- **Console**: the same card in your own session: **Open here** on Your sessions, under
+  Sessions › Mine.
 - **Terminal**: a line with the question, then `/proposal yes`, `/proposal yes now` to run it
   once too, `/proposal later` or `/proposal never`; `/proposal` alone says what is open.
 
@@ -100,16 +102,18 @@ the plane finds the files by it.
 **Each run goes on from the last.** It starts on a copy of the files the last run that
 published left when its session went to sleep, and on the same repositories, with a log of
 its own: no conversation is carried, and your session is not changed. A run that publishes
-nothing does not move where the next one starts. A run is as sensitive as the session it
-started from. The session whose files the next run starts from is not erased by the sweep;
-if somebody erases it, the next run fails and says so, rather than starting empty. A team
-admin can open a run's session, and so read the copy. A run's record names the session it
-started from.
+nothing does not move where the next one starts, and its record says it ended without
+publishing a version. A run is as sensitive as the session it started from. The session
+whose files the next run starts from is not erased by the sweep; if somebody erases it, the
+next run fails and says so, rather than starting empty. A team admin can open a run's
+session, and so read the copy. A run's record names the session it started from.
 
 ## Reruns turned on before runs carried files
 
-They start empty, with the prompt they have, and the lists say *starts with no files*. To
-give one its files, remove it and ask for it again in the session.
+The first time one runs, it starts on the newest files of the session it was turned on in,
+with the prompt it has, and it carries on from what it publishes. Only where that session was
+erased, or holds no files, does it start empty, and the lists say *starts with no files*. To
+give it files then, remove it and ask for it again in a session that has them.
 
 ## A schedule of your own
 

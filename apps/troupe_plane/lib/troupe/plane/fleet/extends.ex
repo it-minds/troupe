@@ -42,7 +42,7 @@ defmodule Troupe.Plane.Fleet.Extends do
 
   import Ecto.Query
 
-  alias Troupe.Plane.{Bundles, Fleet, Provision, Repo}
+  alias Troupe.Plane.{Bundles, Fleet, Provision, Repo, Settings}
   alias Troupe.Plane.Bundles.Effective
   alias Troupe.Plane.Fleet.Profile
   alias Troupe.Protocol.{AgentRule, Sensitive}
@@ -149,6 +149,20 @@ defmodule Troupe.Plane.Fleet.Extends do
     if presence(spec["configBundleChannel"]) || Effective.reserved?(channel) || is_nil(channel),
       do: spec,
       else: Map.put(spec, "configBundleChannel", channel)
+  end
+
+  @doc """
+  The channel a profile names, whichever channel its row follows: what its spec says, else
+  its column where that is not one the plane composes, else `stable`.
+  """
+  @spec named_channel(Profile.t()) :: String.t()
+  def named_channel(%Profile{} = profile) do
+    column =
+      if Effective.reserved?(profile.config_bundle_channel),
+        do: nil,
+        else: profile.config_bundle_channel
+
+    presence((profile.spec || %{})["configBundleChannel"]) || column || "stable"
   end
 
   @doc """
@@ -329,14 +343,14 @@ defmodule Troupe.Plane.Fleet.Extends do
   # it, so the resource and the pods' bundle say the same servers, and a publish composes
   # them again rather than overwriting what a profile wrote.
   defp with_bundle(resolved, name, channels) do
-    layers = Effective.layers(channels)
+    layers = Effective.layers(channels, Settings.organisation_channel())
     composed = Effective.compose(layers)
+    channel = Effective.channel_in_effect(name, layers)
 
     bundle =
       if Effective.composed?(layers) do
-        Map.put(composed, :channel, Effective.channel(name))
+        Map.put(composed, :channel, channel)
       else
-        [channel] = Effective.channels(layers)
         current = Bundles.current(channel)
         Map.merge(composed, %{channel: channel, content: nil, hash: current && current.hash})
       end
@@ -401,10 +415,18 @@ defmodule Troupe.Plane.Fleet.Extends do
   defp refreshed(profile, %{attrs: attrs, bundle: bundle}) do
     # None is said as none: a publish that leaves the channel with nothing is a change.
     servers = attrs["spec"]["mcpServers"] || []
+    spec = Map.put(profile.spec || %{}, "mcpServers", servers)
+
+    # A row moved onto a composed channel keeps the channel it names in its spec: its column
+    # no longer says it.
+    spec =
+      if Effective.reserved?(bundle.channel),
+        do: Map.put_new(spec, "configBundleChannel", named_channel(profile)),
+        else: spec
 
     %{
       "name" => profile.name,
-      "spec" => Map.put(profile.spec || %{}, "mcpServers", servers),
+      "spec" => spec,
       "config_bundle_channel" => bundle.channel,
       "own_servers" => own_servers(profile)
     }

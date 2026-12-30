@@ -68,6 +68,33 @@ describe("the channels", () => {
   });
 });
 
+describe("the organisation's channel (#1484)", () => {
+  const underEveryProfile = async (): Promise<void> => {
+    await fake.admin.call(PEOPLE.alice.subject, "admin.setting.put", { key: "organisation_channel", value: "canary" });
+  };
+
+  it("says every profile has it, in the list and on its page", async () => {
+    await underEveryProfile();
+    await open("#/bundles");
+    await sees("Every profile", () => rowOf("channels", "canary"));
+    await sees("dev, ux, build-box", () => rowOf("channels", "stable"));
+
+    close();
+    await open("#/bundles/canary");
+    await waitFor(() => heading() === "canary" && says("Followed by Every profile"), "canary");
+  });
+
+  it("lists a skill's files that are not text with their size", async () => {
+    const stable = fake.admin.bundles.get("stable")!;
+    const current = stable.at(-1)!;
+    const skills = (current.content["skills"] as Array<Record<string, unknown>>).map((s) => ({ ...s, assets: { "template.docx": btoa("x".repeat(2048)) } }));
+    stable.push({ ...current, version: 3, hash: "sha256:assets0000", content: { ...current.content, skills } });
+
+    await open("#/bundles/stable");
+    await sees("template.docx (2 KiB)", () => rowOf("skills", "review-checklist"));
+  });
+});
+
 describe("a channel's page (#1569)", () => {
   it("shows what the channel holds now: who follows it, its pods on the version, the agents, the servers with each tool a chip, and the skills", async () => {
     await open("#/bundles/stable");
@@ -486,6 +513,21 @@ describe("a plane in gitops mode", () => {
     expect(button("Publish this content again")).toBeNull();
     (await waitFor(() => button("Retire v1"), "retire offered")).click();
     await waitFor(() => says("the repository's pass does not publish it again"), "the retire preview");
+  });
+
+  it("names the ConfigMaps a version was read from", async () => {
+    fake.admin.bundleResources.set("stable", {
+      held: true,
+      generation: 4,
+      version: 2,
+      configmaps: [
+        { name: "skill-review", resource_version: "812" },
+        { name: "skill-release", resource_version: "815" },
+      ],
+    });
+    await open("#/bundles/stable");
+    await waitFor(() => heading() === "stable" && says("Held in a repository"), "stable, held");
+    await sees("Read from ConfigMaps skill-review (resource version 812), skill-release (resource version 815): the resource's own file does not have this version's hash.");
   });
 
   it("says why a resource that holds nothing was refused, and still publishes by hand", async () => {

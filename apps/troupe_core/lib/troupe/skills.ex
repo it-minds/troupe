@@ -8,7 +8,8 @@ defmodule Troupe.Skills do
   an agent whose definition lists them carries one line per skill, a name and a
   description, and nothing else; the body is loaded only when the model asks for it
   through the `skill` tool; and the files beside it are readable through `read_file`
-  under the read-only `skills:/<name>/` mount.
+  under the read-only `skills:/<name>/` mount. A file that is not text is listed with its
+  size and the path a shell command reads it at; its bytes never enter the conversation.
 
   The tool is a `Troupe.Tool` value rather than a module, like an MCP tool, because
   whether it exists at all is a property of the session — which bundle it is pinned
@@ -140,6 +141,7 @@ defmodule Troupe.Skills do
           required(:layer) => :bundle | :builtin | Local.layer(),
           required(:dir) => Path.t(),
           optional(:agents) => :all | [String.t()] | nil,
+          optional(:given_by) => String.t(),
           optional(:missing) => [String.t()]
         }
 
@@ -179,6 +181,25 @@ defmodule Troupe.Skills do
     {local, _skipped} = local(bundle, workspace, opts)
     %{bundle: check(from_bundle, opts), local: shipped(bundle, local, opts) ++ check(local, opts)}
   end
+
+  @doc """
+  Which layer each skill there is came from, by name: `organisation` (the plane's
+  organisation channel gave it), `profile` (any other bundle skill), `troupe` (built in),
+  `repository` (the workspace's) or `yours` (the person's own layers).
+  """
+  @spec sources(found()) :: [%{String.t() => String.t()}]
+  def sources(%{bundle: from_bundle, local: local}) do
+    (from_bundle ++ local)
+    |> Map.new(&{&1.name, source(&1)})
+    |> Enum.sort()
+    |> Enum.map(fn {name, from} -> %{"name" => name, "from" => from} end)
+  end
+
+  defp source(%{given_by: "organisation"}), do: "organisation"
+  defp source(%{layer: :bundle}), do: "profile"
+  defp source(%{layer: :builtin}), do: "troupe"
+  defp source(%{layer: :workspace}), do: "repository"
+  defp source(_own), do: "yours"
 
   @doc "Where the skills Troupe ships are kept, one directory each."
   @spec builtin_dir() :: Path.t()
@@ -555,18 +576,29 @@ defmodule Troupe.Skills do
   end
 
   # A bundle's files are under the read-only `skills:/` mount; a person's own are read
-  # where they are, which the session's read roots allow.
-  defp render(listed, %{name: name, body: body, files: files}) do
+  # where they are, which the session's read roots allow. One that is not text is read by a
+  # shell command only, at where the sandbox binds the skill's directory.
+  defp render(listed, %{name: name, body: body, files: files} = skill) do
     listed_files =
       files
       |> Enum.reject(&(&1 == "SKILL.md"))
-      |> Enum.map_join("\n", &("- " <> file_path(listed, name, &1)))
+      |> Enum.map_join("\n", &("- " <> file_line(listed, name, &1, skill.sizes[&1])))
 
     case listed_files do
       "" -> body
       _ -> body <> "\n\nFiles:\n" <> listed_files
     end
   end
+
+  defp file_line(listed, name, file, %{text?: false, bytes: bytes}) do
+    file_path(listed, name, file) <>
+      " (#{size_words(bytes)}, not text; a shell command reads it at #{Path.join(listed.dir, file)})"
+  end
+
+  defp file_line(listed, name, file, _text), do: file_path(listed, name, file)
+
+  defp size_words(bytes) when bytes < 1024, do: "#{bytes} bytes"
+  defp size_words(bytes), do: "#{div(bytes + 512, 1024)} KB"
 
   defp file_path(%{layer: :bundle}, name, file), do: "skills:/" <> name <> "/" <> file
   defp file_path(%{dir: dir}, _name, file), do: Path.join(dir, file)

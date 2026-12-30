@@ -12,7 +12,7 @@ paths:
   - clients/gui/apps/desktop/src/views/Session.tsx
   - clients/gui/apps/desktop/src/views/Frames.tsx
   - clients/tui/lib/troupe/remote/translate.ex
-gist: "summariser stop max_tokens: compaction_failed {truncated, asked_again, stopped} then asked again with cap clamp(read/10, 4000, 8000) and a briefer instruction; cut again: compaction_failed {truncated}, conversation kept, /compact told by llm_error; desktop: compacted line names folded_through and model, summary in a shut reasoning-style frame"
+gist: "summariser first cap clamp(last prompt/10, 4000, 8000) with a word limit; stop max_tokens: compaction_failed {truncated, asked_again, stopped}, asked again briefer with twice that cap (<=16000); cut again: compaction_failed {truncated}, conversation kept, /compact told by llm_error; desktop: compacted line names folded_through and model, summary in a shut reasoning-style frame"
 ---
 
 Issues #1273 and #1272. Narrows Decision 659, which asks a turn's cut-off reply again once
@@ -20,14 +20,15 @@ and left the summariser's reply unlooked at, and Decision 774, whose "a summary 
 now includes one cut off twice. A summary that stopped at `max_tokens` replaced everything
 before it with text that ends mid-thought, logged as a whole `compacted`.
 
-**Asked again once.** The first cut-off reply is not applied. It is written as
-`compaction_failed` with `truncated: true` and `asked_again: true`, its call as `stopped`,
-so the listing, the ledger (a row of its own, under its own request id), the session's
-summary and a replay count it as any call given up on. The summariser is asked again with
-the same split and a cap of a tenth of what the first call read, at least 4,000 tokens and
-at most 8,000, held as every call is to the model's cap and an enforced `max_tokens`, and
-an instruction that says the last summary was cut off and asks for fewer words than the
-cap. Both: a ceiling can leave the cap where it was, and the shorter ask still helps.
+**Asked again once.** The first call is capped at a tenth of the tokens of the last prompt,
+4,000 to 8,000, and its instruction names a word limit under the cap. Its cut-off reply is
+not applied. It is written as `compaction_failed` with `truncated: true` and
+`asked_again: true`, its call as `stopped`, so the listing, the ledger (a row of its own,
+under its own request id), the session's summary and a replay count it as any call given up
+on. The summariser is asked again with the same split and twice the first call's cap, at
+most 16,000, held as every call is to the model's cap and an enforced `max_tokens`, and an
+instruction that says the last summary was cut off and asks for fewer words than the first
+did. Both: a ceiling can leave the cap where it was, and the shorter ask still helps.
 
 **Cut off again: not compacted.** The conversation stays as it was, the second call is
 written as `compaction_failed` with `truncated: true` and the error "the summary was cut off

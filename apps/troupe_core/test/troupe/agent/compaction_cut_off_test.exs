@@ -50,13 +50,14 @@ defmodule Troupe.Agent.CompactionCutOffTest do
       assert %{"reason" => "manual", "truncated" => true, "asked_again" => true, "error" => error} =
                cut
 
-      assert error =~ "cut off at its cap of 2000 tokens"
+      assert error =~ "cut off at its cap of 4000 tokens"
       assert %{"usage" => %{"input_tokens" => 100}} = cut["stopped"]
 
       # Twice asked: the second with room, and told why it is asked again.
       assert [first, second] = summariser_requests(fake)
-      assert first.max_tokens == 2_000
-      assert second.max_tokens == 4_000
+      assert first.max_tokens == 4_000
+      assert second.max_tokens == 8_000
+      assert Message.text(List.last(first.messages)) =~ "in at most 2000 words"
       assert Message.text(List.last(second.messages)) =~ "cut off at its length limit"
 
       [said | _] = Troupe.snapshot(session.id).conversation
@@ -67,8 +68,8 @@ defmodule Troupe.Agent.CompactionCutOffTest do
       assert log =~ "ms: max_tokens"
 
       assert log =~
-               "#{session.id} root turn 5 summary cut off at its cap of 2000 tokens: asking again, " <>
-                 "briefer, with a cap of 4000"
+               "#{session.id} root turn 5 summary cut off at its cap of 4000 tokens: asking again, " <>
+                 "briefer, with a cap of 8000"
 
       # No line in the stream for a manual one: the person hears of a failure only.
       assert events_of_type(session.id, "llm_error") == []
@@ -93,25 +94,41 @@ defmodule Troupe.Agent.CompactionCutOffTest do
       assert first["asked_again"] == true
       assert %{"truncated" => true, "reason" => "manual", "error" => error} = last
       refute Map.has_key?(last, "asked_again")
-      assert error == "the summary was cut off at its cap of 4000 tokens twice"
+      assert error == "the summary was cut off at its cap of 8000 tokens twice"
 
       assert [%{data: %{"reason" => told}}] = events_of_type(session.id, "llm_error")
 
       assert told ==
-               "the compaction failed: the summary was cut off at its cap of 4000 tokens twice; " <>
+               "the compaction failed: the summary was cut off at its cap of 8000 tokens twice; " <>
                  "the conversation is as it was"
 
       assert Troupe.snapshot(session.id).conversation == before
       assert length(before) == 8
 
       assert log =~
-               "#{session.id} root turn 5 summary cut off again at its cap of 4000 tokens: " <>
+               "#{session.id} root turn 5 summary cut off again at its cap of 8000 tokens: " <>
                  "not compacted, the conversation is as it was"
 
       assert_both_counted(session.id, 6)
 
       restart(session.id)
       assert Troupe.snapshot(session.id).conversation == before
+    end
+  end
+
+  describe "the first summary call's cap" do
+    for {read, cap, words} <- [{80_000, 8_000, 4000}, {50_000, 5_000, 2500}, {20_000, 4_000, 2000}] do
+      test "is #{cap} tokens for a conversation of #{read}, and the instruction says so", context do
+        read = unquote(read)
+        steps = [{:text, "one"}, {:text, "two"}, {:text, "three"}, {:input_tokens, read, {:text, "four"}}]
+        %{session: session, fake: fake} = start_session(context, steps: steps ++ [{:text, "the summary"}])
+        talk(session.id)
+        compact_now(session.id)
+
+        assert [request] = summariser_requests(fake)
+        assert request.max_tokens == unquote(cap)
+        assert Message.text(List.last(request.messages)) =~ "in at most #{unquote(words)} words"
+      end
     end
   end
 
