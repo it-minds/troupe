@@ -36,6 +36,10 @@ defmodule Troupe.LLM.Request do
     # an effort level made from it. `nil` asks for no reasoning and gets the plain output
     # cap.
     reasoning_effort: nil,
+    # Where that effort came from, `:session` or `:model`, and what was asked before the
+    # ceiling and the model's least held it. Neither is sent.
+    effort_from: nil,
+    effort_asked: nil,
     # The form the model takes thinking in, `:adaptive` or `:budget`, when the provider's
     # own model list says (Decision 780). `nil` leaves it to the adapter, which goes by the
     # model's name.
@@ -103,6 +107,8 @@ defmodule Troupe.LLM.Request do
           ceiling: pos_integer() | nil,
           temperature: float() | nil,
           reasoning_effort: String.t() | nil,
+          effort_from: :session | :model | nil,
+          effort_asked: String.t() | nil,
           thinking: :adaptive | :budget | nil,
           thinking_binding: String.t() | nil,
           base_url: String.t() | nil,

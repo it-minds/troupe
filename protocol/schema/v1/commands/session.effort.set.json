@@ -1,0 +1,31 @@
+{
+  "$id": "https://troupe.dev/schema/v1/commands/session.effort.set.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "command_id": {
+      "type": "string"
+    },
+    "effort": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "session_id": {
+      "type": "string"
+    },
+    "temperature": {
+      "type": [
+        "number",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "command_id",
+    "session_id"
+  ],
+  "title": "session.effort.set",
+  "type": "object"
+}

@@ -197,6 +197,22 @@ defmodule Troupe.Plane.ExtendsTest do
 
     # #1080: a parent's output cap holds below it. A child may ask its calls for less; a
     # higher number of its own is kept as written, does nothing, and is said.
+    test "a child's llm.maxEffort may lower its parent's and not raise it", context do
+      {:ok, _} = Admin.profile_put(context.actor, put_in(standard(), ["spec", "llm", "maxEffort"], "medium"))
+
+      {:ok, _} = Admin.profile_put(context.actor, put_in(data_team(), ["spec", "llm", "maxEffort"], "low"))
+      assert Fleet.get_profile("data-team").spec["llm"]["maxEffort"] == "low"
+
+      higher = put_in(data_team(), ["spec", "llm", "maxEffort"], "max")
+      said = "data-team sets llm.maxEffort to max, and standard's medium holds: a profile cannot raise a limit of the profile it extends"
+
+      assert {:ok, %{problems: problems}} = Admin.preview(context.actor, higher)
+      assert said in problems
+
+      {:ok, _} = Admin.profile_put(context.actor, higher)
+      assert Fleet.get_profile("data-team").spec["llm"]["maxEffort"] == "medium"
+    end
+
     test "a child's llm.maxTokens may lower its parent's and not raise it", context do
       {:ok, _} = Admin.profile_put(context.actor, put_in(standard(), ["spec", "llm", "maxTokens"], 16_000))
 

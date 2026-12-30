@@ -772,6 +772,39 @@ defmodule Troupe.LLM.ProvidersTest do
     end
   end
 
+  describe "temperature" do
+    defp body_of(adapter, model, overrides) do
+      chunks = if adapter == OpenAI, do: openai_stream(), else: anthropic_stream()
+      request = %Request{request(chunks: chunks, model: model) | temperature: 0.2}
+      {:ok, _response} = run(adapter, struct!(request, overrides))
+      [sent] = FakeTransport.drain_requests()
+      FakeTransport.body(sent)
+    end
+
+    test "no temperature goes beside thinking" do
+      body = body_of(Anthropic, "claude-opus-4-6", reasoning_effort: "low")
+      assert body["thinking"]
+      refute Map.has_key?(body, "temperature")
+    end
+
+    test "none goes to a model that takes adaptive thinking, asked to think or not" do
+      refute Map.has_key?(body_of(Anthropic, "claude-opus-5-6", reasoning_effort: "low"), "temperature")
+      refute Map.has_key?(body_of(Anthropic, "claude-opus-5-6", []), "temperature")
+      refute Map.has_key?(body_of(Anthropic, "house-model", thinking: :adaptive), "temperature")
+      refute Map.has_key?(body_of(OpenAI, "claude-opus-5-6", []), "temperature")
+    end
+
+    test "one goes to Opus 4.6 with no effort" do
+      assert body_of(Anthropic, "claude-opus-4-6", [])["temperature"] == 0.2
+      assert body_of(OpenAI, "gpt-4o", [])["temperature"] == 0.2
+    end
+
+    test "the compatible adapter sends none beside an effort, and one beside effort none" do
+      refute Map.has_key?(body_of(OpenAI, "gpt-5", reasoning_effort: "high"), "temperature")
+      assert body_of(OpenAI, "gpt-5", reasoning_effort: "none")["temperature"] == 0.2
+    end
+  end
+
   defp first_message do
     {:messages, messages} = Process.info(self(), :messages)
 

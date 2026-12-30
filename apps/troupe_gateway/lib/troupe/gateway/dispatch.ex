@@ -147,6 +147,8 @@ defmodule Troupe.Gateway.Dispatch do
     "session.goal.set" => :control,
     "session.goal.clear" => :control,
     "session.goal.get" => :observe,
+    "session.effort.set" => :control,
+    "session.effort.get" => :observe,
     # A loop sends the session input, one iteration after another, so it takes what input
     # does; so does stopping one. Reading it is reading the log.
     "session.loop.start" => :control,
@@ -1116,6 +1118,36 @@ defmodule Troupe.Gateway.Dispatch do
         nil -> {:ok, %{"goal" => nil, "set_by" => nil, "set_at" => nil}}
         goal -> {:ok, %{"goal" => goal.text, "set_by" => goal.set_by, "set_at" => goal.set_at}}
       end
+    end
+  end
+
+  # The session's reasoning effort and temperature. Setting activates, like the goal: the
+  # root agent is what writes `session_effort_changed` and sends what was chosen. Reading
+  # wakes nothing.
+  defp handle("session.effort.set", params, context) do
+    with {:ok, session_id} <- fetch(params, "session_id"),
+         {:ok, change} <- effort_change(params),
+         :ok <- activate(session_id, context) do
+      case Troupe.set_effort(session_id, change, actor(context), command_opts(params)) do
+        :ok ->
+          {:ok, %{"accepted" => true}}
+
+        {:error, {:refused, sentence}} ->
+          {:error, Error.new(:conflict, %{reason: sentence})}
+
+        {:error, :busy} ->
+          {:error, Error.new(:conflict, %{reason: "the agent is preparing a turn: try again in a moment"})}
+
+        {:error, :no_session} ->
+          {:error, Error.new(:unavailable, %{reason: "the session is not running"})}
+      end
+    end
+  end
+
+  defp handle("session.effort.get", params, _context) do
+    with {:ok, session_id} <- fetch(params, "session_id"),
+         {:ok, _session} <- lookup(session_id) do
+      {:ok, Troupe.effort(session_id)}
     end
   end
 
@@ -2886,6 +2918,30 @@ defmodule Troupe.Gateway.Dispatch do
 
   defp trimmed(text) when is_binary(text), do: String.trim(text)
   defp trimmed(_text), do: ""
+
+  # A key present with `null` drops that choice, and one absent is left as it is; neither
+  # is a request for nothing.
+  defp effort_change(params) do
+    change =
+      for {key, field} <- [{"effort", :effort}, {"temperature", :temperature}],
+          Map.has_key?(params, key),
+          into: %{},
+          do: {field, params[key]}
+
+    cond do
+      change == %{} ->
+        {:error, Error.new(:invalid_params, %{missing: "effort or temperature"})}
+
+      not (is_nil(change[:effort]) or is_binary(change[:effort])) ->
+        {:error, Error.new(:invalid_params, %{field: "effort", reason: "a word, or null"})}
+
+      not (is_nil(change[:temperature]) or is_number(change[:temperature])) ->
+        {:error, Error.new(:invalid_params, %{field: "temperature", reason: "a number, or null"})}
+
+      true ->
+        {:ok, change}
+    end
+  end
 
   # Absent is the config's cap; present, it is a whole number of iterations, at least one.
   defp loop_iterations(params) do

@@ -496,6 +496,12 @@ export interface TranscriptState {
   context: ContextFill | undefined;
   /** The session's goal from `goal_set`, until `goal_cleared`: what every turn works towards. */
   goal: string | undefined;
+  /** The session's own reasoning effort, from `session_effort_changed`; undefined for none. */
+  effort: string | undefined;
+  /** The session's own temperature, likewise. */
+  temperature: number | undefined;
+  /** Counts what may move the effort a call sends: a change, a switch, a note. A client asks again. */
+  effortRound: number;
   /** The latest loop towards the goal, running or how it ended; undefined before the first. */
   loop: LoopState | undefined;
   /**
@@ -718,6 +724,9 @@ export const emptyTranscript: TranscriptState = {
   usage: undefined,
   context: undefined,
   goal: undefined,
+  effort: undefined,
+  temperature: undefined,
+  effortRound: 0,
   loop: undefined,
   onboarding: undefined,
   scratch: [],
@@ -2113,7 +2122,11 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
     // harness's own sentence (troupe #644, an organisation's output ceiling shortened the
     // thinking).
     case "config_note":
-      return { ...next, entries: added(state.entries, { kind: "system", ...base, type: d.type, text: str(d.data["message"], "a setting was held") }) };
+      return {
+        ...next,
+        effortRound: state.effortRound + 1,
+        entries: added(state.entries, { kind: "system", ...base, type: d.type, text: str(d.data["message"], "a setting was held") }),
+      };
 
     // The organisation's memory changed while the session ran (troupe #55): a save on the
     // plane reached it, and this turn read the new versions. The harness's own sentence.
@@ -2264,6 +2277,25 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
     case "goal_set":
       return { ...next, goal: str(d.data["text"]), entries: added(state.entries, { kind: "system", ...base, type: d.type, text: `goal: ${str(d.data["text"])}` }) };
 
+    // The session's own effort and temperature (the whole choice): one line for each that moved.
+    case "session_effort_changed": {
+      const effort = typeof d.data["effort"] === "string" ? d.data["effort"] : undefined;
+      const temperature = num(d.data["temperature"]) ?? undefined;
+      const said = [
+        ...(effort !== state.effort ? [effort ? `Reasoning effort is now ${effort}.` : "Reasoning effort is the model's default again."] : []),
+        ...(temperature !== state.temperature
+          ? [temperature === undefined ? "Temperature is the model's default again." : `Temperature is now ${temperature}.`]
+          : []),
+      ];
+      return {
+        ...next,
+        effort,
+        temperature,
+        effortRound: state.effortRound + 1,
+        entries: said.reduce((entries, text) => added(entries, { kind: "system", ...base, type: d.type, text }), state.entries),
+      };
+    }
+
     case "goal_cleared":
       return { ...next, goal: undefined, entries: added(state.entries, { kind: "system", ...base, type: d.type, text: "goal cleared" }) };
 
@@ -2333,6 +2365,7 @@ function foldOne(state: TranscriptState, e: TroupeEvent, options: FoldOptions = 
       return {
         ...next,
         profile: str(d.data["to"]) || next.profile,
+        effortRound: state.effortRound + 1,
         entries: added(state.entries, { kind: "system", ...base, type: d.type, text: systemText(d) }),
       };
 

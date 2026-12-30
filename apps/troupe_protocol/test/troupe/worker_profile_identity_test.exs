@@ -38,6 +38,16 @@ defmodule Troupe.WorkerProfileIdentityTest do
       "credentialMode" => "client_credentials"
     }
 
+  test "llm.maxEffort is read, and a word outside the list is not" do
+    read = fn effort ->
+      WorkerProfile.from_resource(resource(%{"llm" => %{"maxEffort" => effort}})).llm_max_effort
+    end
+
+    assert read.("medium") == "medium"
+    assert read.("enormous") == nil
+    assert read.(8000) == nil
+  end
+
   test "is read from mcpIdentities, with RS256 and the latest key version by default" do
     profile = WorkerProfile.from_resource(resource(%{"mcpIdentities" => [identity()]}))
 

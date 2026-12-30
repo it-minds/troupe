@@ -503,6 +503,14 @@ defmodule Troupe.Plane.ProfileViewTest do
       %{actor: actor, analyst: person("eve@example.test", ["analysts"])}
     end
 
+    test "states the effort ceiling where the profile sets one, and no key where not", ctx do
+      refute Map.has_key?(get!(ctx.analyst, "lean")["limits"], "max_effort")
+
+      lean = %{"name" => "lean", "extends" => "base", "spec" => %{"llm" => %{"maxEffort" => "low"}}}
+      {:ok, _} = Admin.profile_put(ctx.actor, lean)
+      assert get!(ctx.analyst, "lean")["limits"]["max_effort"] == "low"
+    end
+
     test "states the chain's output cap: a child lowers it, and cannot raise it", ctx do
       lean = fn cap ->
         %{"name" => "lean", "extends" => "base", "spec" => %{"llm" => %{"maxTokens" => cap}}}

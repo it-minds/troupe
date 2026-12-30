@@ -11,7 +11,7 @@ defmodule Troupe.Gateway.DaemonTest do
 
   import Troupe.Eventually
 
-  alias Troupe.Gateway.{Daemon, Session}
+  alias Troupe.Gateway.{Daemon, Dispatch, Session}
   alias Troupe.Protocol.{Client, Endpoint, Error, Event}
   alias Troupe.Session.Log
 
@@ -780,6 +780,73 @@ defmodule Troupe.Gateway.DaemonTest do
     end
   end
 
+  describe "the session's effort" do
+    test "set, its event and get round trip, and a dormant session is read without waking", context do
+      %{session: session} = start_session(context, [{:text, "hi"}])
+      client = connect(context)
+      {:ok, _} = Client.subscribe(client, "session:#{session.id}")
+
+      assert {:ok, %{"model" => "fake", "effort" => %{"chosen" => nil}}} = effort(client, session.id)
+
+      command_id = Client.command_id()
+
+      assert {:ok, %{"accepted" => true}} =
+               Client.call(client, "session.effort.set", %{
+                 "command_id" => command_id,
+                 "session_id" => session.id,
+                 "effort" => "high"
+               })
+
+      changed = collect_until(&(&1.type == "session_effort_changed")) |> List.last()
+      assert changed.data == %{"effort" => "high", "command_id" => command_id}
+      assert changed.agent == ["root"]
+
+      assert {:ok, %{"effort" => %{"chosen" => "high", "value" => "high", "source" => "session"}}} =
+               effort(client, session.id)
+
+      :ok = Troupe.stop_session(session.id)
+      assert {:ok, %{"model" => nil, "effort" => %{"chosen" => "high"}}} = effort(client, session.id)
+      assert Troupe.snapshot(session.id) == {:error, :no_agent}
+    end
+
+    test "neither key is invalid_params, and above the ceiling is a conflict with the sentence", context do
+      %{session: session} = start_session(context, [{:text, "hi"}])
+      client = connect(context)
+
+      set = fn extra ->
+        Client.call(
+          client,
+          "session.effort.set",
+          Map.merge(%{"command_id" => Client.command_id(), "session_id" => session.id}, extra)
+        )
+      end
+
+      assert {:error, %Error{message: "invalid_params"}} = set.(%{})
+      assert {:error, %Error{message: "invalid_params", data: %{"field" => "temperature"}}} =
+               set.(%{"temperature" => "warm"})
+
+      assert {:error, %Error{message: "conflict", data: %{"reason" => "The reasoning effort is one of " <> _}}} =
+               set.(%{"effort" => "turbo"})
+
+      assert {:error, %Error{message: "not_found"}} = effort(client, @unknown)
+    end
+
+    test "observe may read it and may not set it", context do
+      %{session: session} = start_session(context, [{:text, "hi"}])
+      observe = %Dispatch.Context{principal: %{}, scopes: [:observe], connection: self()}
+
+      assert {:ok, %{"effort" => _}} =
+               Dispatch.call("session.effort.get", %{"session_id" => session.id}, observe)
+
+      assert {:error, %Error{message: "forbidden", data: %{required_scope: "control"}}} =
+               Dispatch.call(
+                 "session.effort.set",
+                 %{"command_id" => Client.command_id(), "session_id" => session.id, "effort" => "low"},
+                 observe
+               )
+    end
+  end
+
   describe "a loop towards the goal" do
     test "without a goal it is refused with where to go instead, and nothing runs", context do
       %{session: session} = start_session(context, [{:text, "hi"}])
@@ -887,6 +954,7 @@ defmodule Troupe.Gateway.DaemonTest do
   # -- helpers ----------------------------------------------------------------
 
   defp goal(client, session_id), do: Client.call(client, "session.goal.get", %{"session_id" => session_id})
+  defp effort(client, session_id), do: Client.call(client, "session.effort.get", %{"session_id" => session_id})
   defp loop(client, session_id), do: Client.call(client, "session.loop.get", %{"session_id" => session_id})
 
   defp set_goal(client, session_id, text) do

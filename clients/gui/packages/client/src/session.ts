@@ -13,6 +13,7 @@ import type {
   FsListing,
   EventEnvelope,
   GoalResult,
+  SessionEffort,
   LlmDeltaData,
   LoopInfo,
   LoopStarted,
@@ -557,6 +558,20 @@ export class SessionView {
 
   async clearGoal(): Promise<void> {
     await this.conn.call("session.goal.clear", { command_id: this.conn.nextCommandId(), session_id: this.sessionId });
+  }
+
+  /** `session.effort.get`: the session's reasoning effort and temperature; wakes nothing. */
+  getEffort(): Promise<SessionEffort> {
+    return this.conn.call<SessionEffort>("session.effort.get", { session_id: this.sessionId });
+  }
+
+  /**
+   * `session.effort.set`, from the next turn: `null` drops a choice and an absent one is
+   * left as it is. Activating; the effect is `session_effort_changed`. Refused `conflict`,
+   * its `reason` a sentence, where the model or the ceiling will not take it.
+   */
+  async setEffort(change: { effort?: string | null; temperature?: number | null }): Promise<void> {
+    await this.conn.call("session.effort.set", { command_id: this.conn.nextCommandId(), session_id: this.sessionId, ...change });
   }
 
   /**

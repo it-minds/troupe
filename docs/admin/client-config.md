@@ -83,6 +83,7 @@ file and the line, and an unknown key warns. `enforced:` takes only these, each 
 | Key | Enforced, a machine may |
 |---|---|
 | `max_tokens`, `max_turns`, `wall_clock_ms`, `max_depth` | set a lower number, not a higher one |
+| `max_effort` | set a lower effort, no higher one |
 | `approvals` | tighten `wait` to `deny`, not loosen `deny` |
 | `managed_mcp_servers_only`, `managed_permission_rules_only` | turn one on, not turn it off |
 | `provider`, `base_url` | nothing else: the session's provider is this one, and a named provider of another type or at another URL is refused |
@@ -106,8 +107,8 @@ of two limits on one key holds, and a provider or URL both fix is the managed fi
 a warning: the managed file is the one a person cannot change.
 
 **What a person sees**, and what a ceiling bounds (the question a session asks at an
-enforced `max_turns` or `wall_clock_ms`, and the room an enforced `max_tokens` leaves a
-model's thinking), are on the user's page:
+enforced `max_turns` or `wall_clock_ms`, the room an enforced `max_tokens` leaves a
+model's thinking, and the effort an enforced `max_effort` lowers), are on the user's page:
 [your organisation's defaults and limits](../user/configuration-layers.md#your-organisations-defaults-and-limits).
 
 **What it is not.** It is the organisation's word honoured by Troupe on the machine, not a

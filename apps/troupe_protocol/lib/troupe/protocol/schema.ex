@@ -319,6 +319,14 @@ defmodule Troupe.Protocol.Schema do
       # carrying the `command_id` of the `session.goal.*` call that asked.
       "goal_set" => %{"text" => required(:string), "command_id" => optional(:string)},
       "goal_cleared" => %{"command_id" => optional(:string)},
+      # The session's own reasoning effort and temperature (`session.effort.set`), written
+      # by the root agent under whoever set them. The whole choice after the change, so
+      # one event is enough to fold: a key left out means no choice.
+      "session_effort_changed" => %{
+        "effort" => optional(:string),
+        "temperature" => optional(:number),
+        "command_id" => optional(:string)
+      },
       # A loop towards the goal (`session.loop.*`, Decision 679), written under the root
       # agent's path by the session's loop process. `loop_started` carries the protocol
       # command that asked; an iteration's `command_id` is the one its input carries, which
@@ -475,7 +483,9 @@ defmodule Troupe.Protocol.Schema do
       },
       # Something the configuration did to the session that the person is told, once a
       # session, under the root: `key` is the setting, `message` the sentence a client
-      # shows as it is. The one there is: an organisation's enforced `max_tokens` (`limit`,
+      # shows as it is. Key `max_effort`: a call's effort (`effort`, what was asked) is sent
+      # lowered to the limit `max_effort`, from `source` where an organisation set it. Key
+      # `max_tokens`: an organisation's enforced `max_tokens` (`limit`,
       # from `source`, the plane's URL or the managed file) shortened the thinking `model`'s
       # `effort` asks for to `thinking` tokens, 0 where it left none (issue #644). Key
       # `compaction`, under the agent it holds, each time it starts to: the prompt was still
@@ -494,6 +504,7 @@ defmodule Troupe.Protocol.Schema do
         "limit" => optional(:integer),
         "model" => optional(:string),
         "effort" => optional(:string),
+        "max_effort" => optional(:string),
         "thinking" => optional(:integer)
       },
       # A limit is near (Decision 655): once per dimension per agent.
@@ -1245,6 +1256,16 @@ defmodule Troupe.Protocol.Schema do
       "session.goal.clear" => %{
         "command_id" => required(:string),
         "session_id" => required(:string)
+      },
+      # The session's reasoning effort and temperature. Setting activates a dormant
+      # session; reading wakes nothing. At least one of `effort` and `temperature`: `null`
+      # drops that choice and an absent one is left as it is.
+      "session.effort.get" => %{"session_id" => required(:string)},
+      "session.effort.set" => %{
+        "command_id" => required(:string),
+        "session_id" => required(:string),
+        "effort" => optional({:nullable, :string}),
+        "temperature" => optional({:nullable, :number})
       },
       # A loop towards the goal. Starting one activates a dormant session; stopping one
       # does not, because a dormant session's loop is not running. Reading it is reading
@@ -2120,4 +2141,7 @@ defmodule Troupe.Protocol.Schema do
   defp matches?({:array, inner}, value) do
     is_list(value) and Enum.all?(value, &matches?(inner, &1))
   end
+
+  # `null` is let through before this; a value is of the type the field names.
+  defp matches?({:nullable, inner}, value), do: matches?(inner, value)
 end

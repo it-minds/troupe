@@ -21,7 +21,7 @@ defmodule Troupe.Plane.Fleet.Profile do
 
   alias Troupe.Plane.Fleet.{Provisioner, SizeClass}
   alias Troupe.Plane.GitHub
-  alias Troupe.Protocol.{AgentRule, PermissionRule, ProviderTypes, Sensitive, Words}
+  alias Troupe.Protocol.{AgentRule, Effort, PermissionRule, ProviderTypes, Sensitive, Words}
 
   @primary_key {:name, :string, autogenerate: false}
   @derive {Phoenix.Param, key: :name}
@@ -243,10 +243,10 @@ defmodule Troupe.Plane.Fleet.Profile do
   # would be a setting that silently does nothing while the pods run on the built-in
   # model settings. It is refused instead, naming the fields, as the resource's schema
   # refuses it.
-  @llm_fields ~w(provider model smallModel secretRef prices maxTokens)
+  @llm_fields ~w(provider model smallModel secretRef prices maxTokens maxEffort)
 
   defp llm_problems(llm) when is_map(llm),
-    do: llm_type(llm["provider"]) ++ llm_max_tokens(llm) ++ llm_endpoint(llm)
+    do: llm_type(llm["provider"]) ++ llm_max_tokens(llm) ++ llm_max_effort(llm) ++ llm_endpoint(llm)
 
   defp llm_problems(_llm), do: []
 
@@ -259,6 +259,21 @@ defmodule Troupe.Plane.Fleet.Profile do
         [spec: "llm.maxTokens must be a whole number of tokens above 0, not #{inspect(value)}"]
 
       _absent_or_positive ->
+        []
+    end
+  end
+
+  # `llm.maxEffort` is one of the effort words, which the resource's schema holds it to too.
+  defp llm_max_effort(llm) do
+    words = Effort.words()
+
+    case Map.fetch(llm, "maxEffort") do
+      {:ok, value} when not is_nil(value) ->
+        if value in words,
+          do: [],
+          else: [spec: "llm.maxEffort must be one of #{Enum.join(words, ", ")}"]
+
+      _absent ->
         []
     end
   end

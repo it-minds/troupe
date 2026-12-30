@@ -340,7 +340,7 @@ describe("the editor", () => {
         provider: "",
         model: "",
         smallModel: "",
-        maxTokens: "",
+        maxTokens: "", maxEffort: "",
         secretName: "",
         secretKey: "",
         fqdns: "b.example.com",
@@ -396,7 +396,7 @@ describe("the editor", () => {
       provider: "",
       model: "",
       smallModel: "",
-      maxTokens: "",
+      maxTokens: "", maxEffort: "",
       secretName: "",
       secretKey: "",
       fqdns: "",
@@ -476,6 +476,31 @@ describe("the editor", () => {
     await waitFor(() => says("at most 32000 tokens"), "dev read again");
     button("Change dev")!.click();
     expect(((await waitFor(() => field("Output per model call, in tokens"), "the editor")) as HTMLInputElement).value).toBe("32000");
+  });
+
+  // #1520: the highest reasoning effort a session may ask for, set, read back and taken off.
+  it("sets and clears the most reasoning effort, leaving every other key as it was", async () => {
+    await open("#/profiles/dev/runtime");
+    await waitFor(() => heading() === "dev" && says("Most reasoning effort"), "dev");
+    await sees("no limit");
+    const llm = () => fake.admin.profiles.find((p) => p.name === "dev")!.spec!["llm"] as Record<string, unknown>;
+    const before = { ...llm() };
+    const set = async (word: string): Promise<void> => {
+      button("Change dev")!.click();
+      const select = (await waitFor(() => field("Most reasoning effort"), "the editor")) as HTMLSelectElement;
+      type(select, word);
+      button("Preview")!.click();
+      await waitFor(() => says("What will happen"), "the preview");
+      await sees("spec.llm.maxEffort");
+      button("Apply")!.click();
+      await waitFor(() => says("Recorded in the audit as profile.put on dev"), "the audit's note");
+    };
+    await set("medium");
+    expect(llm()).toEqual({ ...before, maxEffort: "medium" });
+    await waitFor(() => says("up to medium"), "dev read again");
+    await set("");
+    await waitFor(() => llm()["maxEffort"] === undefined, "the ceiling taken off");
+    expect(llm()).toEqual(before);
   });
 
   it("says at the endpoint, before anything is sent, that model settings need one", async () => {
