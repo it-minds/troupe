@@ -1484,14 +1484,15 @@ defmodule Troupe.UI.TUI.Server do
     end
   end
 
-  # How much of a transcript this session's screen draws open (TUI Decision 161): the
+  # How much of a transcript this session's screen draws open: the
   # client's own view of it, so nothing is written to the log or a config file, and history
   # is drawn again at the new level. With no word it says where it stands.
   defp set_detail(state, "") do
     notice(
       state,
       "transcripts are drawn #{View.detail(state)}: /detail quiet, tools or everything " <>
-        "changes it for this session; transcript.detail in /settings is the default"
+        "(or Ctrl-T in a window) changes it for this session; transcript.detail in /settings " <>
+        "is the default"
     )
   end
 
@@ -1501,8 +1502,31 @@ defmodule Troupe.UI.TUI.Server do
         notice(state, "/detail takes quiet, tools or everything, not #{inspect(word)}")
 
       level ->
-        %{state | detail_own: level, pane: %{state.pane | open: MapSet.new()}}
-        |> notice("transcripts drawn #{level} in this session")
+        draw_at(state, level)
+    end
+  end
+
+  # A level for the whole screen shuts the turns `e` opened and keeps the reader's place.
+  defp draw_at(state, level) do
+    state
+    |> stay_put(%{state | detail_own: level, pane: %{state.pane | open: MapSet.new()}})
+    |> notice("transcripts drawn #{level} in this session")
+  end
+
+  # `changed` is `state` drawn another way: the entry at the top of the view stays there,
+  # and a view following the end goes on following it. Every level draws one block per
+  # entry, so the block is the same entry before and after.
+  defp stay_put(%{pane: %{scroll: :follow}}, changed), do: changed
+
+  defp stay_put(state, changed) do
+    with %{} = before <- View.pane_geometry(state),
+         %{} = after_g <- View.pane_geometry(changed) do
+      {idx, row} = View.block_at(before.heights, state.pane.scroll)
+      start = after_g.heights |> Enum.take(idx) |> Enum.sum()
+      height = Enum.at(after_g.heights, idx, 1)
+      set_scroll(changed, after_g, start + min(row, max(height - 1, 0)))
+    else
+      nil -> changed
     end
   end
 
@@ -4767,6 +4791,10 @@ defmodule Troupe.UI.TUI.Server do
   # to come before the `y`/`n`/`a` approval clause, which matches any modifier.
   defp window_key(%Key{code: "y", modifiers: ["ctrl"]}, _path, state), do: copy_pane(state)
 
+  # The next level for this screen, with words in the box or without.
+  defp window_key(%Key{code: "t", modifiers: ["ctrl"]}, _path, state),
+    do: draw_at(state, Model.next_detail(View.detail(state)))
+
   # Scrolling: PgUp/PgDn, Home and End always; ↑/↓ while nothing is typed; End (or
   # reaching the bottom) follows the tail again.
   # PgUp or Home with the view already at the top asks for the history above it, where the
@@ -5541,10 +5569,10 @@ defmodule Troupe.UI.TUI.Server do
   # Empties the input box without leaving the window, and takes any arming with it.
   defp clear_input(state), do: %{put_win(state, "") | win_armed: nil}
 
-  # `e` opens the turn in view, every frame of it, or closes it again (TUI Decision 161):
-  # the last turn while the pane follows the tail, the one at the top of the view
-  # otherwise. Opening or closing keeps the entry at the top of the view where it is,
-  # instead of throwing the reader to the bottom of a transcript that just changed height.
+  # `e` opens the turn in view, every frame of it, or closes it again: the last turn while
+  # the pane follows the tail, the one at the top of the view otherwise. The entry at the
+  # top of the view stays where it is, instead of throwing the reader to the bottom of a
+  # transcript that just changed height.
   defp toggle_turn(state) do
     case View.pane_geometry(state) do
       nil ->
@@ -5554,19 +5582,7 @@ defmodule Troupe.UI.TUI.Server do
         n = View.turn_in_view(before)
         open = state.pane.open
         open = if MapSet.member?(open, n), do: MapSet.delete(open, n), else: MapSet.put(open, n)
-        state = %{state | pane: %{state.pane | open: open}}
-
-        case state.pane.scroll do
-          :follow ->
-            state
-
-          offset ->
-            {idx, row} = View.block_at(before.heights, offset)
-            after_g = View.pane_geometry(state)
-            start = after_g.heights |> Enum.take(idx) |> Enum.sum()
-            height = Enum.at(after_g.heights, idx, 1)
-            set_scroll(state, after_g, start + min(row, max(height - 1, 0)))
-        end
+        stay_put(state, %{state | pane: %{state.pane | open: open}})
     end
   end
 

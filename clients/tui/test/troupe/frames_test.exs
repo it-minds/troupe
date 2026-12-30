@@ -250,7 +250,7 @@ defmodule Troupe.FramesTest do
 
   ## transcript.detail
 
-  test "tools: the tool frames open under an open strip, the reasoning kept to its header" do
+  test "tools: every step one line under an open strip, the failed one with its result" do
     screen = text(draw(fold(turn()), detail: :tools))
 
     assert screen =~ "▾ 4 steps · 1 failed · grep, read_file, shell · 7s"
@@ -259,7 +259,16 @@ defmodule Troupe.FramesTest do
     assert screen =~ "▎ Let me look at the parser."
     assert screen =~ "✓ grep lib"
     assert screen =~ "✓ shell mix test · 1 test, 0 failures · 7s"
-    assert screen =~ "▎     2 │   def parse(x), do: nil"
+    # What a good call returned is not drawn; what a failed one said is.
+    refute screen =~ "▎     2 │"
+    assert screen =~ "✗ read_file nope"
+    assert screen =~ "▎ (check the path)"
+  end
+
+  test "Ctrl-T's levels go round: quiet, tools, everything" do
+    assert Model.next_detail(:quiet) == :tools
+    assert Model.next_detail(:tools) == :everything
+    assert Model.next_detail(:everything) == :quiet
   end
 
   test "everything: nothing collapsed, the reasoning open with how long it took" do
@@ -381,7 +390,7 @@ defmodule Troupe.FramesTest do
               %{call_id: "c1", name: "shell", input: %{"command" => "seq 60"}},
               1
             ),
-            done("c1", true, output, 2),
+            done("c1", false, output, 2),
             event(:assistant_message, %{content: [Message.text_block("Sixty.")]}, 3)
           ]
       )
@@ -797,7 +806,7 @@ defmodule Troupe.FramesTest do
 
   test "against the daemon: e opens the turn and closes it, /detail re-draws, the log is as it was" do
     script = [
-      {:text_and_tools, "Looking.", [{"list_files", %{}}, {"shell", %{"command" => "echo hi"}}]},
+      {:text_and_tools, "Looking.", [{"list_files", %{}}, {"shell", %{"command" => "echo hi; echo there"}}]},
       {:text, "All good."}
     ]
 
@@ -821,13 +830,77 @@ defmodule Troupe.FramesTest do
     press(pid, "e")
     eventually(fn -> not (screen_text(pid, session) =~ "✓ shell echo hi") end)
 
-    # `/detail` from the window's box: this screen only, and history drawn again.
+    # `/detail` from the window's box: this screen only, and history drawn again, each
+    # step its line and no output under it.
     type(pid, "/detail tools")
     press(pid, "enter")
     eventually(fn -> user_state(pid).detail_own == :tools end)
     eventually(fn -> screen_text(pid, session) =~ "✓ shell echo hi" end)
+    assert screen_text(pid, session) =~ "▾ 2 steps"
+    refute screen_text(pid, session) =~ "▎ there"
+
+    # Ctrl-T goes to the next level with words in the box, which stay there, and shuts
+    # the turn `e` had opened.
+    press(pid, "e")
+    eventually(fn -> MapSet.size(user_state(pid).pane.open) == 1 end)
+    type(pid, "half a thought")
+    press(pid, "t", ["ctrl"])
+    eventually(fn -> user_state(pid).detail_own == :everything end)
+    eventually(fn -> screen_text(pid, session) =~ "▎ there" end)
+    assert MapSet.size(user_state(pid).pane.open) == 0
+    assert user_state(pid).win_text == "half a thought"
+    assert screen_text(pid, session) =~ "transcripts drawn everything"
+
+    press(pid, "t", ["ctrl"])
+    eventually(fn -> user_state(pid).detail_own == :quiet end)
+    eventually(fn -> not (screen_text(pid, session) =~ "✓ shell echo hi") end)
+    press(pid, "t", ["ctrl"])
+    eventually(fn -> user_state(pid).detail_own == :tools end)
 
     assert Client.events(sid) == events
+    GenServer.stop(pid)
+  end
+
+  test "against the daemon: a new level keeps the entry at the top of the view where it is" do
+    long = Enum.map_join(1..30, "\n\n", &"paragraph #{&1}")
+
+    script = [
+      {:text_and_tools, "Looking.", [{"list_files", %{}}, {"shell", %{"command" => "echo hi"}}]},
+      {:text, "First done."},
+      {:text, long}
+    ]
+
+    {sid, _, _} = start_session!(script: script)
+    say!(sid, "one")
+    await_done()
+    say!(sid, "two")
+    await_done()
+
+    {pid, session} = ready(sid)
+    eventually(fn -> screen_text(pid, session) =~ "paragraph 30" end)
+
+    # Scroll up until the second turn's first line is the top of the pane.
+    top = fn -> pid |> screen(session) |> Enum.find_index(&(&1 =~ "> two")) end
+    press(pid, "home")
+    press(pid, "down")
+    first_row = eventually(fn -> pid |> screen(session) |> Enum.find_index(&(&1 =~ "> one")) end)
+
+    Enum.reduce_while(1..80, :ok, fn _, :ok ->
+      if top.() && top.() <= (first_row || 3) + 1 do
+        {:halt, :ok}
+      else
+        press(pid, "down")
+        {:cont, :ok}
+      end
+    end)
+
+    row = top.()
+    assert row
+
+    # Listing the first turn's steps adds rows above; the line stays where it was.
+    press(pid, "t", ["ctrl"])
+    eventually(fn -> user_state(pid).detail_own == :tools end)
+    assert top.() == row
     GenServer.stop(pid)
   end
 

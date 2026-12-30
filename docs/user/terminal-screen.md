@@ -39,7 +39,8 @@ are on [artifacts](artifacts.md#reading), [memory](memory.md#your-own-memory) an
 - **Completing.** Tab on the command line completes command names and the window paths
   for `/merge`, `/discard`, `/cancel` and `/dismiss`; `@file` completes paths.
 - **Reading.** `e` opens the turn you are reading, every frame of it, and closes it again;
-  Ctrl-Y copies the transcript you are reading to the clipboard.
+  Ctrl-T goes round how much every turn shows (quiet, tools, everything), with or without
+  words in the box; Ctrl-Y copies the transcript you are reading to the clipboard.
 - **The task list.** `/todo complete <n>`, `/todo cancel <n>` (the task's number in the
   side panel) and `/todo add <text>` edit the activated branch's.
 - **Quitting.** Ctrl-C twice, `/quit`, Ctrl-D or Ctrl-Q.

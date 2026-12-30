@@ -332,7 +332,7 @@ defmodule Troupe.Settings do
   def choices(%{type: :detail}, _cfg, _current) do
     [
       {"quiet", "a turn's answer, its working one strip above it", "the answer, a strip"},
-      {"tools", "tool calls open, reasoning collapsed", "tool calls open"},
+      {"tools", "each turn's steps listed, each shut to one line", "steps listed"},
       {"everything", "nothing collapsed, as a bug report wants it", "nothing collapsed"}
     ]
     |> Enum.map(fn {value, long, short} ->

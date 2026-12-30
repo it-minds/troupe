@@ -101,7 +101,7 @@ import { useLifespans, useOwnTriggerSource, useFeedback, useSensitive, useSessio
 import { SendFeedback } from "./SendFeedback";
 import { useNarrow } from "../narrow";
 import type { Marks, SessionHandle } from "../hooks";
-import { chosenDetail, curtainLine, curtainUp, DEFAULT_DETAIL, isDetail, keepDetail, layout, waitingOn, waitingWords } from "../frames";
+import { chosenDetail, curtainLine, curtainUp, DEFAULT_DETAIL, isDetail, keepDetail, layout, nextDetail, waitingOn, waitingWords } from "../frames";
 import type { Detail, Drawn, LayoutCache } from "../frames";
 import { holdPlace } from "../anchor";
 import { useTurnWindow } from "../window";
@@ -765,12 +765,11 @@ export function Session({
             <button
               type="button"
               className="ib head-switch fold"
-              aria-label="Every turn's working open"
-              aria-pressed={detail.level !== "quiet"}
+              aria-label={`Transcript detail: ${detail.level}`}
               title={WORKING_NOW[detail.level]}
-              onClick={() => detail.fold(detail.level !== "quiet")}
+              onClick={detail.cycle}
             >
-              ≡
+              {LEVEL_MARK[detail.level]}
             </button>
             {view.state.scratch.length > 0 && (
               <button
@@ -1169,13 +1168,13 @@ function useStartNotes(daemon: DaemonClient | null, sessionId: string, said: str
  * to ask; and `/detail`'s choice for this session over it, which this browser keeps per
  * session across restarts (the view is this app's own business, so nothing is written to
  * the session's log or to a setting) and forgets when the session is erased.
- * `command` is the palette's `/detail`, `fold` the head's switch for every turn's working.
+ * `command` is the palette's `/detail`, `cycle` the head's button to the next level.
  */
 function useDetail(
   daemon: DaemonClient | null,
   workspace: string | undefined,
   sessionId: string,
-): { level: Detail; command: (args: string) => string | undefined; fold: (folded: boolean) => void } {
+): { level: Detail; command: (args: string) => string | undefined; cycle: () => void } {
   const [setting, setSetting] = useState<Detail>(DEFAULT_DETAIL);
   const [choice, setChoice] = useState<Detail | undefined>(() => chosenDetail(sessionId));
   useEffect(() => setChoice(chosenDetail(sessionId)), [sessionId]);
@@ -1215,19 +1214,15 @@ function useDetail(
     [choice, setting, sessionId],
   );
 
-  // The head's fold is the same choice: folded is quiet, unfolded is everything, which is
-  // what a click on one turn's strip opens it to; the setting's own level may be quiet, and
-  // unfolding to it would open nothing.
-  const fold = useCallback(
-    (folded: boolean): void => {
-      const level: Detail = folded ? "quiet" : "everything";
-      keepDetail(sessionId, level);
-      setChoice(level);
-    },
-    [sessionId],
-  );
+  // The head's button is the same choice: it goes round the three levels for this session.
+  const level = choice ?? setting;
+  const cycle = useCallback((): void => {
+    const next = nextDetail(level);
+    keepDetail(sessionId, next);
+    setChoice(next);
+  }, [sessionId, level]);
 
-  return { level: choice ?? setting, command, fold };
+  return { level, command, cycle };
 }
 
 /** What was said, for `/copy`: the people's and the agent's words, not the tool traffic. */
@@ -1433,12 +1428,15 @@ function whoseLine(visibility: string | undefined, team: string | null, owner: b
   return "the plane has not said whose this session is";
 }
 
-/** What every turn shows at the level in force, the head's fold's title. */
+/** What every turn shows at the level in force and what a press does: the head button's title. */
 const WORKING_NOW: Record<Detail, string> = {
-  quiet: "Now quiet: each turn's thinking and tool steps are in its strip",
-  tools: "Now tools: each turn's tool steps are open, its thinking shut",
-  everything: "Now everything: each turn's thinking and tool steps are open",
+  quiet: "Now quiet: each turn's thinking and tool steps are in its strip. Click to list the steps.",
+  tools: "Now tools: each turn's steps are listed, each shut. Click for everything.",
+  everything: "Now everything: each turn's thinking and tool steps are open. Click for quiet.",
 };
+
+/** The head button's mark for each level. */
+const LEVEL_MARK: Record<Detail, string> = { quiet: "▸", tools: "≡", everything: "▾" };
 
 /** What the backstage's session card says of the session and lets the person do to it. */
 interface SessionControls {
@@ -2025,18 +2023,13 @@ function Stream({
   /** Whether this person is the session's owner. */
   owner?: boolean | undefined;
 }): JSX.Element {
-  // The turns a click on their strip opened (or shut, at `everything`), by key. Another
-  // level draws every turn again, all of them as it says.
-  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
-  useEffect(() => setOpened(new Set()), [detail]);
+  // The level a click on its strip took a turn to, by key. Another level for the session
+  // draws every turn again, all of them as it says.
+  const [opened, setOpened] = useState<ReadonlyMap<string, Detail>>(new Map());
+  useEffect(() => setOpened(new Map()), [detail]);
   const toggle = useCallback(
-    (turn: string): void =>
-      setOpened((was) => {
-        const next = new Set(was);
-        if (!next.delete(turn)) next.add(turn);
-        return next;
-      }),
-    [],
+    (turn: string): void => setOpened((was) => new Map(was).set(turn, nextDetail(was.get(turn) ?? detail))),
+    [detail],
   );
 
   // The clock, while something runs: a running call's strip and the curtain line count from it.
@@ -2258,7 +2251,7 @@ function sameGroup(a: GroupProps, b: GroupProps): boolean {
 const TurnGroup = memo(function TurnGroup({ group: g, working, liveParts, startWords, notes, reply, onToggle, ...entry }: GroupProps): JSX.Element {
   const entryOf = ({ d, next }: { d: Drawn; next: number }): JSX.Element => (
     <Fragment key={`${d.entry.kind}-${d.entry.seq}`}>
-      {d.strip && <StripLine strip={d.strip} onToggle={() => onToggle(d.turn)} />}
+      {d.strip && <StripLine strip={d.strip} level={d.level} onToggle={() => onToggle(d.turn)} />}
       {!d.hidden && (
         <StreamEntry
           drawn={d}

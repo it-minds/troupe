@@ -2353,13 +2353,14 @@ defmodule Troupe.UI.TUI.Model do
   ## Frames (TUI Decision 161)
 
   @typedoc """
-  How much of a transcript is drawn open (TUI Decision 161, `docs/design/frames.md`).
-  `detail` is the session's `transcript.detail`: `:quiet`, a turn's answer with its working
-  one strip above it; `:tools`, tool frames open and reasoning collapsed; `:everything`,
-  nothing collapsed. `open` holds the turns `e` turned the other way, by their number in
-  the agent's transcript. `turn_lines` false leaves out the lines that say what the
-  window's own agent's turns cost, which the side box says where it is drawn (TUI
-  Decision 160). `now` times what still runs.
+  How much of a transcript is drawn open (`docs/design/frames.md`). `detail` is the
+  session's `transcript.detail`: `:quiet`, a turn's answer with its working one strip
+  above it; `:tools`, its steps listed, each its head line alone, and reasoning collapsed;
+  `:everything`, nothing collapsed. A failed or refused call keeps its result at every
+  level. `open` holds the turns `e` turned the other way, by their number in the agent's
+  transcript. `turn_lines` false leaves out the lines that say what the window's own
+  agent's turns cost, which the side box says where it is drawn. `now` times what still
+  runs.
   """
   @type view :: %{
           detail: :quiet | :tools | :everything,
@@ -2373,6 +2374,12 @@ defmodule Troupe.UI.TUI.Model do
   @doc "What `transcript.detail` takes, the default first."
   @spec details() :: [atom()]
   def details, do: @details
+
+  @doc "The level after a level, round the three: quiet, tools, everything, quiet."
+  @spec next_detail(:quiet | :tools | :everything) :: :quiet | :tools | :everything
+  def next_detail(:quiet), do: :tools
+  def next_detail(:tools), do: :everything
+  def next_detail(:everything), do: :quiet
 
   @doc "The level a `transcript.detail` value names, or `nil` for one that names none."
   @spec detail(term()) :: :quiet | :tools | :everything | nil
@@ -2561,7 +2568,11 @@ defmodule Troupe.UI.TUI.Model do
   defp entry_block({:reasoning, r}, _mode), do: [reasoning_head(r.ms, false)]
   defp entry_block({:tool, t}, {_role, :everything, _, _}), do: tool_frame(t, :full)
   defp entry_block({:tool, t}, {:failed, _level, _, _}), do: tool_frame(t, :capped)
-  defp entry_block({:tool, t}, {:step, :tools, _, _}), do: tool_frame(t, :capped)
+  # Listed: a step is its head line, but a refused one says why it did not run.
+  defp entry_block({:tool, %{refused: why} = t}, {:step, :tools, _, _}) when is_binary(why),
+    do: tool_frame(t, :capped)
+
+  defp entry_block({:tool, t}, {:step, :tools, _, _}), do: [{head_kind(t.status), head_segments(t)}]
   defp entry_block({:tool, _t}, {:step, :quiet, _, _}), do: []
   # The summary as a quote under its header: capped as prose is, whole with the turn open.
   defp entry_block({:earlier, e}, {_role, level, _, _}),

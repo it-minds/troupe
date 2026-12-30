@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { emptyTranscript, foldMany } from "@troupe/client";
 import type { DurableEvent, TranscriptState } from "@troupe/client";
 import { layout } from "../src/frames";
-import type { LayoutCache } from "../src/frames";
+import type { Detail, LayoutCache } from "../src/frames";
 
 let seq = 0;
 const ev = (type: string, data: Record<string, unknown>): DurableEvent => ({
@@ -29,7 +29,7 @@ function turn(n: number, done = true): DurableEvent[] {
   ];
 }
 
-const opts = (now: number) => ({ detail: "quiet" as const, opened: new Set<string>(), now });
+const opts = (now: number) => ({ detail: "quiet" as const, opened: new Map<string, Detail>(), now });
 
 describe("the layout kept per turn", () => {
   it("hands back the same objects for every turn that did not change, and lays out what the whole layout does", () => {

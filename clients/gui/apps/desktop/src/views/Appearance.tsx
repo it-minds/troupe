@@ -229,7 +229,7 @@ function Background(): JSX.Element | null {
 /** The levels, in the terminal's words for them, and what each draws. */
 const LEVELS: Array<{ level: Detail; says: string }> = [
   { level: "quiet", says: "A turn's answer, with its working as one line above it that opens the turn when pressed." },
-  { level: "tools", says: "The answer and the turn's tool calls open, each with what came back; reasoning shut to its header." },
+  { level: "tools", says: "The answer and the turn's steps listed, each shut to its line; a failed or refused one open." },
   { level: "everything", says: "Nothing shut: reasoning open and every result whole, which is what a bug report wants." },
 ];
 

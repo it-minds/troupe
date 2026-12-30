@@ -632,8 +632,8 @@ defmodule Troupe.Commands do
         usage: "/detail [quiet | tools | everything]",
         args: [arg("level", false, "text")],
         detail:
-          "Quiet shows a turn's answer with its working one strip above it; tools opens the " <>
-            "tool calls; everything collapses nothing. For this session's screen; the " <>
+          "Quiet shows a turn's answer with its working one strip above it; tools lists the " <>
+            "steps, each shut to one line; everything collapses nothing. For this session's screen; the " <>
             "transcript.detail setting is the default.",
         example: "/detail everything"
       ),

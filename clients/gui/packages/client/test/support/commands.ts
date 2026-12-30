@@ -208,7 +208,7 @@ export const COMMANDS: CommandEntry[] = [
     availability: "always",
     source: "builtin",
     detail:
-      "Quiet shows a turn's answer with its working one strip above it; tools opens the tool calls; everything collapses nothing. " +
+      "Quiet shows a turn's answer with its working one strip above it; tools lists the steps, each shut to one line; everything collapses nothing. " +
       "For this session's screen; the transcript.detail setting is the default.",
     example: "/detail everything",
   },
