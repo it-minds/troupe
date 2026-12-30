@@ -32,6 +32,10 @@ are on [artifacts](artifacts.md#reading), [memory](memory.md#your-own-memory) an
   Typing and Enter sends input or answers a question; when a question offers options a
   digit picks one (with `multiple`, digits tick and untick and Enter sends the ticked
   set). Alt-Enter or Ctrl-J puts a newline in the box instead of sending.
+  Several questions asked at once are all on screen, the one you are on with its options.
+  A digit picks in it, words and Enter are its answer, and Enter on an empty box moves on;
+  with the box empty Tab and Shift-Tab go between them (the arrows still change agent).
+  After the last comes **Send**: Enter sends them all, a digit goes back to a question.
 - **Completing.** Tab on the command line completes command names and the window paths
   for `/merge`, `/discard`, `/cancel` and `/dismiss`; `@file` completes paths.
 - **Reading.** `e` opens the turn you are reading, every frame of it, and closes it again;

@@ -23,6 +23,9 @@
     },
     "question": {
       "type": "string"
+    },
+    "questions": {
+      "type": "array"
     }
   },
   "required": [

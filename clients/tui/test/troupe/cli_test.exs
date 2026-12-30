@@ -947,4 +947,27 @@ defmodule Troupe.CLITest do
       plane_url: nil
     })
   end
+
+  test "a headless run answers every question asked at once, leaving an optional one blank" do
+    questions = [
+      %{"id" => "a", "question" => "Which colour?", "options" => ["red", "blue"]},
+      %{"id" => "b", "question" => "Which name?"},
+      %{"id" => "c", "question" => "Anything else?", "required" => false}
+    ]
+
+    {sid, _, _} =
+      start_session!(script: [{:tools, [{"ask_user", %{"questions" => questions}}]}, {:finish, "asked"}])
+
+    {io, _} = printer!(sid)
+
+    say!(sid, "ask me")
+    assert_receive {:rest, 0}, 15_000
+    out = contents(io)
+    assert out =~ ~s{question: Which colour? (headless: answered "red")}
+    assert out =~ "question: Which name? (headless: answered \"No user is available"
+    assert out =~ "question: Anything else? (headless: left blank)"
+
+    completed = Client.events(sid) |> Enum.find(&(&1.type == :tool_call_completed))
+    assert completed.data.content =~ "[c] Anything else?\n(left blank)"
+  end
 end

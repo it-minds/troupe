@@ -951,7 +951,7 @@ export function Session({
 
           {/* The agent's questions and the harness's budget question, in the same place. */}
           {openQuestions(view.state).map((entry) => (
-            <QuestionPanel key={entry.callId} entry={entry} canAnswer={!readOnly} onAnswer={(text) => view.answer(entry.callId, text)} />
+            <QuestionPanel key={entry.callId} entry={entry} canAnswer={!readOnly} onAnswer={(answer) => view.answer(entry.callId, answer)} />
           ))}
 
           {/* The session's question about your own servers, before it takes their tools. */}

@@ -114,6 +114,8 @@ export interface WorkerOptions {
 
 export class FakeWorker {
   readonly sessions = new Map<string, Session>();
+  /** The parts of a question asked as several, by call id: what a required answer is checked against. */
+  private readonly batches = new Map<string, Array<{ id: string; required: boolean }>>();
   readonly server: Server;
   readonly wss: WebSocketServer;
   readonly workerId: string;
@@ -524,9 +526,15 @@ export class FakeWorker {
           return reply(ws, id, null, { code: -32004, message: "forbidden", data: { required_scope: "control" } });
         }
         const callId = String(params["call_id"] ?? "");
-        if (!session.questions.delete(callId)) return reply(ws, id, null, { code: -32005, message: "not_found" });
-        const answer = String(params["text"] ?? "");
-        session.log.append("question_answered", { call_id: callId, text: answer }, actorOf(client.token));
+        if (!session.questions.has(callId)) return reply(ws, id, null, { code: -32005, message: "not_found" });
+        const answers = params["answers"] as Record<string, string> | undefined;
+        const missing = answers ? (this.batches.get(callId) ?? []).filter((q) => q.required && !answers[q.id]?.trim()).map((q) => q.id) : [];
+        if (missing.length > 0) {
+          return reply(ws, id, null, { code: -32602, message: "invalid_params", data: { reason: `these still need an answer: ${missing.join(", ")}` } });
+        }
+        session.questions.delete(callId);
+        const answer = answers ? Object.entries(answers).map(([key, value]) => `${key}: ${value}`).join("\n") : String(params["text"] ?? "");
+        session.log.append("question_answered", { call_id: callId, text: answer, ...(answers ? { answers } : {}) }, actorOf(client.token));
         reply(ws, id, { accepted: true });
         this.respond(session, `You answered: ${answer}`);
         this.setStatus(session, "idle");
@@ -1088,12 +1096,32 @@ export class FakeWorker {
     return events.find((e) => e.type === "proposal_made" && e.data["id"] === id);
   }
 
-  /** The agent's `ask_user`: `ask: Which branch? | main | develop` asks with those options. */
+  /**
+   * The agent's `ask_user`: `ask: Which branch? | main | develop` asks with those options.
+   * `;;` between them asks several at once, one with a `+` before it taking several options
+   * and one with a `?` being optional.
+   */
   private askQuestion(session: Session, what: string): void {
     const callId = `call-${session.log.headSeq}`;
-    const [question = "", ...options] = what.split("|").map((p) => p.trim());
+    const parts = what.split(";;").map((part, at) => {
+      const [head = "", ...labels] = part.split("|").map((p) => p.trim());
+      return {
+        id: `q${at + 1}`,
+        question: head.replace(/^[+?]/, "").trim(),
+        options: labels.map((label) => ({ label, description: null })),
+        multiple: head.startsWith("+"),
+        required: !head.startsWith("?"),
+      };
+    });
     session.questions.add(callId);
-    session.log.append("question_asked", { call_id: callId, question, options: options.map((label) => ({ label, description: null })), multiple: false });
+    if (parts.length > 1) {
+      this.batches.set(callId, parts);
+      const listed = parts.map((q, at) => `${at + 1}. ${q.question}`).join("\n");
+      session.log.append("question_asked", { call_id: callId, question: `${parts.length} questions:\n${listed}`, options: [], multiple: false, questions: parts });
+    } else {
+      const { question, options } = parts[0]!;
+      session.log.append("question_asked", { call_id: callId, question, options, multiple: false });
+    }
     this.setStatus(session, "waiting");
   }
 

@@ -566,6 +566,8 @@ export class FakeDaemon {
   compactRefusal: string | null = null;
   /** What `commands.list` is refused with, as the daemon's `conflict` reason; `null` lists. */
   commandsRefusal: string | null = null;
+  /** What `question.answer` with `answers` is refused with, as `invalid_params`; `null` takes them. */
+  answersRefusal: string | null = null;
   readonly sessions = new Map<string, Session>();
   readonly calls: Array<{ method: string; params: Record<string, unknown> }> = [];
   /** Who the daemon says its user is. `null` until somebody links an identity. */
@@ -1857,7 +1859,9 @@ evoked where nothing is set and there was a sign-in. */
       case "question.answer": {
         if (!session) return reply(ws, id, null, { code: -32005, message: "not_found" });
         const actor = { kind: "user", subject: this.principal.subject };
-        session.log.append("question_answered", { call_id: params["call_id"], text: params["text"] ?? "" }, actor);
+        const answers = params["answers"] as Record<string, string> | undefined;
+        if (answers && this.answersRefusal) return reply(ws, id, null, { code: -32602, message: "invalid_params", data: { reason: this.answersRefusal } });
+        session.log.append("question_answered", { call_id: params["call_id"], text: params["text"] ?? "", ...(answers ? { answers } : {}) }, actor);
         const callId = String(params["call_id"] ?? "");
         const asked = this.askedCommands.get(callId);
         if (asked) {

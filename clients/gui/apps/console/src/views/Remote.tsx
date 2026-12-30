@@ -57,6 +57,11 @@ import {
   needsYou,
   openApprovals,
   openQuestions,
+  EMPTY_DRAFT,
+  answersOf,
+  missingOf,
+  pickOption,
+  typeWords,
   personName,
   planeOpener,
   remoteRefusal,
@@ -72,7 +77,7 @@ import {
   watchRemote,
   whoseSentence,
 } from "@troupe/client";
-import type { AgentRow, AttachStatus, Entry, GateAnswer, Invitation, Invitee, PublicationGate, TranscriptState } from "@troupe/client";
+import type { AgentRow, AskedQuestion, AttachStatus, Draft, Entry, GateAnswer, Invitation, Invitee, PublicationGate, TranscriptState } from "@troupe/client";
 import { describeError, useConsole, useLoad } from "../console";
 import type { Load } from "../console";
 import { href } from "../route";
@@ -365,8 +370,91 @@ function Evidence({ entry, folder }: { entry: ApprovalEntry; folder: string | nu
 
 /**
  * A question for a person, as the desktop app draws it: the agent's options to pick from
- * (one answers it, or several ticked and sent together), then words of one's own.
+ * (one answers it, or several ticked and sent together), then words of one's own. Several
+ * asked at once are a form with a section each and one button.
  */
+function AskedForm({ entry, steer, onAnswer, onAnswers }: { entry: QuestionEntry; steer: boolean; onAnswer: (text: string) => Promise<boolean>; onAnswers: (answers: Record<string, string>) => Promise<string | null> }): JSX.Element {
+  return entry.questions ? <BatchForm questions={entry.questions} steer={steer} onAnswers={onAnswers} /> : <QuestionForm entry={entry} steer={steer} onAnswer={onAnswer} />;
+}
+
+/**
+ * Several questions asked at once: each with its options as buttons that stay pressed and a
+ * line for own words, and one button that sends them all, on when every question that must
+ * be answered has an answer. A refusal is said here, and what was filled in stays.
+ */
+function BatchForm({ questions, steer, onAnswers }: { questions: AskedQuestion[]; steer: boolean; onAnswers: (answers: Record<string, string>) => Promise<string | null> }): JSX.Element {
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  const draftOf = (id: string): Draft => drafts[id] ?? EMPTY_DRAFT;
+  // From the draft as it is, so two clicks in one go both count.
+  const change = (id: string, next: (draft: Draft) => Draft): void => setDrafts((d) => ({ ...d, [id]: next(d[id] ?? EMPTY_DRAFT) }));
+  const answers = answersOf(questions, drafts);
+  const complete = missingOf(questions, answers).length === 0;
+
+  return (
+    <section className="approval question" aria-label="The agent asks">
+      <h3>The session has {questions.length} questions</h3>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!steer || busy || !complete) return;
+          setBusy(true);
+          setRefused(null);
+          void onAnswers(answers).then((sentence) => {
+            setRefused(sentence);
+            setBusy(false);
+          });
+        }}
+      >
+        {questions.map((q, at) => (
+          <fieldset key={q.id} disabled={busy}>
+            <legend>
+              {at + 1}. {q.question}
+              {!q.required && <span className="optional"> optional</span>}
+            </legend>
+            {steer && q.options.length > 0 && (
+              <div className="answers">
+                {q.options.map((o) => (
+                  <button key={o.label} type="button" aria-pressed={draftOf(q.id).picked.includes(o.label)} onClick={() => change(q.id, (d) => pickOption(q, d, o.label))} title={o.description ?? undefined}>
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {steer && (
+              <div className="answers">
+                <input
+                  value={draftOf(q.id).words}
+                  onChange={(e) => {
+                    const words = e.target.value;
+                    change(q.id, (d) => typeWords(q, d, words));
+                  }}
+                  placeholder={q.options.length === 0 ? "Your answer" : q.multiple ? "And in your own words" : "Or answer in your own words"}
+                  aria-label={`Your answer to question ${at + 1}`}
+                />
+              </div>
+            )}
+          </fieldset>
+        ))}
+        {refused && <p className="also refused">{refused}</p>}
+        {steer ? (
+          <div className="answers">
+            <button type="submit" className="primary" disabled={busy || !complete}>
+              {busy ? "Answering…" : "Send answers"}
+            </button>
+            <span className="also">
+              {Object.keys(answers).length} of {questions.length} answered
+            </span>
+          </div>
+        ) : (
+          <p className="also">You follow this session: somebody who steers it answers this.</p>
+        )}
+      </form>
+    </section>
+  );
+}
+
 function QuestionForm({ entry, steer, onAnswer }: { entry: QuestionEntry; steer: boolean; onAnswer: (text: string) => Promise<boolean> }): JSX.Element {
   const [text, setText] = useState("");
   const [ticked, setTicked] = useState<string[]>([]);
@@ -594,6 +682,18 @@ export function RemoteSession({ id, pod }: { id: string; pod?: { mode: "read" | 
     }
   };
 
+  /** The same for several answers at once, the refusal said on their form rather than under the prompt. */
+  const sendAnswers = async (callId: string, answers: Record<string, string>): Promise<string | null> => {
+    const a = attachment.current;
+    if (!a) return "The session is not open yet.";
+    try {
+      await a.view.answerQuestion(callId, answers);
+      return null;
+    } catch (e) {
+      return refusalWords(e);
+    }
+  };
+
   // People by name where anything here knows one: the person signed in, the laptop's
   // person as the plane lists the offer, whoever the session's presence names, and each
   // event's actor, which carries the name where the connection knew it (troupe #931).
@@ -716,7 +816,22 @@ export function RemoteSession({ id, pod }: { id: string; pod?: { mode: "read" | 
                   </li>
                 ) : e.kind === "question" ? (
                   <li key={e.seq} className="decision answered">
-                    Asked: {e.question} · answered: {e.answer}
+                    {e.questions && e.answers ? (
+                      <>
+                        Asked {e.questions.length} questions · answered:
+                        <ul>
+                          {e.questions.map((q) => (
+                            <li key={q.id}>
+                              {q.question} · {e.answers![q.id] ?? "left blank"}
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    ) : (
+                      <>
+                        Asked: {e.question} · answered: {e.answer}
+                      </>
+                    )}
                   </li>
                 ) : e.kind === "proposal" ? (
                   <ProposalItem key={`proposal-${e.id}`} entry={e} mine={owner} actions={proposals} />
@@ -787,7 +902,7 @@ export function RemoteSession({ id, pod }: { id: string; pod?: { mode: "read" | 
           })}
 
           {openQuestions(state).map((q) => (
-            <QuestionForm key={q.callId} entry={q} steer={steer === true} onAnswer={(answer) => act((x) => x.view.answerQuestion(q.callId, answer))} />
+            <AskedForm key={q.callId} entry={q} steer={steer === true} onAnswer={(answer) => act((x) => x.view.answerQuestion(q.callId, answer))} onAnswers={(answers) => sendAnswers(q.callId, answers)} />
           ))}
 
           {steer && (

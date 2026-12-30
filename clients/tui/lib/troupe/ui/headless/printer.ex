@@ -577,17 +577,34 @@ defmodule Troupe.UI.Headless.Printer do
 
   # A headless run has nobody to ask. With options offered the first is the least
   # surprising stand-in (models list them best-first); without any, the branch is
-  # told to use its judgement so the run can rest rather than block forever.
+  # told to use its judgement so the run can rest rather than block forever. Of several
+  # asked at once each is answered so, and an optional one without options left blank.
+  defp print(%{type: :question_asked, agent_path: p, data: %{questions: parts} = d}, state) do
+    answers =
+      for part <- parts, answer = stand_in(part), answer != nil, into: %{}, do: {part.id, answer}
+
+    for part <- parts do
+      said = if answer = answers[part.id], do: "answered #{inspect(answer)}", else: "left blank"
+      line(state, p, "question: #{part.question} (headless: #{said})")
+    end
+
+    Client.answer(state.session_id, d.call_id, answers)
+    state
+  end
+
   defp print(%{type: :question_asked, agent_path: p, data: d}, state) do
-    answer =
-      case List.wrap(d[:options]) do
-        [%{label: label} | _] -> label
-        _ -> "No user is available; proceed with your best judgement."
-      end
+    answer = stand_in(%{options: d[:options], required: true})
 
     line(state, p, "question: #{d.question} (headless: answered #{inspect(answer)})")
     Client.answer(state.session_id, d.call_id, answer)
     state
+  end
+
+  defp stand_in(part) do
+    case List.wrap(part[:options]) do
+      [%{label: label} | _] -> label
+      _ -> if part.required, do: "No user is available; proceed with your best judgement."
+    end
   end
 
   # Without this the branch waits for an answer nobody can type and the run never

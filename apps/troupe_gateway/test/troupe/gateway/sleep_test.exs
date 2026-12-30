@@ -300,6 +300,39 @@ defmodule Troupe.Gateway.SleepTest do
     assert inspect(response.data) =~ "carried on after the answer"
   end
 
+  test "question.answer carries answers, and an incomplete one is invalid_params", context do
+    questions = [%{"id" => "a", "question" => "A?"}, %{"id" => "b", "question" => "B?"}]
+    %{session: session} = start_session(context, [{:tools, [{"ask_user", %{"questions" => questions}}]}])
+
+    sid = session.id
+    client = connect(context)
+    {:ok, _} = Client.subscribe(client, "session:#{sid}")
+    {:ok, _} = Client.call(client, "input.send", input(sid, "ask me"))
+
+    %Event{data: %{"call_id" => call_id, "questions" => [_, _]}} =
+      List.last(collect_until(&(&1.type == "question_asked")))
+
+    answer = fn extra ->
+      Client.call(
+        client,
+        "question.answer",
+        Map.merge(
+          %{"command_id" => Client.command_id(), "session_id" => sid, "call_id" => call_id, "text" => ""},
+          extra
+        )
+      )
+    end
+
+    assert {:error, refused} = answer.(%{"answers" => %{"a" => "one"}})
+    assert inspect(refused) =~ "these still need an answer: b"
+    assert inspect(refused) =~ "-32602"
+
+    assert {:ok, %{"accepted" => true}} = answer.(%{"answers" => %{"a" => "one", "b" => "two"}})
+
+    assert %Event{data: %{"answers" => %{"a" => "one", "b" => "two"}}} =
+             List.last(collect_until(&(&1.type == "question_answered")))
+  end
+
   # -- helpers ----------------------------------------------------------------
 
   defp connect(context) do

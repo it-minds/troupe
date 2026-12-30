@@ -26,6 +26,7 @@ defmodule Troupe.UI.TUI.Server do
     NewSessionPage,
     NotificationsPage,
     ProfilesPage,
+    QuestionDraft,
     SchedulesPage,
     Theme,
     View
@@ -214,7 +215,7 @@ defmodule Troupe.UI.TUI.Server do
   cursor, not a decision — nothing outside this process may depend on it, and
   it is dropped the moment the question leaves `pending`.
   """
-  @type answer :: %{call_id: String.t(), selected: [String.t()]}
+  @type answer :: %{call_id: String.t(), selected: [String.t()]} | QuestionDraft.t()
 
   @typedoc """
   Session-picker state: the sessions found on disk for the directory the TUI was
@@ -4787,8 +4788,16 @@ defmodule Troupe.UI.TUI.Server do
     do: cycle_agent(state, path, if(code == "right", do: 1, else: -1))
 
   # Tab with nothing typed chooses the agent the window runs, from the primary agents with
-  # what each may do, rather than stepping blind to the next name (TUI Decision 156).
-  defp window_key(%Key{code: "tab"}, path, %{win_text: ""} = state), do: open_switcher(state, path)
+  # what each may do, rather than stepping blind to the next name. While several questions
+  # wait it moves between them, and Shift-Tab back.
+  defp window_key(%Key{code: code} = key, path, %{win_text: ""} = state)
+       when code in ["tab", "back_tab"] do
+    case batch(state, path) do
+      nil when code == "tab" -> open_switcher(state, path)
+      nil -> editing_key(key, state)
+      item -> move_question(state, item, if(code == "tab", do: 1, else: -1))
+    end
+  end
 
   defp window_key(%Key{code: "tab"}, _path, state),
     do: put_win(state, complete_file(state.win_text, state.model.workspace))
@@ -4953,6 +4962,12 @@ defmodule Troupe.UI.TUI.Server do
       {%{publication: %{}} = item, _question} ->
         publish_pick(state, item, d - ?1)
 
+      {_approval, %{questions: parts} = q} ->
+        case QuestionDraft.digit(QuestionDraft.for_call(state.answer, q), parts, d - ?0) do
+          {:ok, draft} -> %{state | answer: draft}
+          :none -> put_win(state, <<d>>)
+        end
+
       {_approval, %{options: options} = q} when options != [] ->
         case Enum.at(options, d - ?1) do
           nil -> state
@@ -4977,17 +4992,15 @@ defmodule Troupe.UI.TUI.Server do
        when step == :deny or is_tuple(step),
        do: gate_enter(state, path)
 
-  # Enter with nothing typed sends the ticked options of a multiple-choice
-  # question. With none ticked there is nothing to send, so it falls through.
-  defp window_key(%Key{code: "enter"}, path, %{win_text: "", answer: %{} = answer} = state) do
+  # Enter with nothing typed: several questions waiting move on, or are sent from the Send
+  # row; an agent's publication on screen comes first.
+  defp window_key(%Key{code: "enter"} = key, path, %{win_text: ""} = state) do
     w = Map.fetch!(state.model.windows, path)
 
-    case pending_of(w, state.pane.agent || path, [:question]) do
-      %{call_id: id} when id == answer.call_id and answer.selected != [] ->
-        send_answer(state, id, Client.answer_text(answer.selected))
-
-      _ ->
-        state
+    case {answerable(w, state.pane.agent || path), batch(state, path)} do
+      {%{publication: %{}}, _item} -> window_enter(key, path, state)
+      {_approval, nil} -> window_enter(key, path, state)
+      {_approval, item} -> batch_enter(state, item)
     end
   end
 
@@ -5004,19 +5017,6 @@ defmodule Troupe.UI.TUI.Server do
   defp window_key(%Key{code: "enter"}, _path, %{win_text: text} = state) when text != "",
     do: window_line(state, text)
 
-  # An attached artifact goes with nothing typed too, and Backspace in the empty box takes
-  # it off the message.
-  # Enter with nothing typed publishes an agent's publication as its menu has it, as `y`
-  # does; else it sends what is attached to the window's next message, or is the box's.
-  defp window_key(%Key{code: "enter"} = key, path, %{win_text: ""} = state) do
-    w = Map.fetch!(state.model.windows, path)
-
-    case answerable(w, state.pane.agent || path) do
-      %{publication: %{}} = item -> publish_key(state, item, "y")
-      _other -> empty_enter(key, path, state)
-    end
-  end
-
   defp window_key(%Key{code: "backspace"}, path, %{win_text: "", attached: attached} = state)
        when is_map_key(attached, path),
        do: %{state | attached: Map.delete(attached, path)}
@@ -5029,6 +5029,85 @@ defmodule Troupe.UI.TUI.Server do
   end
 
   defp window_key(key, _path, state), do: editing_key(key, state)
+
+  # Enter with nothing typed sends the ticked options of a multiple-choice question. With
+  # none ticked there is nothing to send, so it falls through.
+  defp window_enter(_key, path, %{answer: %{} = answer} = state) do
+    w = Map.fetch!(state.model.windows, path)
+
+    case pending_of(w, state.pane.agent || path, [:question]) do
+      %{call_id: id} when id == answer.call_id and answer.selected != [] ->
+        send_answer(state, id, Client.answer_text(answer.selected))
+
+      _ ->
+        state
+    end
+  end
+
+  # An attached artifact goes with nothing typed too, and Backspace in the empty box takes
+  # it off the message.
+  # Enter with nothing typed publishes an agent's publication as its menu has it, as `y`
+  # does; else it sends what is attached to the window's next message, or is the box's.
+  defp window_enter(key, path, state) do
+    w = Map.fetch!(state.model.windows, path)
+
+    case answerable(w, state.pane.agent || path) do
+      %{publication: %{}} = item -> publish_key(state, item, "y")
+      _other -> empty_enter(key, path, state)
+    end
+  end
+
+  # The question on screen that is several asked at once, or `nil`.
+  defp batch(state, path) do
+    w = Map.fetch!(state.model.windows, path)
+
+    case pending_of(w, state.pane.agent || path, [:question, :budget]) do
+      %{questions: [_ | _]} = item -> item
+      _ -> nil
+    end
+  end
+
+  defp move_question(state, item, step) do
+    draft = QuestionDraft.for_call(state.answer, item)
+    %{state | answer: QuestionDraft.move(draft, item.questions, step)}
+  end
+
+  # Enter with an empty box in several questions: on to the next, keeping what is there, and
+  # from the Send row the answers go, unless a required one is still blank.
+  defp batch_enter(state, %{questions: parts} = item) do
+    draft = QuestionDraft.for_call(state.answer, item)
+
+    case draft.at do
+      :send ->
+        case QuestionDraft.missing(draft, parts) do
+          [] -> send_batch(state, item.call_id, QuestionDraft.values(draft, parts))
+          [first | _] -> %{state | answer: %{draft | at: first}}
+        end
+
+      at ->
+        case QuestionDraft.enter(draft, parts) do
+          {:ok, draft} -> %{state | answer: draft}
+          :required -> notice(state, "question #{at + 1} needs an answer")
+        end
+    end
+  end
+
+  # A refused batch keeps what was picked and typed.
+  defp send_batch(state, call_id, answers) do
+    case Client.answer(state.session_id, call_id, answers) do
+      :ok -> follow(%{state | answer: nil})
+      {:error, reason} -> notice(follow(state), approval_error(reason))
+    end
+  end
+
+  # Typed words and Enter in several questions: kept for the one the keys are on.
+  defp batch_words(state, %{questions: parts} = item, text) do
+    draft = QuestionDraft.for_call(state.answer, item)
+
+    if draft.at == :send,
+      do: notice(state, "Send takes no words: pick a question's number first"),
+      else: follow(%{put_win(state, "") | answer: QuestionDraft.words(draft, parts, text)})
+  end
 
   defp empty_enter(_key, path, %{attached: attached} = state) when is_map_key(attached, path),
     do: window_line(state, "")
@@ -5055,6 +5134,9 @@ defmodule Troupe.UI.TUI.Server do
 
       String.starts_with?(text, "/todo add ") ->
         Client.edit_todo(sid, path, {:add, String.trim_leading(text, "/todo add ")})
+
+      item = text != "" && batch(state, path) ->
+        {:batch, item}
 
       question = text != "" && pending_of(w, state.pane.agent || path, [:question, :budget]) ->
         Client.answer(sid, question.call_id, text)
@@ -5084,10 +5166,14 @@ defmodule Troupe.UI.TUI.Server do
       :attached ->
         send_attached(state, path, text)
 
+      {:batch, item} ->
+        batch_words(state, item, text)
+
       # Any Enter that reaches here either answered the question or replaced it
-      # with fresh input, so a half-built selection is stale either way.
+      # with fresh input, so a half-built selection is stale either way. Several
+      # questions still waiting (a task edited meanwhile) keep what was filled in.
       _sent ->
-        follow(%{put_win(state, "") | answer: nil})
+        follow(%{put_win(state, "") | answer: if(batch(state, path), do: state.answer)})
     end
   end
 

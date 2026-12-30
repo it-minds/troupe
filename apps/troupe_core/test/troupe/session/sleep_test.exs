@@ -322,6 +322,45 @@ defmodule Troupe.Session.SleepTest do
       assert [_] = events_of_type(sid, :question_asked)
     end
 
+    test "a batch asked before a sleep is validated and answered after the wake", context do
+      parts = [%{"id" => "a", "question" => "A?"}, %{"id" => "b", "question" => "B?"}]
+
+      %{session: session} =
+        start_session(context, steps: [{:tools, [{"ask_user", %{"questions" => parts}}]}])
+
+      sid = session.id
+      follow(sid)
+      Troupe.send_input(sid, "ask me")
+      %{data: %{"call_id" => call_id}} = await_event(sid, :question_asked)
+      sweep(context, session, @short)
+      asleep(sid)
+
+      gate(context, session, Questions)
+
+      assert {:error, "these still need an answer: b"} =
+               Troupe.answer(sid, call_id, %{answers: %{"a" => "1"}})
+
+      :ok = Troupe.answer(sid, call_id, %{answers: %{"a" => "1", "b" => "2"}})
+
+      part = &%{id: &1, question: "#{&1}?", options: [], multiple: false, required: true}
+
+      question = %{
+        call_id: call_id,
+        agent_path: ["root"],
+        question: "2 questions:",
+        options: [],
+        multiple: false,
+        questions: [part.("a"), part.("b")]
+      }
+
+      asked = Task.async(fn -> Questions.ask(sid, question) end)
+
+      assert Task.yield(asked, 2_000) ==
+               {:ok, {:ok, %{answers: %{"a" => "1", "b" => "2"}, text: "a: 1\nb: 2"}}}
+
+      assert [_] = events_of_type(sid, :question_answered)
+    end
+
     test "an answer to something never asked is not kept", context do
       %{session: session} =
         start_session(context,

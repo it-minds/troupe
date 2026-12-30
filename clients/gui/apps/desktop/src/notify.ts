@@ -74,6 +74,7 @@ import {
   wantsNotification,
   webhooksFrom,
   withChoice,
+  questionTitle,
 } from "@troupe/client";
 import type { AuthSession, Delivery, DurableEvent, FleetRow, NotifyChoices, NotifyEvent, OwnWebhookPut, OwnWebhookPutAnswer, PlaneEvent, PlaneWebhook, RunEnded, TroupeEvent, Unseen } from "@troupe/client";
 import { onSharedChange, share } from "./shared";
@@ -261,7 +262,7 @@ export function noticeEvent(sessionId: string, e: TroupeEvent, live: boolean, or
       say(sessionId, `${sessionId}:call:${callId}`, `Waiting for you: ${typeof d.data["tool"] === "string" ? `run ${d.data["tool"]}?` : "an approval"}`, "waiting", origin);
       return;
     case "question_asked":
-      say(sessionId, `${sessionId}:call:${callId}`, `Waiting for you: ${typeof d.data["question"] === "string" ? d.data["question"] : "a question"}`, "waiting", origin);
+      say(sessionId, `${sessionId}:call:${callId}`, `Waiting for you: ${questionTitle(d.data)}`, "waiting", origin);
       return;
     default:
       return;
