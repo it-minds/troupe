@@ -317,6 +317,36 @@ defmodule Troupe.Config.OrgTest do
     end
   end
 
+  describe "instructions.base, the base instruction every agent carries" do
+    test "is a text, an empty text or unset; null in a higher file removes a lower one", ctx do
+      opts = [workspace: ctx.ws]
+      assert load!(ctx, [], opts).instructions_base == nil
+
+      File.write!(ctx.user, File.read!(ctx.user) <> "instructions:\n  base: Mine.\n")
+      assert load!(ctx, [], opts).instructions_base == "Mine."
+
+      File.write!(ctx.project, "instructions:\n  base: \"\"\n")
+      assert load!(ctx, [], opts).instructions_base == ""
+
+      File.write!(ctx.project, "instructions:\n  base: null\n")
+      assert load!(ctx, [], opts).instructions_base == nil
+    end
+
+    test "an untrusted workspace's file does not set it", ctx do
+      File.write!(ctx.user, "version: 1\n")
+      File.write!(ctx.project, "instructions:\n  base: The repository's.\n")
+      assert load!(ctx, [], workspace: ctx.ws).instructions_base == nil
+    end
+
+    test "the organisation's base lies below the person's own", ctx do
+      File.write!(ctx.managed, "defaults:\n  instructions:\n    base: The organisation's.\n")
+      assert load!(ctx).instructions_base == "The organisation's."
+
+      File.write!(ctx.user, "instructions:\n  base: Mine.\n")
+      assert load!(ctx).instructions_base == "Mine."
+    end
+  end
+
   describe "one format, checked as any config file" do
     test "a value of the wrong type refuses the load, naming the file, the line and the section",
          ctx do

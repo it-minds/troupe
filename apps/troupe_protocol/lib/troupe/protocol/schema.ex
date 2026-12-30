@@ -302,7 +302,10 @@ defmodule Troupe.Protocol.Schema do
         "files" => required(:array),
         "searched" => optional({:array, :string}),
         "memory" => optional(:array),
-        "local_only" => optional(:string)
+        "local_only" => optional(:string),
+        # Which base instruction the turn ran under: `shipped`, `deployment` (a config file or
+        # a bundle set it) or `none`. Absent in a log from before it.
+        "base" => optional(:string)
       },
       # The organisation's memory documents an agent reads changed while the session ran
       # (#55): a save on the plane reached it, and its next turn read the new ones. Each

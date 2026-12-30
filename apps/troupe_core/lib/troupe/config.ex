@@ -240,6 +240,9 @@ defmodule Troupe.Config do
             # aliases, Decision 706): the characters every scope may take together in a
             # prompt, the nearest kept whole first.
             instructions_max_chars: 16_000,
+            # The base instruction every agent carries (`Troupe.Instructions.Harness`):
+            # `instructions.base` in a file. `nil` is Troupe's own, `""` is none.
+            instructions_base: nil,
             # The workspace's own MCP servers (Decision 654): `mcp:` in a config file,
             # `%{name => %{command, args, env, cd}}` for one on its standard streams or
             # `%{name => %{url}}` for one over HTTP, plus `permission` and `timeout_ms`.
@@ -512,6 +515,10 @@ defmodule Troupe.Config do
 
   defp put_key(config, %{key: "delegation"}, delegation, _layers),
     do: %{config | delegation_ask: Enum.filter(delegation["ask"] || [], &is_binary/1)}
+
+  # A `{env:}` value whose variable is unset is no setting at all, as `field_value/2` says.
+  defp put_key(config, %{key: "instructions"}, instructions, _layers),
+    do: %{config | instructions_base: field_value(:instructions_base, instructions["base"])}
 
   defp put_key(config, %{field: nil}, _value, _layers), do: config
   defp put_key(config, %{field: field}, value, _layers), do: Map.put(config, field, field_value(field, value))

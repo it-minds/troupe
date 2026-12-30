@@ -56,6 +56,7 @@ session may do without asking, where requests go and with which key, what runs o
 machine and what may be read are read from a workspace's own files only once you trust
 the workspace:
 
+- what agents are told: `instructions`
 - approvals: `auto_approve`, `approvals`, `delegation`, `managed_permission_rules_only`, `managed_mcp_servers_only`, `watch`, `watch_auto_approve`
 - endpoints and credentials: `provider`, `base_url`, `api_key`, `auth`, `providers`, `identify`
 - commands to run: `mcp`

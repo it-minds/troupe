@@ -135,6 +135,14 @@ defmodule Troupe.Plane.GitopsBundlesTest do
       assert hash == v1.hash
     end
 
+    test "a ConfigBundle's base instruction reaches the published document" do
+      flux(manifest("stable", Map.put(document(), "instructions", %{"base" => "Ours."})))
+      assert %{"stable" => %{state: :created, problem: nil}} = pass()
+
+      assert Bundles.current("stable").content["instructions"] == %{"base" => "Ours."}
+      assert Bundles.base_instructions("stable") == "Ours."
+    end
+
     test "two passes over one resource publish once" do
       flux(manifest("stable", document()))
 
@@ -921,7 +929,7 @@ defmodule Troupe.Plane.GitopsBundlesTest do
 
       # The document's own keys, in its own spelling, and a schema it must say.
       assert Enum.sort(Map.keys(spec["properties"])) ==
-               ~w(about acp_agents agents mcp_servers schema skills)
+               ~w(about acp_agents agents instructions mcp_servers schema skills)
 
       assert spec["required"] == ["schema"]
 

@@ -14,8 +14,8 @@ defmodule Troupe.Instructions do
   Every one applies; where two disagree the nearer wins, which is why the nearer comes
   later in the prompt.
 
-  First of all, for a root agent, Troupe's own word (`Troupe.Instructions.Harness`): where a
-  file the person asks for goes, and what is open for it in this session. It is listed as
+  First of all, for every agent, Troupe's own word (`Troupe.Instructions.Harness`): the base
+  instruction, and for the main agent what is open for a file in this session. It is listed as
   the `harness` scope, outside the files' budget, and every layer after it may say otherwise.
 
   Before all of them come the organisation's memory documents (`Troupe.PlaneMemory`): the
@@ -252,7 +252,7 @@ defmodule Troupe.Instructions do
   `searched` is every directory looked in, whether or not it had one.
 
   `harness:` is Troupe's own word for this agent, `%{text, open}`
-  (`Troupe.Instructions.Harness.text/1` and `json/1`), read first of all and outside the
+  (`Troupe.Instructions.Harness.text/2` and `json/1`), read first of all and outside the
   files' budget; without it there is none.
   """
   @spec load(Path.t(), Config.t() | nil, [Path.t()], keyword()) :: t()
@@ -1130,9 +1130,9 @@ defmodule Troupe.Instructions do
   defp possessive(%{"scope" => "profile", "name" => name}), do: "the profile #{name}'s"
   defp possessive(%{"scope" => "user"}), do: "the person's own"
 
-  # Troupe's own word, one file of its own scope, whole: a paragraph and three lines, held
-  # to a limit of its own rather than cut to make room for anything.
-  @harness_max_chars 2_000
+  # Troupe's own word, one file of its own scope, whole: the base and the lines on what is
+  # open, never cut to make room for anything. The limit is only reported.
+  @harness_max_chars 12_000
 
   defp harness(%{text: text, open: open}) when is_binary(text) and text != "" do
     [
@@ -1244,8 +1244,9 @@ defmodule Troupe.Instructions do
     |> Map.merge(open_json(f))
   end
 
-  # The harness's word says what was open for a file in the session it was read for.
-  defp open_json(%{scope: :harness, open: open}), do: %{"open" => open}
+  # The harness's word says what was open for a file in the session it was read for, the
+  # main agent's only.
+  defp open_json(%{scope: :harness, open: %{} = open}), do: %{"open" => open}
   defp open_json(_file), do: %{}
 
   # A memory document says which version is in force, and whose it is.

@@ -7,7 +7,15 @@ Troupe reads it as the other tools do. What other tools keep in files of their o
 
 ## What every agent is given
 
-These, in this order, each read from disk as a turn begins, so an edit takes effect on the
+First comes Troupe's base instruction, which every agent carries, your own and every
+subagent included: where a file you ask for goes, and how work is done (large work or work in
+parts goes to subagents, work of several steps gets a task list, a plan that will run again is
+offered as a workflow). An agent's own instructions, you and every later instruction decide
+outright where they say otherwise. `instructions.base` in `config.yaml` replaces it: set, the
+text is the whole base; empty (`""`), there is none; unset, Troupe's own. The organisation's
+bundle may say it instead ([organisation's skills](../admin/organisation-toolkit.md)).
+
+Then these, in this order, each read from disk as a turn begins, so an edit takes effect on the
 next turn. They go with the first turn's message, and again with a later one's when one
 changed, so the system prompt stays the same all session; with `system_prompt: per_turn`
 they open the system prompt instead, rewritten each turn.

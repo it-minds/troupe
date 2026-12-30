@@ -344,5 +344,7 @@ on your machine it is already there, and from a pod's session the desktop app's 
 on the transcript's "File ready" line, or the TUI's `/save <path> [to]`, brings it here.
 Saying where ("put it on SharePoint", "just make the file") decides it, and so does an
 instruction file that says so; when more than one way is open and you named none, it asks
-you once, the ways as the options. Each session's `instructions_loaded` lists this as its
-`harness` layer, with what was open.
+you once, the ways as the options. This is part of the
+[base instruction](instructions.md#what-every-agent-is-given) every agent carries, listed in
+`instructions_loaded` as the `harness` layer; the main agent is also told what is open, and a
+subagent, whose brief says where its work goes, is not.

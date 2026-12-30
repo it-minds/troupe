@@ -361,11 +361,10 @@ defmodule Troupe.Bench.Scenarios do
   # A model that binds its thinking to the prompt it was made under, as Anthropic's
   # newest do for an enforced account, refuses a block sent back after the tools changed,
   # and the call goes again without its thinking. The fake model is not one that binds, so
-  # the task list's tools come at a turn's eleventh call, as they do on any such model:
-  # every call from there carried the first ten calls' blocks, and each was refused, until
-  # the conversation let them go at the first. One refusal for the one change; then the
-  # session, stopped and resumed, comes back with the conversation it had, the blocks it
-  # let go still gone.
+  # `goal_complete` joins its tools on a loop's turns: the blocks the turn before handed
+  # back were made without it, each was refused, until the conversation let them go at the
+  # first. One refusal for the one change; then the session, stopped and resumed, comes
+  # back with the conversation it had, the blocks it let go still gone.
   defp prefix_change do
     %Scenario{
       name: "prefix_change",
@@ -377,7 +376,11 @@ defmodule Troupe.Bench.Scenarios do
           1..@reads,
           &{:bound, {:tools, [{"read_file", %{"path" => "notes/#{pad(&1)}.txt"}}]}}
         ) ++
-          [{:bound, {:text, "I have read all #{@reads} notes."}}],
+          [
+            {:bound, {:text, "I have read all #{@reads} notes."}},
+            {:bound, {:tools, [{"goal_complete", %{"summary" => "Every note is read."}}]}},
+            {:bound, {:text, "The goal is met."}}
+          ],
       drive: &drive_prefix_change/1,
       measure: &measure_prefix_change/1
     }
@@ -386,6 +389,10 @@ defmodule Troupe.Bench.Scenarios do
   defp drive_prefix_change(ctx) do
     ctx = Runner.type_and_wait(ctx)
     sid = ctx.session_id
+    :ok = Troupe.set_goal(sid, "Every note is read.")
+    Runner.await(ctx, "goal_set")
+    {:ok, _} = Troupe.start_loop(sid, nil, max_iterations: 1)
+    Runner.await(ctx, "turn_ended")
     before = conversation(sid)
     :ok = Troupe.stop_session(sid)
 
@@ -411,6 +418,8 @@ defmodule Troupe.Bench.Scenarios do
      ],
      [
        {"ended", "the turn ended with the answer", ended?(ctx)},
+       {"changed", "the tools changed at least once, so the scenario measures something",
+        prefix["system_changes"] + prefix["tools_changes"] >= 1},
        {"once_a_change", "no more calls were sent again than the prompt changed",
         prefix["thinking_resent"] <= prefix["system_changes"] + prefix["tools_changes"]},
        {"resumed", "the resumed agent has the conversation it had", ctx.marks.resumed}

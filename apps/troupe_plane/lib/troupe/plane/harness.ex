@@ -5654,9 +5654,21 @@ defmodule Troupe.Plane.Harness do
       "base_url" => old["provider"] && old["base_url"],
       "auth" => old["auth"],
       "api_key" => blank_to_nil(Settings.get("client_key")),
-      "models" => if(set == %{}, do: nil, else: set)
+      "models" => if(set == %{}, do: nil, else: set),
+      "instructions" => organisation_instructions()
     }
     |> Map.reject(fn {_key, value} -> is_nil(value) end)
+  end
+
+  # The organisation channel's base instruction, for a signed-in laptop whose person says
+  # nothing of their own. An empty one is sent: it means none.
+  defp organisation_instructions do
+    with channel when is_binary(channel) <- Settings.organisation_channel(),
+         base when is_binary(base) <- Bundles.base_instructions(channel) do
+      %{"base" => base}
+    else
+      _none -> nil
+    end
   end
 
   # What `initialize` says to one client about its version: the component's policy, with

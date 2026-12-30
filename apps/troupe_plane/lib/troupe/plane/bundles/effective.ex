@@ -30,7 +30,10 @@ defmodule Troupe.Plane.Bundles.Effective do
   channel the flag is in its document, so a publish of that channel carries it again with
   the entry; for a profile's own server it is on the server in the spec. A layer cannot take
   an entry away: if a team should have less, the standard is too wide. The document's own
-  `about`, the profile's sentence, is the nearest layer's that says one.
+  `about`, the profile's sentence, is the nearest layer's that says one. The base instruction
+  (`instructions.base`) is the first layer's that says one, from the organisation's down, and
+  a nearer layer replaces it only by saying `"override": true` beside `base`; otherwise the
+  clash is reported.
 
   ## What is published
 
@@ -168,13 +171,14 @@ defmodule Troupe.Plane.Bundles.Effective do
         {lists, from, problems} =
           Enum.reduce(documents, start, fn {layer, content}, acc -> lay(acc, layer, content) end)
 
-        content =
+        {content, base_problems} =
           lists
           |> Map.new(fn {kind, entries} ->
             {kind, Enum.map(entries, &(&1 |> strip() |> given_by(kind, from[{kind, &1["name"]}])))}
           end)
           |> Map.put("schema", Document.schema())
           |> put_about(documents)
+          |> put_instructions(documents)
 
         sources = for kind <- @kinds, entry <- content[kind], do: from[{kind, entry["name"]}]
 
@@ -185,7 +189,7 @@ defmodule Troupe.Plane.Bundles.Effective do
           hash: Document.hash(content),
           servers: for(%{kind: "mcp_servers"} = source <- sources, do: spec_server(source)),
           entries: Enum.map(sources, &Map.drop(&1, [:spec])),
-          problems: problems ++ invalid(content)
+          problems: problems ++ base_problems ++ invalid(content)
         }
     end
   end
@@ -200,6 +204,38 @@ defmodule Troupe.Plane.Bundles.Effective do
       [] -> content
       abouts -> Map.put(content, "about", List.last(abouts))
     end
+  end
+
+  # The base instruction: the first layer's from the organisation's down, a nearer one's only
+  # where it says `"override": true`. The composed document carries the text alone, since it
+  # is what is in effect; where no layer says one there is no key, so hashes stand.
+  defp put_instructions(content, documents) do
+    said =
+      for {layer, %{"instructions" => %{"base" => base} = section}} <- documents, is_binary(base),
+          do: {layer, base, section["override"] == true}
+
+    case said do
+      [] ->
+        {content, []}
+
+      [first | nearer] ->
+        {{_layer, base, _override}, problems} = Enum.reduce(nearer, {first, []}, &replace_base/2)
+        {Map.put(content, "instructions", %{"base" => base}), problems}
+    end
+  end
+
+  defp replace_base({_layer, _base, true} = nearer, {_kept, problems}), do: {nearer, problems}
+
+  defp replace_base({_layer, base, false}, {{_theirs, base, _} = kept, problems}), do: {kept, problems}
+
+  defp replace_base({layer, _base, false}, {{theirs, _, _} = kept, problems}) do
+    {kept,
+     problems ++
+       [
+         "#{layer.profile}'s base instruction (on #{layer.channel}) is not used, since " <>
+           "#{theirs.profile}'s is kept: say override: true beside it in #{layer.channel}'s " <>
+           "bundle to replace it"
+       ]}
   end
 
   defp content_of(%{channel: channel}) do

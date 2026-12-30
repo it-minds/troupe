@@ -65,12 +65,9 @@ defmodule Troupe.Agent.PromptCacheTest do
 
     # Every call reads all the call before it sent, the ten after a rewritten task list
     # among them: the list the system prompt shows is the one the turn began with, so a
-    # rewrite changes nothing in front of the conversation's marks (Decision 792). All but
-    # the second: the list's tools are offered once there is a list (Decision 793), so it
-    # is the first call to carry them, in front of everything the first wrote.
-    assert Enum.at(reads, 1) == 0
-
-    for n <- 3..@calls do
+    # rewrite changes nothing in front of the conversation's marks. The list's
+    # tools are offered from the first call, so the second reads the first too.
+    for n <- 2..@calls do
       assert Enum.at(reads, n - 1) == Usage.total_input(Enum.at(usages, n - 2)),
              "call #{n} reads all of call #{n - 1}'s prompt: #{inspect(reads)}"
     end

@@ -1,19 +1,18 @@
 defmodule Troupe.Agent.TaskListCallsTest do
   @moduledoc """
-  A small task takes no model calls for a task list (issue #428, Decision 793).
+  What an agent with every tool pays for having the task list from its first call.
 
   The live bench's `follow_steps` (three steps read from a file), run offline by the
-  bench's runner under a live run's 12-call cap, against a stand-in that answers as
-  `qwen3-235b` did in the live bench: one tool call in each response, never two, and a
-  task list whenever `todo_write` is offered, written after reading the steps and updated
-  as each is done, each `todo_write` in a response of its own. Its other calls are the
-  ones the model made in the runs: the file read, each step's work, and three reads to
-  check it.
+  bench's runner under a 16-call cap, against a stand-in that answers as `qwen3-235b` did in
+  the live bench: one tool call in each response, never two, and a task list whenever
+  `todo_write` is offered, written after reading the steps and updated as each is done, each
+  `todo_write` in a response of its own. Its other calls are the ones the model made in the
+  runs: the file read, each step's work, and three reads to check it.
 
-  It goes by the tool alone, as the model did. Told to write a list for "more than a few
-  steps", and then for "more than five steps" with "for five or fewer, do the work without
-  one", it wrote one for this task of three in every run, six of six, and updated it after
-  each step.
+  It goes by the tool alone, as the model did: told when a list is worth writing, it wrote
+  one for this task of three in every run. The base instruction tells an agent to start a
+  list with the first call of work in several steps, so the calls are accepted, and this test
+  says how many: four, one for each state of the list.
   """
 
   use ExUnit.Case, async: false
@@ -43,14 +42,14 @@ defmodule Troupe.Agent.TaskListCallsTest do
   # The calls of `@work`, counted from one, after which each step is done.
   @step_done_after [2, 4, 5]
 
-  test "three steps from a file take no todo_write call: nine model calls, under the cap",
+  test "three steps from a file take four todo_write calls: thirteen model calls, under the cap",
        %{tmp_dir: dir} do
     [follow_steps] = Enum.filter(LiveScenarios.all(), &(&1.name == "follow_steps"))
 
     scenario = %{
       follow_steps
       | script: List.duplicate(&answer/1, 16),
-        config: [max_turns: 12, budget_asks: false],
+        config: [max_turns: 16, budget_asks: false],
         drive: &drive/1
     }
 
@@ -61,10 +60,10 @@ defmodule Troupe.Agent.TaskListCallsTest do
     assert Enum.all?(checks, fn {_name, _label, passed} -> passed end), inspect(checks)
 
     calls = Map.new(record["tools"], &{&1["name"], &1["calls"]})
-    assert Map.get(calls, "todo_write", 0) == 0, "the task list took calls: #{inspect(calls)}"
+    assert Map.get(calls, "todo_write", 0) == @steps + 1, "#{inspect(calls)}"
 
-    # The work, then the answer: the run ended by itself, three calls short of the cap.
-    assert record["model_calls"] == length(@work) + 1
+    # The work, the list's updates, then the answer: the run ended by itself, under the cap.
+    assert record["model_calls"] == length(@work) + @steps + 2
     assert record["stop_reason"] == "end_turn"
   end
 

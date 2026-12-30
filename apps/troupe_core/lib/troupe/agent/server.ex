@@ -2491,12 +2491,13 @@ defmodule Troupe.Agent.Server do
 
   defp load_instructions(%State{} = state) do
     focus = Instructions.focus(state.conversation)
-    loaded = Instructions.load(state.workspace.root_real, state.config, focus, harness: harness(state))
+    {base, base_text} = Instructions.Harness.base(state.config, state.bundle)
+    loaded = Instructions.load(state.workspace.root_real, state.config, focus, harness: harness(state, base_text))
     local_only? = state.agent_path == ["root"] and Troupe.LocalOnly.session?(state.session_id)
     say_local_only? = local_only? and not state.local_only_said
 
     if state.instructions == nil or loaded.digest != state.instructions.digest or say_local_only? do
-      provenance = Instructions.provenance(loaded)
+      provenance = loaded |> Instructions.provenance() |> Map.put("base", Atom.to_string(base))
       provenance = if say_local_only?, do: Map.put(provenance, "local_only", Troupe.LocalOnly.line()), else: provenance
       log(state, :instructions_loaded, provenance)
     end
@@ -2506,11 +2507,11 @@ defmodule Troupe.Agent.Server do
 
   defp instructions_due(%State{} = state), do: %{state | instructions_due: true}
 
-  # The root's word on where a file goes (`Instructions.Harness`), with what is open for one
-  # in this session: the tools this turn offers it that store files, whether an artifact can
-  # be published from here, and where the workspace is. A subagent has none: the agent that
-  # delegated says what its task delivers, and where.
-  defp harness(%State{agent_path: ["root"]} = state) do
+  # Troupe's word to every agent (`Instructions.Harness`): the base, and for the main agent
+  # also what is open for a file in this session, the tools this turn offers it that store
+  # files, whether an artifact can be published from here, and where the workspace is. A
+  # subagent's brief says where its work goes, so it has the base without them.
+  defp harness(%State{agent_path: ["root"]} = state, base) do
     tools = Tools.available(effective_definition(state), base_ctx(state, ""))
 
     artifact =
@@ -2534,10 +2535,10 @@ defmodule Troupe.Agent.Server do
       reruns: state.reruns
     }
 
-    %{text: Instructions.Harness.text(open), open: Instructions.Harness.json(open)}
+    %{text: Instructions.Harness.text(base, open), open: Instructions.Harness.json(open)}
   end
 
-  defp harness(_child), do: nil
+  defp harness(_child, base), do: %{text: Instructions.Harness.text(base, nil), open: nil}
 
   # The organisation's memory a save on the plane gave the session since this agent's
   # configuration was resolved (`Troupe.Session.PlaneMemory`), taken as a turn begins and
@@ -3354,7 +3355,6 @@ defmodule Troupe.Agent.Server do
       bundle: state.bundle,
       todos: state.todos,
       children: State.background_paths(state),
-      turn_calls: state.turn.calls,
       depth: State.depth(state),
       max_depth: state.config.max_depth,
       budget: state.budget,

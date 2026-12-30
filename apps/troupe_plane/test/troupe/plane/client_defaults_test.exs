@@ -10,7 +10,7 @@ defmodule Troupe.Plane.ClientDefaultsTest do
 
   use Troupe.Plane.DataCase, async: false
 
-  alias Troupe.Plane.{Admin, Audit, Harness, Identity, Settings}
+  alias Troupe.Plane.{Admin, Audit, Bundles, Harness, Identity, Settings}
   alias Troupe.Plane.Admin.API, as: AdminAPI
   alias Troupe.Protocol.{Organisation, ProviderTypes}
 
@@ -61,6 +61,35 @@ defmodule Troupe.Plane.ClientDefaultsTest do
              "auth" => "bearer",
              "models" => %{"default" => "glm-5.2", "cheap" => "qwen3.6-35b"}
            }
+  end
+
+  test "the organisation channel's base instruction is a default for people's machines", context do
+    on_exit(fn -> Settings.reset("organisation_channel", "root@example.test") end)
+    ask = fn ->
+      {:ok, %{"defaults" => defaults}} = Harness.call("me.client_defaults", %{}, as(context.ada))
+      {:ok, %{"policy" => %{"revision" => revision}}} = Harness.call("initialize", %{}, as(context.ada))
+      {defaults, revision}
+    end
+
+    say = fn base ->
+      document = %{"schema" => 1, "instructions" => %{"base" => base}}
+      {:ok, _} = Bundles.publish("org", document, announce: false)
+    end
+
+    # No organisation channel: nothing, even where some channel says a base.
+    say.("Ours.")
+    {defaults, before} = ask.()
+    refute Map.has_key?(defaults, "instructions")
+
+    {:ok, _} = Settings.put("organisation_channel", "org", "root@example.test")
+    {defaults, said} = ask.()
+    assert defaults["instructions"] == %{"base" => "Ours."}
+    assert said != before
+
+    say.("")
+    {defaults, emptied} = ask.()
+    assert defaults["instructions"] == %{"base" => ""}
+    assert emptied != said
   end
 
   test "the provider is a closed choice, and the auth style defaults to the provider's own",

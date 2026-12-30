@@ -4625,12 +4625,16 @@ defmodule Troupe.Plane.Admin do
         {section, Map.take(entries, Map.keys(Map.get(now, section, %{})))}
       end
 
-    # The profile's sentence is the document's own, not an entry's, so it is compared whole.
+    # The profile's sentence and the base instruction are the document's own, not an entry's,
+    # so each is compared whole.
     Map.merge(
       Audit.diff(was, kept),
-      Audit.diff(%{"about" => Map.get(before, :about)}, %{"about" => Map.get(parsed, :about)})
+      Audit.diff(document_wide(before), document_wide(parsed))
     )
   end
+
+  defp document_wide(bundle),
+    do: %{"about" => Map.get(bundle, :about), "instructions" => Map.get(bundle, :instructions)}
 
   # The version this is measured against: one named, or the channel's current. A channel
   # with nothing published yet has no baseline, and every entry in the document is an
