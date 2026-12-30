@@ -7,6 +7,7 @@ at the launcher's foot and at the foot of the console's map opens them again.
 
 | Release | Day | |
 |---|---|---|
+| [0.67.0-beta](0.67.0-beta.md) | 30 December 2026 | Effort per session, questions in one ask, and a base every agent carries |
 | [0.66.0-beta](0.66.0-beta.md) | 30 December 2026 | Bundles come from the repository with no script, and old reruns find files |
 | [0.65.0-beta](0.65.0-beta.md) | 24 December 2026 | A rerun starts on the files its last version left, and keeps its history |
 | [0.64.0-beta](0.64.0-beta.md) | 24 December 2026 | A run takes token limits and stops at its budget; invited areas close to others |
