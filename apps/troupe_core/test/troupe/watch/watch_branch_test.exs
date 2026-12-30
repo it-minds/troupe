@@ -298,4 +298,18 @@ defmodule Troupe.Watch.WatchBranchTest do
     {_data, child} = triggered(session)
     assert Tool.default_permission(greet(child)) == :auto
   end
+
+  # What a test's cleanup relies on: a branch's session starts in a task of its own, and
+  # one still starting when the test ends would write into a directory being removed.
+  test "stopping the watching session stops a branch still starting", context do
+    write_file(context, "lib/calc.ex", @calc)
+    %{session: session} = watching(context, [], [])
+    path = write_file(context, "lib/calc.ex", @marked)
+    :ok = Watcher.scan_now(session.id, [path])
+
+    :ok = stop_with_branches(session.id)
+
+    root = session.workspace.root_real
+    refute Enum.any?(Troupe.session_ids(), &match?(%{workspace: ^root}, Troupe.get_session(&1)))
+  end
 end

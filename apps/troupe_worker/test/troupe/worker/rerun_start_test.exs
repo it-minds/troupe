@@ -36,15 +36,42 @@ defmodule Troupe.Worker.RerunStartTest do
     Map.merge(context, %{child: child, run_dir: run_dir, seq: seq})
   end
 
-  defp push(context, source \\ nil) do
+  defp push(context, source \\ nil, extra \\ %{}) do
     source = source || context.session_id
 
-    Commands.handle("session.activate", %{
-      "session_id" => context.child,
-      "team" => context.team,
-      "epoch" => 1,
-      "fork" => %{"parent" => source, "seq" => context.seq, "reason" => "rerun"}
-    })
+    Commands.handle(
+      "session.activate",
+      Map.merge(
+        %{
+          "session_id" => context.child,
+          "team" => context.team,
+          "epoch" => 1,
+          "fork" => %{"parent" => source, "seq" => context.seq, "reason" => "rerun"}
+        },
+        extra
+      )
+    )
+  end
+
+  # A rerun of a sensitive session is sensitive from its first activation: the mark is in
+  # the log before the root agent starts, and the prompt is still the run's to take.
+  test "a run sensitive from the start runs its prompt", context do
+    extra = %{
+      "prompt" => "sum the weeks",
+      "sensitive" => %{"at" => "2026-11-28T10:14:00Z", "by" => "ann", "how" => "person"}
+    }
+
+    assert {:ok, %{"activated" => true}} = push(context, nil, extra)
+
+    assert eventually(
+             fn -> Enum.any?(Troupe.events(context.child), &(&1.type == "turn_ended")) end,
+             15_000
+           )
+
+    events = Troupe.events(context.child)
+    assert Enum.any?(events, &(&1.type == "session_marked_sensitive"))
+    assert [input] = Enum.filter(events, &(&1.type == "user_input"))
+    assert input.data["text"] == "sum the weeks"
   end
 
   test "a run starts on the source's files with a log of its own", context do
