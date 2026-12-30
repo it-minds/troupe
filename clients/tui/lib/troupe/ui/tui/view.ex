@@ -650,6 +650,9 @@ defmodule Troupe.UI.TUI.View do
   defp pending_summary(%{kind: :budget} = p, _once?, where),
     do: "budget exhausted: #{Map.get(p, :detail) || "limit reached"} (y / n / a#{where})"
 
+  defp pending_summary(%{kind: :question, questions: parts}, _once?, _where),
+    do: "#{length(parts)} questions (open the window)"
+
   defp pending_summary(%{kind: :question, question: q, options: [_ | _] = opts}, _once?, _where),
     do: "question: #{q} (#{length(opts)} options — open the window)"
 

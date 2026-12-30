@@ -26,6 +26,7 @@ defmodule Troupe.UI.TUI.Server do
     NewSessionPage,
     NotificationsPage,
     ProfilesPage,
+    QuestionDraft,
     SchedulesPage,
     Theme,
     View
@@ -214,7 +215,7 @@ defmodule Troupe.UI.TUI.Server do
   cursor, not a decision — nothing outside this process may depend on it, and
   it is dropped the moment the question leaves `pending`.
   """
-  @type answer :: %{call_id: String.t(), selected: [String.t()]}
+  @type answer :: %{call_id: String.t(), selected: [String.t()]} | QuestionDraft.t()
 
   @typedoc """
   Session-picker state: the sessions found on disk for the directory the TUI was
@@ -1483,14 +1484,15 @@ defmodule Troupe.UI.TUI.Server do
     end
   end
 
-  # How much of a transcript this session's screen draws open (TUI Decision 161): the
+  # How much of a transcript this session's screen draws open: the
   # client's own view of it, so nothing is written to the log or a config file, and history
   # is drawn again at the new level. With no word it says where it stands.
   defp set_detail(state, "") do
     notice(
       state,
       "transcripts are drawn #{View.detail(state)}: /detail quiet, tools or everything " <>
-        "changes it for this session; transcript.detail in /settings is the default"
+        "(or Ctrl-T in a window) changes it for this session; transcript.detail in /settings " <>
+        "is the default"
     )
   end
 
@@ -1500,8 +1502,31 @@ defmodule Troupe.UI.TUI.Server do
         notice(state, "/detail takes quiet, tools or everything, not #{inspect(word)}")
 
       level ->
-        %{state | detail_own: level, pane: %{state.pane | open: MapSet.new()}}
-        |> notice("transcripts drawn #{level} in this session")
+        draw_at(state, level)
+    end
+  end
+
+  # A level for the whole screen shuts the turns `e` opened and keeps the reader's place.
+  defp draw_at(state, level) do
+    state
+    |> stay_put(%{state | detail_own: level, pane: %{state.pane | open: MapSet.new()}})
+    |> notice("transcripts drawn #{level} in this session")
+  end
+
+  # `changed` is `state` drawn another way: the entry at the top of the view stays there,
+  # and a view following the end goes on following it. Every level draws one block per
+  # entry, so the block is the same entry before and after.
+  defp stay_put(%{pane: %{scroll: :follow}}, changed), do: changed
+
+  defp stay_put(state, changed) do
+    with %{} = before <- View.pane_geometry(state),
+         %{} = after_g <- View.pane_geometry(changed) do
+      {idx, row} = View.block_at(before.heights, state.pane.scroll)
+      start = after_g.heights |> Enum.take(idx) |> Enum.sum()
+      height = Enum.at(after_g.heights, idx, 1)
+      set_scroll(changed, after_g, start + min(row, max(height - 1, 0)))
+    else
+      nil -> changed
     end
   end
 
@@ -4846,6 +4871,10 @@ defmodule Troupe.UI.TUI.Server do
   # to come before the `y`/`n`/`a` approval clause, which matches any modifier.
   defp window_key(%Key{code: "y", modifiers: ["ctrl"]}, _path, state), do: copy_pane(state)
 
+  # The next level for this screen, with words in the box or without.
+  defp window_key(%Key{code: "t", modifiers: ["ctrl"]}, _path, state),
+    do: draw_at(state, Model.next_detail(View.detail(state)))
+
   # Scrolling: PgUp/PgDn, Home and End always; ↑/↓ while nothing is typed; End (or
   # reaching the bottom) follows the tail again.
   # PgUp or Home with the view already at the top asks for the history above it, where the
@@ -4867,8 +4896,16 @@ defmodule Troupe.UI.TUI.Server do
     do: cycle_agent(state, path, if(code == "right", do: 1, else: -1))
 
   # Tab with nothing typed chooses the agent the window runs, from the primary agents with
-  # what each may do, rather than stepping blind to the next name (TUI Decision 156).
-  defp window_key(%Key{code: "tab"}, path, %{win_text: ""} = state), do: open_switcher(state, path)
+  # what each may do, rather than stepping blind to the next name. While several questions
+  # wait it moves between them, and Shift-Tab back.
+  defp window_key(%Key{code: code} = key, path, %{win_text: ""} = state)
+       when code in ["tab", "back_tab"] do
+    case batch(state, path) do
+      nil when code == "tab" -> open_switcher(state, path)
+      nil -> editing_key(key, state)
+      item -> move_question(state, item, if(code == "tab", do: 1, else: -1))
+    end
+  end
 
   defp window_key(%Key{code: "tab"}, _path, state),
     do: put_win(state, complete_file(state.win_text, state.model.workspace))
@@ -5033,6 +5070,12 @@ defmodule Troupe.UI.TUI.Server do
       {%{publication: %{}} = item, _question} ->
         publish_pick(state, item, d - ?1)
 
+      {_approval, %{questions: parts} = q} ->
+        case QuestionDraft.digit(QuestionDraft.for_call(state.answer, q), parts, d - ?0) do
+          {:ok, draft} -> %{state | answer: draft}
+          :none -> put_win(state, <<d>>)
+        end
+
       {_approval, %{options: options} = q} when options != [] ->
         case Enum.at(options, d - ?1) do
           nil -> state
@@ -5057,17 +5100,15 @@ defmodule Troupe.UI.TUI.Server do
        when step == :deny or is_tuple(step),
        do: gate_enter(state, path)
 
-  # Enter with nothing typed sends the ticked options of a multiple-choice
-  # question. With none ticked there is nothing to send, so it falls through.
-  defp window_key(%Key{code: "enter"}, path, %{win_text: "", answer: %{} = answer} = state) do
+  # Enter with nothing typed: several questions waiting move on, or are sent from the Send
+  # row; an agent's publication on screen comes first.
+  defp window_key(%Key{code: "enter"} = key, path, %{win_text: ""} = state) do
     w = Map.fetch!(state.model.windows, path)
 
-    case pending_of(w, state.pane.agent || path, [:question]) do
-      %{call_id: id} when id == answer.call_id and answer.selected != [] ->
-        send_answer(state, id, Client.answer_text(answer.selected))
-
-      _ ->
-        state
+    case {answerable(w, state.pane.agent || path), batch(state, path)} do
+      {%{publication: %{}}, _item} -> window_enter(key, path, state)
+      {_approval, nil} -> window_enter(key, path, state)
+      {_approval, item} -> batch_enter(state, item)
     end
   end
 
@@ -5084,19 +5125,6 @@ defmodule Troupe.UI.TUI.Server do
   defp window_key(%Key{code: "enter"}, _path, %{win_text: text} = state) when text != "",
     do: window_line(state, text)
 
-  # An attached artifact goes with nothing typed too, and Backspace in the empty box takes
-  # it off the message.
-  # Enter with nothing typed publishes an agent's publication as its menu has it, as `y`
-  # does; else it sends what is attached to the window's next message, or is the box's.
-  defp window_key(%Key{code: "enter"} = key, path, %{win_text: ""} = state) do
-    w = Map.fetch!(state.model.windows, path)
-
-    case answerable(w, state.pane.agent || path) do
-      %{publication: %{}} = item -> publish_key(state, item, "y")
-      _other -> empty_enter(key, path, state)
-    end
-  end
-
   defp window_key(%Key{code: "backspace"}, path, %{win_text: "", attached: attached} = state)
        when is_map_key(attached, path),
        do: %{state | attached: Map.delete(attached, path)}
@@ -5109,6 +5137,85 @@ defmodule Troupe.UI.TUI.Server do
   end
 
   defp window_key(key, _path, state), do: editing_key(key, state)
+
+  # Enter with nothing typed sends the ticked options of a multiple-choice question. With
+  # none ticked there is nothing to send, so it falls through.
+  defp window_enter(_key, path, %{answer: %{} = answer} = state) do
+    w = Map.fetch!(state.model.windows, path)
+
+    case pending_of(w, state.pane.agent || path, [:question]) do
+      %{call_id: id} when id == answer.call_id and answer.selected != [] ->
+        send_answer(state, id, Client.answer_text(answer.selected))
+
+      _ ->
+        state
+    end
+  end
+
+  # An attached artifact goes with nothing typed too, and Backspace in the empty box takes
+  # it off the message.
+  # Enter with nothing typed publishes an agent's publication as its menu has it, as `y`
+  # does; else it sends what is attached to the window's next message, or is the box's.
+  defp window_enter(key, path, state) do
+    w = Map.fetch!(state.model.windows, path)
+
+    case answerable(w, state.pane.agent || path) do
+      %{publication: %{}} = item -> publish_key(state, item, "y")
+      _other -> empty_enter(key, path, state)
+    end
+  end
+
+  # The question on screen that is several asked at once, or `nil`.
+  defp batch(state, path) do
+    w = Map.fetch!(state.model.windows, path)
+
+    case pending_of(w, state.pane.agent || path, [:question, :budget]) do
+      %{questions: [_ | _]} = item -> item
+      _ -> nil
+    end
+  end
+
+  defp move_question(state, item, step) do
+    draft = QuestionDraft.for_call(state.answer, item)
+    %{state | answer: QuestionDraft.move(draft, item.questions, step)}
+  end
+
+  # Enter with an empty box in several questions: on to the next, keeping what is there, and
+  # from the Send row the answers go, unless a required one is still blank.
+  defp batch_enter(state, %{questions: parts} = item) do
+    draft = QuestionDraft.for_call(state.answer, item)
+
+    case draft.at do
+      :send ->
+        case QuestionDraft.missing(draft, parts) do
+          [] -> send_batch(state, item.call_id, QuestionDraft.values(draft, parts))
+          [first | _] -> %{state | answer: %{draft | at: first}}
+        end
+
+      at ->
+        case QuestionDraft.enter(draft, parts) do
+          {:ok, draft} -> %{state | answer: draft}
+          :required -> notice(state, "question #{at + 1} needs an answer")
+        end
+    end
+  end
+
+  # A refused batch keeps what was picked and typed.
+  defp send_batch(state, call_id, answers) do
+    case Client.answer(state.session_id, call_id, answers) do
+      :ok -> follow(%{state | answer: nil})
+      {:error, reason} -> notice(follow(state), approval_error(reason))
+    end
+  end
+
+  # Typed words and Enter in several questions: kept for the one the keys are on.
+  defp batch_words(state, %{questions: parts} = item, text) do
+    draft = QuestionDraft.for_call(state.answer, item)
+
+    if draft.at == :send,
+      do: notice(state, "Send takes no words: pick a question's number first"),
+      else: follow(%{put_win(state, "") | answer: QuestionDraft.words(draft, parts, text)})
+  end
 
   defp empty_enter(_key, path, %{attached: attached} = state) when is_map_key(attached, path),
     do: window_line(state, "")
@@ -5135,6 +5242,9 @@ defmodule Troupe.UI.TUI.Server do
 
       String.starts_with?(text, "/todo add ") ->
         Client.edit_todo(sid, path, {:add, String.trim_leading(text, "/todo add ")})
+
+      item = text != "" && batch(state, path) ->
+        {:batch, item}
 
       question = text != "" && pending_of(w, state.pane.agent || path, [:question, :budget]) ->
         Client.answer(sid, question.call_id, text)
@@ -5164,10 +5274,14 @@ defmodule Troupe.UI.TUI.Server do
       :attached ->
         send_attached(state, path, text)
 
+      {:batch, item} ->
+        batch_words(state, item, text)
+
       # Any Enter that reaches here either answered the question or replaced it
-      # with fresh input, so a half-built selection is stale either way.
+      # with fresh input, so a half-built selection is stale either way. Several
+      # questions still waiting (a task edited meanwhile) keep what was filled in.
       _sent ->
-        follow(%{put_win(state, "") | answer: nil})
+        follow(%{put_win(state, "") | answer: if(batch(state, path), do: state.answer)})
     end
   end
 
@@ -5535,10 +5649,10 @@ defmodule Troupe.UI.TUI.Server do
   # Empties the input box without leaving the window, and takes any arming with it.
   defp clear_input(state), do: %{put_win(state, "") | win_armed: nil}
 
-  # `e` opens the turn in view, every frame of it, or closes it again (TUI Decision 161):
-  # the last turn while the pane follows the tail, the one at the top of the view
-  # otherwise. Opening or closing keeps the entry at the top of the view where it is,
-  # instead of throwing the reader to the bottom of a transcript that just changed height.
+  # `e` opens the turn in view, every frame of it, or closes it again: the last turn while
+  # the pane follows the tail, the one at the top of the view otherwise. The entry at the
+  # top of the view stays where it is, instead of throwing the reader to the bottom of a
+  # transcript that just changed height.
   defp toggle_turn(state) do
     case View.pane_geometry(state) do
       nil ->
@@ -5548,19 +5662,7 @@ defmodule Troupe.UI.TUI.Server do
         n = View.turn_in_view(before)
         open = state.pane.open
         open = if MapSet.member?(open, n), do: MapSet.delete(open, n), else: MapSet.put(open, n)
-        state = %{state | pane: %{state.pane | open: open}}
-
-        case state.pane.scroll do
-          :follow ->
-            state
-
-          offset ->
-            {idx, row} = View.block_at(before.heights, offset)
-            after_g = View.pane_geometry(state)
-            start = after_g.heights |> Enum.take(idx) |> Enum.sum()
-            height = Enum.at(after_g.heights, idx, 1)
-            set_scroll(state, after_g, start + min(row, max(height - 1, 0)))
-        end
+        stay_put(state, %{state | pane: %{state.pane | open: open}})
     end
   end
 

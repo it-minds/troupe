@@ -661,10 +661,16 @@ defmodule Troupe do
     end
   end
 
-  @doc "Answer a question an agent asked with `ask_user`. First answer wins."
-  @spec answer(String.t(), String.t(), String.t(), Troupe.Protocol.Event.Actor.t() | nil) :: :ok
-  def answer(session_id, call_id, text, actor \\ nil) do
-    Questions.answer(session_id, call_id, text, actor)
+  @doc """
+  Answer a question an agent asked with `ask_user`. First complete answer wins.
+
+  `answer` is one text, or `%{answers: %{id => text}}` for several questions asked at once.
+  `{:error, sentence}` is an answer that does not fit, and the question waits on.
+  """
+  @spec answer(String.t(), String.t(), String.t() | %{answers: map()}, Troupe.Protocol.Event.Actor.t() | nil) ::
+          :ok | {:error, String.t()}
+  def answer(session_id, call_id, answer, actor \\ nil) do
+    Questions.answer(session_id, call_id, answer, actor)
   end
 
   @doc """

@@ -133,7 +133,8 @@ defmodule Troupe.Client do
   @callback shell_run(session_id(), String.t(), boolean()) :: {:ok, String.t()} | {:error, term()}
   @callback shell_cancel(session_id(), String.t()) :: :ok | {:error, term()}
   @callback approve(session_id(), String.t(), decision(), map()) :: :ok | {:error, term()}
-  @callback answer(session_id(), String.t(), String.t()) :: :ok | {:error, term()}
+  @callback answer(session_id(), String.t(), String.t() | %{String.t() => String.t()}) ::
+              :ok | {:error, term()}
   @callback answer_local(session_id(), String.t(), String.t()) :: :ok | {:error, term()}
   @callback edit_todo(session_id(), String.t(), term()) :: :ok | {:error, term()}
   @callback switch_profile(session_id(), String.t(), String.t()) :: :ok | {:error, term()}
@@ -367,8 +368,9 @@ defmodule Troupe.Client do
   def approve(sid, call_id, decision, answer \\ %{}),
     do: impl(sid).approve(sid, call_id, decision, answer)
 
-  @spec answer(session_id(), String.t(), String.t()) :: :ok | {:error, term()}
-  def answer(sid, call_id, text), do: impl(sid).answer(sid, call_id, text)
+  @spec answer(session_id(), String.t(), String.t() | %{String.t() => String.t()}) ::
+          :ok | {:error, term()}
+  def answer(sid, call_id, answer), do: impl(sid).answer(sid, call_id, answer)
 
   @doc """
   Answers a question this client asked at the session's start (`:local_question`, TUI

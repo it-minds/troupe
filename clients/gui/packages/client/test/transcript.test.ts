@@ -1282,3 +1282,28 @@ describe("a replay folded at once", () => {
     assert.equal(again.entries.length, 3);
   });
 });
+
+describe("several questions asked at once", () => {
+  const questions = [
+    { id: "a", question: "A?", options: [{ label: "x", description: null }], multiple: false, required: true },
+    { id: "b", question: "B?", options: [], multiple: true, required: false },
+  ];
+  const asked = () => durable("question_asked", { call_id: "q-batch", question: "2 questions:", options: [], multiple: false, questions });
+  const entryOf = (state: TranscriptState) => state.entries.find((e) => e.kind === "question") as Extract<Entry, { kind: "question" }>;
+
+  it("fold into one open question with its parts, and the answers close it", () => {
+    const open = foldMany(emptyTranscript, [asked()]);
+    assert.equal(openQuestions(open).length, 1);
+    assert.deepEqual(entryOf(open).questions, questions);
+
+    const done = fold(open, durable("question_answered", { call_id: "q-batch", text: "a: x", answers: { a: "x" } }));
+    assert.deepEqual(openQuestions(done), []);
+    assert.deepEqual(entryOf(done).answers, { a: "x" });
+  });
+
+  it("leave a list that is not questions to the prompt that says them all", () => {
+    const state = foldMany(emptyTranscript, [durable("question_asked", { call_id: "q-bad", question: "2 questions:", options: [], multiple: false, questions: [{ id: "a" }] })]);
+    assert.equal(entryOf(state).questions, undefined);
+    assert.equal(entryOf(state).question, "2 questions:");
+  });
+});

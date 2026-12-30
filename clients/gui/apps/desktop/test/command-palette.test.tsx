@@ -12,8 +12,8 @@ import { FakeDaemon } from "../../../packages/client/test/support/daemon.js";
 import { COMMANDS } from "../../../packages/client/test/support/commands.js";
 import { button, render, says, sees, startOnTheList, type, waitFor } from "./support";
 
-/** What the head's fold switch says of the level in force. */
-const foldTitle = (): string | undefined => document.querySelector<HTMLButtonElement>(`.session-head button.head-switch[aria-label="Every turn's working open"]`)?.title;
+/** What the head's level button says of the level in force. */
+const foldTitle = (): string | undefined => document.querySelector<HTMLButtonElement>(".session-head button.head-switch.fold")?.title;
 
 Element.prototype.scrollIntoView = function scrollIntoView() {};
 globalThis.WebSocket = NodeWebSocket as unknown as typeof WebSocket;
@@ -219,7 +219,7 @@ describe("the command palette", () => {
     for (const end of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) type(input, "detail tools".slice(0, end));
     key(input, "Enter");
     await waitFor(() => palette() === null, "the palette to close");
-    await waitFor(() => foldTitle() === "Now tools: each turn's tool steps are open, its thinking shut", "the level the line named");
+    await waitFor(() => foldTitle() === "Now tools: each turn's steps are listed, each shut. Click for everything.", "the level the line named");
   });
 
   // The palette reads the commands each time it opens, and a command typed straight away
@@ -238,7 +238,7 @@ describe("the command palette", () => {
     key(input, "Enter");
     expect(rowNames()).toEqual([]);
     await waitFor(() => palette() === null, "the palette to close once the list came");
-    await waitFor(() => foldTitle() === "Now tools: each turn's tool steps are open, its thinking shut", "the level the line named");
+    await waitFor(() => foldTitle() === "Now tools: each turn's steps are listed, each shut. Click for everything.", "the level the line named");
 
     // A second Enter on the same line, before the list, still runs it once.
     key(composer, "/");

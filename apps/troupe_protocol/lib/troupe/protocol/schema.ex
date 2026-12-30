@@ -605,20 +605,25 @@ defmodule Troupe.Protocol.Schema do
         "always" => optional(:object),
         "save" => optional(:object)
       },
-      # `ask_user` (Decision 651): the agent hands a decision to a person and waits.
+      # `ask_user`: the agent hands a decision to a person and waits.
       # `preview` is text the question is about, shown as it is beneath it: the prompt a
-      # workspace's command would send, when it asks before it is first sent (Decision 814).
+      # workspace's command would send, when it asks before it is first sent.
+      # `questions` is several asked at once, `[{id, question, options, multiple, required}]`;
+      # `question` then holds them all as one prompt, for a client that knows one question.
       "question_asked" => %{
         "call_id" => required(:string),
         "agent_path" => required({:array, :string}),
         "question" => required(:string),
         "options" => required(:array),
         "multiple" => required(:boolean),
-        "preview" => optional(:string)
+        "preview" => optional(:string),
+        "questions" => optional(:array)
       },
+      # `answers` is the answer of several questions, by id; `text` then says them in lines.
       "question_answered" => %{
         "call_id" => required(:string),
-        "text" => required(:string)
+        "text" => required(:string),
+        "answers" => optional(:object)
       },
       "approval_resolved" => %{
         "call_id" => required(:string),
@@ -1016,11 +1021,14 @@ defmodule Troupe.Protocol.Schema do
         "command_id" => required(:string),
         "session_id" => required(:string)
       },
+      # Several questions are answered with `answers`, by id, and `text` sent as `""`. A
+      # required one left blank is `invalid_params` with a `reason`, and they stay open.
       "question.answer" => %{
         "command_id" => required(:string),
         "session_id" => required(:string),
         "call_id" => required(:string),
-        "text" => required(:string)
+        "text" => required(:string),
+        "answers" => optional(:object)
       },
       # The owner's no to a proposal the harness made in a pod session: `later` (not in this
       # session) or `never` (not for its `key` again, kept on the plane). A yes is the

@@ -151,19 +151,17 @@ describe("the head's fold", () => {
   it("is a switch beside the ⋯, and its choice for the session is kept when the app starts again", async () => {
     const session = daemon.seed(WORKSPACE);
     await page.open(WORKSPACE);
-    const fold = await headSwitch("Every turn's working open");
+    const fold = await headSwitch("Transcript detail: quiet");
     expect(fold.nextElementSibling?.getAttribute("aria-label")).toBe("Backstage");
-    expect(fold.getAttribute("aria-pressed")).toBe("false");
     fold.click();
-    await waitFor(() => fold.getAttribute("aria-pressed") === "true" || null, "the fold open");
-    expect(localStorage.getItem(`troupe.detail.${session.id}`)).toBe("everything");
+    await waitFor(() => fold.getAttribute("aria-label") === "Transcript detail: tools" || null, "the steps listed");
+    expect(localStorage.getItem(`troupe.detail.${session.id}`)).toBe("tools");
 
     // The app again: the session opens as it was left.
     page.close();
     await page.open(WORKSPACE);
-    const again = await headSwitch("Every turn's working open");
+    const again = await headSwitch("Transcript detail: tools");
     expect(again).not.toBe(fold);
-    await waitFor(() => again.getAttribute("aria-pressed") === "true" || null, "the fold kept");
   });
 });
 

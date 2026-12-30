@@ -625,12 +625,15 @@ defmodule Troupe.Remote.Worker do
     })
   end
 
-  def handle_call({:answer, call_id, text}, from, state) do
-    activating(state, from, "question.answer", %{
-      call_id: call_id,
-      text: text,
-      command_id: RPC.command_id()
-    })
+  def handle_call({:answer, call_id, answer}, from, state) do
+    given = if is_map(answer), do: %{text: "", answers: answer}, else: %{text: answer}
+
+    activating(
+      state,
+      from,
+      "question.answer",
+      Map.merge(given, %{call_id: call_id, command_id: RPC.command_id()})
+    )
   end
 
   def handle_call({:todo, change}, from, state),

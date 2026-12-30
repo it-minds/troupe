@@ -1299,14 +1299,18 @@ defmodule Troupe.Gateway.Dispatch do
     end
   end
 
-  # The answer to an `ask_user`: text, from whoever is attached. Brings a dormant session
-  # back like an approval does, since the tool task is what is waiting for it.
+  # The answer to an `ask_user`, from whoever is attached: text, or `answers` by id for
+  # several questions asked at once. Brings a dormant session back like an approval does,
+  # since the tool task is what is waiting for it.
   defp handle("question.answer", params, context) do
     with {:ok, session_id} <- fetch(params, "session_id"),
          {:ok, call_id} <- fetch(params, "call_id"),
+         {:ok, answer} <- given_answer(params),
          :ok <- activate(session_id, context) do
-      Troupe.answer(session_id, call_id, Map.get(params, "text") || "", actor(context))
-      {:ok, %{"accepted" => true}}
+      case Troupe.answer(session_id, call_id, answer, actor(context)) do
+        :ok -> {:ok, %{"accepted" => true}}
+        {:error, sentence} -> {:error, Error.new(:invalid_params, %{reason: sentence})}
+      end
     end
   end
 
@@ -2994,6 +2998,13 @@ defmodule Troupe.Gateway.Dispatch do
            reason: "only the session's owner answers what the harness proposes"
          })}
   end
+
+  defp given_answer(%{"answers" => answers}) when is_map(answers), do: {:ok, %{answers: answers}}
+
+  defp given_answer(%{"answers" => answers}) when not is_nil(answers),
+    do: {:error, Error.new(:invalid_params, %{reason: "answers must be a map from question id to text"})}
+
+  defp given_answer(params), do: {:ok, Map.get(params, "text") || ""}
 
   defp command_opts(params) do
     case Map.get(params, "command_id") do
