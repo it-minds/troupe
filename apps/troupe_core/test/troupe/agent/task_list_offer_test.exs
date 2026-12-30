@@ -1,9 +1,8 @@
 defmodule Troupe.Agent.TaskListOfferTest do
   @moduledoc """
-  When an agent is offered the task list (Decision 793). A profile with every tool, as
-  `build`, has `todo_write` and `todo_read` while there is a list and once its turn has
-  made ten model calls; one that names them, as `plan`, on every call. Long work still
-  gets its list, and the clients theirs: the `todo_updated` a write logs.
+  When an agent is offered the task list. A profile with every tool, as `build`, and one that
+  names `todo_write` and `todo_read`, as `plan`, have them on every call, so the tools never
+  change within a turn. The clients get their list: the `todo_updated` a write logs.
   """
 
   use Troupe.SessionCase, async: true
@@ -17,8 +16,7 @@ defmodule Troupe.Agent.TaskListOfferTest do
     :ok
   end
 
-  test "a turn is offered the list from its eleventh call, and the next turn starts again",
-       context do
+  test "an agent with every tool is offered the list on every call", context do
     reads = Enum.map(1..10, &{:tools, [{"read_file", %{"path" => "notes/#{&1}.txt"}}]})
 
     %{session: session, fake: fake} =
@@ -27,42 +25,21 @@ defmodule Troupe.Agent.TaskListOfferTest do
     turn(session, "read the notes")
     turn(session, "and now?")
 
-    assert offers(fake) == List.duplicate(false, 10) ++ [true, false]
+    assert offers(fake) == List.duplicate(true, 12)
   end
 
-  test "the list written once offered is logged for the clients, and stays offered", context do
-    reads = Enum.map(1..10, &{:tools, [{"read_file", %{"path" => "notes/#{&1}.txt"}}]})
+  test "a list written is logged for the clients", context do
     items = [%{"content" => "read the rest", "status" => "in_progress"}]
 
-    %{session: session, fake: fake} =
-      start(context,
-        steps: reads ++ [{:tools, [{"todo_write", %{"items" => items}}]}, {:text, "listed"}]
-      )
+    %{session: session} =
+      start(context, steps: [{:tools, [{"todo_write", %{"items" => items}}]}, {:text, "listed"}])
 
-    turn(session, "read the notes")
-    turn(session, "and now?")
-
-    assert offers(fake) == List.duplicate(false, 10) ++ [true, true, true]
+    turn(session, "go")
 
     assert [%{data: %{"items" => [%{"content" => "read the rest", "status" => "in_progress"}]}}] =
              events_of_type(session.id, :todo_updated)
 
     assert [%Todo{content: "read the rest"}] = Troupe.snapshot(session.id).todos
-  end
-
-  test "a call to it unoffered runs, and the list it writes keeps it offered", context do
-    items = [%{"content" => "one thing", "status" => "in_progress"}]
-
-    %{session: session, fake: fake} =
-      start(context,
-        steps: [{:tools, [{"todo_write", %{"items" => items}}]}, {:text, "ok"}, {:text, "again"}]
-      )
-
-    turn(session, "go")
-    turn(session, "go on")
-
-    assert offers(fake) == [false, true, true]
-    assert [_written] = events_of_type(session.id, :todo_updated)
   end
 
   test "a list a person added in the TUI offers it", context do
@@ -74,7 +51,7 @@ defmodule Troupe.Agent.TaskListOfferTest do
     assert offers(fake) == [true]
   end
 
-  # Issue #590 (Decision 867). Anthropic's newest models bind a thinking block to the tools
+  # Issue #590. Anthropic's newest models bind a thinking block to the tools
   # it was made under, and the tools are the start of every prompt: on one of those the
   # list's tools are there from the first call, so a long turn's eleventh call sends the
   # tools and the system prompt its tenth did, and the next turn the same again.

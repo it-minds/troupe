@@ -327,6 +327,8 @@ a key by, in the desktop app and the TUI alike.
 | `memory_max_chars` | integer ≥ 1 | `6000` | any |  | How much of the brief goes into a prompt. |
 | `memory_max_age_days` | integer ≥ 1 | `7` | any |  | How old the brief may be before it counts as stale. |
 | `instructions_max_chars` | integer ≥ 1 | `16000` | any |  | How many characters of instruction files (`AGENTS.md`, `.agents/AGENTS.md` and `.troupe/rules`, every scope together) go into a prompt; the nearest are kept whole first. |
+| `instructions` | settings |  | user; project if trusted |  | What every agent is told beside its own instructions. |
+| `instructions.base` | string |  | user; project if trusted |  | The base instruction every agent carries, in place of Troupe's own. Empty is none; unset is Troupe's own. |
 
 ### This machine
 

@@ -1161,6 +1161,17 @@ defmodule Troupe.Plane.AdminTest do
       assert gone.changes["about"] == %{"from" => %{summary: "Files issues."}, "to" => nil}
     end
 
+    test "a changed base instruction is a changed field", context do
+      document = fn base -> %{"schema" => 1, "instructions" => %{"base" => base}} end
+      assert {:ok, _} = Admin.bundle_publish(context.root, "stable", document.("Ours."))
+
+      assert {:ok, preview} = Admin.bundle_preview(context.root, "stable", document.("Theirs."))
+      assert preview.changes == %{"instructions.base" => %{"from" => "Ours.", "to" => "Theirs."}}
+
+      assert {:ok, gone} = Admin.bundle_preview(context.root, "stable", %{"schema" => 1})
+      assert gone.changes["instructions"] == %{"from" => %{base: "Ours.", override: false}, "to" => nil}
+    end
+
     test "an MCP host is checked against the same policy publishing uses", context do
       Application.put_env(:troupe_plane, :egress_allowed, fn host ->
         host == "mcp.jira.example"

@@ -990,6 +990,26 @@
       ],
       "minimum": 1
     },
+    "instructions": {
+      "description": "What every agent is told beside its own instructions. Read from a project's file only in a trusted workspace.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "base": {
+          "description": "The base instruction every agent carries, in place of Troupe's own. Empty is none; unset is Troupe's own.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
     "trusted_workspaces": {
       "description": "Workspaces whose own files may set the keys marked trusted. A path trusts everything under it. Read only from the user's config.yaml.",
       "type": [

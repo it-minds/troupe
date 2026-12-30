@@ -50,7 +50,7 @@ defmodule Troupe.Agent.StablePromptTest do
     refute system =~ "Answer in one sentence."
     refute system =~ "<task_list>"
 
-    assert changes(sid) == [nil, {false, true}, {false, false}, {false, false}]
+    assert changes(sid) == [nil, {false, false}, {false, false}, {false, false}]
 
     assert sid |> events_of_type(:llm_request) |> Enum.map(& &1.data["turn_context"]) ==
              [["instructions"], nil, ["task_list"], nil]
@@ -66,9 +66,9 @@ defmodule Troupe.Agent.StablePromptTest do
     assert fourth.system_tail == third.system_tail
     assert first.system =~ "Answer in one sentence."
 
-    # And the log says where the prefix changed: the tools at the second call (the list's
-    # own are offered once there is a list, Decision 793), the system prompt at the third.
-    assert changes(sid) == [nil, {false, true}, {true, false}, {false, false}]
+    # And the log says where the prefix changed: the system prompt at the third call. The
+    # list's own tools are there from the first.
+    assert changes(sid) == [nil, {false, false}, {true, false}, {false, false}]
   end
 
   test "with system_prompt: stable the system prompt is the same on every call of the session",
@@ -93,7 +93,7 @@ defmodule Troupe.Agent.StablePromptTest do
       assert List.starts_with?(later.messages, before.messages)
     end
 
-    assert changes(sid) == [nil, {false, true}, {false, false}, {false, false}]
+    assert changes(sid) == [nil, {false, false}, {false, false}, {false, false}]
 
     # Which sections went with a call is in its `llm_request`.
     assert sid |> events_of_type(:llm_request) |> Enum.map(& &1.data["turn_context"]) ==

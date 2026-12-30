@@ -166,7 +166,7 @@ Claude Fable 5.1, Opus 5.5 and Sonnet 5.5, and later versions, bind what they th
 the conversation it was made in, its tools included: an account that enforces the check
 refuses a call whose earlier thinking was made under other tools, and Troupe sends it
 again without that thinking. For those, an agent's tools stay the same all session: the
-task list's tools are offered from the first call, and `/loop`'s `goal_complete` on every
+task list's tools are offered from the first call, as for every model, and `/loop`'s `goal_complete` on every
 call of the session's main agent, refused outside a loop. Troupe tells these models by
 name. A gateway's alias that hides the name, such as `smart` for Sonnet 5.5, is said to
 bind with `binds_thinking`, on the model's entry or for every model of the provider;

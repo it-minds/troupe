@@ -26,11 +26,8 @@ defmodule Troupe.Tool.Ctx do
     # The subagents this agent started in the background that still run, by path
     # (Decision 853): what `finish` is refused over.
     children: [],
-    # The model calls this agent's turn has made so far, its subagents' included: what
-    # offers the task list to a profile that did not ask for it by name (Decision 793).
-    turn_calls: 0,
     # Whether the model the agent's calls go to binds its thinking to the tools among the
-    # rest (Decisions 867 and 871): on one that does, they never change.
+    # rest: on one that does, they never change.
     binds_thinking: false,
     # The MCP servers' and the person's clients' tools as the turn's first model call found
     # them (Decision 871), offered for the rest of the turn; `nil` before it, which is the
@@ -73,7 +70,6 @@ defmodule Troupe.Tool.Ctx do
           loop: String.t() | nil,
           todos: [Troupe.Todo.t()],
           children: [String.t()],
-          turn_calls: non_neg_integer(),
           binds_thinking: boolean(),
           turn_tools: [Troupe.Tool.handle()] | nil,
           turn_skills: Troupe.Skills.found() | nil,

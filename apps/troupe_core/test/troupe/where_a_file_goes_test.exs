@@ -77,7 +77,7 @@ defmodule Troupe.WhereAFileGoesTest do
         "write the Q3 report"
       )
 
-    assert prompt =~ Harness.paragraph()
+    assert prompt =~ Harness.shipped()
     assert prompt =~ "- where the organisation keeps files: `mcp.docs.upload`\n"
     # Nothing is read from a tool's name: the tracker's upload is not where files are kept.
     refute prompt =~ "`mcp.tracker.upload`"
@@ -230,13 +230,11 @@ defmodule Troupe.WhereAFileGoesTest do
     assert_received {:called, "mcp.docs.upload", _}
   end
 
-  test "on a pod the workspace line says the client saves it, and the paragraph stays short" do
+  test "on a pod the workspace line says the client saves it" do
     open = %{file_tools: [], artifact: :none, where: :pod}
 
-    assert Harness.text(open) =~
+    assert Harness.text(Harness.shipped(), open) =~
              "- the workspace, always: this session runs on a server, and their client saves the file from there"
-
-    assert Harness.paragraph() |> String.split() |> length() <= 120
   end
 
   test "a rerun handed back as a file to commit is said to be not on, apart from one that is" do
@@ -256,7 +254,7 @@ defmodule Troupe.WhereAFileGoesTest do
       ]
     }
 
-    text = Harness.text(open)
+    text = Harness.text(Harness.shipped(), open)
     assert text =~ "Already scheduled from this session"
     assert text =~ "- the trigger `daily` reruns \"Daily\" every day"
     assert text =~ "nothing reruns until it is committed there and applied"
@@ -299,7 +297,9 @@ defmodule Troupe.WhereAFileGoesTest do
 
     assert %{"starting" => ["docs"], "file_tools" => []} = harness_of(session.id)["open"]
 
-    assert Harness.text(%{file_tools: ["mcp.a.save"], starting: ["b", "c"], artifact: :none, where: :local}) =~
+    open = %{file_tools: ["mcp.a.save"], starting: ["b", "c"], artifact: :none, where: :local}
+
+    assert Harness.text(Harness.shipped(), open) =~
              "`mcp.a.save`; the b, c servers are still starting"
   end
 

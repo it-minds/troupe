@@ -56,11 +56,6 @@ defmodule Troupe.Tools do
     Troupe.Tools.Patch
   ]
 
-  # The task list's tools, and the model calls a turn makes before a profile that did not
-  # name them is offered them (Decision 793).
-  @task_list ~w(todo_write todo_read)
-  @task_list_after 10
-
   # Tools a profile has only when it names them (Decision 823): `onboard_write` writes the
   # files that decide what runs, which only a profile made for it does (the librarian no
   # longer, Decision 835), and an agent with every tool (`build`) is neither offered it nor
@@ -175,27 +170,7 @@ defmodule Troupe.Tools do
     |> entitled_servers(ctx.bundle)
     |> Kernel.++(skill_tools(definition, ctx))
     |> Kernel.++(loop_tools(ctx))
-    |> task_list(definition, ctx)
   end
-
-  # The task list (Decision 793). A profile that names `todo_write`, as `plan` and
-  # `orchestrate` do, has it on every call: the list is what it is for. One with every tool,
-  # as `build`, is offered it while there is a list and once its turn has made ten model
-  # calls, and not before: a model that answers with one call a response paid a call for
-  # a list and one for each update, on tasks of a few calls, whatever its prompt said. A
-  # call to it unoffered still runs, as the profile allows it.
-  #
-  # Except to a model that binds its thinking to the tools it was made under (Decision
-  # 867): there they are offered from the first call, since a tool added in the middle of
-  # a session makes every thinking block before it one an enforced account refuses.
-  defp task_list(tools, %Definition{tools: :all}, %Ctx{todos: [], turn_calls: calls} = ctx)
-       when calls < @task_list_after do
-    if ctx.binds_thinking,
-      do: tools,
-      else: Enum.reject(tools, &(Tool.name(&1) in @task_list))
-  end
-
-  defp task_list(tools, _definition, _ctx), do: tools
 
   # The profile's tools, with the MCP servers' and the person's clients' as the turn's
   # first call found them: one that comes or goes changes the tools at the next turn, never

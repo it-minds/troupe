@@ -645,6 +645,21 @@ defmodule Troupe.Config.Schema do
           "How many characters of instruction files (`AGENTS.md`, `.agents/AGENTS.md` and `.troupe/rules`, every scope together) go into a prompt; the nearest are kept whole first.",
           default: 16_000,
           field: :instructions_max_chars
+        ),
+        spec(
+          "instructions",
+          {:object,
+           [
+             spec(
+               "base",
+               :string,
+               "The base instruction every agent carries, in place of Troupe's own. Empty is none; unset is " <>
+                 "Troupe's own.",
+               field: :instructions_base
+             )
+           ]},
+          "What every agent is told beside its own instructions.",
+          scope: :trusted
         )
       ]),
       group("This machine", [

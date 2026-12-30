@@ -34,6 +34,12 @@ the sentence under its name (≤ 200 characters, else the primary agent's descri
 server `{summary, tools}`, a subtitle and a line per tool it carries, any where `tools` is
 `all` (each ≤ 120). A worker from before `about` refuses a top-level one: upgrade it first.
 
+`instructions` is `{base, override}`: `base` replaces the
+[base instruction](../user/instructions.md#what-every-agent-is-given) every agent of a session
+on this bundle carries (≤ 8192 bytes, no `{env:`; `""` sends none), and `override: true` lets
+it replace the organisation's on a profile's channel. Absent, Troupe's own. A plane or worker
+from before 0.67.0-beta refuses a bundle with it: publish one once every pod runs that.
+
 On a pod the bundle's agents and skills, and Troupe's built-in agents, beat a working
 copy's of the same name unless the profile says otherwise
 ([profile-options.md](profile-options.md#a-repositorys-agents-and-skills-on-a-pod)).
@@ -42,7 +48,7 @@ a skill opens itself with `agents`: `"all"`, or a list of names, Troupe's built-
 them, so `build` loads a bundle's skill without a copy of `build` in the bundle. A team's
 grant narrows after both; `admin.profile.agents` says what each agent `loads`.
 
-**Validation.** At most 4 MiB; only those six keys; names `^[a-z0-9][a-z0-9-]{0,63}$`,
+**Validation.** At most 4 MiB; only those seven keys; names `^[a-z0-9][a-z0-9-]{0,63}$`,
 unique per kind. An agent's definition must parse as frontmatter plus prompt, may list only
 skills the bundle has, and replaces an agent Troupe ships (`build`, `plan`, `general`,
 `explore`, `quick`, `answer`, `ask`, `reviewer`, `implementer`, `librarian`,
@@ -127,7 +133,7 @@ the channel's servers composed again with the ones each profile wrote itself, wh
 publish keeps. A profile created on a channel, or moved onto one, gets the
 channel's current servers with that write, not at its next publish. History is append-only;
 a rollback is a new version with the old content. Pods fetch the version over the control
-channel, verify the hash and materialise `bundles/<hash>/{agents, skills, bundle.json}`; one
+channel, verify the hash and materialise `bundles/<hash>/{agents, skills, instructions, bundle.json}`; one
 that missed the push, because it was scaled down or restarted on the version its volume held,
 is sent it again when it enrols and at the heartbeat that reports it behind, once a minute
 until it has loaded it. Until then the sessions placed on it are offered the older version's

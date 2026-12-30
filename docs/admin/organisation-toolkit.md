@@ -21,6 +21,13 @@ nearer entry says `override: true` (an agent may say it in its frontmatter); oth
 organisation's is kept and the clash is listed on the profile's page. A profile that names
 the organisation's channel itself loads that channel as it is.
 
+The organisation's [base instruction](bundles-and-triggers.md), `instructions.base`, lies
+under every profile's the same way: a profile's channel replaces it only by saying
+`"override": true` beside its own `base`, and otherwise the organisation's is kept and the
+clash is listed on the profile's page. A laptop signed in to the plane is also given it, as a
+default below the person's own `config.yaml`
+([client config](client-config.md#defaults-and-limits-for-peoples-machines)).
+
 `about`, the sentence that says what a profile is for, is never taken from the organisation's
 document. A profile's own words are its own.
 
