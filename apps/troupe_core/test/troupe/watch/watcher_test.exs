@@ -10,6 +10,8 @@ defmodule Troupe.Watch.WatcherTest do
 
   use ExUnit.Case, async: true
 
+  import Troupe.Eventually
+
   alias Troupe.{Session, Workspace}
   alias Troupe.Watch.{Backend, FileSystemBackend, PollBackend}
 
@@ -68,6 +70,9 @@ defmodule Troupe.Watch.WatcherTest do
         run_if_available(context, &assert_single_trigger/1)
       end
 
+      # A window that does not end by itself: the test ends it, so how long five writes
+      # take on a busy machine decides nothing.
+      @tag debounce_ms: 600_000
       test "five writes inside the debounce window produce one trigger", context do
         run_if_available(context, &assert_debounced/1)
       end
@@ -90,7 +95,7 @@ defmodule Troupe.Watch.WatcherTest do
        agent_path: @stub_path,
        enabled: true,
        backend: backend,
-       debounce_ms: 150,
+       debounce_ms: Map.get(context, :debounce_ms, 150),
        poll_interval_ms: 60,
        dispatch: stub_dispatch()}
     )
@@ -128,11 +133,21 @@ defmodule Troupe.Watch.WatcherTest do
       write(context, "lib/burst.ex", "# change number #{n} AI!\ndef x, do: #{n}\n")
     end
 
+    # The watcher has heard of the burst and holds it: nothing is scanned inside the
+    # window, however many changes the backend reports.
+    eventually(fn -> MapSet.size(:sys.get_state(context.watcher).pending) > 0 end)
+    refute_received {:input, :watch, _, _, _}
+
+    # The window ends.
+    send(context.watcher, :debounced_scan)
+
     trigger = assert_trigger()
     assert [marker] = trigger.markers
     assert marker.file == "lib/burst.ex"
+    assert marker.comment == "change number 5"
 
-    # One scan for the burst, and nothing after it.
+    # One scan for the burst, and nothing after it: a change reported late only opens
+    # a window of its own.
     refute_receive {:input, :watch, _, _, _}, 500
   end
 
