@@ -24,7 +24,8 @@ defmodule Troupe.EffortClientTest do
     assert set.data == %{effort: "high", temperature: nil}
     assert {:ok, %{"effort" => %{"chosen" => "high"}}} = Client.effort(sid)
 
-    assert {:error, "The reasoning effort is one of " <> _} = Client.set_effort(sid, %{effort: "turbo"})
+    assert {:error, "The reasoning effort is one of " <> _} =
+             Client.set_effort(sid, %{effort: "turbo"})
   end
 
   test "/effort and /temperature set them, show them, and say a refusal's sentence" do
@@ -79,7 +80,11 @@ defmodule Troupe.EffortClientTest do
 
     assert Enum.any?(
              FakeRemote.calls(remote),
-             &match?({"session.effort.set", %{"session_id" => "s-pod", "effort" => nil, "temperature" => 0.2}}, &1)
+             &match?(
+               {"session.effort.set",
+                %{"session_id" => "s-pod", "effort" => nil, "temperature" => 0.2}},
+               &1
+             )
            )
   end
 end

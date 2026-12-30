@@ -27,7 +27,8 @@ defmodule Troupe.Protocol.EffortTest do
   end
 
   test "none holds everything to none" do
-    for asked <- ["max", "minimal", "90000", "turbo"], do: assert(Effort.hold(asked, "none") == "none")
+    for asked <- ["max", "minimal", "90000", "turbo"],
+        do: assert(Effort.hold(asked, "none") == "none")
   end
 
   test "an unknown word becomes a lower ceiling's word" do

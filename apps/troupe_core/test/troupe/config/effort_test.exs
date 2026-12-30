@@ -66,10 +66,18 @@ defmodule Troupe.Config.EffortTest do
 
   test "asked is the choice, else the entry's, and the limit is nil under max" do
     assert %{asked: "low", limit: nil} =
-             Config.effort_in_force(config("claude-opus-4-6", "high", "max"), "gw/claude-opus-4-6", "low")
+             Config.effort_in_force(
+               config("claude-opus-4-6", "high", "max"),
+               "gw/claude-opus-4-6",
+               "low"
+             )
 
     assert %{asked: "high", limit: "medium"} =
-             Config.effort_in_force(config("claude-opus-4-6", "high", "medium"), "gw/claude-opus-4-6", nil)
+             Config.effort_in_force(
+               config("claude-opus-4-6", "high", "medium"),
+               "gw/claude-opus-4-6",
+               nil
+             )
   end
 
   test "whether a model reasons is the listing's word, then its name's" do

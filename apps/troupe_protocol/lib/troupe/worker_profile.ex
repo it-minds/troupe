@@ -13,6 +13,7 @@ defmodule Troupe.WorkerProfile do
   """
 
   alias Troupe.Protocol.Digest
+  alias Troupe.Protocol.Effort
 
   defmodule Team do
     @moduledoc "One team's volume, as a profile sees it."
@@ -361,7 +362,7 @@ defmodule Troupe.WorkerProfile do
   defp image(_spec), do: ""
 
   # A word outside the list is no ceiling the pods could hold to, so none is given.
-  defp max_effort(word), do: if(word in Troupe.Protocol.Effort.words(), do: word)
+  defp max_effort(word), do: if(word in Effort.words(), do: word)
 
   defp team(entry) do
     %Team{

@@ -23,8 +23,8 @@ defmodule Troupe.LLM.Providers.Anthropic do
   }
 
   alias Troupe.LLM.{Catalog, Endpoint, Identify}
-  alias Troupe.Protocol.Effort
   alias Troupe.LLM.Providers.Anthropic.Collector
+  alias Troupe.Protocol.Effort
 
   @default_base_url "https://api.anthropic.com"
   @api_version "2023-06-01"

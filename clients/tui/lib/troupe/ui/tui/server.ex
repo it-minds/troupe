@@ -1924,7 +1924,9 @@ defmodule Troupe.UI.TUI.Server do
   end
 
   defp builtin("goal", args, state, _target), do: goal_command(state.session_id, String.trim(args))
-  defp builtin("effort", args, state, _target), do: effort_command(state.session_id, String.trim(args))
+
+  defp builtin("effort", args, state, _target),
+    do: effort_command(state.session_id, String.trim(args))
 
   defp builtin("temperature", args, state, _target),
     do: temperature_command(state.session_id, String.trim(args))
@@ -2415,7 +2417,8 @@ defmodule Troupe.UI.TUI.Server do
   defp effort_said(%{"effort" => effort}) do
     held =
       case effort do
-        %{"chosen" => chosen, "value" => value} when chosen != nil and value != chosen and value != nil ->
+        %{"chosen" => chosen, "value" => value}
+        when chosen != nil and value != chosen and value != nil ->
           "#{value}, held from #{chosen}, "
 
         %{"value" => nil} ->
@@ -2438,7 +2441,9 @@ defmodule Troupe.UI.TUI.Server do
   end
 
   defp temperature_said(%{"temperature" => %{"takes" => false, "why" => why}}), do: why
-  defp temperature_said(%{"temperature" => %{"value" => nil}}), do: "Temperature is the model's default."
+
+  defp temperature_said(%{"temperature" => %{"value" => nil}}),
+    do: "Temperature is the model's default."
 
   defp temperature_said(%{"temperature" => %{"value" => value}}),
     do: "Temperature is #{value}, set in this session."

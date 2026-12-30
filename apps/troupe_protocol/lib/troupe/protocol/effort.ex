@@ -103,10 +103,17 @@ defmodule Troupe.Protocol.Effort do
 
   def hold(asked, ceiling) when is_binary(asked) do
     cond do
-      asked == "off" -> "none"
-      asked in @words -> lower(asked, ceiling)
-      match?({_n, ""}, Integer.parse(asked)) -> asked |> String.to_integer() |> held_number(ceiling)
-      true -> ceiling
+      asked == "off" ->
+        "none"
+
+      asked in @words ->
+        lower(asked, ceiling)
+
+      match?({_n, ""}, Integer.parse(asked)) ->
+        asked |> String.to_integer() |> held_number(ceiling)
+
+      true ->
+        ceiling
     end
   end
 

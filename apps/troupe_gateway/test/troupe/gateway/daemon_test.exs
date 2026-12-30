@@ -11,7 +11,7 @@ defmodule Troupe.Gateway.DaemonTest do
 
   import Troupe.Eventually
 
-  alias Troupe.Gateway.{Daemon, Session}
+  alias Troupe.Gateway.{Daemon, Dispatch, Session}
   alias Troupe.Protocol.{Client, Endpoint, Error, Event}
   alias Troupe.Session.Log
 
@@ -833,13 +833,13 @@ defmodule Troupe.Gateway.DaemonTest do
 
     test "observe may read it and may not set it", context do
       %{session: session} = start_session(context, [{:text, "hi"}])
-      observe = %Troupe.Gateway.Dispatch.Context{principal: %{}, scopes: [:observe], connection: self()}
+      observe = %Dispatch.Context{principal: %{}, scopes: [:observe], connection: self()}
 
       assert {:ok, %{"effort" => _}} =
-               Troupe.Gateway.Dispatch.call("session.effort.get", %{"session_id" => session.id}, observe)
+               Dispatch.call("session.effort.get", %{"session_id" => session.id}, observe)
 
       assert {:error, %Error{message: "forbidden", data: %{required_scope: "control"}}} =
-               Troupe.Gateway.Dispatch.call(
+               Dispatch.call(
                  "session.effort.set",
                  %{"command_id" => Client.command_id(), "session_id" => session.id, "effort" => "low"},
                  observe

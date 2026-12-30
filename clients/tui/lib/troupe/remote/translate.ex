@@ -839,7 +839,8 @@ defmodule Troupe.Remote.Translate do
 
       # The session's effort and temperature, the whole choice: the window says what moved.
       "session_effort_changed" ->
-        {[emit.(:effort_changed, %{effort: data["effort"], temperature: data["temperature"]})], memory}
+        {[emit.(:effort_changed, %{effort: data["effort"], temperature: data["temperature"]})],
+         memory}
 
       # A loop towards the goal (issue #59): its own events, because the window keeps where
       # it is and the status line shows it while it runs.

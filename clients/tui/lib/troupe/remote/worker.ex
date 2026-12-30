@@ -665,7 +665,8 @@ defmodule Troupe.Remote.Worker do
     do: activating(state, from, "session.goal.set", %{text: text, command_id: RPC.command_id()})
 
   def handle_call({:effort, change}, from, state),
-    do: activating(state, from, "session.effort.set", Map.put(change, :command_id, RPC.command_id()))
+    do:
+      activating(state, from, "session.effort.set", Map.put(change, :command_id, RPC.command_id()))
 
   def handle_call(:compact, from, state),
     do: activating(state, from, "session.compact", %{command_id: RPC.command_id()})

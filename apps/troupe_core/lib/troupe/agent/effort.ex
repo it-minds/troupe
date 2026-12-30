@@ -34,7 +34,11 @@ defmodule Troupe.Agent.Effort do
       },
       "temperature" =>
         put_why(
-          %{"chosen" => temperature, "value" => if(warm != false, do: temperature), "takes" => warm},
+          %{
+            "chosen" => temperature,
+            "value" => if(warm != false, do: temperature),
+            "takes" => warm
+          },
           warm,
           no_temperature(config, model, in_force.value)
         )
@@ -66,13 +70,15 @@ defmodule Troupe.Agent.Effort do
   Why `change` (`:effort` and `:temperature`, either or both, `nil` to drop) is refused for
   `model`, or `:ok`. Dropping a choice is never refused.
   """
-  @spec check(Config.t(), String.t() | nil, choice(), map()) :: :ok | {:error, {:refused, String.t()}}
+  @spec check(Config.t(), String.t() | nil, choice(), map()) ::
+          :ok | {:error, {:refused, String.t()}}
   def check(%Config{} = config, model, current, change) do
     asked = Map.get(change, :effort)
     temperature = Map.get(change, :temperature)
     chosen = Map.merge(current, change)
 
-    case refused_effort(config, model, asked) || refused_temperature(config, model, chosen, temperature) do
+    case refused_effort(config, model, asked) ||
+           refused_temperature(config, model, chosen, temperature) do
       nil -> :ok
       sentence -> {:error, {:refused, sentence}}
     end
@@ -84,12 +90,11 @@ defmodule Troupe.Agent.Effort do
     wire = wire(config, model)
     unasked? = Catalog.thinks_unasked?(wire)
     limit = if config.max_effort != "max", do: config.max_effort
-    # A model that always reasons takes `low` even under a lower ceiling.
-    most = if unasked? and limit, do: higher_of(limit, "low"), else: limit
+    most = most(limit, unasked?)
 
     cond do
       effort != "none" and Config.reasons?(config, model) == false ->
-        "#{wire} does not reason, so it takes no reasoning effort."
+        no_reasoning(wire)
 
       effort == "none" and unasked? ->
         "#{wire} always reasons; low is the least it takes."
@@ -102,7 +107,12 @@ defmodule Troupe.Agent.Effort do
     end
   end
 
-  defp higher_of(a, b), do: if(Effort.higher?(b, a), do: b, else: a)
+  defp no_reasoning(wire), do: "#{wire} does not reason, so it takes no reasoning effort."
+
+  # A model that always reasons takes `low` even under a lower ceiling.
+  defp most(nil, _unasked?), do: nil
+  defp most(limit, false), do: limit
+  defp most(limit, true), do: if(Effort.higher?("low", limit), do: "low", else: limit)
 
   defp refused_temperature(_config, _model, _chosen, nil), do: nil
 

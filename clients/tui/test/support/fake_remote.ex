@@ -1837,7 +1837,12 @@ defmodule Troupe.FakeRemote do
         "limit_source" => "organisation",
         "choices" => ["low", "medium"]
       },
-      "temperature" => %{"chosen" => nil, "value" => nil, "takes" => false, "why" => "claude-opus-5-6 takes no temperature."}
+      "temperature" => %{
+        "chosen" => nil,
+        "value" => nil,
+        "takes" => false,
+        "why" => "claude-opus-5-6 takes no temperature."
+      }
     }
 
     {{:ok, view}, state}

@@ -8,6 +8,7 @@ defmodule Troupe.Agent.EffortTest do
 
   use Troupe.SessionCase, async: true
 
+  alias Troupe.Agent.Server
   alias Troupe.Log.Fold
 
   @model "claude-opus-4-6"
@@ -32,7 +33,10 @@ defmodule Troupe.Agent.EffortTest do
 
   test "the choice goes with the next turn's calls and none of the running turn's", context do
     %{session: session, fake: fake} =
-      start(context, delay_ms: 300, steps: [{:tools, [{"todo_read", %{}}]}, {:text, "one"}, {:text, "two"}])
+      start(context,
+        delay_ms: 300,
+        steps: [{:tools, [{"todo_read", %{}}]}, {:text, "one"}, {:text, "two"}]
+      )
 
     sid = session.id
     Troupe.subscribe(sid)
@@ -63,7 +67,10 @@ defmodule Troupe.Agent.EffortTest do
     say(sid, "two")
 
     assert sent(fake) == ["high", nil]
-    assert [%{data: %{"effort" => "high"}}, %{data: data}] = events_of_type(sid, :session_effort_changed)
+
+    assert [%{data: %{"effort" => "high"}}, %{data: data}] =
+             events_of_type(sid, :session_effort_changed)
+
     assert data == %{}
     refute Map.has_key?(Fold.state(Troupe.events(sid))["agents"]["root"], "effort")
   end
@@ -97,7 +104,9 @@ defmodule Troupe.Agent.EffortTest do
     :ok = Troupe.stop_session(sid)
     eventually(fn -> Registry.whereis({:session, sid}) == nil end)
 
-    assert %{"model" => nil, "effort" => %{"chosen" => "medium", "takes" => nil}} = Troupe.effort(sid)
+    assert %{"model" => nil, "effort" => %{"chosen" => "medium", "takes" => nil}} =
+             Troupe.effort(sid)
+
     assert Registry.whereis({:session, sid}) == nil
     assert {:error, :no_session} = Troupe.set_effort(sid, %{effort: "low"})
   end
@@ -117,7 +126,8 @@ defmodule Troupe.Agent.EffortTest do
         config_overrides: [small_model: "claude-haiku-4-5"],
         routes: %{
           "root" => [
-            {:tools, [{"delegate", brief("explore", "look")}, {"delegate", brief("other", "look")}]},
+            {:tools,
+             [{"delegate", brief("explore", "look")}, {"delegate", brief("other", "look")}]},
             {:text, "done"}
           ]
         }
@@ -137,7 +147,12 @@ defmodule Troupe.Agent.EffortTest do
   test "the summariser is held to the ceiling and has no choice", context do
     %{session: session, fake: fake} =
       start(context,
-        config_overrides: [context_window: 120, compact_at: 0.5, model: "claude-opus-5-6", max_effort: "low"],
+        config_overrides: [
+          context_window: 120,
+          compact_at: 0.5,
+          model: "claude-opus-5-6",
+          max_effort: "low"
+        ],
         steps: [
           {:tools, [{"todo_read", %{}}]},
           {:tools, [{"todo_read", %{}}]},
@@ -156,7 +171,8 @@ defmodule Troupe.Agent.EffortTest do
     assert summariser.temperature == nil
   end
 
-  test "an effort above the ceiling is sent lowered and said once, also after a restart", context do
+  test "an effort above the ceiling is sent lowered and said once, also after a restart",
+       context do
     %{session: session, fake: fake} =
       start(context,
         config_overrides: [model: "claude-opus-5-6", max_effort: "medium"],
@@ -171,7 +187,7 @@ defmodule Troupe.Agent.EffortTest do
 
     # Chosen under a looser limit, as a ceiling lowered since would leave it.
     root = Registry.agent_pid(sid, ["root"])
-    :ok = Troupe.Agent.Server.set_effort(root, %{effort: "high"})
+    :ok = Server.set_effort(root, %{effort: "high"})
     await_change(sid)
     say(sid, "one")
 
@@ -187,13 +203,19 @@ defmodule Troupe.Agent.EffortTest do
     assert [note] = events_of_type(sid, "config_note")
     assert note.data["key"] == "max_effort"
     assert note.data["effort"] == "high"
-    assert note.data["message"] == "This session allows reasoning effort up to medium, so high is sent as medium."
+
+    assert note.data["message"] ==
+             "This session allows reasoning effort up to medium, so high is sent as medium."
   end
 
   test "a second agent's lowered call is not said again", context do
     %{session: session} =
       start(context,
-        config_overrides: [model: "claude-opus-5-6", max_effort: "low", small_model: "claude-opus-5-6"],
+        config_overrides: [
+          model: "claude-opus-5-6",
+          max_effort: "low",
+          small_model: "claude-opus-5-6"
+        ],
         routes: %{
           "root" => [{:tools, [{"delegate", brief("explore", "look")}]}, {:text, "done"}]
         }
@@ -202,7 +224,7 @@ defmodule Troupe.Agent.EffortTest do
     sid = session.id
     Troupe.subscribe(sid)
     root = Registry.agent_pid(sid, ["root"])
-    :ok = Troupe.Agent.Server.set_effort(root, %{effort: "max"})
+    :ok = Server.set_effort(root, %{effort: "max"})
     await_change(sid)
     say(sid, "delegate")
 
@@ -218,10 +240,15 @@ defmodule Troupe.Agent.EffortTest do
     say(sid, "one")
     assert [%{temperature: 0.2, reasoning_effort: nil}] = Fake.requests(fake)
 
-    assert {:error, {:refused, "The reasoning effort is one of " <> _}} = Troupe.set_effort(sid, %{effort: "turbo"})
-    assert {:error, {:refused, "The temperature is a number from 0 to 1."}} = Troupe.set_effort(sid, %{temperature: 2})
+    assert {:error, {:refused, "The reasoning effort is one of " <> _}} =
+             Troupe.set_effort(sid, %{effort: "turbo"})
 
-    assert {:error, {:refused, "claude-opus-4-6 takes no temperature beside a reasoning effort, which is high here."}} =
+    assert {:error, {:refused, "The temperature is a number from 0 to 1."}} =
+             Troupe.set_effort(sid, %{temperature: 2})
+
+    assert {:error,
+            {:refused,
+             "claude-opus-4-6 takes no temperature beside a reasoning effort, which is high here."}} =
              Troupe.set_effort(sid, %{effort: "high", temperature: 0.5})
 
     :ok = Troupe.set_effort(sid, %{effort: nil, temperature: nil})
