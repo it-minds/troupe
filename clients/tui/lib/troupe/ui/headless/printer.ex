@@ -600,13 +600,6 @@ defmodule Troupe.UI.Headless.Printer do
     state
   end
 
-  defp stand_in(part) do
-    case List.wrap(part[:options]) do
-      [%{label: label} | _] -> label
-      _ -> if part.required, do: "No user is available; proceed with your best judgement."
-    end
-  end
-
   # Without this the branch waits for an answer nobody can type and the run never
   # rests. Stopping is the safe default: a headless run has a budget for a reason. The
   # budget question is a question (Decision 120), so it is answered as one, with the
@@ -658,6 +651,13 @@ defmodule Troupe.UI.Headless.Printer do
        do: say(state, p, Model.turn_line(turn))
 
   defp print(_event, state), do: state
+
+  defp stand_in(part) do
+    case List.wrap(part[:options]) do
+      [%{label: label} | _] -> label
+      _ -> if part.required, do: "No user is available; proceed with your best judgement."
+    end
+  end
 
   defp budget_said(state, p, d) do
     if Map.has_key?(state.budgets, d.call_id) do
