@@ -14,7 +14,7 @@ defmodule Troupe.SessionCase do
   use ExUnit.CaseTemplate
 
   alias Troupe.Protocol.Event
-  alias Troupe.Session.MCP
+  alias Troupe.Session.{MCP, Watcher}
 
   using do
     quote do
@@ -130,7 +130,7 @@ defmodule Troupe.SessionCase do
         :ok
 
       watcher ->
-        _ = Troupe.Session.Watcher.set_enabled(session_id, false)
+        _ = Watcher.set_enabled(session_id, false)
 
         Troupe.Eventually.eventually(fn ->
           state = :sys.get_state(watcher)
