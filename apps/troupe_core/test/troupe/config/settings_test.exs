@@ -14,7 +14,7 @@ defmodule Troupe.Config.SettingsTest do
   alias Troupe.Config.Settings
 
   @vars ~w(TROUPE_CONFIG_HOME TROUPE_OPENCODE_CONFIG TROUPE_OPENCODE_AUTH TROUPE_API_KEY TROUPE_AUTH_TOKEN
-           TROUPE_PROVIDER TROUPE_MODEL TROUPE_SMALL_MODEL TROUPE_EXPENSIVE_MODEL TROUPE_MAX_TOKENS
+           TROUPE_PROVIDER TROUPE_MODEL TROUPE_SMALL_MODEL TROUPE_EXPENSIVE_MODEL TROUPE_MAX_TOKENS TROUPE_MAX_EFFORT
            SETTINGS_TEST_KEY)
 
   setup do
@@ -235,6 +235,19 @@ defmodule Troupe.Config.SettingsTest do
 
   # #1080: a profile's `llm.maxTokens` reaches its pods as `TROUPE_MAX_TOKENS`, which a
   # session there reads as its `max_tokens`, as a pod reads its configuration.
+  describe "TROUPE_MAX_EFFORT" do
+    test "is a pod session's max_effort, and max without it", ctx do
+      assert {:ok, %Config{max_effort: "max"}, _} = Config.resolve(ctx.ws, [], trust: :never)
+
+      System.put_env("TROUPE_MAX_EFFORT", "medium")
+      assert {:ok, %Config{max_effort: "medium"}, _} = Config.resolve(ctx.ws, [], trust: :never)
+
+      System.put_env("TROUPE_MAX_EFFORT", "lots")
+      assert {:error, error} = Config.resolve(ctx.ws, [], trust: :never)
+      assert Exception.message(error) =~ "TROUPE_MAX_EFFORT sets max_effort, which must be"
+    end
+  end
+
   describe "TROUPE_MAX_TOKENS" do
     test "is a pod session's max_tokens, and the default without it", ctx do
       assert {:ok, %Config{max_tokens: 8192}, _} = Config.resolve(ctx.ws, [], trust: :never)

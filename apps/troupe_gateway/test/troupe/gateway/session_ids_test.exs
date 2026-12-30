@@ -128,6 +128,8 @@ defmodule Troupe.Gateway.SessionIdsTest do
       {"subscribe", %{"topic" => "presence:" <> bad}, "topic"},
       {"input.send", command.(%{"session_id" => bad, "text" => "hi"}), "session_id"},
       {"session.goal.set", command.(%{"session_id" => bad, "text" => "a goal"}), "session_id"},
+      {"session.effort.get", %{"session_id" => bad}, "session_id"},
+      {"session.effort.set", command.(%{"session_id" => bad, "effort" => "low"}), "session_id"},
       {"session.pin", command.(%{"session_id" => bad}), "session_id"},
       {"session.erase", command.(%{"session_id" => bad}), "session_id"},
       {"session.create", command.(%{"workspace" => context.workspace, "parent" => bad}), "parent"}

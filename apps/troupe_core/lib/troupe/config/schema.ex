@@ -43,7 +43,7 @@ defmodule Troupe.Config.Schema do
 
   alias Troupe.LLM.Providers.Compatible
   alias Troupe.LLM.ProviderType
-  alias Troupe.Protocol.Allowance
+  alias Troupe.Protocol.{Allowance, Effort}
 
   @version 1
   @id "https://troupe.dev/schema/config/v1.json"
@@ -273,6 +273,14 @@ defmodule Troupe.Config.Schema do
           default: Allowance.max_tokens(),
           field: :max_tokens,
           enforce: :ceiling
+        ),
+        spec(
+          "max_effort",
+          {:enum, Effort.words()},
+          "The highest reasoning effort one model call asks for: none, minimal, low, medium, high, xhigh or max. max holds nothing.",
+          default: "max",
+          field: :max_effort,
+          enforce: :order
         ),
         spec(
           "context_window",

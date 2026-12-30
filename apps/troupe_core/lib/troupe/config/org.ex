@@ -361,18 +361,20 @@ defmodule Troupe.Config.Org do
     fixed_providers(%{config | ceilings: ceilings(layers.enforced)}, layers)
   end
 
-  # The budget's own names for the limits it can be asked to raise, and the output one
-  # model call may ask for.
+  # The budget's own names for the limits it can be asked to raise, and the output and the
+  # reasoning effort one model call may ask for.
   @ceilings %{
     "max_turns" => :max_turns,
     "wall_clock_ms" => :wall_clock,
-    "max_tokens" => :max_tokens
+    "max_tokens" => :max_tokens,
+    "max_effort" => :max_effort
   }
 
   # The limits among what is enforced that a session reads again where something would go
   # past them, each with its source: the budget question raises a limit no further than
   # these, and names the organisation when one is the limit (issue #622); a model call's
-  # thinking is shortened to fit under `max_tokens`, and the session told so (issue #644).
+  # thinking is shortened to fit under `max_tokens`, and the session told so (issue #644); and
+  # a call's effort is lowered to `max_effort`, said with where that came from.
   defp ceilings(enforced) do
     for {[key], %{value: limit, source: source}} <- enforced,
         Map.has_key?(@ceilings, key),

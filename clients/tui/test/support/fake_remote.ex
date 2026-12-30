@@ -849,7 +849,8 @@ defmodule Troupe.FakeRemote do
   @addressed ~w(approval.respond blob.get fs.list fs.read fs.upload input.send presence.set
                 profile.switch session.archive session.erase session.get session.pin
                 session.unpin todo.edit tools.register tools.unregister turn.cancel
-                shell.run shell.cancel session.compact session.events)
+                shell.run shell.cancel session.compact session.events
+                session.effort.get session.effort.set)
 
   # What `Troupe.Gateway.Dispatch` refuses a command without, beyond `session_id`, for the
   # commands this client sends. Accepting any spelling is how `profile.switch`,
@@ -1823,6 +1824,27 @@ defmodule Troupe.FakeRemote do
               "session.compact"
             ],
        do: {{:ok, %{"accepted" => true}}, state}
+
+  defp dispatch(state, _kind, "session.effort.get", _params, _pid) do
+    view = %{
+      "model" => "claude-opus-5-6",
+      "effort" => %{
+        "chosen" => nil,
+        "value" => "medium",
+        "source" => nil,
+        "takes" => true,
+        "limit" => "medium",
+        "limit_source" => "organisation",
+        "choices" => ["low", "medium"]
+      },
+      "temperature" => %{"chosen" => nil, "value" => nil, "takes" => false, "why" => "claude-opus-5-6 takes no temperature."}
+    }
+
+    {{:ok, view}, state}
+  end
+
+  defp dispatch(state, _kind, "session.effort.set", _params, _pid),
+    do: {{:ok, %{"accepted" => true}}, state}
 
   # Laptops' sessions offered for steering (root #58), as `offer/3` set them.
   defp dispatch(state, _kind, "remote.list", _params, _pid),

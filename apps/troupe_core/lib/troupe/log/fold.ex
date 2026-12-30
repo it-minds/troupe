@@ -71,7 +71,7 @@ defmodule Troupe.Log.Fold do
       approval_requested approval_decided
       session_created session_dormant session_activated config_upgraded
       session_tainted user_shell session_repository_changed
-      session_marked_sensitive
+      session_marked_sensitive session_effort_changed
     )
   end
 
@@ -210,6 +210,16 @@ defmodule Troupe.Log.Fold do
   end
 
   defp agent_fold(agent, %Event{type: "goal_cleared"}), do: Map.delete(agent, "goal")
+
+  # The session's effort and temperature, each present only while chosen, as the goal is.
+  defp agent_fold(agent, %Event{type: "session_effort_changed", data: data}) do
+    Enum.reduce(["effort", "temperature"], agent, fn key, agent ->
+      case data[key] do
+        nil -> Map.delete(agent, key)
+        value -> Map.put(agent, key, value)
+      end
+    end)
+  end
 
   # The repositories a pod session holds, by name and directory: present only once a log
   # says so, as the goal is, so a log without one folds to the map it always did.

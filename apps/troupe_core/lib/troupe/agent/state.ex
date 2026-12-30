@@ -112,6 +112,10 @@ defmodule Troupe.Agent.State do
     # and read into every prompt the root agent makes; a subagent is handed a task
     # instead and never carries one.
     goal: nil,
+    # The session's own reasoning effort and temperature, as asked: held to the ceiling and
+    # to what the model takes at each call (`session_effort_changed`).
+    effort: nil,
+    temperature: nil,
     # The last move of the session's configuration from one bundle version to another
     # (`config_upgraded`: `from`, `to`, `reason`, `by_name`), which the root's turn context
     # says once. Folded, so a restart after it still knows what it said.

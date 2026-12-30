@@ -108,6 +108,7 @@ import { useTurnWindow } from "../window";
 import { copyText } from "../clipboard";
 import { saveFile, shell } from "../shell";
 import { AgentSwitch, sessionAgents } from "./AgentSwitch";
+import { EffortSwitch } from "./EffortSwitch";
 import { ApprovalPanel, DecisionRecord } from "./Approval";
 import type { Audiences } from "./Approval";
 import { AnswerRecord, QuestionPanel } from "./Question";
@@ -241,6 +242,8 @@ export function Session({
   const [memoryAsk, setMemoryAsk] = useState<MemoryAsk | null>(null);
   // The command palette: over the screen (Ctrl-K), or over the composer (its `/`).
   const [palette, setPalette] = useState<"screen" | "composer" | null>(null);
+  // The effort's dialog, opened from its chip or by `/effort` alone.
+  const [effortOpen, setEffortOpen] = useState(false);
   // The publish dialog, empty, or with a reply's Markdown as its one file.
   const [publishing, setPublishing] = useState<{ text?: string } | null>(null);
   // The scratchpad document open beside the conversation, by name; null while it is closed.
@@ -656,6 +659,7 @@ export function Session({
         ...(planeLinked ? { planeLinked } : {}),
         ...(listAgents ? { sessionAgents: listAgents } : {}),
         ...(readOnly ? {} : { switchAgent: async (name: string) => void (await view.switchProfile(name)) }),
+        ...(!readOnly && view.effort ? { effort: () => setEffortOpen(true) } : {}),
         currentAgent: current,
         ...(archive
           ? {
@@ -1002,6 +1006,7 @@ export function Session({
                   onStarted={onStarted}
                 />
               }
+              effort={<EffortSwitch view={view} canChange={!readOnly} open={effortOpen} onOpen={setEffortOpen} />}
               commands={palette === "composer" ? commands : null}
               onCommands={() => setPalette((p) => (p === "composer" ? null : "composer"))}
               onSent={seenAway}
@@ -3427,6 +3432,7 @@ function Composer({
   profile,
   context,
   agent,
+  effort,
   commands,
   onCommands,
   onSent,
@@ -3453,6 +3459,7 @@ function Composer({
   context: ContextFill | undefined;
   /** The agent chip (`AgentSwitch`). */
   agent: JSX.Element;
+  effort: JSX.Element;
   /** The commands, while they are open over the composer. */
   commands: JSX.Element | null;
   /** Open or shut the commands over the composer: `/` on an empty message, or the button. */
@@ -3710,6 +3717,7 @@ function Composer({
             </span>
           )}
           {agent}
+          {effort}
           <ContextRing fill={context} />
           {busy && (
             <button type="button" className="send stop" onClick={() => void view.cancel().catch((e: unknown) => setError(errorText(e)))} title="Stop what the troupe is doing">

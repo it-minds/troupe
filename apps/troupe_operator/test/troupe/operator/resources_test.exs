@@ -1913,6 +1913,18 @@ defmodule Troupe.Operator.ResourcesTest do
 
       refute Map.has_key?(llm_env([llm: llm], policy, settings), "TROUPE_MAX_TOKENS")
     end
+
+    test "a profile's llm.maxEffort is the pods' TROUPE_MAX_EFFORT", %{
+      policy: policy,
+      settings: settings
+    } do
+      llm = %{"endpoint" => "https://llm-gw.example.test/v1", "model" => "glm-5.2"}
+
+      assert llm_env([llm: Map.put(llm, "maxEffort", "medium")], policy, settings)["TROUPE_MAX_EFFORT"] ==
+               "medium"
+
+      refute Map.has_key?(llm_env([llm: llm], policy, settings), "TROUPE_MAX_EFFORT")
+    end
   end
 
   # The pod's model variables, by name: a value, or where a secret one comes from.

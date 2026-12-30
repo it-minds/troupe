@@ -19,11 +19,12 @@ defmodule Troupe.Plane.Fleet.Extends do
   | `personalTools`, `repositoryOverridesBundle`, `memoryProposals`, `github.allowPublic` | **restrict only**: a parent's `forbid` or `false` holds whatever the child says, and a child that says otherwise is told so in `problems`; otherwise the child's, or the parent's |
   | `github.denyPaths` | **added**, as the egress lists are |
   | `github.maxPushes`, `github.maxRuns`, `github.maxAttempts`, `github.maxRepositories`, `llm.maxTokens` | **narrow only**, as `max_sessions` is, and a child that says more is told so in `problems` |
+  | `llm.maxEffort` | **narrow only**: the lower of the two words, and a child that says higher is told so in `problems` |
   | `permissions.deny`, `permissions.ask`, `permissions.allow` | **added**: a child adds rules and drops none of its parent's; each profile's are its own scope on the pods (`rules/1`), so the strictest holds and no child loosens a parent's `deny` or `ask` |
   | `sensitive.markedBy`, `sensitive.deny` | **added**, as the egress lists are: every rule only marks or only refuses, so one list in effect says what the chain's do |
   | `sensitive.sharing` | **tighten only**: `allow` < `ask` < `deny`, the tighter of the two holding, and a child that says looser is told so in `problems` |
   | `agents.allow`, `agents.deny` | **narrow only**: the child's `allow` is cut to the parent's where the parent has one (an empty cut stands), its `deny` is added, and a denied name leaves the `allow`, so a child never offers an agent its parent said is not there |
-  | `image`, `size_class`, `provisioner`, every `llm` field but `secretRef` and `maxTokens`, `storage.storageClassName`, `configBundleChannel`, and any other spec field | **replaced** where the child sets it, the parent's where it does not |
+  | `image`, `size_class`, `provisioner`, every `llm` field but `secretRef`, `maxTokens` and `maxEffort`, `storage.storageClassName`, `configBundleChannel`, and any other spec field | **replaced** where the child sets it, the parent's where it does not |
   | `llm.secretRef`, `mcpIdentities` | **never inherited**: credentials are each profile's own, in its own namespace |
   | `warm_workers` | **never inherited**: how many of the child's own workers stay up |
 
@@ -45,7 +46,7 @@ defmodule Troupe.Plane.Fleet.Extends do
   alias Troupe.Plane.{Bundles, Fleet, Provision, Repo, Settings}
   alias Troupe.Plane.Bundles.Effective
   alias Troupe.Plane.Fleet.Profile
-  alias Troupe.Protocol.{AgentRule, Sensitive}
+  alias Troupe.Protocol.{AgentRule, Effort, Sensitive}
 
   @max_depth 4
 
@@ -65,8 +66,9 @@ defmodule Troupe.Plane.Fleet.Extends do
   ]
 
   @spec_rules %{
-    # A parent's output cap holds below it: a child may ask its calls for less, not more.
-    "llm" => {:each, %{"secretRef" => :own, "maxTokens" => :narrow}},
+    # A parent's output cap and effort ceiling hold below it: a child may ask its calls for
+    # less, not more.
+    "llm" => {:each, %{"secretRef" => :own, "maxTokens" => :narrow, "maxEffort" => :lower_effort}},
     "egress" => {:each, %{"fqdns" => :added, "gitHosts" => :added}},
     # The size is the class's, written by the plane; only the storage class is anybody's.
     "storage" => {:each, %{"size" => :dropped}},
@@ -663,6 +665,17 @@ defmodule Troupe.Plane.Fleet.Extends do
            "#{parent} holds: a profile cannot raise a limit of the profile it extends"
        ]
 
+  # And a child's effort word higher than its parent's, which the parent's holds over.
+  defp held(:lower_effort, path, parent, own, source, name)
+       when is_binary(parent) and is_binary(own) do
+    if Effort.higher?(own, parent),
+      do: [
+        "#{name} sets #{String.replace_prefix(path, "spec.", "")} to #{own}, and #{source}'s " <>
+          "#{parent} holds: a profile cannot raise a limit of the profile it extends"
+      ],
+      else: []
+  end
+
   # And a child's word looser than its parent's in an order, which the parent's holds over.
   defp held(:tighten, path, parent, own, source, name)
        when is_binary(parent) and is_binary(own) do
@@ -703,6 +716,16 @@ defmodule Troupe.Plane.Fleet.Extends do
       parent == held -> {held, parent_from}
       set?(own) -> {own, name}
       true -> {parent, parent_from}
+    end
+  end
+
+  # `llm.maxEffort`: the lower word of the two, from whichever said it.
+  defp field(:lower_effort, parent, parent_from, own, name) do
+    cond do
+      not set?(own) -> {parent, parent_from}
+      not set?(parent) -> {own, name}
+      is_binary(own) and is_binary(parent) and Effort.higher?(own, parent) -> {parent, parent_from}
+      true -> {own, name}
     end
   end
 

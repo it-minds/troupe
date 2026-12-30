@@ -218,6 +218,8 @@ defmodule Troupe.UI.TUI.Model do
           message: String.t() | nil,
           diff_stat: String.t() | nil,
           goal: String.t() | nil,
+          effort: String.t() | nil,
+          temperature: number() | nil,
           loop: loop() | nil,
           worktree: map() | nil,
           unconfirmed: %{optional(String.t()) => String.t()},
@@ -456,6 +458,8 @@ defmodule Troupe.UI.TUI.Model do
           message: nil,
           diff_stat: nil,
           goal: nil,
+          effort: nil,
+          temperature: nil,
           loop: nil,
           worktree: nil,
           unconfirmed: %{},
@@ -1001,6 +1005,9 @@ defmodule Troupe.UI.TUI.Model do
 
       :goal_cleared ->
         w |> ensure_agent(path) |> push(path, {:system, "goal cleared"}) |> Map.put(:goal, nil)
+
+      :effort_changed ->
+        effort_lines(ensure_agent(w, path), path, d)
 
       # A loop towards the goal (issue #59): said in the transcript as it goes, and kept on
       # the window while it runs, for the status line's "loop 2/10".
@@ -1788,6 +1795,26 @@ defmodule Troupe.UI.TUI.Model do
       _ -> nil
     end
   end
+
+  # One event holds the whole choice, so what moved is what differs from what the window had.
+  defp effort_lines(w, path, d) do
+    said =
+      [
+        if(d.effort != w.effort, do: effort_line(d.effort)),
+        if(d.temperature != w.temperature, do: temperature_line(d.temperature))
+      ]
+      |> Enum.reject(&is_nil/1)
+
+    said
+    |> Enum.reduce(w, &push(&2, path, {:system, &1}))
+    |> Map.merge(%{effort: d.effort, temperature: d.temperature})
+  end
+
+  defp effort_line(nil), do: "Reasoning effort is the model's default again."
+  defp effort_line(word), do: "Reasoning effort is now #{word}."
+
+  defp temperature_line(nil), do: "Temperature is the model's default again."
+  defp temperature_line(value), do: "Temperature is now #{value}."
 
   # How a loop ended, in the transcript: the evidence when the goal is met, the reason
   # otherwise, in words rather than the log's tokens.

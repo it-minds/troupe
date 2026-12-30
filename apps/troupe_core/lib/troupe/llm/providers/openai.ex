@@ -32,7 +32,7 @@ defmodule Troupe.LLM.Providers.OpenAI do
     Usage
   }
 
-  alias Troupe.LLM.{Endpoint, Identify}
+  alias Troupe.LLM.{Catalog, Endpoint, Identify}
   alias Troupe.LLM.Providers.Compatible
   alias Troupe.LLM.Providers.OpenAI.Collector
 
@@ -351,7 +351,7 @@ defmodule Troupe.LLM.Providers.OpenAI do
     # only the model knows which levels it has — in the field and beside the output cap
     # the type takes.
     |> Compatible.put_output(request)
-    |> maybe_put(:temperature, request.temperature)
+    |> maybe_put(:temperature, temperature(request))
     |> maybe_put(:tools, encode_tools(request.tools))
     # Usage is not reported in a stream unless it is asked for; providers that do not
     # know the option ignore it, and the ones that do give the agent real numbers to
@@ -366,6 +366,14 @@ defmodule Troupe.LLM.Providers.OpenAI do
     # user at the gateway, under one end user's budget.
     |> Compatible.put_identity(request)
   end
+
+  # A model that reasons takes no temperature beside its effort, and Claude's newest take none
+  # at all, whatever gateway is in front of them.
+  defp temperature(%Request{reasoning_effort: effort} = request) when effort in [nil, "none", "off"] do
+    if Catalog.thinking(request.model) != :adaptive, do: request.temperature
+  end
+
+  defp temperature(_reasoning), do: nil
 
   defp stream_options(%Request{}), do: %{include_usage: true}
 

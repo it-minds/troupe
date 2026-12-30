@@ -58,6 +58,7 @@ import type {
   OnboardingSuggested,
   Principal,
   ProfileOffering,
+  SessionEffort,
   ProfileSwitch,
   RepositoryName,
   SessionKind,
@@ -902,6 +903,10 @@ export interface SessionHandle {
   /** The goal every later turn works towards (`session.goal.*`); the effect is its event. */
   setGoal(text: string): Promise<void>;
   clearGoal(): Promise<void>;
+  /** The session's reasoning effort and temperature; null before the answer, and on a server without the method. */
+  effort: SessionEffort | null;
+  /** Sets or drops them from the next turn (`session.effort.set`); a refusal throws with the server's sentence. */
+  setEffort(change: { effort?: string | null; temperature?: number | null }): Promise<void>;
   /** A loop towards the goal, up to `max` iterations or the session's own cap. */
   startLoop(max?: number): Promise<void>;
   stopLoop(): Promise<void>;
@@ -1182,6 +1187,27 @@ export function useSessionView(
     if (v) await following(() => v.clearGoal());
   }, [following]);
 
+  // Asked once attached and again after whatever may move it: the model, the ceiling and
+  // the entry's own value are in no log, so the events alone do not say it.
+  const [effort, setEffortState] = useState<SessionEffort | null>(null);
+  useEffect(() => {
+    if (!view) return setEffortState(null);
+    let live = true;
+    Promise.resolve()
+      .then(() => view.getEffort())
+      .then((e) => live && setEffortState(e && typeof e === "object" && "effort" in e ? e : null))
+      .catch(() => live && setEffortState(null));
+    return () => {
+      live = false;
+    };
+  }, [view, state.effortRound]);
+
+  const setEffort = useCallback(async (change: { effort?: string | null; temperature?: number | null }) => {
+    const v = ref.current;
+    if (!v) throw new Error("not attached");
+    await following(() => v.setEffort(change));
+  }, [following]);
+
   const startLoop = useCallback(async (max?: number) => {
     const v = ref.current;
     if (!v) throw new Error("not attached");
@@ -1226,7 +1252,7 @@ export function useSessionView(
     }
   }, []);
 
-  return { state, status, detail, view, send, respond, answer, cancel, switchProfile, setGoal, clearGoal, startLoop, stopLoop, readBlob, offer, answerOffer, loadEarlier, earlier, error };
+  return { state, status, detail, view, send, respond, answer, cancel, switchProfile, setGoal, clearGoal, effort, setEffort, startLoop, stopLoop, readBlob, offer, answerOffer, loadEarlier, earlier, error };
 }
 
 // The start this app began for each session it started, by daemon connection: a screen

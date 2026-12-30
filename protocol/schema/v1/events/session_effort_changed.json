@@ -1,0 +1,19 @@
+{
+  "$id": "https://troupe.dev/schema/v1/events/session_effort_changed.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "command_id": {
+      "type": "string"
+    },
+    "effort": {
+      "type": "string"
+    },
+    "temperature": {
+      "type": "number"
+    }
+  },
+  "required": [],
+  "title": "session_effort_changed",
+  "type": "object"
+}

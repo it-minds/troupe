@@ -587,7 +587,14 @@ defmodule Troupe.Plane.ProfileView do
       # budget above counts as free; `nil` where there were none.
       "unpriced" => unpriced(name)
     }
+    |> put_effort(row)
   end
+
+  # The effort ceiling, only where the profile sets one.
+  defp put_effort(limits, %{spec: %{"llm" => %{"maxEffort" => word}}}) when is_binary(word),
+    do: Map.put(limits, "max_effort", word)
+
+  defp put_effort(limits, _row), do: limits
 
   defp unpriced(name) do
     case Ledger.unpriced({:profile, name}) do

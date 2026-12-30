@@ -310,6 +310,20 @@
       ],
       "minimum": 1
     },
+    "max_effort": {
+      "description": "The highest reasoning effort one model call asks for: none, minimal, low, medium, high, xhigh or max. max holds nothing. An organisation may enforce it, and nothing on this machine then goes past it.",
+      "default": "max",
+      "enum": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        null
+      ]
+    },
     "context_window": {
       "description": "The window, in tokens, assumed when neither a provider nor the catalog says; compaction is planned against it.",
       "default": 200000,

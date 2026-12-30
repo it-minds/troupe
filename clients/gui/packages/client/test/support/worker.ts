@@ -16,6 +16,7 @@ import type { AddressInfo } from "node:net";
 import { WebSocketServer, type WebSocket } from "ws";
 import { FakeAgents } from "./agents.js";
 import { COMMANDS, expandDefined } from "./commands.js";
+import { EFFORT_MODEL, effortView, setFakeEffort, type FakeEffortModel } from "./effort.js";
 import { COMPACT_SUMMARY, SessionLog, type LoggedEvent } from "./log.js";
 import { FakeScratch } from "./scratch.js";
 
@@ -113,6 +114,8 @@ export interface WorkerOptions {
 }
 
 export class FakeWorker {
+  /** The model a session's effort is asked of: its ceiling and what it takes. */
+  effortModel: FakeEffortModel = { ...EFFORT_MODEL };
   readonly sessions = new Map<string, Session>();
   readonly server: Server;
   readonly wss: WebSocketServer;
@@ -548,6 +551,16 @@ export class FakeWorker {
         }
         session.log.append("proposal_answered", { id: proposal, decision }, actorOf(client.token));
         return reply(ws, id, { accepted: true, id: proposal, decision });
+      }
+
+      case "session.effort.get":
+        if (!session) return reply(ws, id, null, { code: -32005, message: "not_found" });
+        return reply(ws, id, effortView(session, this.effortModel));
+
+      case "session.effort.set": {
+        if (!session) return reply(ws, id, null, { code: -32005, message: "not_found" });
+        const refused = setFakeEffort(session, params, this.effortModel, client.token.sub);
+        return refused ? reply(ws, id, null, refused) : reply(ws, id, { accepted: true });
       }
 
       // As a pod's root agent compacts between turns: refused while a turn runs.
