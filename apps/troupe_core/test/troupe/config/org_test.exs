@@ -133,6 +133,25 @@ defmodule Troupe.Config.OrgTest do
     end
   end
 
+  describe "the effort ceiling" do
+    test "an enforced max_effort holds a looser one, warns, and is a ceiling with its source", ctx do
+      File.write!(ctx.managed, "enforced:\n  max_effort: medium\n")
+      File.write!(ctx.user, "version: 1\nmax_effort: high\n")
+      {:ok, config, layers} = resolve(ctx)
+
+      assert config.max_effort == "medium"
+      assert %{limit: "medium", source: source} = config.ceilings.max_effort
+      assert source == ctx.managed
+      assert Enum.any?(layers.warnings, &(&1.key == "max_effort" and &1.message =~ "high"))
+    end
+
+    test "a lower one stays", ctx do
+      File.write!(ctx.managed, "enforced:\n  max_effort: medium\n")
+      File.write!(ctx.user, "version: 1\nmax_effort: low\n")
+      assert load!(ctx).max_effort == "low"
+    end
+  end
+
   describe "the defaults, below the user file" do
     test "the user file wins over the managed file, and the ladder names the file", ctx do
       File.write!(

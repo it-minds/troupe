@@ -124,6 +124,8 @@ defmodule Troupe.Config.Layers do
     {"TROUPE_MODEL_PRICES", {:json, ["models", "prices"]}},
     # A whole number: how a profile's `llm.maxTokens` reaches its pods.
     {"TROUPE_MAX_TOKENS", {:integer, ["max_tokens"]}},
+    # One of the effort words: how a profile's `llm.maxEffort` reaches its pods.
+    {"TROUPE_MAX_EFFORT", ["max_effort"]},
     {"TROUPE_FAKE_SCRIPT", ["fake_script"]},
     # Issue #465's settings, which is how a live bench is run with one changed without a
     # file of the person's being changed (Decisions 815 and 863).

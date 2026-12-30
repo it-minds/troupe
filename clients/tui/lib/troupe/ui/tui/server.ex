@@ -1378,7 +1378,7 @@ defmodule Troupe.UI.TUI.Server do
   # 698); this is only which of them the TUI implements, and the suite holds the two
   # equal, so a command added to the table without a clause here fails a test rather
   # than being dispatched as an agent.
-  @builtins ~w(new cancel dismiss merge discard compact goal loop steer invite uninvite share lifespan sensitive proposal triggers trigger schedules bundle repo sessions archive
+  @builtins ~w(new cancel dismiss merge discard compact effort temperature goal loop steer invite uninvite share lifespan sensitive proposal triggers trigger schedules bundle repo sessions archive
                unarchive rename keep agent back hq observer files retry
                scratch upload save publish artifacts profiles profile notifications copy memory context watch settings
                models mcp
@@ -1925,6 +1925,12 @@ defmodule Troupe.UI.TUI.Server do
 
   defp builtin("goal", args, state, _target), do: goal_command(state.session_id, String.trim(args))
 
+  defp builtin("effort", args, state, _target),
+    do: effort_command(state.session_id, String.trim(args))
+
+  defp builtin("temperature", args, state, _target),
+    do: temperature_command(state.session_id, String.trim(args))
+
   # The conversation compacted now, to make room before a heavy turn. The transcript says
   # so when the session's `compacted` arrives; this answers on the notice line.
   defp builtin("compact", _args, state, _target) do
@@ -2367,6 +2373,80 @@ defmodule Troupe.UI.TUI.Server do
       {:error, reason} -> {:error, to_message(reason)}
     end
   end
+
+  ## The session's reasoning effort and temperature
+
+  # `/effort` alone says what the next call sends; a word sets it and `default` drops it,
+  # and the transcript says so when the session's `session_effort_changed` arrives.
+  defp effort_command(sid, "") do
+    case Client.effort(sid) do
+      {:ok, view} -> {:notice, effort_said(view)}
+      {:error, reason} -> {:error, to_message(reason)}
+    end
+  end
+
+  defp effort_command(sid, "default"), do: set_effort(sid, %{effort: nil}, "reasoning effort set")
+  defp effort_command(sid, word), do: set_effort(sid, %{effort: word}, "reasoning effort set")
+
+  defp temperature_command(sid, "") do
+    case Client.effort(sid) do
+      {:ok, view} -> {:notice, temperature_said(view)}
+      {:error, reason} -> {:error, to_message(reason)}
+    end
+  end
+
+  defp temperature_command(sid, "off"), do: set_effort(sid, %{temperature: nil}, "temperature set")
+
+  defp temperature_command(sid, text) do
+    case Float.parse(text) do
+      {value, ""} -> set_effort(sid, %{temperature: value}, "temperature set")
+      _ -> {:error, "/temperature [0..1|off]"}
+    end
+  end
+
+  defp set_effort(sid, change, said) do
+    case Client.set_effort(sid, change) do
+      :ok -> {:notice, said}
+      {:error, reason} -> {:error, to_message(reason)}
+    end
+  end
+
+  defp effort_said(%{"effort" => %{"takes" => false}, "model" => model}),
+    do: "#{model || "This model"} does not reason, so it takes no reasoning effort."
+
+  defp effort_said(%{"effort" => effort}) do
+    held =
+      case effort do
+        %{"chosen" => chosen, "value" => value}
+        when chosen != nil and value != chosen and value != nil ->
+          "#{value}, held from #{chosen}, "
+
+        %{"value" => nil} ->
+          "the model's own default"
+
+        %{"value" => value} ->
+          "#{value}, "
+      end
+
+    source =
+      case effort do
+        %{"value" => nil} -> ""
+        %{"source" => "session"} -> "set in this session"
+        %{"source" => "model"} -> "the model's setting"
+        _ -> "the model's own default"
+      end
+
+    limit = if effort["limit"], do: " The limit is #{effort["limit"]}.", else: ""
+    "Reasoning effort is #{held}#{source}.#{limit}"
+  end
+
+  defp temperature_said(%{"temperature" => %{"takes" => false, "why" => why}}), do: why
+
+  defp temperature_said(%{"temperature" => %{"value" => nil}}),
+    do: "Temperature is the model's default."
+
+  defp temperature_said(%{"temperature" => %{"value" => value}}),
+    do: "Temperature is #{value}, set in this session."
 
   ## A loop towards the goal
 

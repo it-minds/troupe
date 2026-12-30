@@ -66,7 +66,7 @@ defmodule Troupe.Remote.Worker do
   # ones sent again after a pod said it does not hold the session.
   @activating ~w(input.send commands.run approval.respond question.answer todo.edit
                  profile.switch session.goal.set session.goal.clear session.loop.start
-                 session.compact
+                 session.compact session.effort.set
                  fs.upload shell.run)
   # What a person is asked, by call id, and what answers it: a branch's are answered from
   # its parent's screen (`remember_call/2`).
@@ -169,6 +169,14 @@ defmodule Troupe.Remote.Worker do
   @doc "Sets the session's goal, or clears it with `nil`. Activating, like a profile switch."
   @spec set_goal(String.t(), String.t() | nil) :: :ok | {:error, term()}
   def set_goal(session_id, text), do: call(session_id, {:goal, text})
+
+  @doc "The session's reasoning effort and temperature (`session.effort.get`); wakes nothing."
+  @spec effort(String.t()) :: {:ok, term()} | {:error, term()}
+  def effort(session_id), do: call(session_id, {:rpc, "session.effort.get", %{}})
+
+  @doc "Sets `:effort`, `:temperature` or both; `nil` drops one. Activating, like the goal."
+  @spec set_effort(String.t(), map()) :: :ok | {:error, term()}
+  def set_effort(session_id, change), do: call(session_id, {:effort, change})
 
   @doc """
   Compacts the session's conversation now, between turns (`session.compact`). Activating,
@@ -655,6 +663,10 @@ defmodule Troupe.Remote.Worker do
 
   def handle_call({:goal, text}, from, state),
     do: activating(state, from, "session.goal.set", %{text: text, command_id: RPC.command_id()})
+
+  def handle_call({:effort, change}, from, state),
+    do:
+      activating(state, from, "session.effort.set", Map.put(change, :command_id, RPC.command_id()))
 
   def handle_call(:compact, from, state),
     do: activating(state, from, "session.compact", %{command_id: RPC.command_id()})
@@ -1207,6 +1219,11 @@ defmodule Troupe.Remote.Worker do
           {:error,
            "#{path} changed in the session since this terminal last read it; /save #{path} reads what it holds now"}
         )
+
+      # An effort or a temperature the model or the ceiling will not take: the sentence is
+      # the whole answer.
+      method == "session.effort.set" and match?(%{"reason" => _}, error.data) ->
+        reply_and(state, from, {:error, {:refused, error.data["reason"]}})
 
       RPC.reason(error) == :unauthenticated ->
         state = reply_and(state, from, {:error, RPC.describe(error)})

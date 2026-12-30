@@ -559,6 +559,12 @@ function UnderTheHood({ view }: { view: ProfileView }): JSX.Element {
               <dd>{`at most ${countWords(limits.max_tokens, "token")} written`}</dd>
             </>
           )}
+          {limits.max_effort !== undefined && (
+            <>
+              <dt>Reasoning effort</dt>
+              <dd>{`up to ${limits.max_effort}`}</dd>
+            </>
+          )}
           {limits.session && (
             <>
               <dt>Each agent</dt>

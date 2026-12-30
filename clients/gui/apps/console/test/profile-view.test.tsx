@@ -133,6 +133,16 @@ describe("what a member sees of the limits", () => {
     expect(agents).toContainEqual(["build Does the work: reads, edits and runs", "primary", "built in", "yes", "the session's"]);
   });
 
+  it("says the profile's ceiling on reasoning effort, where it sets one", async () => {
+    const specs = exampleProfiles();
+    const dev = specs.find((s) => s.name === "dev")!;
+    dev.llm = { ...dev.llm, maxEffort: "medium" };
+    await fake.stop();
+    fake = await startFake(exampleAdmin(), { profileSpecs: specs });
+    await openFor("dev", "Limits");
+    expect(await table("Limits")).toContainEqual(["Reasoning effort", "up to medium", "the profile"]);
+  });
+
   it("shows GitHub's permissions and caps, the harness's tools with the refused marked, and the two switches", async () => {
     await openFor("dev", "GitHub");
     expect(await table("GitHub")).toEqual([

@@ -59,6 +59,14 @@ defmodule Troupe.Protocol.RelayTest do
     assert reason =~ "the laptop's own configuration"
   end
 
+  test "a session's effort is read at observe and set at control" do
+    assert :ok == Relay.check("session.effort.get", %{"session_id" => @sid}, @sid, "observe")
+    assert :ok == Relay.check("session.effort.set", %{"session_id" => @sid, "effort" => "low"}, @sid, "control")
+
+    assert {:error, %{data: %{required_scope: "control"}}} =
+             Relay.check("session.effort.set", %{"session_id" => @sid, "effort" => "low"}, @sid, "observe")
+  end
+
   test "the narrower of two roles holds, and none is none" do
     assert Relay.narrower("control", "control") == "control"
     assert Relay.narrower("control", "observe") == "observe"

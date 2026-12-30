@@ -24,7 +24,9 @@ limit is your organisation's and where it came from, and turns away a larger amo
 `no limit` and an `allow` past it. A model entry's own `max_output` can lower an enforced `max_tokens` for
 its model, not raise it. An enforced `max_tokens` bounds the whole of every model call, a
 compaction's summary and a model's thinking included
-([how thinking is fitted under it](models.md#how-hard-a-model-thinks)).
+([how thinking is fitted under it](models.md#how-hard-a-model-thinks)). An enforced
+`max_effort` holds the reasoning effort of every model call the same way, whatever a model
+entry or `/effort` asked for.
 
 `troupe config --explain KEY` shows both ends with where they came from:
 

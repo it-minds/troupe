@@ -136,12 +136,13 @@ session's own figure in a session list is the pod's running total and does not m
 - **A pod.** There is no money budget per pod. A profile's `max_sessions` caps sessions at
   once, and with none the team's budget is the only ceiling
   ([profiles-and-policy.md](profiles-and-policy.md#1-what-an-administrator-sets)).
-- **A model call's size.** `llm.maxTokens` caps tokens per call on a pod.
+- **A model call's size.** `llm.maxTokens` caps tokens per call on a pod, and
+  `llm.maxEffort` how hard the model reasons in one.
 - **A GitHub run's pushes.** `maxPushes`, `maxRuns` and `maxAttempts`
   ([github.md](github.md#7-how-far-a-run-may-go)).
 - **Artifact storage**, which has a quota per team, shown beside spend on the console's
   **Budgets** page.
-- **A person's machine.** An organisation can enforce `max_tokens`, `max_turns`,
+- **A person's machine.** An organisation can enforce `max_tokens`, `max_effort`, `max_turns`,
   `wall_clock_ms` and `max_depth` there ([client-config.md](client-config.md)).
 
 ## Out of the box

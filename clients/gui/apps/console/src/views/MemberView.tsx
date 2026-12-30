@@ -53,6 +53,7 @@ function limitRows(limits: ProfileView["limits"], team: string | null): LimitRow
       from: limits.max_tokens === TROUPE_MAX_TOKENS ? TROUPE : PROFILE,
     });
   }
+  if (limits.max_effort !== undefined) rows.push({ what: "Reasoning effort", value: `up to ${limits.max_effort}`, from: PROFILE });
   const s = limits.session;
   if (s) {
     rows.push(

@@ -39,7 +39,8 @@ defmodule Troupe.LLM.Catalog do
           cache_read: float() | nil,
           cache_write: float() | nil,
           thinking: thinking() | nil,
-          binds_thinking: boolean() | nil
+          binds_thinking: boolean() | nil,
+          reasoning: boolean() | nil
         }
 
   # `binds_thinking` is what a listing says of whether the model binds its thinking to the
@@ -54,7 +55,9 @@ defmodule Troupe.LLM.Catalog do
     :cache_read,
     :cache_write,
     :thinking,
-    :binds_thinking
+    :binds_thinking,
+    # Whether the listing says the model reasons, `nil` where it says nothing.
+    :reasoning
   ]
 
   @doc """
@@ -79,7 +82,8 @@ defmodule Troupe.LLM.Catalog do
         context: pos_int(m["max_input_tokens"]),
         max_output: pos_int(m["max_tokens"]),
         thinking: listed_thinking(m["capabilities"]),
-        binds_thinking: flag(m["binds_thinking"])
+        binds_thinking: flag(m["binds_thinking"]),
+        reasoning: anthropic_reasoning(m["capabilities"])
       }
     ]
   end
@@ -104,7 +108,8 @@ defmodule Troupe.LLM.Catalog do
             output: price(m["output_cost_per_token"]),
             cache_read: price(m["cache_read_input_token_cost"]),
             cache_write: price(m["cache_creation_input_token_cost"]),
-            binds_thinking: flag(m["binds_thinking"])
+            binds_thinking: flag(m["binds_thinking"]),
+            reasoning: flag(m["supports_reasoning"])
           }
         ]
     end
@@ -116,7 +121,8 @@ defmodule Troupe.LLM.Catalog do
         id: id,
         context: pos_int(m["max_input_tokens"] || m["context_length"]),
         max_output: pos_int(m["max_output_tokens"]),
-        binds_thinking: flag(m["binds_thinking"])
+        binds_thinking: flag(m["binds_thinking"]),
+        reasoning: flag(m["supports_reasoning"])
       }
     ]
   end
@@ -135,12 +141,24 @@ defmodule Troupe.LLM.Catalog do
         output: price(pricing["completion"]),
         cache_read: price(pricing["input_cache_read"]),
         cache_write: price(pricing["input_cache_write"]),
-        binds_thinking: flag(m["binds_thinking"])
+        binds_thinking: flag(m["binds_thinking"]),
+        reasoning: parameters_reasoning(m["supported_parameters"])
       }
     ]
   end
 
   defp entry(_shape, _m), do: []
+
+  # Anthropic says `supported` of thinking itself, and where it does not, a form it lists
+  # says as much.
+  defp anthropic_reasoning(%{"thinking" => %{"supported" => supported}}) when is_boolean(supported),
+    do: supported
+
+  defp anthropic_reasoning(capabilities), do: if(listed_thinking(capabilities), do: true)
+
+  # OpenRouter names the parameters each model takes.
+  defp parameters_reasoning(parameters) when is_list(parameters), do: "reasoning" in parameters
+  defp parameters_reasoning(_absent), do: nil
 
   # `capabilities.thinking.types` says `supported` of each form. A model that takes both
   # (Opus 4.6, Sonnet 4.6) keeps the budget it was sent before; one that takes only
@@ -186,14 +204,14 @@ defmodule Troupe.LLM.Catalog do
   def thinking(_model), do: nil
 
   @doc """
-  Whether a model thinks when the request has no `thinking` field, by its name (Decision
-  805): Anthropic's Opus and Sonnet from 5 on, Fable and Mythos, found inside a gateway's
-  renaming as `thinking/1` finds them. Opus 4.7 and 4.8 take adaptive thinking but think
-  only when asked; Haiku has no model that thinks unasked.
+  Whether a model thinks when the request has no `thinking` field, by its name: Anthropic's
+  Opus, Sonnet and Haiku from 5 on, Fable and Mythos, found inside a gateway's renaming as
+  `thinking/1` finds them. Opus 4.7 and 4.8 take adaptive thinking but think only when
+  asked.
   """
   @spec thinks_unasked?(String.t() | nil) :: boolean()
   def thinks_unasked?(model) when is_binary(model) do
-    case Regex.run(~r/claude-(?:opus|sonnet)-(\d+)(?![0-9])/, model) do
+    case Regex.run(~r/claude-(?:opus|sonnet|haiku)-(\d+)(?![0-9])/, model) do
       [_whole, major] -> String.to_integer(major) >= 5
       nil -> model =~ ~r/claude-(?:fable|mythos)/
     end
@@ -343,7 +361,8 @@ defmodule Troupe.LLM.Catalog do
       "cache_read" => e.cache_read,
       "cache_write" => e.cache_write,
       "thinking" => e.thinking && Atom.to_string(e.thinking),
-      "binds_thinking" => e.binds_thinking
+      "binds_thinking" => e.binds_thinking,
+      "reasoning" => e.reasoning
     }
     |> Map.reject(fn {_k, v} -> is_nil(v) end)
   end
@@ -359,7 +378,8 @@ defmodule Troupe.LLM.Catalog do
       cache_read: price(m["cache_read"]),
       cache_write: price(m["cache_write"]),
       thinking: thinking_form(m["thinking"]),
-      binds_thinking: flag(m["binds_thinking"])
+      binds_thinking: flag(m["binds_thinking"]),
+      reasoning: flag(m["reasoning"])
     }
   end
 

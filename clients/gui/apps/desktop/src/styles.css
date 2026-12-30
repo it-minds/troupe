@@ -3577,6 +3577,21 @@ details.advanced > summary {
 .composer .agent-switch {
   display: flex;
 }
+/* The effort chip: on a narrow composer the model's name is cut, never the effort. */
+.composer .effort-switch,
+.composer .effort-switch .chip {
+  min-width: 0;
+}
+.effort-switch .effort-model {
+  max-width: 24ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 560px) {
+  .effort-switch .effort-model {
+    max-width: 8ch;
+  }
+}
 .composer .ring-context {
   width: 30px;
   height: 30px;

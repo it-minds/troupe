@@ -100,6 +100,8 @@ export interface ProfileViewLimits {
   active_sessions: number | null;
   /** The output cap of one model call. This and the three below are absent from a plane before them. */
   max_tokens?: number;
+  /** The highest reasoning effort a session may ask for; absent where there is no ceiling. */
+  max_effort?: string;
   session?: ProfileViewAllowance;
   /** How long a session rests with nothing to do before it sleeps: the team's, the platform's with no team; null from a plane before that. */
   idle_seconds?: number | null;
@@ -323,9 +325,10 @@ export function profileSummary(view: Pick<ProfileView, "agents" | "tools" | "rea
  * is said only where the plane states it; a plane before them says none.
  */
 export function limitSentences(view: Pick<ProfileView, "limits" | "github">): string[] {
-  const { max_tokens, session, idle_seconds } = view.limits;
+  const { max_tokens, max_effort, session, idle_seconds } = view.limits;
   const said: string[] = [];
   if (max_tokens !== undefined) said.push(`Each model call writes at most ${countWords(max_tokens, "token")}.`);
+  if (max_effort !== undefined) said.push(`Reasoning effort goes up to ${max_effort}.`);
   if (session) {
     said.push(`An agent works for at most ${durationWords(session.wall_clock_seconds * 1000, "long")} before it asks to go on; time waiting on you does not count.`);
     said.push(`At most ${countWords(session.max_turns, "model call")} before it asks.`);

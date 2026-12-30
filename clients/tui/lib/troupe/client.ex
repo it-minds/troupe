@@ -140,6 +140,8 @@ defmodule Troupe.Client do
   @callback goal(session_id()) :: {:ok, String.t() | nil} | {:error, term()}
   @callback set_goal(session_id(), String.t()) :: :ok | {:error, term()}
   @callback clear_goal(session_id()) :: :ok | {:error, term()}
+  @callback effort(session_id()) :: {:ok, map()} | {:error, term()}
+  @callback set_effort(session_id(), map()) :: :ok | {:error, term()}
   @callback loop(session_id()) :: {:ok, map() | nil} | {:error, term()}
   @callback start_loop(session_id(), pos_integer() | nil) :: :ok | {:error, term()}
   @callback stop_loop(session_id()) :: :ok | {:error, term()}
@@ -393,6 +395,14 @@ defmodule Troupe.Client do
 
   @spec clear_goal(session_id()) :: :ok | {:error, term()}
   def clear_goal(sid), do: impl(sid).clear_goal(sid)
+
+  @doc "The session's reasoning effort and temperature, as `session.effort.get` answers them."
+  @spec effort(session_id()) :: {:ok, map()} | {:error, term()}
+  def effort(sid), do: impl(sid).effort(sid)
+
+  @doc "Sets `:effort`, `:temperature` or both from the next turn; `nil` drops one."
+  @spec set_effort(session_id(), map()) :: :ok | {:error, term()}
+  def set_effort(sid, change), do: impl(sid).set_effort(sid, change)
 
   @doc """
   The session's latest loop towards its goal as its log has it (`session.loop.get`), or

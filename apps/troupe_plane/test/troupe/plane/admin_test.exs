@@ -1325,6 +1325,28 @@ defmodule Troupe.Plane.AdminTest do
       assert Fleet.get_profile("long-dev").spec["llm"]["maxTokens"] == 32_000
     end
 
+    test "llm.maxEffort is kept when it is one of the words and refused otherwise", context do
+      llm = %{"endpoint" => "https://llm.example.test/v1"}
+      profile = %{"name" => "long-dev", "image" => "ghcr.io/troupe/worker:1"}
+      with_cap = &Map.put(profile, "spec", %{"llm" => Map.put(llm, "maxEffort", &1)})
+
+      assert {:ok, _} = Admin.profile_put(context.root, with_cap.("medium"))
+      assert Fleet.get_profile("long-dev").spec["llm"]["maxEffort"] == "medium"
+
+      for value <- ["enormous", 3] do
+        assert {:error, error} = Admin.profile_put(context.root, with_cap.(value))
+        assert error.message == "invalid_params"
+
+        assert error.data.reason =~
+                 "llm.maxEffort must be one of none, minimal, low, medium, high, xhigh, max"
+      end
+
+      assert {:error, error} =
+               Admin.profile_put(context.root, Map.put(profile, "spec", %{"llm" => %{"maxEffort" => "low"}}))
+
+      assert error.data.reason =~ "llm.maxEffort"
+    end
+
     # The resource declares it, optional and with no default of its own, so a profile kept
     # in a repository carries it to the plane and no existing resource changes on upgrade.
     test "the WorkerProfile resource declares memoryProposals as an optional boolean" do

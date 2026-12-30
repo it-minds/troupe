@@ -24,6 +24,7 @@ defmodule Troupe.LLM.Providers.Anthropic do
 
   alias Troupe.LLM.{Catalog, Endpoint, Identify}
   alias Troupe.LLM.Providers.Anthropic.Collector
+  alias Troupe.Protocol.Effort
 
   @default_base_url "https://api.anthropic.com"
   @api_version "2023-06-01"
@@ -59,7 +60,7 @@ defmodule Troupe.LLM.Providers.Anthropic do
     options = [
       url: Endpoint.build(base_url(request), "/v1/messages"),
       method: :post,
-      json: request |> body(thinking, keep_thinking?) |> bind_blocks(bind?, request),
+      json: request |> body(thinking, keep_thinking?) |> bind_blocks(bind?, request) |> put_temperature(request),
       headers:
         [
           auth_header(request, key),
@@ -269,7 +270,6 @@ defmodule Troupe.LLM.Providers.Anthropic do
         |> mark_messages(request.cache)
     }
     |> maybe_put(:system, encode_system(request))
-    |> maybe_put(:temperature, request.temperature)
     |> maybe_put(:tools, request.tools |> encode_tools() |> mark_last(request.cache))
     # Anthropic takes one opaque end-user id and nothing else, so the session's owner
     # goes there. Everything else a gateway wants is carried by the OpenAI-compatible
@@ -278,6 +278,17 @@ defmodule Troupe.LLM.Providers.Anthropic do
     # already names the software (Decision 787).
     |> maybe_put(:metadata, metadata(request))
     |> put_thinking(thinking, request.ceiling)
+  end
+
+  # A temperature goes last, when everything that puts a `thinking` field has: the API
+  # refuses any but the default beside thinking, and the models that take adaptive thinking
+  # refuse one with or without it.
+  defp put_temperature(body, %Request{temperature: nil}), do: body
+
+  defp put_temperature(body, %Request{temperature: temperature, model: model, thinking: listed}) do
+    if Map.has_key?(body, :thinking) or listed == :adaptive or Catalog.thinking(model) == :adaptive,
+      do: body,
+      else: Map.put(body, :temperature, temperature)
   end
 
   # Anthropic's models take thinking in one of two forms, and refuse the other with a 400.
@@ -299,7 +310,7 @@ defmodule Troupe.LLM.Providers.Anthropic do
   defp thinking(%Request{} = request), do: request |> asked() |> fit(request)
 
   defp asked(%Request{reasoning_effort: effort} = request) do
-    case room(effort) do
+    case Effort.room(effort) do
       nil ->
         nil
 
@@ -374,22 +385,6 @@ defmodule Troupe.LLM.Providers.Anthropic do
 
   defp raised(max_tokens, room, nil), do: max(max_tokens, room + @answer_room)
   defp raised(max_tokens, room, ceiling), do: min(raised(max_tokens, room, nil), ceiling)
-
-  # The tokens a configured effort gives the thinking: the budget itself, for a model that
-  # takes one.
-  defp room(effort) when effort in [nil, "none", "off"], do: nil
-  defp room("minimal"), do: 1_024
-  defp room("low"), do: 4_096
-  defp room("medium"), do: 8_192
-  defp room("high"), do: 16_384
-  defp room(level) when level in ["xhigh", "max"], do: 32_768
-
-  defp room(other) when is_binary(other) do
-    case Integer.parse(other) do
-      {n, ""} when n >= 1_024 -> n
-      _ -> nil
-    end
-  end
 
   # Anthropic's five levels. A word is the level of the same name (`minimal`, which it
   # has none of, is `low`); a number of tokens is the level whose budget above would hold
@@ -506,7 +501,7 @@ defmodule Troupe.LLM.Providers.Anthropic do
     end
   end
 
-  defp refusal(thinking, %Request{model: model}) do
+  defp refusal(thinking, %Request{model: model} = request) do
     sent =
       case thinking.form do
         :adaptive -> "adaptive thinking at effort #{thinking.level}"
@@ -514,8 +509,11 @@ defmodule Troupe.LLM.Providers.Anthropic do
       end
 
     "#{model} refused #{sent}, which reasoning_effort #{thinking.effort} asks for; " <>
-      change(thinking)
+      change(thinking, request.effort_from)
   end
+
+  defp change(_thinking, :session), do: "`/effort default` takes the session's effort back"
+  defp change(thinking, _from), do: change(thinking)
 
   # For a model Troupe knows, the form is the model's and only the effort can go; for one
   # it does not, the kind of value picks the form, so the other kind may be the answer.
