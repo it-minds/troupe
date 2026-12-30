@@ -150,11 +150,19 @@ defmodule Troupe.Tools.AskUserTest do
       {%{"questions" => [one, %{"question" => "  "}]}, "has no `question`"}
     ]
 
-    for {args, why} <- refused do
-      sid = batch_session(context, args)
-      assert result(sid) =~ why
-      refute_received {:troupe_event, ^sid, %Event{type: "question_asked"}}
-    end
+    # One session and one refused call a turn: a session a case is too slow for one test.
+    calls = Enum.map(refused, fn {args, _why} -> {:tools, [{"ask_user", args}]} end)
+
+    %{session: session} =
+      start_session(context, steps: calls ++ [{:text_and_tools, "Noted.", [{"finish", finished("asked")}]}])
+
+    :ok = Troupe.subscribe(session.id)
+    Troupe.send_input(session.id, "ask me")
+    sid = session.id
+
+    for {_args, why} <- refused, do: assert(result(sid) =~ why)
+
+    refute_received {:troupe_event, ^sid, %Event{type: "question_asked"}}
   end
 
   test "ids are filled in, and a list of one is a plain question", context do
