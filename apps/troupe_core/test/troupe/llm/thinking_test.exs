@@ -117,6 +117,49 @@ defmodule Troupe.LLM.ThinkingTest do
 
     # Decision 867: the ones whose blocks are bound to the conversation, the tools among it,
     # by name as `thinks_unasked?/1` reads it.
+    test "Haiku from 5 thinks unasked, 4.5 does not" do
+      assert Catalog.thinks_unasked?("claude-haiku-5-5")
+      assert Catalog.thinks_unasked?("eu.anthropic.claude-haiku-5")
+      refute Catalog.thinks_unasked?("claude-haiku-4-5")
+    end
+
+    test "every listing shape says whether a model reasons, and the cache file keeps it" do
+      anthropic = fn capabilities ->
+        [entry] = Catalog.parse(:anthropic, %{"data" => [%{"id" => "m", "capabilities" => capabilities}]})
+        entry.reasoning
+      end
+
+      assert anthropic.(%{"thinking" => %{"supported" => false}}) == false
+      assert anthropic.(%{"thinking" => %{"types" => %{"adaptive" => %{"supported" => true}}}}) == true
+      assert anthropic.(%{}) == nil
+
+      litellm = fn flag ->
+        row = %{"model_group" => "m", "mode" => "chat", "max_input_tokens" => 1000}
+        row = if flag == :absent, do: row, else: Map.put(row, "supports_reasoning", flag)
+        [entry] = Catalog.parse(:litellm, %{"data" => [row]})
+        entry.reasoning
+      end
+
+      assert litellm.(true) == true
+      assert litellm.(false) == false
+      assert litellm.(:absent) == nil
+
+      for shape <- [:openai, :openrouter], flag <- [true, false, nil] do
+        row =
+          case {shape, flag} do
+            {:openai, nil} -> %{"id" => "m"}
+            {:openai, _} -> %{"id" => "m", "supports_reasoning" => flag}
+            {:openrouter, nil} -> %{"id" => "m"}
+            {:openrouter, true} -> %{"id" => "m", "supported_parameters" => ["temperature", "reasoning"]}
+            {:openrouter, false} -> %{"id" => "m", "supported_parameters" => ["temperature"]}
+          end
+
+        [entry] = Catalog.parse(shape, %{"data" => [row]})
+        assert entry.reasoning == flag, "#{shape} #{inspect(flag)}"
+        assert Catalog.from_map("m", Catalog.to_map(entry)).reasoning == flag
+      end
+    end
+
     test "Fable from 5.1, Opus and Sonnet from 5.5 bind their thinking, and later versions" do
       for model <- [
             "claude-opus-5-5",

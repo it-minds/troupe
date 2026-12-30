@@ -317,6 +317,27 @@ export interface GoalResult {
   [k: string]: unknown;
 }
 
+/**
+ * What `session.effort.get` answers: the session's own reasoning effort and temperature,
+ * what the next call sends, and what the model and the ceiling allow. A session nothing
+ * runs says only its choice, with `model` and `takes` null.
+ */
+export interface SessionEffort {
+  model: string | null;
+  effort: {
+    chosen: string | null;
+    value: string | null;
+    /** `session`, `model`, or null where the model's own default applies. */
+    source: string | null;
+    takes: boolean | null;
+    limit: string | null;
+    limit_source: string | null;
+    choices: string[];
+  };
+  temperature: { chosen: number | null; value: number | null; takes: boolean | null; why?: string };
+  [k: string]: unknown;
+}
+
 export interface LoopStarted {
   accepted: boolean;
   loop_id: string;

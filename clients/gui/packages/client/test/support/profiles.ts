@@ -40,7 +40,7 @@ export interface FakeProfileSpec {
   agentRule?: { allow?: string[]; deny?: string[] };
   /** `spec.permissions`, the profile's own tool rules. */
   permissions?: { allow?: string[]; ask?: string[]; deny?: string[] };
-  llm?: { model?: string; smallModel?: string; provider?: string; endpoint?: string; secretRef?: unknown; maxTokens?: number };
+  llm?: { model?: string; smallModel?: string; provider?: string; endpoint?: string; secretRef?: unknown; maxTokens?: number; maxEffort?: string };
   /** `spec.github`: the token's permissions and the fix loop's caps. Absent, no GitHub. */
   github?: { permissions?: Record<string, string>; maxPushes?: number; maxRuns?: number; maxAttempts?: number };
   /** `spec.personalTools`; absent is `allow`. */
@@ -266,6 +266,7 @@ export function composeProfile(
       capacity: live.capacity,
       active_sessions: live.active_sessions,
       max_tokens: cap,
+      ...(spec.llm?.maxEffort ? { max_effort: spec.llm.maxEffort } : {}),
       session: { ...ALLOWANCE },
       idle_seconds: team ? (TEAM_IDLE[team] ?? PLATFORM_IDLE) : PLATFORM_IDLE,
       budgets: { profile: spec.budget_micros, team: team ? (TEAM_BUDGETS[team] ?? null) : null, you: PERSON_BUDGET, team_period: team ? (TEAM_PERIOD[team] ?? "monthly") : null },

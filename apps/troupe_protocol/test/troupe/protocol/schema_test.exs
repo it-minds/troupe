@@ -132,6 +132,17 @@ defmodule Troupe.Protocol.SchemaTest do
                Schema.validate_event("user_input", %{"source" => "user"})
     end
 
+    test "a nullable field takes a value of its type and null" do
+      params = %{"command_id" => "c", "session_id" => "s"}
+
+      for effort <- ["high", nil] do
+        assert Schema.validate(Schema.commands()["session.effort.set"], Map.put(params, "effort", effort)) == :ok
+      end
+
+      assert {:error, ["effort should be {:nullable, :string}"]} =
+               Schema.validate(Schema.commands()["session.effort.set"], Map.put(params, "effort", 3))
+    end
+
     test "tolerates an unknown event type, the way a client must" do
       assert Schema.validate_event("from_the_future", %{"anything" => 1}) == :ok
     end

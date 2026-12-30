@@ -4,11 +4,13 @@
 //
 // Egress hosts, MCP servers and each list of permission rules are added (a server with a
 // parent's name replaces it only with `override: true`; a rule the parent has is the
-// parent's, so a child cannot drop one); `max_sessions`, `budget_micros` and `llm.maxTokens` narrow (a child that
+// parent's, so a child cannot drop one); `max_sessions`, `budget_micros`, `llm.maxTokens` and `llm.maxEffort` narrow (a child that
 // says more of the last is told so in `problems`); a parent's `personalTools: forbid` and
 // `repositoryOverridesBundle: false` and `memoryProposals: false` hold, and a child that says
 // otherwise is told so in `problems`; `llm.secretRef`, `mcpIdentities` and
 // `warm_workers` are never inherited; everything else is the child's where it sets it.
+
+import { EFFORTS } from "./effort.js";
 
 export type Plain = Record<string, unknown>;
 
@@ -27,7 +29,7 @@ export const WRITTEN_KEYS = ["image", "size_class", "max_sessions", "budget_micr
 
 const PLANE_WRITTEN = ["replicas", "sessionsPerPod", "resources", "teams", "image"];
 
-type Rule = "replaced" | "own" | "narrow" | "dropped" | "added" | { restrict: unknown };
+type Rule = "replaced" | "own" | "narrow" | "lower_effort" | "dropped" | "added" | { restrict: unknown };
 
 const TOP: Array<[string, Rule]> = [
   ["image", "replaced"],
@@ -39,7 +41,7 @@ const TOP: Array<[string, Rule]> = [
 ];
 
 const EACH: Record<string, Record<string, Rule>> = {
-  llm: { secretRef: "own", maxTokens: "narrow" },
+  llm: { secretRef: "own", maxTokens: "narrow", maxEffort: "lower_effort" },
   egress: { fqdns: "added", gitHosts: "added" },
   permissions: { deny: "added", ask: "added", allow: "added" },
   storage: { size: "dropped" },
@@ -67,6 +69,11 @@ function field(rule: Rule, parent: unknown, parentFrom: unknown, own: unknown, n
   if (rule === "replaced") return isSet(own) ? [own, name] : [parent, parentFrom];
   if (rule === "own") return isSet(own) ? [own, name] : [undefined, undefined];
   if (rule === "dropped") return [undefined, undefined];
+  if (rule === "lower_effort") {
+    if (!isSet(own)) return [parent, parentFrom];
+    if (!isSet(parent)) return [own, name];
+    return EFFORTS.indexOf(String(parent)) < EFFORTS.indexOf(String(own)) ? [parent, parentFrom] : [own, name];
+  }
   if (rule === "narrow") {
     if (!isSet(own)) return [parent, parentFrom];
     if (!isSet(parent)) return [own, name];
@@ -119,6 +126,9 @@ export function merge(parent: Resolved, written: Plain, name: string): Resolved 
         if (value !== undefined && value !== null) inner[sub] = value;
         put(`${path}.${sub}`, value, source);
         // A child's number above its parent's limit does nothing, and is said.
+        if (rule === "lower_effort" && isSet(p[sub]) && isSet(o[sub]) && EFFORTS.indexOf(String(o[sub])) > EFFORTS.indexOf(String(p[sub]))) {
+          problems.push(`${name} sets ${key}.${sub} to ${String(o[sub])}, and ${String(source)}'s ${String(p[sub])} holds: a profile cannot raise a limit of the profile it extends`);
+        }
         if (rule === "narrow" && typeof p[sub] === "number" && typeof o[sub] === "number" && o[sub] > p[sub]) {
           problems.push(`${name} sets ${key}.${sub} to ${o[sub]}, and ${String(source)}'s ${p[sub]} holds: a profile cannot raise a limit of the profile it extends`);
         }

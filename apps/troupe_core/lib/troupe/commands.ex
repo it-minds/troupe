@@ -375,6 +375,25 @@ defmodule Troupe.Commands do
             "the context window fills. Use it before a turn that will read a lot. Refused " <>
             "while a turn runs, and while there is too little to compact."
       ),
+      entry("effort", "session", "Set or show how hard the model reasons",
+        usage: "/effort [none|minimal|low|medium|high|xhigh|max|default]",
+        args: [arg("level", false, "text")],
+        detail:
+          "Sets the session's reasoning effort from the next turn, and a resumed session " <>
+            "keeps it; /effort default takes the model's own setting back, and /effort " <>
+            "alone says the effort in force, where it comes from and the limit. A change " <>
+            "can cost the cached prompt once.",
+        example: "/effort high"
+      ),
+      entry("temperature", "session", "Set or show the model's temperature",
+        usage: "/temperature [0..1|off]",
+        args: [arg("value", false, "text")],
+        detail:
+          "Sets the session's temperature, 0 to 1, from the next turn, on a model that " <>
+            "takes one; /temperature off drops it and /temperature alone says the value. " <>
+            "A model that reasons takes none.",
+        example: "/temperature 0.2"
+      ),
       entry("goal", "session", "Set, show or clear the session's goal",
         usage: "/goal [text | clear]",
         args: [arg("text", false, "text")],

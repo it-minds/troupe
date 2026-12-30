@@ -1036,6 +1036,7 @@ defmodule Troupe.Operator.Resources do
         model_env("TROUPE_MODEL", profile.llm_model) ++
         model_env("TROUPE_SMALL_MODEL", profile.llm_small_model) ++
         max_tokens_env(profile) ++
+        max_effort_env(profile) ++
         prices_env(profile)
 
     key =
@@ -1067,6 +1068,12 @@ defmodule Troupe.Operator.Resources do
     do: [%{"name" => "TROUPE_MAX_TOKENS", "value" => Integer.to_string(tokens)}]
 
   defp max_tokens_env(_profile), do: []
+
+  # The highest reasoning effort a model call on the pod asks for; absent, nothing holds.
+  defp max_effort_env(%Profile{llm_max_effort: word}) when is_binary(word),
+    do: [%{"name" => "TROUPE_MAX_EFFORT", "value" => word}]
+
+  defp max_effort_env(_profile), do: []
 
   # The profile's prices, as the `models.prices` a pod's config reads from
   # `TROUPE_MODEL_PRICES` (Decision 689): a gateway streaming a response says nothing of

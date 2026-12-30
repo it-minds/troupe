@@ -57,7 +57,7 @@ defmodule Troupe.Config do
   alias Troupe.LLM.Catalog.Store
   alias Troupe.LLM.{Endpoint, ProviderType}
   alias Troupe.MCP.{OAuth, Server}
-  alias Troupe.Protocol.{Allowance, Words}
+  alias Troupe.Protocol.{Allowance, Effort, Words}
 
   require Logger
 
@@ -91,6 +91,8 @@ defmodule Troupe.Config do
             # fetched here: loading a config must not depend on a provider answering.
             catalog: %{},
             max_tokens: Allowance.max_tokens(),
+            # The highest reasoning effort one model call asks for; `max` holds nothing.
+            max_effort: "max",
             context_window: 200_000,
             compact_at: 0.75,
             # How long one model call may take, and how long a stream may go quiet.
@@ -801,6 +803,17 @@ defmodule Troupe.Config do
   """
   @spec thinking(t(), String.t() | nil) :: Catalog.thinking() | nil
   def thinking(%__MODULE__{} = config, model) do
+    Enum.find_value(listed_names(config, model), fn name ->
+      case Map.get(config.catalog, name) do
+        %Catalog{thinking: form} -> form
+        _ -> nil
+      end
+    end)
+  end
+
+  # The names a listing may know `model` by: the id it is addressed by, then the one its
+  # provider lists it by when a `models:` entry renamed it.
+  defp listed_names(config, model) do
     model = resolve_model(config, model || config.model)
     wire = target(config, model).model
 
@@ -810,12 +823,95 @@ defmodule Troupe.Config do
         {_provider, _bare} -> hd(String.split(model, "/", parts: 2)) <> "/" <> wire
       end
 
-    Enum.find_value(Enum.uniq([model, listed]), fn name ->
-      case Map.get(config.catalog, name) do
-        %Catalog{thinking: form} -> form
-        _ -> nil
-      end
-    end)
+    Enum.uniq([model, listed])
+  end
+
+  @doc """
+  Whether `model` reasons: what the provider's own list says where it says so at all, else
+  `true` when the model's name is one of Anthropic's, else `nil` for unknown. A pod has no
+  listing, so only the name speaks there.
+  """
+  @spec reasons?(t(), String.t() | nil) :: boolean() | nil
+  def reasons?(%__MODULE__{} = config, model) do
+    listed =
+      Enum.find_value(listed_names(config, model), fn name ->
+        case Map.get(config.catalog, name) do
+          %Catalog{reasoning: flag} when is_boolean(flag) -> {:said, flag}
+          _ -> nil
+        end
+      end)
+
+    case listed do
+      {:said, flag} -> flag
+      nil -> if Catalog.thinking(target(config, model).model), do: true
+    end
+  end
+
+  @doc """
+  The effort a call to `model` asks for, with the session's own choice `chosen` (or `nil`):
+  `asked`, the choice or else the model entry's; `value`, what is sent, `nil` for none;
+  `source`, `:session`, `:model` or `nil`; and `limit`, the ceiling in force, `nil` where
+  nothing holds. Every rule about a call's effort lives here, so the request and what a
+  client is told agree.
+
+  A choice is not sent to a model known not to reason. A model that thinks when asked for
+  nothing is sent a ceiling of `medium` or lower even with no effort set, since its own
+  default is `medium` or `high`, and `none` and `minimal` go to it as `low`, the least it
+  takes, where a choice or a ceiling made them. Any other model with no effort set is sent
+  none: a word could switch its reasoning on.
+  """
+  @spec effort_in_force(t(), String.t() | nil, String.t() | nil) :: %{
+          asked: String.t() | nil,
+          value: String.t() | nil,
+          source: :session | :model | nil,
+          limit: String.t() | nil
+        }
+  def effort_in_force(%__MODULE__{} = config, model, chosen) do
+    entry = target(config, model).reasoning_effort
+    chosen = if reasons?(config, model) == false, do: nil, else: chosen
+    asked = chosen || entry
+    source = effort_source(chosen, entry)
+    limit = if config.max_effort != "max", do: config.max_effort
+
+    value = held_effort(asked, limit, source, Catalog.thinks_unasked?(target(config, model).model))
+    %{asked: asked, value: value, source: source, limit: limit}
+  end
+
+  defp effort_source(chosen, _entry) when is_binary(chosen), do: :session
+  defp effort_source(_chosen, entry) when is_binary(entry), do: :model
+  defp effort_source(_chosen, _entry), do: nil
+
+  # A model that thinks unasked, with nothing asked of it, is sent a ceiling its default
+  # would go past.
+  defp held_effort(nil, limit, _source, true) when is_binary(limit) do
+    if Effort.higher?(limit, "medium"), do: nil, else: least(limit)
+  end
+
+  defp held_effort(nil, _limit, _source, _unasked?), do: nil
+
+  defp held_effort(asked, limit, source, true) when source == :session or is_binary(limit),
+    do: asked |> Effort.hold(limit) |> least()
+
+  defp held_effort(asked, limit, _source, _unasked?), do: Effort.hold(asked, limit)
+
+  defp least(value) when value in ["none", "off", "minimal"], do: "low"
+  defp least(value), do: value
+
+  @doc """
+  Whether a call to `model` may carry a temperature beside the effort `effort`: `false`
+  for a model that takes adaptive thinking, which refuses any but the default, or beside an
+  effort; `true` for one that takes a budget or does not reason; else `nil` for unknown.
+  """
+  @spec takes_temperature?(t(), String.t() | nil, String.t() | nil) :: boolean() | nil
+  def takes_temperature?(%__MODULE__{} = config, model, effort) do
+    named = Catalog.thinking(target(config, model).model)
+
+    cond do
+      thinking(config, model) == :adaptive or named == :adaptive -> false
+      effort not in [nil, "none", "off"] -> false
+      named == :budget or reasons?(config, model) == false -> true
+      true -> nil
+    end
   end
 
   @doc """

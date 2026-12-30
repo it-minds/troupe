@@ -28,6 +28,15 @@ defmodule Troupe.WorkerCommandsTest do
     assert switched =~ "plan"
   end
 
+  test "session.effort.set names the effort and the temperature, and the change arrives as an event" do
+    {sid, _, _} = start_session!(script: [])
+
+    assert :ok = Client.set_effort(sid, %{effort: "low", temperature: nil})
+    changed = await_event("root", :effort_changed)
+    assert changed.data == %{effort: "low", temperature: nil}
+    assert {:ok, %{"effort" => %{"chosen" => "low"}}} = Client.effort(sid)
+  end
+
   test "todo.edit adds an item by its content and cancels one by its id" do
     {sid, _, _} = start_session!(script: [{:text, "noted"}, {:text, "noted again"}])
 

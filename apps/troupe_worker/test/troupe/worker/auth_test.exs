@@ -117,6 +117,8 @@ defmodule Troupe.Worker.AuthTest do
     "session.goal.get",
     "session.goal.set",
     "session.goal.clear",
+    "session.effort.get",
+    "session.effort.set",
     "session.loop.get",
     "session.loop.start",
     "session.loop.stop",

@@ -303,6 +303,24 @@ defmodule Troupe.Client.Daemon do
   @impl true
   def clear_goal(sid), do: describe(Worker.set_goal(sid, nil))
 
+  @impl true
+  def effort(sid) do
+    case Worker.effort(sid) do
+      {:ok, %{"effort" => _} = view} -> {:ok, view}
+      {:ok, other} -> {:error, "unexpected session.effort.get answer: #{inspect(other)}"}
+      {:error, reason} -> {:error, message(reason)}
+    end
+  end
+
+  # A refusal is the server's own sentence, shown as it is.
+  @impl true
+  def set_effort(sid, change) do
+    case Worker.set_effort(sid, change) do
+      {:error, {:refused, sentence}} -> {:error, sentence}
+      other -> describe(other)
+    end
+  end
+
   # A loop is the harness's too (`session.loop.*`): this asks, and the window follows the
   # session's own `loop_*` events.
   @impl true

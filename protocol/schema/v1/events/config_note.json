@@ -12,6 +12,9 @@
     "limit": {
       "type": "integer"
     },
+    "max_effort": {
+      "type": "string"
+    },
     "message": {
       "type": "string"
     },

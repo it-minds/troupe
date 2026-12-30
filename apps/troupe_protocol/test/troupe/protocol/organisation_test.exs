@@ -10,7 +10,7 @@ defmodule Troupe.Protocol.OrganisationTest do
 
   test "the list is the maintainer's, and nothing else" do
     assert Organisation.keys() ==
-             ~w(approvals provider base_url managed_mcp_servers_only managed_permission_rules_only permissions max_tokens max_turns wall_clock_ms max_depth)
+             ~w(approvals provider base_url managed_mcp_servers_only managed_permission_rules_only permissions max_tokens max_effort max_turns wall_clock_ms max_depth)
 
     assert Organisation.kind("auto_approve") == nil
     assert Organisation.kind("max_turns") == :ceiling
@@ -37,8 +37,8 @@ defmodule Troupe.Protocol.OrganisationTest do
 
       assert unmarked ==
                "auto_approve is not a key an organisation may enforce; the ones it may are approvals, provider, " <>
-                 "base_url, managed_mcp_servers_only, managed_permission_rules_only, permissions, max_tokens, max_turns, " <>
-                 "wall_clock_ms and max_depth"
+                 "base_url, managed_mcp_servers_only, managed_permission_rules_only, permissions, max_tokens, max_effort, " <>
+                 "max_turns, wall_clock_ms and max_depth"
 
       assert typed == ~s|max_turns must be a whole number, at least 1, not "lots"|
 

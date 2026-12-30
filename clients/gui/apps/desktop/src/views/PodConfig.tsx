@@ -23,7 +23,7 @@ type Group = "model" | "policy" | "runtime";
 const HEADINGS: Record<Group, string> = { model: "Model and provider", policy: "Organisation policy", runtime: "Runtime" };
 
 /** The model's keys, in the order a reader asks about them. */
-const MODEL_KEYS = ["provider", "base_url", "api_key", "auth", "max_tokens"];
+const MODEL_KEYS = ["provider", "base_url", "api_key", "auth", "max_tokens", "max_effort"];
 
 function groupOf(key: string): Group {
   if (MODEL_KEYS.includes(key) || key.startsWith("models.")) return "model";
