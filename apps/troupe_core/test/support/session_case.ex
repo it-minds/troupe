@@ -100,9 +100,45 @@ defmodule Troupe.SessionCase do
           ])
       )
 
-    ExUnit.Callbacks.on_exit(fn -> Troupe.stop_session(session.id) end)
+    ExUnit.Callbacks.on_exit(fn -> stop_with_branches(session.id) end)
 
     %{session: session, fake: fake, workspace: context.workspace}
+  end
+
+  @doc """
+  Stop a session and every branch its watcher started, waiting out a start still under
+  way: a branch's session starts in a task of its own, and one left running writes into
+  the test's directory while it is being removed.
+  """
+  @spec stop_with_branches(String.t()) :: :ok
+  def stop_with_branches(session_id) do
+    settle_watcher(session_id)
+
+    for id <- Troupe.session_ids(), match?(%{parent: ^session_id}, Troupe.get_session(id)) do
+      Troupe.stop_session(id)
+    end
+
+    _ = Troupe.stop_session(session_id)
+    :ok
+  end
+
+  # Watching off, so nothing new is scanned, then until the window already open has ended
+  # and every branch it asked for has answered.
+  defp settle_watcher(session_id) do
+    case Troupe.Registry.watcher_pid(session_id) do
+      nil ->
+        :ok
+
+      watcher ->
+        _ = Troupe.Session.Watcher.set_enabled(session_id, false)
+
+        Troupe.Eventually.eventually(fn ->
+          state = :sys.get_state(watcher)
+          state.timer == nil and not Enum.any?(Map.values(state.working), &is_reference/1)
+        end)
+
+        :ok
+    end
   end
 
   @doc """

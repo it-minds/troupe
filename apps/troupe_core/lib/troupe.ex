@@ -815,8 +815,8 @@ defmodule Troupe do
   Starting a session with an existing id is all it takes: every agent rebuilds its
   own state by replaying its own events. A `:task` may ride along — a worker passes
   the prompt a session was created with — and it is safe to, because the root agent
-  seeds a task only when its own log is empty, so a session activated a second time
-  replays its first input rather than repeating it.
+  seeds a task only when it has never started (no `agent_started` of its own), so a
+  session activated a second time replays its first input rather than repeating it.
   """
   @spec resume(String.t(), keyword()) :: {:ok, session()} | {:error, term()}
   def resume(session_id, opts \\ []) do

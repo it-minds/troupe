@@ -403,13 +403,16 @@ defmodule Troupe.Agent.Server do
   # before under this tree", and an agent whose log is empty on its first start has still
   # started.
   defp replay(state, task, cold_start?, repair) do
-    events = state.session_id |> Log.replay(state.agent_path) |> readable(state, repair)
+    logged = Log.replay(state.session_id, state.agent_path)
+    events = readable(logged, state, repair)
 
-    case events do
+    case started?(logged) do
       # Never started under this path before. This is the only branch that seeds a
-      # task: a session activated again with the same prompt finds its events here and
-      # replays the input it already took rather than taking it twice.
-      [] ->
+      # task: a session activated again with the same prompt finds its start here and
+      # replays the input it already took rather than taking it twice. An empty log
+      # is not the test: others write under an agent's path before the agent starts, as
+      # the mark of a session that is sensitive from its first activation is.
+      false ->
         log(state, :agent_started, started_data(state))
 
         case task do
@@ -417,7 +420,7 @@ defmodule Troupe.Agent.Server do
           text -> {state, {:seed, text}}
         end
 
-      _ ->
+      true ->
         state =
           events
           |> Enum.reduce(state, &fold_event(&1, folded_actor(&1, &2)))
@@ -437,6 +440,10 @@ defmodule Troupe.Agent.Server do
         {if(takes_up_turn?(action), do: open_batch(state, events), else: state), action}
     end
   end
+
+  # Whether this agent has been up under its path, by what only the agent itself writes.
+  defp started?(events),
+    do: Enum.any?(events, &(&1.type in ["agent_started", "agent_restarted"]))
 
   # What the agent folds: its events but those a `log_repaired` skipped. On a wake past what
   # it cannot read (`Troupe.repair/2`), each event up to `through` that its fold raises on

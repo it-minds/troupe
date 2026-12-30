@@ -140,6 +140,36 @@ defmodule Troupe.Session.SensitiveTest do
       assert Sensitive.mark_of(again.id)["by"] == "ann"
     end
 
+    test "given with the first activation does not stop its prompt being run", context do
+      given = %{"at" => "2026-11-28T10:14:00Z", "by" => "ann", "how" => "person"}
+
+      %{session: session} =
+        start_session(context, sensitive: given, task: "read the notes", steps: [{:text, "read"}])
+
+      assert eventually(fn -> events_of_type(session.id, "turn_ended") != [] end)
+      assert [input] = events_of_type(session.id, "user_input")
+      assert input.data["text"] == "read the notes"
+      assert [_one] = events_of_type(session.id, "agent_started")
+      assert events_of_type(session.id, "agent_restarted") == []
+    end
+
+    test "without one, the first activation runs its prompt and a second does not run it again",
+         context do
+      %{session: session} =
+        start_session(context, task: "read the notes", steps: [{:text, "read"}])
+
+      assert eventually(fn -> events_of_type(session.id, "turn_ended") != [] end)
+      assert [_input] = events_of_type(session.id, "user_input")
+      :ok = Troupe.stop_session(session.id)
+
+      %{session: again} =
+        start_session(context, session_id: session.id, task: "read the notes", steps: [])
+
+      assert eventually(fn -> events_of_type(again.id, "agent_restarted") != [] end)
+      assert [_one] = events_of_type(again.id, "agent_started")
+      assert [_still_one] = events_of_type(again.id, "user_input")
+    end
+
     test "is in the summary and in a checkpoint's facts", context do
       write_file(context, "records/a.txt", "a")
 
