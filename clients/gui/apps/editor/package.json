@@ -32,9 +32,9 @@
     "codemirror-lang-elixir": "~4.0.1"
   },
   "devDependencies": {
-    "@types/node": "^24.19.4",
+    "@types/node": "^24.19.5",
     "jsdom": "^31.0.1",
-    "typescript": "^7.0.2",
+    "typescript": "^7.1.2",
     "vite": "^8.4.0",
     "vitest": "^5.1.2"
   }

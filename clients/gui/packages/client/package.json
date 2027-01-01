@@ -22,10 +22,10 @@
     "test": "node --test --import tsx --import ./test/support/image-reads.ts \"test/**/*.test.ts\""
   },
   "devDependencies": {
-    "@types/node": "^24.19.4",
+    "@types/node": "^24.19.5",
     "@types/ws": "^8.18.2",
-    "tsx": "^4.23.15",
-    "typescript": "^7.0.2",
+    "tsx": "^4.23.18",
+    "typescript": "^7.1.2",
     "ws": "^8.23.1"
   }
 }
