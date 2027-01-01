@@ -30,8 +30,8 @@
     "first-token": "tsx scripts/first-token.ts"
   },
   "devDependencies": {
-    "tsx": "^4.23.15",
-    "typescript": "^7.0.2"
+    "tsx": "^4.23.18",
+    "typescript": "^7.1.2"
   },
   "pnpm": {
     "overrides": {
