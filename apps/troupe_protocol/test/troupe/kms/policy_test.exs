@@ -213,6 +213,18 @@ defmodule Troupe.KMS.PolicyTest do
     assert template =~ "/invited/{{identity.entity.aliases.auth_jwt_1234.metadata.session}}/*"
   end
 
+  test "the lease policy reads one slot" do
+    assert Policy.lease_for("secret", "bea", "mail") == ~s"""
+           path "secret/data/troupe/people/bea/mcp/mail" {
+             capabilities = ["read"]
+           }
+           """
+
+    template = Policy.lease("secret", "auth_jwt_1234")
+    assert template =~ "people/{{identity.entity.aliases.auth_jwt_1234.metadata.name}}/mcp/"
+    assert template =~ "/mcp/{{identity.entity.aliases.auth_jwt_1234.metadata.slot}}\""
+  end
+
   test "the setup Job's token may write both of people's roles" do
     assert Policy.setup_token() =~ ~s(path "auth/jwt/role/troupe-*")
   end

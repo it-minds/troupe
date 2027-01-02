@@ -88,6 +88,9 @@ alone (one it does not hold gets `not_found`), the owner read off the session ro
 
 - `kms.assertion {session_id}` answers a short-lived JWT for *that session owner's* key
   slots, naming the owner's name at the key manager, under which the pod reads them.
+- `connection.lease {session_id, server}` lends a run of a person's own trigger one
+  connected value for one use: the plane checks the trigger, the owner's yes and the
+  server from its own rows each time, and signs an assertion that reads that slot only.
 - `mcp.acting_for {session_id, server, actor}` answers, for a server the profile marks
   `actingFor`, a ten-minute JWT naming whom the turn is for (the turn's person where they may
   steer the session, else the owner or the trigger's owner or team), or `{none}`; the pod

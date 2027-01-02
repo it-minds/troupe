@@ -131,6 +131,27 @@ defmodule Troupe.Plane.Tokens do
   end
 
   @doc """
+  Mint the assertion that lends one slot to a run: the person's name at the key manager and
+  the slot, and nothing of the session's.
+
+  Its own audience, so it is good at the lease role alone. The `sub` is opaque and one per
+  name and slot, lower case because OpenBao folds the case of alias names.
+  """
+  @spec mint_kms_lease_assertion(String.t(), String.t(), keyword()) ::
+          {:ok, String.t(), map()} | {:error, term()}
+  def mint_kms_lease_assertion(name, slot, opts \\ []) when is_binary(name) and is_binary(slot),
+    do: mint_for_slot("lease-", Policy.lease_audience(), name, slot, opts)
+
+  defp mint_for_slot(prefix, audience, name, slot, opts) do
+    pair = :sha256 |> :crypto.hash([name, 0, slot]) |> Base.encode16(case: :lower)
+
+    mint(
+      %{"sub" => prefix <> pair, "name" => name, "slot" => slot},
+      Keyword.merge([audience: audience, lifetime: @assertion_lifetime], opts)
+    )
+  end
+
+  @doc """
   The JWKS a worker caches.
 
   Every version of the transit key, not only the current one: a token minted moments

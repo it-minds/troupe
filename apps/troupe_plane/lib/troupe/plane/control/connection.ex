@@ -70,6 +70,7 @@ defmodule Troupe.Plane.Control.Connection do
   }
 
   alias Troupe.Plane.Audit.MCPCalls
+  alias Troupe.Plane.Connections.Lease
   alias Troupe.Plane.Control.{Connections, Refusals, Replay, TLS}
   alias Troupe.Plane.Fleet.Bundle
   alias Troupe.Plane.Identity.User
@@ -699,6 +700,28 @@ defmodule Troupe.Plane.Control.Connection do
 
       %Session{} = session ->
         case ActingFor.issue(session, server, actor, "worker:#{state.worker.pod_name}") do
+          {:ok, answer} -> {:ok, answer, state}
+          {:error, error} -> {:error, error, state}
+        end
+    end
+  end
+
+  # One slot of the owner's, lent to a run of their own trigger for one use
+  # (`Troupe.Plane.Connections.Lease`), for a session this pod holds. The pod names the
+  # server; whose slot it is and whether it is lent at all is the plane's from its rows.
+  defp dispatch("connection.lease", params, state) do
+    server = params["server"]
+    use = if params["use"] == "list", do: "list", else: "call"
+
+    case session_of(params["session_id"], state.worker) do
+      nil ->
+        {:error, Error.new(:not_found, %{session_id: params["session_id"]}), state}
+
+      %Session{} when not is_binary(server) or server == "" ->
+        {:error, Error.new(:invalid_params, %{field: "server", reason: "a server's name"}), state}
+
+      %Session{} = session ->
+        case Lease.issue(session, server, use, "worker:#{state.worker.pod_name}") do
           {:ok, answer} -> {:ok, answer, state}
           {:error, error} -> {:error, error, state}
         end

@@ -220,11 +220,9 @@ defmodule Troupe.MCP do
   """
   @spec tools(Server.t()) :: [Tool.t()]
   def tools(%Server{} = server) do
-    case authorized(server, &Client.list_tools/1) do
-      {:ok, listed} ->
-        listed
-        |> Enum.filter(&Server.offers?(server, &1["name"]))
-        |> Enum.map(&Tool.new(server, &1))
+    case discover(server) do
+      {:ok, tools} ->
+        tools
 
       # A sentence already names the server and the cause: the token endpoint refused the
       # profile's client, the key is not in the key manager.
@@ -232,9 +230,25 @@ defmodule Troupe.MCP do
         Logger.warning("troupe: no tools from MCP server #{server.name}: #{reason}")
         []
 
+      # Said in words and never the answer itself, whose body is the server's to fill.
       {:error, reason} ->
-        Logger.warning("troupe: MCP server #{server.name} is unreachable: #{inspect(reason)}")
+        Logger.warning("troupe: no tools from MCP server #{server.name}: #{Tool.describe(reason)}")
         []
+    end
+  end
+
+  @doc """
+  A server's tools, or why they could not be listed. `listing` is the server the list is
+  asked of, where that differs from the one the tools are built on: a person-mode server
+  is listed with their credential, and its tools carry none.
+  """
+  @spec discover(Server.t(), Server.t() | nil) :: {:ok, [Tool.t()]} | {:error, term()}
+  def discover(%Server{} = server, listing \\ nil) do
+    with {:ok, listed} <- authorized(listing || server, &Client.list_tools/1) do
+      {:ok,
+       listed
+       |> Enum.filter(&Server.offers?(server, &1["name"]))
+       |> Enum.map(&Tool.new(server, &1))}
     end
   end
 

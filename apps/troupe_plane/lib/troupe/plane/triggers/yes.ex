@@ -22,7 +22,8 @@ defmodule Troupe.Plane.Triggers.Yes do
       "by" => by,
       "at" => DateTime.to_iso8601(at),
       "hash" => Revision.hash(trigger),
-      "servers" => for(s <- servers, do: %{"server" => s.name, "slot" => s.slot, "host" => s.host})
+      "servers" =>
+        for(s <- servers, do: %{"server" => s.name, "slot" => s.slot, "host" => s.host})
     }
   end
 

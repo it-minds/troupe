@@ -945,6 +945,22 @@ defmodule Troupe.Plane.Triggers.Own do
          })}
   end
 
+  @doc """
+  The person an own trigger is theirs for: its principal is the one a yes makes for its
+  sponsor in the trigger's team. `nil` for any other trigger.
+  """
+  @spec owner_of(Trigger.t()) :: String.t() | nil
+  def owner_of(%Trigger{principal_id: id, team_id: team_id}) do
+    with %ServicePrincipal{sponsor_subject: sponsor, subject: subject}
+         when is_binary(sponsor) <- Principals.fetch(id),
+         %Team{name: team} <- Identity.fetch_team(team_id),
+         true <- subject == Proposals.own_subject(team, sponsor) do
+      sponsor
+    else
+      _not_own -> nil
+    end
+  end
+
   # -- rendering ----------------------------------------------------------------------
 
   defp json(%Trigger{} = trigger, %Team{} = team, principal, now),

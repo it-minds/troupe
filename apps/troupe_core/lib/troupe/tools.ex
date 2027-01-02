@@ -95,7 +95,30 @@ defmodule Troupe.Tools do
   Decision 876).
   """
   @spec mcp(String.t() | nil) :: [Tool.handle()]
-  def mcp(session_id), do: remote() ++ local(session_id) ++ hosted(session_id)
+  def mcp(session_id),
+    do: remote() ++ person(session_id) ++ local(session_id) ++ hosted(session_id)
+
+  @doc """
+  Have the host list what only this session can, as a turn begins: the tools of servers
+  that answer nobody but the person they act as. Answers what is to be said of them in the
+  transcript; `mcp/1` then reads what was listed, and itself lists nothing.
+  """
+  @spec take_person_tools(String.t(), map()) :: [String.t()]
+  def take_person_tools(session_id, config) do
+    case Application.get_env(:troupe_core, :take_person_tools) do
+      fun when is_function(fun, 2) -> fun.(session_id, config)
+      _none -> []
+    end
+  end
+
+  defp person(nil), do: []
+
+  defp person(session_id) do
+    case Application.get_env(:troupe_core, :person_tools) do
+      fun when is_function(fun, 1) -> fun.(session_id)
+      _none -> []
+    end
+  end
 
   defp hosted(nil), do: []
   defp hosted(session_id), do: ClientTools.list(session_id)

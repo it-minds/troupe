@@ -40,7 +40,8 @@ unless Code.ensure_loaded?(Troupe.Test.FakeMCP) do
     `:slow` to say `{:fake_mcp_slow_call, id}` and answer no `tools/call`
     for the same time, `{:text, text}` to answer it with `text` as its one text block, or `{:result, map}` to
     answer it with `map` as the result),
-    `forgotten` (`404`, or `400`) and `bad_calls` (false).
+    `forgotten` (`404`, or `400`), `bad_calls` (false) and `signed_in_lists` (false; `true`
+    answers a `tools/list` that carries no credential with `401`).
     """
     def start(test, opts \\ []) do
       {:ok, listener} =
@@ -57,6 +58,7 @@ unless Code.ensure_loaded?(Troupe.Test.FakeMCP) do
             calls: Keyword.get(opts, :calls, :ok),
             forgotten: Keyword.get(opts, :forgotten, 404),
             bad_calls: Keyword.get(opts, :bad_calls, false),
+            signed_in_lists: Keyword.get(opts, :signed_in_lists, false),
             sessions: %{},
             issued: 0
           }
@@ -186,6 +188,10 @@ unless Code.ensure_loaded?(Troupe.Test.FakeMCP) do
       id = headers["mcp-session-id"]
 
       cond do
+        state.signed_in_lists and rpc["method"] == "tools/list" and
+            headers["authorization"] == nil ->
+          refuse(401, "Unauthorized: a body nothing is to log")
+
         not state.stateful ->
           answer(rpc)
 

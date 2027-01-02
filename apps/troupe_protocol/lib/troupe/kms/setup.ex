@@ -17,9 +17,10 @@ defmodule Troupe.KMS.Setup do
      operator's own, stays on it;
   5. where people's keys are asked for, the `jwt` auth method, the invite policy, the
      mount's configuration (the session-token key's public halves and the plane's issuer,
-     which OpenBao keeps on the mount and not on a role), the invite role, then the person
-     policy and role. Where the invite policy or role could not be written the person
-     policy is left as it was, so nobody loses the way to invite.
+     which OpenBao keeps on the mount and not on a role), the invite role, the lease
+     policy and role that lend a connected value to a run, then the person policy and
+     role. Where the invite policy or role could not be written the person policy is left
+     as it was, so nobody loses the way to invite.
 
   A step that fails does not stop the rest; `run/2` answers `{:error, results}` when any
   did, which the Job turns into a failed hook. Nothing here deletes, reads a session key or
@@ -131,7 +132,18 @@ defmodule Troupe.KMS.Setup do
         name: Policy.invite_policy_name(),
         fields: Policy.invite_role(),
         policies: [Policy.invite_policy_name()]
-      }
+      },
+      slots: [
+        slot_role(auth_path, kv, Policy.lease_policy_name(), &Policy.lease/2, Policy.lease_role())
+      ]
+    }
+  end
+
+  # A policy templated on one name and slot, and the role that carries it.
+  defp slot_role(auth_path, kv, name, render, fields) do
+    %{
+      policy: %{name: name, text: {auth_path, &render.(kv, &1)}},
+      role: %{auth_path: auth_path, name: name, fields: fields, policies: [name]}
     }
   end
 
@@ -324,14 +336,11 @@ defmodule Troupe.KMS.Setup do
     config = jwt_config(people, bao)
     invite_role = role(people.invite_role, bao)
 
-    [
-      auth,
-      invite_policy,
-      config,
-      invite_role,
-      person_policy(people, bao, [invite_policy, invite_role]),
-      role(people.role, bao)
-    ]
+    # The roles that lend and take back one slot at a time. Nothing waits on them.
+    slots = Enum.flat_map(people.slots, &[policy(&1.policy, bao), role(&1.role, bao)])
+
+    [auth, invite_policy, config, invite_role] ++
+      slots ++ [person_policy(people, bao, [invite_policy, invite_role]), role(people.role, bao)]
   end
 
   # The person policy no longer lets anyone create under another's area, so it is not

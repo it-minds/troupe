@@ -34,6 +34,13 @@ defmodule Troupe.Worker.Connections do
 
   Losing this table costs a round trip per live session and nothing else. There is
   nothing in it that is not derivable from an assertion the plane will sign again.
+
+  ## A run of a person's own trigger
+
+  Such a session is owned by a principal, which holds no credential. The pod asks the
+  plane to lend the one slot for the one use (`connection.lease`), exchanges the
+  assertion for a token good for that slot alone, reads it, and keeps neither the token
+  nor the value. The plane decides every time, so nothing here remembers an answer.
   """
 
   use GenServer
@@ -41,7 +48,7 @@ defmodule Troupe.Worker.Connections do
   alias Troupe.KMS
   alias Troupe.KMS.Policy
   alias Troupe.MCP.Server
-  alias Troupe.Worker.{Artifacts, MemoryRead, Proposals, UserMemory}
+  alias Troupe.Worker.{Artifacts, MemoryRead, PersonTools, Proposals, UserMemory}
   alias Troupe.Worker.Plane.Link
 
   require Logger
@@ -68,13 +75,23 @@ defmodule Troupe.Worker.Connections do
   The value in a person-mode server's slot, for the owner of this session.
 
   `{:error, :not_connected}` where nobody has put one there, which is what the model is
-  told and is a different thing from the call failing.
+  told and is a different thing from the call failing. `{:error, {:not_approved, why}}`
+  where the session is a run the plane will not lend it to. `ctx[:use]` is `"list"` where
+  the value is for listing the server's tools, which the audit of a lent one says.
   """
   @spec credential(Server.t(), map()) :: {:ok, String.t()} | {:error, term()}
   def credential(%Server{} = server, ctx) do
-    with {:ok, subject} <- owner(ctx),
-         {:ok, token, name} <- token(ctx.session_id, subject) do
-      read(name, Server.slot(server), token, ctx.session_id, subject)
+    case owner(ctx) do
+      {:ok, "svc:" <> _principal} ->
+        lease(ctx.session_id, server, Map.get(ctx, :use, "call"))
+
+      {:ok, subject} ->
+        with {:ok, token, name} <- token(ctx.session_id, subject) do
+          read(name, Server.slot(server), token, ctx.session_id, subject)
+        end
+
+      error ->
+        error
     end
   end
 
@@ -82,7 +99,7 @@ defmodule Troupe.Worker.Connections do
   @spec forget(String.t()) :: :ok
   def forget(session_id) do
     if :ets.whereis(@table) != :undefined, do: :ets.delete(@table, session_id)
-    :ok
+    PersonTools.forget(session_id)
   end
 
   @doc "What is held, for tests. Never the values — there are none — only which sessions."
@@ -152,6 +169,74 @@ defmodule Troupe.Worker.Connections do
         {:error, {:unexpected_assertion, other}}
     end
   end
+
+  # -- a run's lease ------------------------------------------------------------
+
+  # Nothing of this is kept: not the assertion, not the token, not the value past the
+  # request it was read for.
+  defp lease(session_id, server, use) do
+    params = %{"session_id" => session_id, "server" => server.name, "use" => use}
+
+    case Link.request(Link, "connection.lease", params) do
+      {:ok, %{"assertion" => assertion, "key_manager" => %{"name" => name, "slot" => slot}} = lent} ->
+        if lent_here?(server, slot, lent["host"]),
+          do: borrow(server, name, slot, assertion),
+          else: {:error, {:not_approved, "#{server.name} here is not the server the yes was said to"}}
+
+      {:ok, _other} ->
+        {:error, "the plane answered something other than a lease"}
+
+      # A plane from before leases: a run has no connection there.
+      {:error, %{code: code}} when code in [-32_601, -32_001] ->
+        {:error, :not_connected}
+
+      {:error, %{code: -32_004} = error} ->
+        {:error, {:not_approved, said(error)}}
+
+      {:error, reason} ->
+        Logger.warning(
+          "troupe worker: no lease of #{server.name} for #{session_id}: #{said(reason)}"
+        )
+
+        {:error, "the plane did not answer whether #{server.name} may be used here"}
+    end
+  end
+
+  # The value goes to this pod's server, so it has to be the slot and host the plane
+  # lends for: a pod on an older bundle may hold another.
+  defp lent_here?(server, slot, host),
+    do: slot == Server.slot(server) and (is_nil(host) or URI.parse(server.url).host == host)
+
+  defp borrow(server, name, slot, assertion) do
+    role = config()[:lease_role] || Policy.lease_policy_name()
+
+    with {:ok, %{token: token}} <- KMS.OpenBao.jwt_login(address(), auth_path(), role, assertion),
+         {:ok, value} <- fetch_slot(name, slot, token) do
+      {:ok, value}
+    else
+      {:error, :not_connected} ->
+        {:error, :not_connected}
+
+      {:error, reason} ->
+        Logger.warning(
+          "troupe worker: the key manager lent nothing for #{server.name}: #{status_of(reason)}"
+        )
+
+        {:error, "the key manager did not lend #{server.name}'s connection"}
+    end
+  end
+
+  defp status_of({:unexpected_status, status, _body}), do: "it answered #{status}"
+  defp status_of({:unexpected_status, status}), do: "it answered #{status}"
+  defp status_of(:forbidden), do: "it answered 403"
+  defp status_of(%{__exception__: true} = error), do: Exception.message(error)
+  defp status_of(_reason), do: "it did not answer as expected"
+
+  # The plane's reason, which never carries an assertion.
+  defp said(%{data: %{reason: reason}}) when is_binary(reason), do: reason
+  defp said(%{data: %{"reason" => reason}}) when is_binary(reason), do: reason
+  defp said(%{message: message}) when is_binary(message), do: message
+  defp said(_reason), do: "it did not say why"
 
   # A token that has expired is indistinguishable from one that was never right, and the
   # answer to both is the same: throw it away and exchange once more. Once, not in a

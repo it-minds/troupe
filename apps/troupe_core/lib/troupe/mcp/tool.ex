@@ -172,6 +172,10 @@ defmodule Troupe.MCP.Tool do
         # carries on.
         {:said, not_connected(server)}
 
+      # A run the owner's connection is not lent to, which is for its owner to change.
+      {:error, {:not_approved, why}} ->
+        {:said, not_approved(server, why)}
+
       {:error, reason} ->
         {:error, describe(reason)}
     end
@@ -290,6 +294,16 @@ defmodule Troupe.MCP.Tool do
     })
   end
 
+  defp not_approved(server, why) do
+    Jason.encode!(%{
+      "error" => "not_approved",
+      "server" => server.name,
+      "hint" =>
+        "this run may not use #{server.name}: #{why}. Its trigger's owner says yes to it " <>
+          "on the trigger, and the next run may"
+    })
+  end
+
   @doc """
   A `tools/call` result as the text a model reads, from a remote server or a local one.
   MCP returns content blocks. Text is what a model can read; anything else is named
@@ -324,6 +338,7 @@ defmodule Troupe.MCP.Tool do
     do: "the MCP server answered 401: it wants a credential it was not given"
 
   def describe(reason) when is_binary(reason), do: reason
+  def describe({:not_approved, why}), do: "this run may not use that connection: #{why}"
 
   def describe({:acting_for_refused, reason}),
     do:
