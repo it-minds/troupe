@@ -31,7 +31,7 @@ describe("the runs", () => {
     await open("#/runs");
     await waitFor(() => row("nightly-deps", "2026-10-15 03:00"), "the runs");
     expect(heading()).toBe("Runs and review");
-    expect(rows().length).toBe(4);
+    expect(rows().length).toBe(5);
 
     const fix = row("nightly-deps", "2026-10-15 03:00")!;
     await sees("example-org/widgets", fix);
@@ -51,6 +51,7 @@ describe("the runs", () => {
     await waitFor(() => rows().length === 1, "only the GitHub run");
     type(field("Showing")!, "unread");
     await waitFor(() => rows().length === 3, "the unread runs");
+    // A run whose prompt was never run is failed, and somebody has read it.
     type(field("Showing")!, "");
     // The team filter is drawn once the plane has said which teams there are, which can
     // come after the rows.
@@ -67,6 +68,32 @@ describe("the runs", () => {
     // Nor another team's run by its address.
     visit("#/runs/run-fix-7");
     await waitFor(() => says("No such run"), "the refusal");
+  });
+});
+
+describe("what a run did", () => {
+  it("is a run done with problems where a call failed, counted, and found by its filter", async () => {
+    await open("#/runs");
+    const fix = await waitFor(() => row("nightly-deps", "2026-10-15 03:00"), "the run");
+    await sees("done with problems", fix);
+    await sees("10, 1 failed", fix);
+    await sees("failed", () => row("nightly-deps", "2026-10-11 03:00"));
+
+    type(field("Showing")!, "problems");
+    await waitFor(() => rows().length === 1 && row("nightly-deps", "2026-10-15 03:00"), "the run with problems alone");
+  });
+
+  it("has the calls by server and tool on its page, and not the agent's finish", async () => {
+    await open("#/runs/run-fix-7");
+    await waitFor(() => document.querySelector("table.actions-counted"), "the calls");
+    const cells = [...document.querySelectorAll("table.actions-counted tbody tr")].map((r) => r.textContent);
+    expect(cells).toEqual(["trackercomment2100", "built-inshell6000", "built-inweb_fetch0010"]);
+    expect(says("What the agent reported")).toBe(false);
+  });
+
+  it("says why a run whose prompt was never run failed", async () => {
+    await open("#/runs/run-nightly-12");
+    await sees("its prompt was never run: its session went to sleep before a turn started");
   });
 });
 

@@ -141,6 +141,24 @@ defmodule Troupe.Plane.Notifications.Webhook do
     end
   end
 
+  @doc """
+  One post to the instance's URL and no retry (#1682): `:ok`, or the word its audit takes
+  (`status_<n>`, `no_answer`) and the reason in words. A 404 or 410 here marks nothing
+  gone: the attempts of a delivery decide that.
+  """
+  @spec post_once(Instance.t(), String.t(), String.t()) :: :ok | {:error, String.t(), String.t()}
+  def post_once(%Instance{} = instance, id, body) do
+    response = send_signed(instance, id, body)
+
+    case answered(response, instance) do
+      :ok -> :ok
+      {:error, failure} -> {:error, audit_word(response), reason(failure)}
+    end
+  end
+
+  defp audit_word({:ok, %Req.Response{status: status}}), do: "status_#{status}"
+  defp audit_word(_no_response), do: "no_answer"
+
   defp answered({:ok, %Req.Response{status: status}}, _instance) when status in 200..299,
     do: :ok
 

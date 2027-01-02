@@ -33,8 +33,15 @@ const STATE: Record<string, { kind: StatusKind; glyph: string; word: string }> =
 /** What the plane answers at most per team. */
 const LIMIT = 200;
 
+/** Done, and one of its calls failed: a word of the screens alone, the outcome stays `done`. */
+function withProblems(run: TriggerRun): boolean {
+  return run.state === "done" && (run.problems ?? 0) > 0;
+}
+
 function RunState({ run }: { run: TriggerRun }): JSX.Element {
-  const st = STATE[run.state] ?? { kind: "muted" as const, glyph: "○", word: run.state };
+  const st = withProblems(run)
+    ? { kind: "waiting" as const, glyph: "!", word: "done with problems" }
+    : (STATE[run.state] ?? { kind: "muted" as const, glyph: "○", word: run.state });
   return (
     <Status kind={st.kind} glyph={st.glyph}>
       {st.word}
@@ -73,7 +80,7 @@ export function Runs(): JSX.Element {
   const q = query.trim().toLowerCase();
 
   return (
-    <div className="page">
+    <div className="page runs-page">
       <p className="lead">
         Every run a trigger started with nobody watching, newest first: what fired it, the repository and issue it worked on, how it stands, the draft
         pull request it opened and what it spent. A run that ended is read by somebody; the ones nobody has read are marked.
@@ -100,6 +107,7 @@ export function Runs(): JSX.Element {
               <option value="">every run</option>
               <option value="unread">not read yet</option>
               <option value="failed">failed</option>
+              <option value="problems">done with problems</option>
               <option value="live">running or waiting</option>
               <option value="github">on GitHub</option>
             </select>
@@ -125,6 +133,7 @@ export function Runs(): JSX.Element {
                     <th>Repository</th>
                     <th>Issue</th>
                     <th>State</th>
+                    <th>Actions</th>
                     <th>Pull request</th>
                     <th className="num">Spent</th>
                     <th>Read</th>
@@ -147,6 +156,9 @@ export function Runs(): JSX.Element {
                       <td>
                         <RunState run={r} />
                       </td>
+                      <td className="nowrap">
+                        <ActionCount run={r} />
+                      </td>
                       <td>
                         <PullRequest github={r.github ?? null} />
                       </td>
@@ -167,9 +179,51 @@ export function Runs(): JSX.Element {
 function matches(run: TriggerRun, shown: string): boolean {
   if (shown === "unread") return unread(run);
   if (shown === "failed") return run.state === "failed";
+  if (shown === "problems") return withProblems(run);
   if (shown === "live") return run.state === "running" || run.state === "waiting" || run.state === "created";
   if (shown === "github") return Boolean(run.repository);
   return true;
+}
+
+/** The calls a run made, and how many failed: `9, 1 failed`. */
+function ActionCount({ run }: { run: TriggerRun }): JSX.Element {
+  const calls = (run.actions ?? []).reduce((n, a) => n + a.ok + a.failed + a.refused + a.stopped, 0);
+  if (calls === 0) return <span className="muted">—</span>;
+  return <>{run.problems ? `${calls}, ${run.problems} failed` : calls}</>;
+}
+
+/** The calls by server and tool, counted by the plane's pods: names and numbers, nothing they carried. */
+function Actions({ run }: { run: TriggerRun }): JSX.Element {
+  const actions = run.actions ?? [];
+  if (actions.length === 0) return <p className="note">No calls are counted for this run.</p>;
+  return (
+    <div className="scroll">
+      <table className="actions-counted">
+        <thead>
+          <tr>
+            <th>Server</th>
+            <th>Tool</th>
+            <th className="num">Done</th>
+            <th className="num">Failed</th>
+            <th className="num">Refused</th>
+            <th className="num">Stopped</th>
+          </tr>
+        </thead>
+        <tbody>
+          {actions.map((a) => (
+            <tr key={`${a.server ?? ""}/${a.tool}`}>
+              <td className="mono">{a.server ?? <span className="muted">{a.tool === "*" ? "others" : "built-in"}</span>}</td>
+              <td className="mono">{a.tool === "*" ? "further tools" : a.tool}</td>
+              <td className="num">{a.ok}</td>
+              <td className="num">{a.failed}</td>
+              <td className="num">{a.refused}</td>
+              <td className="num">{a.stopped}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
 function Issue({ run }: { run: TriggerRun }): JSX.Element {
@@ -278,6 +332,9 @@ export function RunPage({ id }: { id: string }): JSX.Element {
                   }}
                 />
               )}
+
+              <Region>Actions</Region>
+              <Actions run={r} />
 
               <Region>On GitHub</Region>
               {gh?.branch ? <Record github={gh} /> : <p className="note">Its session has done nothing on GitHub{r.repository ? " yet" : ": the run names no repository"}.</p>}

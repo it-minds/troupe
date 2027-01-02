@@ -108,6 +108,8 @@ function patternHint(tool: string): string {
       return "A command prefix: git push matches git push origin and not git pushx. A * may only end it. Empty is every command.";
     case "path":
       return "A path glob from the workspace: * is a name, ** any directories. A path alone is it and everything under it. Empty is every path.";
+    case "channel":
+      return "One channel's name, as in finance. Empty is every channel.";
     case "mcp":
       return "server.tool, with * as a wildcard, or a server alone. Empty is every MCP server's tool.";
     default:

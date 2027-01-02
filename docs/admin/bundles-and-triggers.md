@@ -356,5 +356,11 @@ was working is ended by the plane, `interrupted`, within a couple of minutes. Th
 agent reported, where it reported one, is kept for the trigger's owner alone and handed to
 the session the trigger came from when they continue there; never for a sensitive session.
 
+The record also counts what the run did: the calls its agents made, by server and tool, and
+how many were done, failed, refused or stopped, never an argument or a result, and for a
+sensitive run too. A `done` run with a failed call reads *done with problems* on the Runs
+screen, which lists the counts and never the finish. A run whose session slept before a turn
+started is `failed`, and says its prompt was never run.
+
 What a budget does to a run, its ceilings, periods, reservation
 and what happens at a cap, is in [budgets.md](budgets.md).

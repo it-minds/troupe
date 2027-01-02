@@ -25,7 +25,7 @@ defmodule Troupe.Plane.Admin.NotificationChannels do
 
   @kind "NotificationChannel"
 
-  @put_keys ~w(name url preset template team default_on secret)
+  @put_keys ~w(name url preset template team default_on accepts_content accepts_sensitive secret)
 
   @doc "The keys `admin.notification.channel.put`'s `channel` takes."
   @spec put_keys() :: [String.t()]
@@ -51,7 +51,7 @@ defmodule Troupe.Plane.Admin.NotificationChannels do
 
   @doc """
   Make an instance, or change one: `channel` is `{name, url, preset | template, team,
-  default_on, secret}`. A new one is made with its signing key, minted and answered once as
+  default_on, accepts_content, accepts_sensitive, secret}`. A new one is made with its signing key, minted and answered once as
   `secret`, or the one pasted.
   """
   @spec put(map(), map()) :: {:ok, map()} | {:error, Error.t()}
@@ -65,7 +65,7 @@ defmodule Troupe.Plane.Admin.NotificationChannels do
   end
 
   def put(_actor, _channel),
-    do: refused("channel", "is {name, url, preset or template, team, default_on, secret}")
+    do: refused("channel", "is {name, url, preset or template, team, default_on, accepts_content, accepts_sensitive, secret}")
 
   defp make(actor, channel) do
     with :ok <- writable(actor, nil, channel),
@@ -350,6 +350,8 @@ defmodule Troupe.Plane.Admin.NotificationChannels do
       "template_bytes" => i.template && byte_size(i.template),
       "team" => i.team && i.team.name,
       "default_on" => i.default_on,
+      "accepts_content" => i.accepts_content,
+      "accepts_sensitive" => i.accepts_sensitive,
       "state" => i.state
     }
   end

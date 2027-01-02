@@ -25,7 +25,17 @@ import type { ScheduleChoice } from "./proposals.js";
 import { ruleText } from "./profile.js";
 import type { ProfileViewRule } from "./profile.js";
 import { ErrorCodes } from "./types.js";
-import { errorText, moneyWords } from "./words.js";
+import { countWords, errorText, moneyWords } from "./words.js";
+
+/** The calls a run made to one tool of one server (`server` null for a built-in, `tool` `*` for those past the first hundred), by how they ended. */
+export interface RunAction {
+  server: string | null;
+  tool: string;
+  ok: number;
+  failed: number;
+  refused: number;
+  stopped: number;
+}
 
 /** How the last run went, as the plane says a run's state. */
 export interface OwnTriggerRun {
@@ -38,6 +48,9 @@ export interface OwnTriggerRun {
   /** How it ended, from its record: `done`, `failed`, `stopped` or `interrupted`; null while it runs, absent from a plane before records. */
   outcome?: string | null;
   ended_at?: string | null;
+  /** What it did, by server and tool, and how many of those calls failed; absent from a plane before the counts. */
+  actions?: RunAction[];
+  problems?: number;
   /** The artifact its session last published, and the version. */
   artifact_id?: string | null;
   artifact_version?: number | null;
@@ -168,7 +181,10 @@ const RUN_WORDS: Record<string, string> = {
 export function lastRunWords(t: Pick<OwnTrigger, "last_run">): string {
   const run = t.last_run;
   if (!run) return "Not run yet";
-  if (run.outcome) return `Last ran ${utcWords(run.fired_at)}: ${runOutcomeWords(run)}`;
+  if (run.outcome) {
+    const failed = run.problems ? `, ${countWords(run.problems, "failed call")}` : "";
+    return `Last ran ${utcWords(run.fired_at)}: ${runOutcomeWords(run)}${failed}`;
+  }
   const how = RUN_WORDS[run.state] ?? run.state.replace(/_/g, " ");
   const why = (run.state === "skipped" || run.state === "failed") && run.reason ? `, ${run.reason}` : "";
   return `Last ran ${utcWords(run.fired_at)}: ${how}${why}`;
@@ -423,9 +439,30 @@ const OUTCOME_WORDS: Record<string, string> = {
 };
 
 /** How a run ended, from its record: `finished`, `failed: its tools failed too often`; how it stands while it runs. */
-export function runOutcomeWords(run: Pick<OwnTriggerRun, "state" | "outcome" | "reason">): string {
-  const how = run.outcome ? (OUTCOME_WORDS[run.outcome] ?? run.outcome) : (RUN_WORDS[run.state] ?? run.state.replace(/_/g, " "));
+export function runOutcomeWords(run: Pick<OwnTriggerRun, "state" | "outcome" | "reason" | "problems">): string {
+  const ended = run.outcome === "done" && run.problems ? "finished with problems" : run.outcome ? (OUTCOME_WORDS[run.outcome] ?? run.outcome) : null;
+  const how = ended !== null ? ended : (RUN_WORDS[run.state] ?? run.state.replace(/_/g, " "));
   return run.reason && (run.outcome || run.state === "skipped" || run.state === "failed") ? `${how}: ${run.reason}` : how;
+}
+
+const ACTION_PARTS = [
+  ["ok", "done"],
+  ["failed", "failed"],
+  ["refused", "refused"],
+  ["stopped", "stopped"],
+] as const;
+
+/** What a run did, one line a server: `mail: send 7 done, 1 failed; search 1 done`. Counted by Troupe, not said by the agent. */
+export function runActionsLines(run: Pick<OwnTriggerRun, "actions">): string[] {
+  const servers = new Map<string, string[]>();
+  for (const a of run.actions ?? []) {
+    const server = a.server ?? (a.tool === "*" ? "others" : "built-in");
+    const how = ACTION_PARTS.filter(([key]) => a[key] > 0).map(([key, word]) => `${a[key]} ${word}`);
+    const tools = servers.get(server) ?? [];
+    tools.push(`${a.tool === "*" ? "further tools" : a.tool} ${how.join(", ")}`);
+    servers.set(server, tools);
+  }
+  return [...servers].map(([server, tools]) => `${server}: ${tools.join("; ")}`);
 }
 
 /** A link to a run's session: the session to open, or that it was erased, which a link greys and says. */

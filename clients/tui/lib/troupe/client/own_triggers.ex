@@ -8,7 +8,8 @@ defmodule Troupe.Client.OwnTriggers do
   `/trigger off|on|remove NAME` changes one at the plane, as this person
   (`trigger.own.disable`, `.enable`, `.delete`), and `/trigger run NAME` runs one now
   (`trigger.own.run`, #1490), one ordinary run of it, in the words the web apps' Run now
-  says. Anybody else's trigger is refused by the plane, saying whose it is.
+  says. `/trigger runs NAME` lists its newest ten runs from their records
+  (`trigger.own.runs`), the calls Troupe counted apart from what the agent reported. Anybody else's trigger is refused by the plane, saying whose it is.
 
   `/trigger new` and `/trigger edit NAME` open the trigger's fields as a document in the
   person's editor, the way the TUI edits an agent's definition: a field a line, what each
@@ -19,14 +20,14 @@ defmodule Troupe.Client.OwnTriggers do
 
   @typedoc "What `/triggers` and `/trigger` ask."
   @type verb ::
-          :list | :new | {:edit, String.t()} | {:off | :on | :remove | :run, String.t()}
+          :list | :new | {:edit, String.t()} | {:off | :on | :remove | :run | :runs, String.t()}
 
   @typedoc "A form opened in the editor: its document, and the trigger it edits, or `nil`."
   @type form :: %{text: String.t(), editing: map() | nil}
 
-  @usage "/trigger new, /trigger edit NAME, /trigger run NAME, /trigger off NAME, /trigger on NAME or /trigger remove NAME; /triggers lists yours"
+  @usage "/trigger new, /trigger edit NAME, /trigger runs NAME, /trigger run NAME, /trigger off NAME, /trigger on NAME or /trigger remove NAME; /triggers lists yours"
 
-  @doc "What `/trigger` names after the command: `new`, or `edit`, `run`, `off`, `on` or `remove` and the trigger."
+  @doc "What `/trigger` names after the command: `new`, or `edit`, `runs`, `run`, `off`, `on` or `remove` and the trigger."
   @spec parse(String.t()) :: {:ok, verb()} | {:error, String.t()}
   def parse(args) do
     case String.split(String.trim(args), ~r/\s+/, parts: 2) do
@@ -36,8 +37,8 @@ defmodule Troupe.Client.OwnTriggers do
       ["edit", name] when name != "" ->
         {:ok, {:edit, String.trim(name)}}
 
-      [word, name] when word in ["off", "on", "remove", "run"] and name != "" ->
-        verbs = %{"off" => :off, "on" => :on, "remove" => :remove, "run" => :run}
+      [word, name] when word in ["off", "on", "remove", "run", "runs"] and name != "" ->
+        verbs = %{"off" => :off, "on" => :on, "remove" => :remove, "run" => :run, "runs" => :runs}
         {:ok, {Map.fetch!(verbs, word), String.trim(name)}}
 
       _ ->
@@ -341,7 +342,85 @@ defmodule Troupe.Client.OwnTriggers do
         do: ", #{run["reason"]}",
         else: ""
 
-    "last ran #{utc(run["fired_at"])}: #{how}#{why}"
+    "last ran #{utc(run["fired_at"])}: #{how}#{problems(run)}#{why}"
+  end
+
+  @doc "The newest runs of one trigger, as `trigger.own.runs` answers them."
+  @spec runs(String.t(), [map()]) :: String.t()
+  def runs(name, []), do: "#{name} has not run yet"
+
+  def runs(name, runs) do
+    Enum.join(["#{name}'s runs, newest first:" | Enum.flat_map(runs, &run_lines/1)], "\n")
+  end
+
+  defp run_lines(run) do
+    head = "  #{utc(run["fired_at"])}: #{ended(run)}#{problems(run)}#{why(run)}"
+
+    did =
+      case actions(run["actions"] || []) do
+        [] -> []
+        lines -> ["    what it did, counted by Troupe: #{Enum.join(lines, " | ")}"]
+      end
+
+    case run["finish"] do
+      %{"summary" => summary} when is_binary(summary) and summary != "" ->
+        reported = String.replace(summary, "\n", "\n      ")
+        [head | did] ++ ["    the agent reported: #{reported}"]
+
+      _none ->
+        [head | did]
+    end
+  end
+
+  @outcomes %{
+    "done" => "finished",
+    "failed" => "failed",
+    "stopped" => "stopped",
+    "interrupted" => "interrupted"
+  }
+
+  defp ended(%{"outcome" => outcome}) when is_binary(outcome),
+    do: Map.get(@outcomes, outcome, outcome)
+
+  defp ended(run), do: Map.get(@runs, run["state"], run["state"])
+
+  defp why(%{"reason" => reason} = run) when is_binary(reason) do
+    if run["outcome"] || run["state"] in ["skipped", "failed"], do: ": #{reason}", else: ""
+  end
+
+  defp why(_run), do: ""
+
+  defp problems(%{"problems" => n}) when is_integer(n) and n > 0,
+    do: ", #{n} failed #{if n == 1, do: "call", else: "calls"}"
+
+  defp problems(_run), do: ""
+
+  # One piece a server, as the web apps list them: `mail: send 7 done, 1 failed; search 1 done`.
+  defp actions(rows) do
+    rows
+    |> Enum.map(&{&1["server"] || if(&1["tool"] == "*", do: "others", else: "built-in"), &1})
+    |> Enum.reduce([], fn {server, row}, acc ->
+      case List.keytake(acc, server, 0) do
+        {{_, tools}, _} -> List.keyreplace(acc, server, 0, {server, tools ++ [tool(row)]})
+        nil -> acc ++ [{server, [tool(row)]}]
+      end
+    end)
+    |> Enum.map(fn {server, tools} -> "#{server}: #{Enum.join(tools, "; ")}" end)
+  end
+
+  defp tool(row) do
+    how =
+      for {key, word} <- [
+            {"ok", "done"},
+            {"failed", "failed"},
+            {"refused", "refused"},
+            {"stopped", "stopped"}
+          ],
+          is_integer(row[key]) and row[key] > 0,
+          do: "#{row[key]} #{word}"
+
+    name = if row["tool"] == "*", do: "further tools", else: row["tool"]
+    "#{name} #{Enum.join(how, ", ")}"
   end
 
   defp budget(micros) when is_integer(micros),

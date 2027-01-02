@@ -831,6 +831,10 @@ a.provenance {
   padding: var(--space-5) var(--space-6) var(--space-8);
   max-width: 1040px;
 }
+/* Nine columns: a desktop window holds them without breaking a date or a name to pieces. */
+.page.runs-page {
+  max-width: 1240px;
+}
 .lead {
   max-width: var(--measure-reading);
   color: var(--text-secondary);

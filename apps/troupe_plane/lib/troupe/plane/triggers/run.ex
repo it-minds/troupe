@@ -14,7 +14,8 @@ defmodule Troupe.Plane.Triggers.Run do
   `reason` where it did not end well, `ended_at`, the artifact it published last and that
   version (`artifact_id`, `artifact_version`, `published_at`), and `finish`, the parts of
   the finish its root reported (summary, ran, passed, unverified, needs) where it reported
-  one. Written each time the run's session comes to rest, so a run resumed after a review
+  one. `actions` counts the calls it made, by server and tool, without anything they carried.
+  Written each time the run's session comes to rest, so a run resumed after a review
   says how it ended last; every card and row reads them, which is what keeps a run legible
   once its session is gone.
 
@@ -86,6 +87,9 @@ defmodule Troupe.Plane.Triggers.Run do
     field(:artifact_version, :integer)
     field(:published_at, :utc_datetime_usec)
     field(:finish, :map)
+    # The calls the run's session made, one map per server and tool with how many ended
+    # `ok`, `failed`, `refused` and `stopped`, as its pod last counted them.
+    field(:actions, {:array, :map})
     # `rerun` or `prompt`, and the session and archive a rerun's run started on a copy of.
     field(:kind, :string)
     field(:started_from_session_id, :string)
@@ -135,6 +139,7 @@ defmodule Troupe.Plane.Triggers.Run do
       :artifact_version,
       :published_at,
       :finish,
+      :actions,
       :kind,
       :started_from_session_id,
       :started_from_seq

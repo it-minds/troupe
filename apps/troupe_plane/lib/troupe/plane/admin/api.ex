@@ -1167,14 +1167,14 @@ defmodule Troupe.Plane.Admin.API do
       name: "admin.notification.channels.list",
       function: :notification_channels_list,
       summary:
-        "The webhook notification channels: every one for a platform admin, the teams' you administer for a team admin. Each has its name, scope (organisation or team) and team, host (the URL's host and never the rest of it: at Slack, Teams and Rocket.Chat the URL is the credential that posts), has_url, preset or template, default_on (whether a person who chose nothing is told on it), state (ok, or gone once its URL answered 404 or 410 to every attempt of a delivery, which a new URL clears) and key {version, rotated_at, rotated_by}, never the key. managed_by_gitops is true on a gitops plane, where NotificationChannel resources hold them.",
+        "The webhook notification channels: every one for a platform admin, the teams' you administer for a team admin. Each has its name, scope (organisation or team) and team, host (the URL's host and never the rest of it: at Slack, Teams and Rocket.Chat the URL is the credential that posts), has_url, preset or template, default_on (whether a person who chose nothing is told on it), accepts_content (whether agents may post their own text to it) and accepts_sensitive (sensitive sessions too), state (ok, or gone once its URL answered 404 or 410 to every attempt of a delivery, which a new URL clears) and key {version, rotated_at, rotated_by}, never the key. managed_by_gitops is true on a gitops plane, where NotificationChannel resources hold them.",
       risk: :read
     },
     %Method{
       name: "admin.notification.channel.put",
       function: :notification_channel_put,
       summary:
-        "Make a webhook notification channel, or change one. The plane posts each event a person chose to hear on it to the URL, in the preset's or the template's shape, with Standard Webhooks headers (webhook-id, webhook-timestamp, webhook-signature) over the body. A new one is made with its signing key, imported into OpenBao transit: minted and answered once as secret, or the one pasted; nothing is made where OpenBao will not take it. The URL is held to a trigger's notify_url rules. A template is refused at save with the line that says which placeholder broke the rule, or where. Refused on a gitops plane as managed_by_gitops, but for the url of an instance a NotificationChannel resource holds, which no repository holds.",
+        "Make a webhook notification channel, or change one. The plane posts each event a person chose to hear on it to the URL, and, where it is marked accepts_content, what agents post with post_to_channel, in the preset's or the template's shape, with Standard Webhooks headers (webhook-id, webhook-timestamp, webhook-signature) over the body. A new one is made with its signing key, imported into OpenBao transit: minted and answered once as secret, or the one pasted; nothing is made where OpenBao will not take it. The URL is held to a trigger's notify_url rules. A template is refused at save with the line that says which placeholder broke the rule, or where. Refused on a gitops plane as managed_by_gitops, but for the url of an instance a NotificationChannel resource holds, which no repository holds.",
       risk: :write,
       arguments: [
         %Argument{
@@ -1221,6 +1221,18 @@ defmodule Troupe.Plane.Admin.API do
               type: :boolean,
               description:
                 "Whether a person who chose nothing is told on it. False, the default: each person turns it on for the events they want."
+            },
+            %Argument{
+              name: "accepts_content",
+              type: :boolean,
+              description:
+                "Whether agents may post their own text to it (post_to_channel). False, the default. Refused on a template with no {{summary}}, where the text goes. Works while chat_channels is off."
+            },
+            %Argument{
+              name: "accepts_sensitive",
+              type: :boolean,
+              description:
+                "Whether sensitive sessions may post to it too. Only with accepts_content; turning that off turns this off."
             },
             %Argument{
               name: "secret",
@@ -2635,7 +2647,7 @@ defmodule Troupe.Plane.Admin.API do
       name: "admin.runs.list",
       function: :runs_list,
       summary:
-        "Trigger runs, newest first: one team's where a team is named, and every team you administer where none is. Each says its `kind`, `rerun` or `prompt`, and `started_from`, the session and archive its files came from.",
+        "Trigger runs, newest first: one team's where a team is named, and every team you administer where none is. Each says its `kind`, `rerun` or `prompt`, and `started_from`, the session and archive its files came from. Each carries `actions`, its calls by server and tool with how many ended ok, failed, refused or stopped, and `problems`, its failed calls; never an argument or a result.",
       risk: :read,
       arguments: [
         %Argument{

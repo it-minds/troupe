@@ -31,6 +31,7 @@
     "commands/artifact.transfer.json",
     "commands/artifact.unshare.json",
     "commands/blob.get.json",
+    "commands/channel.post.json",
     "commands/client.mode.json",
     "commands/commands.list.json",
     "commands/commands.run.json",

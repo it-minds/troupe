@@ -180,6 +180,7 @@ defmodule Troupe.Worker.SessionCase do
         :prompt,
         :terms,
         :origin,
+        :sensitive_rules,
         :bundle,
         :usage_seq
       ])

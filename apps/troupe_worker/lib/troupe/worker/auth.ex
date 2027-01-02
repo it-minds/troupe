@@ -81,7 +81,8 @@ defmodule Troupe.Worker.Auth do
                     me.notifications.channel.put me.notifications.channel.delete
                     me.notifications.channel.test
                     me.news me.news.dismiss me.feedback.send view.open editor.open artifact.state.get artifact.state.put
-                    me.connections.list me.connections.grant me.connections.delete)
+                    me.connections.list me.connections.grant me.connections.delete
+                    channel.post)
 
   @enforce_keys [:worker_id]
   defstruct [:worker_id, :issuer, jwks: %{"keys" => []}, acl: %{}, revoked: MapSet.new()]

@@ -4129,12 +4129,8 @@ defmodule Troupe.Agent.Server do
     state
   end
 
-  defp denied(call, given) do
-    case given["reason"] do
-      nil -> "The person denied this delegation to #{call.args["agent"]}."
-      reason -> "The person denied this delegation to #{call.args["agent"]} and said: #{reason}"
-    end
-  end
+  defp denied(call, given),
+    do: {:denied_delegation, call.args["agent"], given["reason"]}
 
   # Said to the parent before the child's report, so it knows the work it judges is not
   # quite what it asked for.

@@ -437,6 +437,12 @@ defmodule Troupe.Gateway.FakePlane do
   # A served handshake names `policy.revision`, a digest of the two answers below, as the
   # plane's does (#657); a refusal is signed as `update_required` where this plane signs,
   # and `{:refuse_unsigned, data}` refuses with no signature even then.
+  defp dispatch(_state, "channel.post", %{"channel" => "closed" = channel}),
+    do: {:rpc_error, -32_602, "invalid_params", %{"reason" => "no channel named #{channel} takes posts"}}
+
+  defp dispatch(_state, "channel.post", %{"channel" => channel}),
+    do: {:ok, %{"posted" => true, "channel" => channel}}
+
   defp dispatch(state, "initialize", _params) do
     case Agent.get(state, &Map.get(&1, :initialize)) do
       {:ok, result} ->

@@ -70,6 +70,8 @@ export interface RunEnded {
   failed_reason?: string | null;
   pull_request?: string | null;
   ended_at?: string;
+  /** How many of its calls failed; absent from a plane before the counts. */
+  problems?: number;
 }
 
 export interface RemoteWatchOptions {

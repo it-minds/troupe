@@ -14,6 +14,7 @@
 //     gets for a team that is not theirs — whether it exists is itself privileged.
 
 import type { AgentCheck } from "./agents.js";
+import type { RunAction } from "./ownTriggers.js";
 import type { ArtifactComment, ArtifactDetail } from "./artifacts.js";
 import type { MemoryEntry } from "./entries.js";
 import type { MemoryProposal } from "./instructions.js";
@@ -1178,6 +1179,9 @@ export interface TriggerRun {
   /** How it ended, from its record (troupe #1536): `done`, `failed`, `stopped` or `interrupted`; null while it runs, absent from an older plane. */
   outcome?: string | null;
   ended_at?: string | null;
+  /** What it did, by server and tool, and how many of those calls failed; absent from an older plane. Never what was sent or answered. */
+  actions?: RunAction[];
+  problems?: number;
   /** The artifact its session last published, and the version. */
   artifact_id?: string | null;
   artifact_version?: number | null;
@@ -1335,6 +1339,9 @@ export interface NotificationChannel {
   template: string | null;
   /** Whether a person who chose nothing is told on it. */
   default_on: boolean;
+  /** Whether agents may post their own text to it (`post_to_channel`), and sensitive sessions too. */
+  accepts_content: boolean;
+  accepts_sensitive: boolean;
   /** `gone` once its URL answered 404 or 410 to every attempt of a delivery; a new URL clears it. */
   state: "ok" | "gone";
   gone_reason: string | null;
@@ -1361,6 +1368,8 @@ export interface NotificationChannelChange {
   template?: string | null;
   team?: string | null;
   default_on?: boolean;
+  accepts_content?: boolean;
+  accepts_sensitive?: boolean;
   /** Only when making one: a relay's own key, `whsec_` and base64. Left out, one is minted and answered once. */
   secret?: string;
 }

@@ -109,9 +109,30 @@ defmodule Troupe.MCP.Tool do
   def finish(raw, ctx, _read, _about_view), do: SaveAnswer.deliver(raw, ctx)
 
   # A raw answer as the text of a result: what the server said, or what Troupe said for it.
+  # A result that says `isError` is a failed call: the server answered, and the tool did not
+  # do its work. The model reads the same words, as an error's.
+  defp rendered({:ok, %{"isError" => true} = result}), do: {:error, failure_text(result)}
   defp rendered({:ok, result}), do: {:ok, render(result)}
   defp rendered({:said, text}), do: {:ok, text}
   defp rendered({:error, text}), do: {:error, text}
+
+  @no_reason "the server said the call failed, and gave no reason"
+
+  @doc "What a result that says `isError` reads as: its text, or that it gave no reason."
+  @spec failure_text(map()) :: String.t()
+  def failure_text(%{"content" => _blocks} = result) do
+    case render(result) do
+      "(no output)" -> @no_reason
+      text -> text
+    end
+  end
+
+  def failure_text(result) do
+    case Map.delete(result, "isError") do
+      empty when map_size(empty) == 0 -> @no_reason
+      _said -> render(result)
+    end
+  end
 
   @doc """
   What a server says of one tool for a person, from its `tools/list` entry: its

@@ -91,6 +91,8 @@ defmodule Troupe.Worker.AuthTest do
     "session.share_requests",
     "session.share_request.decide",
     "session.fork",
+    # An agent's post to a channel: a pod's goes over its control link, a laptop's to the plane.
+    "channel.post",
     # A person's own triggers, rows of the plane's about no session.
     "trigger.own.list",
     "trigger.own.put",

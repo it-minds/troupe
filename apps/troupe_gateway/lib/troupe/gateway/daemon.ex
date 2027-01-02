@@ -35,6 +35,7 @@ defmodule Troupe.Gateway.Daemon do
 
   alias Troupe.Gateway.{
     Artifacts,
+    Channels,
     Commands,
     Connections,
     Idle,
@@ -89,6 +90,8 @@ defmodule Troupe.Gateway.Daemon do
     # Where its sessions' `publish_artifact` sends what it publishes: the plane, with this
     # daemon's sign-in, which is what gives those sessions the tool at all.
     :ok = Artifacts.install()
+    # And where an agent's post to a chat channel goes, the same way.
+    :ok = Channels.install()
 
     children = [
       {Commands, opts},

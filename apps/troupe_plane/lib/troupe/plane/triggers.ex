@@ -46,6 +46,10 @@ defmodule Troupe.Plane.Triggers do
   @finish_part_bytes 4_096
 
   # What a rerun's run that ended well says where it published no version.
+  @never_ran "its prompt was never run: its session went to sleep before a turn started"
+  # A pod sends a hundred rows and one for the rest.
+  @max_action_rows 101
+  @action_counts ~w(ok failed refused stopped)
   @unpublished "ended without publishing a version"
 
   # Who ends a run whose session no pod holds: the fleet's sweep, not a person.
@@ -1546,8 +1550,11 @@ defmodule Troupe.Plane.Triggers do
       outcome = %{
         "state" => state_of(run, session),
         "done_reason" => session && session.done_reason,
-        "failed_reason" => session && session.failed_reason,
-        "pull_request" => pull_request_url(session)
+        # A run that failed with nothing said by its session, one whose prompt never ran,
+        # says why from its record.
+        "failed_reason" => failed_reason(run, session),
+        "pull_request" => pull_request_url(session),
+        "problems" => problems(run)
       }
 
       :ok = Notify.tell(trigger, told(run), told_outcome(trigger, run, outcome))
@@ -1556,6 +1563,18 @@ defmodule Troupe.Plane.Triggers do
       nil -> :ok
     end
   end
+
+  defp failed_reason(_run, %Session{failed_reason: reason}) when is_binary(reason), do: reason
+
+  defp failed_reason(%Run{outcome: "failed", reason: reason} = run, session),
+    do: if(state_of(run, session) == "failed", do: reason)
+
+  defp failed_reason(_run, _session), do: nil
+
+  # The calls of a run that failed; a refused or stopped one is the gate, or somebody,
+  # doing its work.
+  defp problems(%Run{actions: actions}),
+    do: Enum.reduce(actions || [], 0, &(&2 + (&1["failed"] || 0)))
 
   # The people a run let in, as its revision named them; nobody where it froze none.
   defp told(%Run{revision_id: nil}), do: []
@@ -1727,6 +1746,48 @@ defmodule Troupe.Plane.Triggers do
   # A rerun is for a new version of its report: one that ends well without one says so.
   defp unpublished(%Run{kind: "rerun", published_at: nil}, "done"), do: @unpublished
   defp unpublished(%Run{}, _outcome), do: nil
+
+  @doc """
+  Keep the calls a run's pod counted, the newest whole. Anything but a list of rows as the
+  pod counts them is ignored, and so is a session that is no run's.
+  """
+  @spec record_actions(term(), term()) :: :ok
+  def record_actions(session_id, actions) when is_binary(session_id) and is_list(actions) do
+    if length(actions) <= @max_action_rows and Enum.all?(actions, &action_row?/1) do
+      rows = Enum.map(actions, &Map.take(&1, ["server", "tool" | @action_counts]))
+
+      Repo.update_all(from(r in Run, where: r.session_id == ^session_id),
+        set: [actions: rows, updated_at: DateTime.utc_now()]
+      )
+    end
+
+    :ok
+  end
+
+  def record_actions(_session_id, _actions), do: :ok
+
+  defp action_row?(%{"server" => server, "tool" => tool} = row)
+       when (is_binary(server) or is_nil(server)) and is_binary(tool),
+       do: Enum.all?(@action_counts, &(is_integer(row[&1]) and row[&1] >= 0))
+
+  defp action_row?(_row), do: false
+
+  @doc """
+  End a run whose session went to sleep on its idle timer with its prompt never run, as
+  `failed` with that said. A run that has an outcome already keeps it, and a later turn
+  writes over this one. Answers whether it ended one.
+  """
+  @spec never_ran(String.t()) :: boolean()
+  def never_ran(session_id) when is_binary(session_id) do
+    case Repo.get_by(Run, session_id: session_id) do
+      %Run{outcome: nil} = run ->
+        put_end(run, "failed", @never_ran)
+        true
+
+      _other ->
+        false
+    end
+  end
 
   @doc """
   Keep the finish a run's root reported on the run's record: the parts of a delegation's
@@ -2006,7 +2067,11 @@ defmodule Troupe.Plane.Triggers do
       "started_from" => from_of(run.started_from_session_id, run.started_from_seq)
     }
     |> Map.merge(record_json(run))
+    |> Map.merge(counted_json(run))
   end
+
+  # The calls it made by server and tool, and how many of them failed.
+  defp counted_json(%Run{} = run), do: %{"actions" => run.actions || [], "problems" => problems(run)}
 
   defp from_of(nil, _seq), do: nil
   defp from_of(session, seq), do: %{"session_id" => session, "seq" => seq}

@@ -261,8 +261,10 @@ defmodule Troupe.Protocol.Schema do
         # (text only), `hash` (`sha256:<hex>`), and `outside: true` for a tool marked as
         # returning outside text. The answer itself is not in the log.
         "saved" => optional(:object),
-        # Why a call that did not run was refused, where a client shows it apart from a
-        # failure: `sensitive`, a sensitive session's rule. Absent on every other result.
+        # Why a call the gate refused did not run, where a client shows it apart from a
+        # failure: `sensitive` (a sensitive session's rule), `policy` (the agent may not use
+        # the tool), `rule`, `person` (somebody said no) or `unattended` (nobody was there to
+        # allow it). Absent on every other result.
         "refused" => optional(:string),
         # A `skill` call's that read one: the skill's name, which the session's count of
         # skills read counts.
@@ -1664,6 +1666,17 @@ defmodule Troupe.Protocol.Schema do
       # a new one is for; a republish keeps who reads it. `thumbnail`, `{content_type,
       # bytes}`, is a picture of the version for its
       # gallery card: PNG, JPEG or WebP, at most 256 KiB.
+      # An agent's post to a chat channel (#1682), which a daemon asks the plane for: the
+      # plane posts at most once for a session's `call_id`.
+      "channel.post" => %{
+        "session_id" => required(:string),
+        "agent" => optional(:string),
+        "call_id" => required(:string),
+        "channel" => required(:string),
+        "title" => optional(:string),
+        "text" => required(:string),
+        "sensitive" => optional(:boolean)
+      },
       "artifact.publish" => %{
         "command_id" => required(:string),
         "title" => required(:string),

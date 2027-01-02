@@ -58,6 +58,7 @@ defmodule Troupe.Plane.Harness do
   alias Troupe.Plane.Fleet.{Extends, History, Scaler, Worker}
   alias Troupe.Plane.Identity.User
   alias Troupe.Plane.Memory.InEffect
+  alias Troupe.Plane.Notifications.Content
   alias Troupe.Plane.Provision
   alias Troupe.Plane.Sessions.{ACL, AgentMove, Lifespan, Sensitive, Session, Share, ShareRequest}
   alias Troupe.Plane.Settings
@@ -280,6 +281,8 @@ defmodule Troupe.Plane.Harness do
     "artifact.list" => :observe,
     "artifact.get" => :observe,
     "artifact.open" => :observe,
+    # An agent on a person's own machine posting to a channel (`post_to_channel`, #1682).
+    "channel.post" => :control,
     "artifact.publish" => :control,
     "artifact.delete" => :control,
     # Whose it is: given to a team, or taken back from one.
@@ -532,6 +535,7 @@ defmodule Troupe.Plane.Harness do
          # administrator has chat channels off. `push_devices`: `me.push`'s `devices`,
          # `me.push.device.set`, and `me.push.unsubscribe` by `id`. `news`: `me.news` and
          # `.dismiss`. `feedback`: `me.feedback.send`, and the `feedback` notification event.
+         # `channel_post`: `channel.post`, a session here posting to a marked channel.
          "capabilities" =>
            Map.merge(
              %{
@@ -545,7 +549,8 @@ defmodule Troupe.Plane.Harness do
                "notification_events" => true,
                "push_devices" => true,
                "news" => true,
-               "feedback" => true
+               "feedback" => true,
+               "channel_post" => true
              },
              chat_capabilities()
            )
@@ -763,6 +768,22 @@ defmodule Troupe.Plane.Harness do
   # they may not is not there. A client publishes for its person, naming the session it
   # came from as provenance; a pod's agent publishes over its control link instead, where
   # the plane reads the session off its own row.
+  # A post from a session on the person's own machine, which the plane holds no row of
+  # unless it is kept here as private: its sensitive mark counts with the daemon's word.
+  defp handle("channel.post", params, %{user: user}) do
+    case params["session_id"] do
+      session_id when is_binary(session_id) and session_id != "" ->
+        row = Sessions.get(session_id)
+        own = if row && row.owner_subject == user.subject, do: row
+        caller = %{owner: user, session: own, session_id: session_id, via: "laptop"}
+
+        Content.post(caller, params)
+
+      _none ->
+        {:error, Error.new(:invalid_params, %{field: "session_id", reason: "is needed"})}
+    end
+  end
+
   defp handle("artifact.list", params, %{user: user} = context) do
     with :ok <- listed_session(params["session_id"]) do
       Artifacts.list(

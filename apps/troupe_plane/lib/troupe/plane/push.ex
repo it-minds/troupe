@@ -43,7 +43,7 @@ defmodule Troupe.Plane.Push do
   require Logger
 
   # What a run's notification carries, and nothing else: `trigger.run_ended`'s fields.
-  @told ~w(run_id session_id team trigger state done_reason failed_reason pull_request ended_at)
+  @told ~w(run_id session_id team trigger state done_reason failed_reason pull_request ended_at problems)
 
   # What a session's carries: the fixed payload.
   @event ~w(id event session_id team trigger state reason link at)

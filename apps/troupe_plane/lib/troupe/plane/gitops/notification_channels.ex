@@ -16,6 +16,8 @@ defmodule Troupe.Plane.Gitops.NotificationChannels do
   | `preset` | `spec.preset`, `troupe` where neither it nor a template is given |
   | `template` | `spec.template`, a JSON object as text |
   | `default_on` | `spec.defaultOn`, `false` where absent |
+  | `accepts_content` | `spec.acceptsContent`, `false` where absent |
+  | `accepts_sensitive` | `spec.acceptsSensitive`, `false` where absent |
 
   A field the resource leaves out is its default, not what the row said before.
 
@@ -49,7 +51,7 @@ defmodule Troupe.Plane.Gitops.NotificationChannels do
 
   @kind "NotificationChannel"
   @actor "system:gitops"
-  @spec_keys ~w(team preset template defaultOn)
+  @spec_keys ~w(team preset template defaultOn acceptsContent acceptsSensitive)
 
   @impl Gitops
   def kind, do: @kind
@@ -114,7 +116,12 @@ defmodule Troupe.Plane.Gitops.NotificationChannels do
   # one left out is its default, so the resource is the whole instance.
   defp changes(name, spec, team) do
     attrs =
-      %{"name" => name, "default_on" => Map.get(spec, "defaultOn", false)}
+      %{
+        "name" => name,
+        "default_on" => Map.get(spec, "defaultOn", false),
+        "accepts_content" => Map.get(spec, "acceptsContent", false),
+        "accepts_sensitive" => Map.get(spec, "acceptsSensitive", false)
+      }
       |> put_shape(spec)
 
     case Instances.read(attrs, nil, team) do
@@ -128,6 +135,8 @@ defmodule Troupe.Plane.Gitops.NotificationChannels do
   defp put_shape(attrs, _spec), do: attrs
 
   defp spelled("default_on"), do: "defaultOn"
+  defp spelled("accepts_content"), do: "acceptsContent"
+  defp spelled("accepts_sensitive"), do: "acceptsSensitive"
   defp spelled(field), do: field
 
   # -- writing one ------------------------------------------------------------------------
@@ -193,7 +202,9 @@ defmodule Troupe.Plane.Gitops.NotificationChannels do
       "preset" => i.preset,
       "template_bytes" => i.template && byte_size(i.template),
       "team_id" => i.team_id,
-      "default_on" => i.default_on
+      "default_on" => i.default_on,
+      "accepts_content" => i.accepts_content,
+      "accepts_sensitive" => i.accepts_sensitive
     }
   end
 
@@ -254,7 +265,9 @@ defmodule Troupe.Plane.Gitops.NotificationChannels do
         "team" => instance.team && instance.team.name,
         "preset" => instance.preset,
         "template" => instance.template,
-        "defaultOn" => instance.default_on || nil
+        "defaultOn" => instance.default_on || nil,
+        "acceptsContent" => instance.accepts_content || nil,
+        "acceptsSensitive" => instance.accepts_sensitive || nil
       }
       |> Enum.reject(fn {_key, value} -> is_nil(value) end)
       |> Map.new()
