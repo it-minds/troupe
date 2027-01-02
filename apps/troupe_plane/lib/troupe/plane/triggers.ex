@@ -31,7 +31,7 @@ defmodule Troupe.Plane.Triggers do
   alias Troupe.Plane.Identity.{Team, User}
   alias Troupe.Plane.Proposals.Made
   alias Troupe.Plane.Sessions.Session
-  alias Troupe.Plane.Triggers.{Chain, Notify, Revision, Run, Signature, Template, Trigger}
+  alias Troupe.Plane.Triggers.{Chain, Notify, Own, Revision, Run, Signature, Template, Trigger}
   alias Troupe.Protocol.{Canonical, Digest, Error, Origin, PermissionRule, Principal, Text, Words}
 
   require Logger
@@ -1074,13 +1074,11 @@ defmodule Troupe.Plane.Triggers do
            Harness.call(
              "session.create",
              create_params(trigger, revision, run, principal),
-             run_context(user, from)
+             run_context(user, from, private_to(trigger, revision, from))
            ) do
       session_id = endpoint["session_id"]
 
-      revision.notify
-      |> Enum.reject(&Identity.removed_owner(&1, revision.inserted_at))
-      |> Enum.each(&let_in(user, session_id, &1))
+      let_in_all(user, session_id, revision)
 
       {:ok, run} =
         run
@@ -1111,11 +1109,40 @@ defmodule Troupe.Plane.Triggers do
   end
 
   # A rerun's run starts on the files the chain's head holds, and is as sensitive as the
-  # session they come from.
-  defp run_context(user, nil), do: context(user)
+  # session they come from. A run that may use its owner's connections, or that starts from
+  # files such a run held, is that person's alone.
+  defp run_context(user, nil, private_to), do: private(context(user), private_to)
 
-  defp run_context(user, from),
-    do: Map.merge(context(user), %{rerun_from: from, sensitive_from: from.session})
+  defp run_context(user, from, private_to),
+    do:
+      context(user)
+      |> private(private_to)
+      |> Map.merge(%{rerun_from: from, sensitive_from: from.session})
+
+  defp private(context, nil), do: context
+  defp private(context, subject), do: Map.put(context, :private_to, subject)
+
+  defp private_to(trigger, revision, from) do
+    inherited = from && from.session.private_to
+
+    if revision.connections == [],
+      do: inherited,
+      else: Own.owner_of(trigger) || inherited
+  end
+
+  # Who is let into a run: those the revision names, and of a run that is one person's,
+  # that person alone.
+  defp let_in_all(user, session_id, revision) do
+    case Sessions.get(session_id) do
+      %Session{private_to: to} when is_binary(to) ->
+        let_in(user, session_id, to)
+
+      _team ->
+        revision.notify
+        |> Enum.reject(&Identity.removed_owner(&1, revision.inserted_at))
+        |> Enum.each(&let_in(user, session_id, &1))
+    end
+  end
 
   defp started_from(nil), do: %{}
 

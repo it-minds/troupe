@@ -51,6 +51,9 @@ defmodule Troupe.Plane.Sessions.Session do
     field(:profile, :string)
     field(:kind, :string, default: "team")
     field(:visibility, :string, default: "private")
+    # The one person a run that used their connection belongs to: they alone see it and
+    # nothing shares it. Set by the plane when the session is made, never by a caller.
+    field(:private_to, :string)
     field(:state, :string, default: "active")
 
     field(:epoch, :integer, default: 1)
@@ -191,6 +194,7 @@ defmodule Troupe.Plane.Sessions.Session do
     :id,
     :owner_id,
     :owner_subject,
+    :private_to,
     :team_id,
     :profile,
     :kind,

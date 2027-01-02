@@ -65,6 +65,7 @@ defmodule Troupe.Plane.Triggers.Own do
   alias Troupe.Plane.Gitops.Triggers, as: GitopsTriggers
   alias Troupe.Plane.Identity.{ServicePrincipal, Team, User}
   alias Troupe.Plane.Proposals.Made
+  alias Troupe.Plane.Sessions.Session
   alias Troupe.Plane.Settings.Ladder
   alias Troupe.Plane.Triggers.{Chain, Cron, Run, Trigger, Yes}
   alias Troupe.Protocol.{Error, Lifespan}
@@ -961,6 +962,20 @@ defmodule Troupe.Plane.Triggers.Own do
     end
   end
 
+  # Whether its runs are the owner's alone: it names connections, or it reruns files such a
+  # run held.
+  defp private_runs?(%Trigger{connections: [_ | _]}), do: true
+
+  defp private_runs?(%Trigger{id: id}) do
+    Repo.exists?(
+      from(m in Made,
+        join: s in Session,
+        on: s.id == coalesce(m.head_session_id, m.session_id),
+        where: m.trigger_id == ^id and not is_nil(s.private_to)
+      )
+    )
+  end
+
   # -- rendering ----------------------------------------------------------------------
 
   defp json(%Trigger{} = trigger, %Team{} = team, principal, now),
@@ -987,6 +1002,7 @@ defmodule Troupe.Plane.Triggers.Own do
       "lifespan" => trigger.lifespan,
       # The servers its runs may use as the person, each with whether their yes is in force.
       "connections" => Yes.listed(trigger),
+      "private_runs" => private_runs?(trigger),
       # The session whose yes made it and the artifact it reruns, where a yes made it.
       "session_id" => made && made.session_id,
       "artifact_id" => made && made.artifact_id,
