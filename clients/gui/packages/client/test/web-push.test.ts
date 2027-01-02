@@ -52,5 +52,7 @@ describe("Web Push", () => {
     assert.equal(runEndedWords({ ...ended, state: "failed", failed_reason: "the budget ran out" }).body, "The run failed: the budget ran out");
     assert.equal(runEndedWords({ ...ended, state: "failed", done_reason: "stopped" }).body, "The run failed: stopped");
     assert.equal(runEndedWords({ ...ended, state: "failed" }).body, "The run failed");
+    assert.equal(runEndedWords({ ...ended, problems: 0 }).body, "The run is done");
+    assert.equal(runEndedWords({ ...ended, problems: 1 }).body, "The run is done, with 1 failed call");
   });
 });

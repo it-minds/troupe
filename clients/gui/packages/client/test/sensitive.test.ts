@@ -18,6 +18,7 @@ import {
   knowsSensitive,
   planeKnowsLifespans,
   planeKnowsSensitive,
+  refusedWords,
   rowFromPlane,
   sensitiveBanner,
   sensitiveConfirm,
@@ -68,6 +69,17 @@ describe("a sensitive session's words", () => {
     const refused = (code: number, data?: Record<string, unknown>) => new TroupeRpcError("session.sensitive.set", { code, message: "x", ...(data ? { data } : {}) });
     assert.equal(sensitiveRefusal(refused(ErrorCodes.method_not_found)), "It was not marked sensitive: this server does not know sensitive sessions yet.");
     assert.equal(sensitiveRefusal(refused(ErrorCodes.forbidden, { required_role: "owner" })), "It was not marked sensitive: only the session's owner marks it.");
+  });
+});
+
+describe("what a refused call says in its header", () => {
+  it("says what refused it", () => {
+    assert.equal(refusedWords("sensitive"), "refused: the session is sensitive");
+    assert.equal(refusedWords("policy"), "refused: this agent may not use it");
+    assert.equal(refusedWords("rule"), "refused by a rule");
+    assert.equal(refusedWords("person"), "refused by a person");
+    assert.equal(refusedWords("unattended"), "refused: nobody was there to allow it");
+    assert.equal(refusedWords("something_new"), "refused (something_new)");
   });
 });
 

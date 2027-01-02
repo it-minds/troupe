@@ -32,6 +32,7 @@ import {
   triggerOfProposal,
   utcWords,
   runFinishParts,
+  runActionsLines,
   runOutcomeWords,
   runPublishedWords,
   runSessionLink,
@@ -330,6 +331,20 @@ describe("a run's record (troupe #1536)", () => {
     assert.equal(runOutcomeWords({ state: "running", outcome: null, reason: null }), "running");
     assert.equal(runOutcomeWords({ state: "skipped", reason: "a run is going" }), "skipped: a run is going");
     assert.equal(lastRunWords({ last_run: { fired_at: "2026-11-23T06:00:00Z", state: "done", outcome: "stopped", reason: "its loop was stopped: requested", session_id: null } }), "Last ran Mon 23 Nov, 06:00 UTC: stopped: its loop was stopped: requested");
+  });
+
+  it("says what a run did by server and tool, and that a done run with a failed call has problems", () => {
+    const actions = [
+      { server: "mail", tool: "send", ok: 7, failed: 1, refused: 0, stopped: 0 },
+      { server: "mail", tool: "search", ok: 1, failed: 0, refused: 0, stopped: 0 },
+      { server: null, tool: "shell", ok: 0, failed: 0, refused: 2, stopped: 1 },
+      { server: null, tool: "*", ok: 3, failed: 0, refused: 0, stopped: 0 },
+    ];
+    assert.deepEqual(runActionsLines({ actions }), ["mail: send 7 done, 1 failed; search 1 done", "built-in: shell 2 refused, 1 stopped", "others: further tools 3 done"]);
+    assert.deepEqual(runActionsLines({}), []);
+    assert.equal(runOutcomeWords({ state: "done", outcome: "done", problems: 1 }), "finished with problems");
+    assert.equal(runOutcomeWords({ state: "done", outcome: "done", problems: 0 }), "finished");
+    assert.equal(lastRunWords({ last_run: { fired_at: "2026-11-23T06:00:00Z", state: "done", outcome: "done", session_id: null, problems: 2 } }), "Last ran Mon 23 Nov, 06:00 UTC: finished with problems, 2 failed calls");
   });
 
   it("greys a link to an erased session, and says what a run published and its finish in order", () => {

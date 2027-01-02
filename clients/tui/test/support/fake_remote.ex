@@ -2283,6 +2283,19 @@ defmodule Troupe.FakeRemote do
 
   # Run now (root #1490): the caller's own, on and with no run going, starts one run; any
   # other is refused as the plane refuses it.
+  # Its runs' records, a test's own: the row's `"runs"`.
+  defp dispatch(
+         %{own_triggers: rows} = state,
+         :plane,
+         "trigger.own.runs",
+         %{"trigger" => ref},
+         _pid
+       )
+       when is_list(rows) do
+    runs = Enum.find_value(rows, [], &(ref in [&1["id"], &1["name"]] && (&1["runs"] || [])))
+    {{:ok, %{"runs" => runs, "made_from_session" => nil}}, state}
+  end
+
   defp dispatch(%{own_triggers: rows} = state, :plane, "trigger.own.run", %{"trigger" => ref}, _pid)
        when is_list(rows) do
     case Enum.find(rows, &(ref in [&1["id"], &1["name"], "#{&1["team"]}/#{&1["name"]}"])) do

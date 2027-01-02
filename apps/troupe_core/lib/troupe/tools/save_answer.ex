@@ -140,7 +140,7 @@ defmodule Troupe.Tools.SaveAnswer do
   def deliver({:error, text}, ctx), do: Output.cap_result({:error, text}, ctx)
 
   def deliver({:ok, %{"isError" => true} = result}, ctx),
-    do: Output.cap_result({:error, MCP.Tool.render(result)}, ctx)
+    do: Output.cap_result({:error, MCP.Tool.failure_text(result)}, ctx)
 
   def deliver({:ok, result}, %Ctx{save_to: save_to} = ctx) do
     case answer(result, save_to) do

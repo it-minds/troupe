@@ -546,6 +546,9 @@ export interface FakeRun {
   artifact_id?: string | null;
   artifact_version?: number | null;
   session_erased?: boolean;
+  /** What it did, by server and tool, and how many of those calls failed. */
+  actions?: Array<{ server: string | null; tool: string; ok: number; failed: number; refused: number; stopped: number }>;
+  problems?: number;
   reviewed_by: string | null;
   reviewed_at: string | null;
 }
@@ -5831,6 +5834,14 @@ export function exampleAdmin(): FakeAdmin {
       fired_by: "github:triager",
       source: "webhook",
       cost_micros: 3_400_000,
+      outcome: "done",
+      ended_at: "2026-10-15T03:52:00Z",
+      problems: 1,
+      actions: [
+        { server: "tracker", tool: "comment", ok: 2, failed: 1, refused: 0, stopped: 0 },
+        { server: null, tool: "shell", ok: 6, failed: 0, refused: 0, stopped: 0 },
+        { server: null, tool: "web_fetch", ok: 0, failed: 0, refused: 1, stopped: 0 },
+      ],
       repository: "example-org/widgets",
       issue: { number: 7, url: "https://github.example.com/example-org/widgets/issues/7", title: "Widgets wobble" },
       github: {
@@ -5860,6 +5871,20 @@ export function exampleAdmin(): FakeAdmin {
       reason: "nightly-deps allows 1 run at once (concurrency), and one is going",
       reviewed_by: "dan@example.com",
       reviewed_at: "2026-10-13T09:00:00Z",
+    }),
+    run({
+      id: "run-nightly-12",
+      team: "core",
+      trigger: "nightly-deps",
+      fired_at: "2026-10-11T03:00:00Z",
+      state: "failed",
+      status: "idle",
+      done_reason: null,
+      cost_micros: 0,
+      outcome: "failed",
+      reason: "its prompt was never run: its session went to sleep before a turn started",
+      reviewed_by: "dan@example.com",
+      reviewed_at: "2026-10-11T09:00:00Z",
     }),
     run({ id: "run-digest-1", team: "design", trigger: "weekly-digest", fired_at: "2026-10-12T08:00:00Z", source: "webhook", state: "waiting", status: "waiting", done_reason: null, pending_approvals: 1, cost_micros: 200_000 }),
   );

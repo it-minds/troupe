@@ -174,6 +174,58 @@ defmodule Troupe.OwnTriggersCommandTest do
     end)
   end
 
+  test "/trigger runs NAME lists runs with counts and the report" do
+    run = %{
+      "fired_at" => "2026-12-08T09:00:00Z",
+      "state" => "done",
+      "outcome" => "done",
+      "problems" => 1,
+      "actions" => [
+        %{
+          "server" => "mail",
+          "tool" => "send",
+          "ok" => 7,
+          "failed" => 1,
+          "refused" => 0,
+          "stopped" => 0
+        },
+        %{
+          "server" => "mail",
+          "tool" => "search",
+          "ok" => 1,
+          "failed" => 0,
+          "refused" => 0,
+          "stopped" => 0
+        }
+      ],
+      "finish" => %{"summary" => "I forwarded everything"}
+    }
+
+    {remote, pid} = on_a_pod(own_triggers: [Map.put(@mine, "runs", [run])])
+
+    say(pid, "/trigger runs rerun-weekly-numbers")
+
+    eventually(fn -> noticed?(pid, "Tue 8 Dec 09:00 UTC: finished, 1 failed call") end)
+
+    eventually(fn ->
+      noticed?(pid, "what it did, counted by Troupe: mail: send 7 done, 1 failed; search 1 done")
+    end)
+
+    eventually(fn -> noticed?(pid, "the agent reported: I forwarded everything") end)
+
+    assert {"trigger.own.runs", %{"trigger" => "rerun-weekly-numbers", "limit" => 10}} in FakeRemote.calls(
+             remote
+           )
+  end
+
+  test "/trigger runs on a plane from before them says so" do
+    {_remote, pid} = on_a_pod([])
+
+    say(pid, "/trigger runs rerun-weekly-numbers")
+
+    eventually(fn -> noticed?(pid, "this plane does not let you change your own triggers yet") end)
+  end
+
   test "a plane from before run now says so" do
     {_remote, pid} = on_a_pod([])
 

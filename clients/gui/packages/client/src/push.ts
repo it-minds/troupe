@@ -10,6 +10,7 @@
 import { planeCapabilities } from "./lifespan.js";
 import type { PlaneAsker } from "./lifespan.js";
 import type { RunEnded } from "./remote.js";
+import { countWords } from "./words.js";
 
 /** What `me.push` answers: whether the plane sends Web Push, and its key, null while it does not. */
 export interface PushAbout {
@@ -89,5 +90,6 @@ export function runEndedWords(e: RunEnded): { title: string; body: string } {
     const why = e.failed_reason || e.done_reason;
     return { title, body: `The run failed${why ? `: ${why}` : ""}` };
   }
-  return { title, body: e.pull_request ? `The run is done, and opened ${e.pull_request}` : "The run is done" };
+  const failed = e.problems ? `, with ${countWords(e.problems, "failed call")}` : "";
+  return { title, body: `The run is done${failed}${e.pull_request ? `, and opened ${e.pull_request}` : ""}` };
 }

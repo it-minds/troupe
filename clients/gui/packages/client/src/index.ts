@@ -212,11 +212,12 @@ export {
   CONTINUE_IN_FIRST,
   RUN_LIFESPAN_WORDS,
   runFinishParts,
+  runActionsLines,
   runOutcomeWords,
   runPublishedWords,
   runSessionLink,
 } from "./ownTriggers.js";
-export type { OwnTrigger, OwnTriggerAction, OwnTriggerFields, OwnTriggerPut, OwnTriggerRan, OwnTriggerRun, OwnTriggerRunRecord, OwnTriggerRuns, OwnTriggers } from "./ownTriggers.js";
+export type { OwnTrigger, OwnTriggerAction, OwnTriggerFields, OwnTriggerPut, OwnTriggerRan, OwnTriggerRun, RunAction, OwnTriggerRunRecord, OwnTriggerRuns, OwnTriggers } from "./ownTriggers.js";
 export {
   DAEMON_UP_MARK,
   blankLocalSchedule,

@@ -108,6 +108,12 @@ whose files the next run starts from is not erased by the sweep; if somebody era
 next run fails and says so, rather than starting empty. A team admin can open a run's
 session, and so read the copy. A run's record names the session it started from.
 
+**What a run did.** A run's line under **Runs** says how many calls it made to each server
+and tool and how each ended, under *What it did, counted by Troupe*, apart from *What the
+agent reported*. A run that finished with a failed call says *finished with problems*, and
+the notice that it ended says how many failed. In the terminal, `/trigger runs NAME` lists
+the newest ten with the same two. A run whose prompt was never run says so.
+
 ## Reruns turned on before runs carried files
 
 The first time one runs, it starts on the newest files of the session it was turned on in,

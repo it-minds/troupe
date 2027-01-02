@@ -125,9 +125,27 @@ defmodule Troupe.Tool.Result do
   def closed(call_id, name, reason, how),
     do: %{error(call_id, name, reason) | meta: %{fields: %{"closed" => how}}}
 
-  # A refusal a client shows apart from a failure says why in `tool_call_completed`'s
-  # `refused`; every other error result carries nothing beside its words.
-  defp refused({:denied_sensitive, _tool, _rule, _mark}), do: %{fields: %{"refused" => "sensitive"}}
+  # A call the gate refused did not run: `tool_call_completed`'s `refused` says by what, and
+  # a client shows it apart from a failure. Every other error result carries nothing beside
+  # its words.
+  @refusals %{
+    denied_sensitive: "sensitive",
+    denied_by_policy: "policy",
+    not_allowed: "policy",
+    not_in_agent: "policy",
+    denied_by_rule: "rule",
+    denied: "person",
+    denied_delegation: "person",
+    denied_unattended: "unattended"
+  }
+
+  defp refused(reason) when is_tuple(reason) and tuple_size(reason) > 0 do
+    case Map.fetch(@refusals, elem(reason, 0)) do
+      {:ok, word} -> %{fields: %{"refused" => word}}
+      :error -> %{}
+    end
+  end
+
   defp refused(_reason), do: %{}
 
   @doc """
@@ -217,6 +235,12 @@ defmodule Troupe.Tool.Result do
   # A publication's no with the person's word back, as a delegation's reaches its agent.
   def describe({:denied, tool, reason}),
     do: "Permission to run #{tool} was denied by the user, who said: #{reason}"
+
+  def describe({:denied_delegation, agent, nil}),
+    do: "The person denied this delegation to #{agent}."
+
+  def describe({:denied_delegation, agent, reason}),
+    do: "The person denied this delegation to #{agent} and said: #{reason}"
 
   def describe({:denied_unattended, tool}),
     do:

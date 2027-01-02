@@ -2635,7 +2635,7 @@ defmodule Troupe.Plane.Admin.API do
       name: "admin.runs.list",
       function: :runs_list,
       summary:
-        "Trigger runs, newest first: one team's where a team is named, and every team you administer where none is. Each says its `kind`, `rerun` or `prompt`, and `started_from`, the session and archive its files came from.",
+        "Trigger runs, newest first: one team's where a team is named, and every team you administer where none is. Each says its `kind`, `rerun` or `prompt`, and `started_from`, the session and archive its files came from. Each carries `actions`, its calls by server and tool with how many ended ok, failed, refused or stopped, and `problems`, its failed calls; never an argument or a result.",
       risk: :read,
       arguments: [
         %Argument{
