@@ -142,6 +142,15 @@ defmodule Troupe.Plane.Tokens do
   def mint_kms_lease_assertion(name, slot, opts \\ []) when is_binary(name) and is_binary(slot),
     do: mint_for_slot("lease-", Policy.lease_audience(), name, slot, opts)
 
+  @doc """
+  Mint the assertion the plane itself exchanges to take back one slot a person asked it
+  to remove, as `mint_kms_lease_assertion/3` with the role `troupe-connect`.
+  """
+  @spec mint_kms_connect_assertion(String.t(), String.t(), keyword()) ::
+          {:ok, String.t(), map()} | {:error, term()}
+  def mint_kms_connect_assertion(name, slot, opts \\ []) when is_binary(name) and is_binary(slot),
+    do: mint_for_slot("connect-", Policy.connect_audience(), name, slot, opts)
+
   defp mint_for_slot(prefix, audience, name, slot, opts) do
     pair = :sha256 |> :crypto.hash([name, 0, slot]) |> Base.encode16(case: :lower)
 

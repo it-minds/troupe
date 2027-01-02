@@ -27,6 +27,7 @@ export type RailScreen =
   | "artifacts"
   | "memory"
   | "profiles"
+  | "connections"
   | "triggers"
   | "local"
   | "agents"
@@ -48,7 +49,7 @@ export interface SideState {
 }
 
 /** The screens that belong to one side, which an install without that side does not offer. */
-const PLANE_SCREENS: ReadonlySet<string> = new Set(["review", "profiles", "triggers"]);
+const PLANE_SCREENS: ReadonlySet<string> = new Set(["review", "profiles", "connections", "triggers"]);
 const LOCAL_SCREENS: ReadonlySet<string> = new Set(["local", "agents", "schedules", "connect"]);
 
 /** Whether `screen` belongs to a side this install does not have, so the app goes to Sessions instead. */
@@ -221,6 +222,10 @@ export function RailBody({ current, go, local, plane, sessions, waiting, here, s
           <SideGroup id="rail-plane" heading="On the platform" side={plane}>
             <Item screen="profiles" current={current} go={go}>
               Profiles
+            </Item>
+            {/* The servers that act as you: what is connected, and removing it. */}
+            <Item screen="connections" current={current} go={go}>
+              Connections
             </Item>
             {/* The reruns a yes of yours turned on, which run as you: yours to switch off. */}
             <Item screen="triggers" current={current} go={go}>

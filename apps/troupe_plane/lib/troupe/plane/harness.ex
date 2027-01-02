@@ -189,6 +189,7 @@ defmodule Troupe.Plane.Harness do
     "me.feedback.send" => :control,
     "me.connections.list" => :observe,
     "me.connections.grant" => :control,
+    "me.connections.delete" => :control,
     "teams.list" => :observe,
     "profiles.list" => :observe,
     # What one profile gives a session of the caller's, before they start one.
@@ -537,6 +538,8 @@ defmodule Troupe.Plane.Harness do
                "lifespans" => true,
                "sensitive" => true,
                "own_triggers" => true,
+               # `me.connections.list`'s richer rows and `me.connections.delete`.
+               "connections" => true,
                "web_push" => true,
                "notifications" => true,
                "notification_events" => true,
@@ -990,17 +993,53 @@ defmodule Troupe.Plane.Harness do
   # under `people/` at all. That is the whole of what a panel needs to say "Ada has
   # connected Jira" and the most it should ever be able to say.
   defp handle("me.connections.list", _params, %{user: user}) do
+    triggers = Triggers.Own.naming_connections(user)
+
     connections =
       for {profile, server} <- person_servers_for(user) do
+        {connected, updated_at} =
+          case Connections.state(User.kms_name(user), server.slot) do
+            {:ok, {:present, at}} -> {true, at}
+            _absent_or_unasked -> {false, nil}
+          end
+
         %{
           "profile" => profile,
           "server" => server.name,
           "slot" => server.slot,
-          "connected" => Connections.connected?(User.kms_name(user), server.slot)
+          "connected" => connected,
+          # A value the person put in the key manager, the one kind there is.
+          "kind" => "value",
+          "updated_at" => updated_at,
+          "summary" => server.summary,
+          "host" => server.host,
+          "triggers" =>
+            for(
+              t <- triggers,
+              t.profile == profile and server.name in t.connections,
+              do: %{"team" => t.team, "name" => t.name}
+            )
         }
       end
 
     {:ok, %{"connections" => connections}}
+  end
+
+  # Taken back by its person: every version of it. Any slot written as one, so a server
+  # gone from the bundle can still be cleared, and nothing there is done already.
+  defp handle("me.connections.delete", params, %{user: user}) do
+    with {:ok, slot} <- required_string(params, "slot"),
+         :ok <- if(Connections.slot_name?(slot), do: :ok, else: invalid("slot is a slot's name")),
+         :ok <- Connections.delete(User.kms_name(user), slot) do
+      servers =
+        for({_profile, server} <- person_servers_for(user), server.slot == slot, do: server.name)
+        |> Enum.uniq()
+
+      {:ok, _audit} =
+        Audit.record(user.subject, "connection.delete", slot, %{"servers" => servers})
+
+      {:ok, %{"slot" => slot, "connected" => false}}
+    end
   end
 
   # What a client needs in order to write its own credential, and nothing it could use to

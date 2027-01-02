@@ -119,9 +119,9 @@ describe("the shell", () => {
     expect([...rail().querySelectorAll(".group a")].map((a) => a.textContent)).toEqual(
       navFor("team_admin").flatMap((g) => g.areas.map((a) => a.label)),
     );
-    for (const hidden of ["Pods", "Provisioners and hosts", "Connections", "Sign-in", "News"]) expect(link(hidden, rail()), hidden).toBeNull();
+    for (const hidden of ["Pods", "Provisioners and hosts", "Sign-in", "News"]) expect(link(hidden, rail()), hidden).toBeNull();
     expect(topFor("member")).toEqual([]);
-    expect(navFor("member").flatMap((g) => g.areas.map((a) => a.id))).toEqual(["sessions", "artifacts", "memory", "clients"]);
+    expect(navFor("member").flatMap((g) => g.areas.map((a) => a.id))).toEqual(["sessions", "connections", "artifacts", "memory", "clients"]);
   });
 
   it("resolves every area's address to its own screen, so a renamed group moves no link", async () => {

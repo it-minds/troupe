@@ -305,7 +305,7 @@ takes the name from the plane's answer, never from a subject. A bundle's MCP ser
 `troupe/people/<name>/mcp/<slot>`, which only that person can read: the pod exchanges a
 plane-signed assertion at OpenBao's JWT auth for a token templated on the name, and a
 person connects a server with `me.connections.grant`, which takes no value and returns
-none. Where nobody has connected, the tool answers `not_connected` rather than a 401 the
+none, and removes one with `me.connections.delete`. Where nobody has connected, the tool answers `not_connected` rather than a 401 the
 model would retry.
 
 A **private session** runs on a person's machine and never touches a pod. The daemon seals

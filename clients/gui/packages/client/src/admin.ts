@@ -1788,7 +1788,15 @@ export interface ProfilesExport {
  * a credential to it (whether, never what), and whose identity each session carries.
  */
 export interface Connections {
-  servers: Array<{ name: string; slot: string | null; profiles: string[]; people: Array<{ subject: string; display_name: string | null; connected: boolean }> }>;
+  servers: Array<{
+    name: string;
+    slot: string | null;
+    profiles: string[];
+    /** `value`, and the team triggers that name it; absent from a plane before them. */
+    kind?: "value" | (string & {});
+    triggers?: { count: number; names: string[] };
+    people: Array<{ subject: string; display_name: string | null; connected: boolean; updated_at?: string | null }>;
+  }>;
   /** Each with its owner, whose identity its calls go out as, and their name where the identity record has one. */
   sessions: Array<{ id: string; profile: string; team: string; owner: string; owner_name?: string; state: string }>;
   credentials_readable: false;

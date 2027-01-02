@@ -77,6 +77,18 @@ function defaultAgent(offered: string[]): string | null {
 /** The subject a break-glass token signs in as, as the plane's `Troupe.Plane.Breakglass.subject()` names it. */
 export const BREAKGLASS_SUBJECT = "breakglass";
 
+/** One server on a person's profile that acts as them. */
+export interface FakeConnection {
+  profile: string;
+  server: string;
+  slot: string;
+  connected: boolean;
+  kind: "value";
+  updated_at: string | null;
+  summary: string | null;
+  host: string | null;
+}
+
 export interface PlaneOptions {
   idp: FakeIdp;
   worker: FakeWorker;
@@ -156,6 +168,8 @@ export interface PlaneOptions {
   beforeSensitive?: boolean;
   /** A plane from before a person's own triggers (troupe #1235): its `initialize` says no `own_triggers`, and it has no `trigger.own.*`. */
   beforeOwnTriggers?: boolean;
+  /** A plane from before a person's connections: its `initialize` says no `connections`, and it has no `me.connections.*`. */
+  beforeConnections?: boolean;
   /**
    * A plane from before it kept what a person chose to be told of (troupe #1329): its
    * `initialize` says no `notifications`, it has no `me.notifications`, and every run that
@@ -1158,6 +1172,16 @@ export class FakePlane {
   /** The teams that do not let their members schedule a trigger of their own. */
   readonly ownTriggersNoScheduling = new Set<string>();
 
+  /** The servers on a person's profiles that act as them, as `me.connections.list` answers them. */
+  readonly connectionsOf = new Map<string, FakeConnection[]>();
+
+  /** Give `owner` a connection: a server of a profile, connected or not. */
+  seedConnection(owner: string, fields: Partial<FakeConnection> & { server: string }): FakeConnection {
+    const row: FakeConnection = { profile: "dev", slot: fields.server, connected: false, kind: "value", updated_at: null, summary: null, host: `mcp.${fields.server}.example`, ...fields };
+    this.connectionsOf.set(owner, [...(this.connectionsOf.get(owner) ?? []), row]);
+    return row;
+  }
+
   /** What the people did to their own triggers, with no administrative half to record it. */
   readonly ownTriggerAudit: Array<{ actor: string; action: string; subject: string; detail: Record<string, unknown> }> = [];
 
@@ -1907,7 +1931,7 @@ export class FakePlane {
             // What this plane takes that one before it did not (troupe #1209, #1239).
             ...(this.opts.beforeLifespans
               ? {}
-              : { capabilities: { lifespans: true, ...(this.opts.beforeSensitive ? {} : { sensitive: true }), ...(this.opts.beforeOwnTriggers ? {} : { own_triggers: true, web_push: true }), ...(this.opts.beforeNotifications ? {} : { notifications: true }), ...(this.opts.beforeNotifications || this.opts.beforeNotificationEvents ? {} : { notification_events: true }), ...(this.opts.beforeNotifications || !this.chatChannelsOn ? {} : { notification_webhooks: true, notification_own_webhooks: true }), ...(this.opts.beforeOwnTriggers ? {} : { push_devices: true }), ...(this.opts.beforeNews ? {} : { news: true }), ...(this.opts.beforeFeedback ? {} : { feedback: true }) } }),
+              : { capabilities: { lifespans: true, ...(this.opts.beforeSensitive ? {} : { sensitive: true }), ...(this.opts.beforeOwnTriggers ? {} : { own_triggers: true, web_push: true }), ...(this.opts.beforeNotifications ? {} : { notifications: true }), ...(this.opts.beforeNotifications || this.opts.beforeNotificationEvents ? {} : { notification_events: true }), ...(this.opts.beforeNotifications || !this.chatChannelsOn ? {} : { notification_webhooks: true, notification_own_webhooks: true }), ...(this.opts.beforeOwnTriggers ? {} : { push_devices: true }), ...(this.opts.beforeConnections ? {} : { connections: true }), ...(this.opts.beforeNews ? {} : { news: true }), ...(this.opts.beforeFeedback ? {} : { feedback: true }) } }),
           },
         });
         if (!component) return hello(null);
@@ -2852,6 +2876,30 @@ export class FakePlane {
         return { result: { ...result, edited, ...ran } };
       }
 
+      // The servers that act as the person: listed, and one removed by them.
+      case "me.connections.list": {
+        if (this.opts.beforeConnections) return { error: { code: -32601, message: "method_not_found", data: { method } } };
+        const own = this.triggerRows.filter((r) => r.own_by === subject);
+        return {
+          result: {
+            connections: (this.connectionsOf.get(subject) ?? []).map((c) => ({
+              ...c,
+              triggers: own.filter((r) => (r.connections ?? []).includes(c.server)).map((r) => ({ team: r.team, name: r.name })),
+            })),
+          },
+        };
+      }
+
+      case "me.connections.delete": {
+        if (this.opts.beforeConnections) return { error: { code: -32601, message: "method_not_found", data: { method } } };
+        const slot = String(params["slot"] ?? "");
+        for (const c of this.connectionsOf.get(subject) ?? []) {
+          if (c.slot === slot) Object.assign(c, { connected: false, updated_at: null });
+        }
+        this.ownTriggerAudit.push({ actor: subject, action: "connection.delete", subject: slot, detail: {} });
+        return { result: { slot, connected: false } };
+      }
+
       // A person's own triggers (troupe #1235, #1281, #1490): listed, put, switched off and on,
       // removed and run now by them, every other trigger refused as not theirs.
       case "trigger.own.list":
@@ -2882,6 +2930,7 @@ export class FakePlane {
               return [...(permissions.ask ?? []).map((rule) => ({ action: "ask" as const, rule })), ...(permissions.deny ?? []).map((rule) => ({ action: "deny" as const, rule }))];
             },
             membersMaySchedule: (team) => !this.ownTriggersNoScheduling.has(team),
+            connectionsFor: () => (this.connectionsOf.get(subject) ?? []).map((c) => ({ server: c.server, host: c.host })),
           },
           subject,
           method,

@@ -1,7 +1,7 @@
 defmodule Troupe.Plane.PersonAuth do
   @moduledoc """
   What an operator writes once so a person can be vouched for at the development
-  OpenBao: the person, invite and lease policies, a JWT auth mount verifying against the
+  OpenBao: the person, invite, lease and connect policies, a JWT auth mount verifying against the
   transit key's public half and bound to the plane's issuer, and a role for each, bound to
   its own audience.
 
@@ -38,6 +38,11 @@ defmodule Troupe.Plane.PersonAuth do
              "policy" => Policy.lease(mount(), accessor)
            }),
          :ok <- put("/v1/auth/#{auth_path}/role/#{Policy.lease_policy_name()}", Policy.lease_role()),
+         :ok <-
+           put("/v1/sys/policies/acl/#{Policy.connect_policy_name()}", %{
+             "policy" => Policy.connect(mount(), accessor)
+           }),
+         :ok <- put("/v1/auth/#{auth_path}/role/#{Policy.connect_policy_name()}", Policy.connect_role()),
          :ok <- put("/v1/auth/#{auth_path}/config", Policy.person_auth_config([pem], issuer)),
          :ok <-
            put("/v1/auth/#{auth_path}/role/#{Policy.invite_policy_name()}", Policy.invite_role()) do

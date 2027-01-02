@@ -1323,7 +1323,7 @@ defmodule Troupe.Plane.Admin.API do
       name: "admin.connections.list",
       function: :connections,
       summary:
-        "Who has connected a personal credential to which person-mode server, and whose identity each session carries. Whether a slot is filled, never what is in it: there is no method that reads or removes somebody's credential.",
+        "Who has connected a personal credential to which person-mode server, and whose identity each session carries. Whether a slot is filled, since when and which team triggers name it, never what is in it: only its person removes it (me.connections.delete).",
       risk: :read,
       arguments: [
         %Argument{

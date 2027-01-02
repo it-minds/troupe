@@ -235,7 +235,8 @@ describe("signing in to the console", () => {
     expect(link("Provisioners and hosts")).toBeNull();
     expect(link("Pods")).toBeNull();
     expect(link("Sign-in")).toBeNull();
-    expect(link("Connections")).toBeNull();
+    // Their own connections, which the page shows to everybody.
+    await seesLink("Connections");
     await seesLink("Triggers");
     // What the plane answers a team admin: the integrations to read, and their team's principals.
     await seesLink("Integrations");

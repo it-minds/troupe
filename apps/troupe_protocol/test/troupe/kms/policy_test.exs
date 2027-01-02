@@ -225,6 +225,14 @@ defmodule Troupe.KMS.PolicyTest do
     assert template =~ "/mcp/{{identity.entity.aliases.auth_jwt_1234.metadata.slot}}\""
   end
 
+  test "the connect policy deletes one slot and reads nothing" do
+    assert Policy.connect_for("secret", "bea", "mail") == ~s"""
+           path "secret/metadata/troupe/people/bea/mcp/mail" {
+             capabilities = ["delete"]
+           }
+           """
+  end
+
   test "the setup Job's token may write both of people's roles" do
     assert Policy.setup_token() =~ ~s(path "auth/jwt/role/troupe-*")
   end

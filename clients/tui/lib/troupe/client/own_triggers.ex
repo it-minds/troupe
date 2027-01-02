@@ -52,10 +52,11 @@ defmodule Troupe.Client.OwnTriggers do
   `trigger.own.list` gives, or `nil` for a new one), with `profiles` (`%{"name",
   "teams", "agents"}`) and `rules`, what the profile in it lets a run do unasked, said in
   comments. A new one starts on the first profile open through a team, every weekday at
-  07:00 UTC, $1.00 a run.
+  07:00 UTC, $1.00 a run. `servers`, where the plane lists connections, are the servers on
+  that profile that act as the person, and make a `connections:` line.
   """
-  @spec document(map() | nil, [map()], [String.t()]) :: String.t()
-  def document(trigger, profiles, rules) do
+  @spec document(map() | nil, [map()], [String.t()], [map()]) :: String.t()
+  def document(trigger, profiles, rules, servers \\ []) do
     first = Enum.find(profiles, &(&1["teams"] != [])) || %{"name" => "", "teams" => []}
     t = trigger || %{}
     profile = t["profile"] || first["name"]
@@ -76,6 +77,7 @@ defmodule Troupe.Client.OwnTriggers do
       "cron: #{t["cron"] || "0 7 * * 1-5"}",
       "budget: #{dollars(t["budget_micros"] || 1_000_000)}",
       "allow: #{Enum.join(t["allow"] || [], ", ")}",
+      connections_lines(t, servers),
       if(trigger, do: "# name and team stay as they are: this edits #{t["team"]}/#{t["name"]}"),
       "# profiles you may use, with the teams they are open to you through: #{open_to}",
       "# agent: one #{profile} offers (#{Enum.join(agents, ", ")}), or empty for its default",
@@ -86,7 +88,30 @@ defmodule Troupe.Client.OwnTriggers do
       "---"
     ]
 
-    Enum.join(Enum.reject(head, &is_nil/1) ++ [t["prompt"] || ""], "\n") <> "\n"
+    Enum.join(Enum.reject(List.flatten(head), &is_nil/1) ++ [t["prompt"] || ""], "\n") <> "\n"
+  end
+
+  # The sentence above the line is the yes saving it gives, so it is read before it is given.
+  defp connections_lines(trigger, servers) do
+    named = for c <- List.wrap(trigger["connections"]), do: c["server"]
+
+    if servers == [] and named == [] do
+      nil
+    else
+      offered =
+        Enum.map_join(servers, ", ", fn s ->
+          where = if s["host"], do: " (#{s["host"]})", else: ""
+          state = if s["connected"], do: "", else: ", not connected"
+          s["server"] <> where <> state
+        end)
+
+      [
+        "# connections: servers its runs may act as you at. Saving this file is your yes: they",
+        "# do so with nobody watching, and only you can open those runs. Empty takes it back.",
+        "# on this profile: #{offered}",
+        "connections: #{Enum.join(named, ", ")}"
+      ]
+    end
   end
 
   @doc """
@@ -126,9 +151,14 @@ defmodule Troupe.Client.OwnTriggers do
          "prompt" => prompt,
          "budget_micros" => micros,
          "allow" => rules(fields["allow"])
-       }}
+       }
+       |> put_connections(fields["connections"])}
     end
   end
+
+  # No line, no say: the plane keeps what the trigger names.
+  defp put_connections(params, nil), do: params
+  defp put_connections(params, text), do: Map.put(params, "connections", rules(text))
 
   defp rules(nil), do: []
 
@@ -215,8 +245,20 @@ defmodule Troupe.Client.OwnTriggers do
   """
   @spec line(map()) :: String.t()
   def line(t) do
-    "#{t["name"]} in #{t["team"]}#{kind(t)}: #{state(t)}; #{last_run(t["last_run"])}; #{budget(t["budget_micros"])}"
+    "#{t["name"]} in #{t["team"]}#{kind(t)}: #{state(t)}; #{last_run(t["last_run"])}; #{budget(t["budget_micros"])}" <>
+      acting(t["connections"])
   end
+
+  defp acting([_ | _] = connections) do
+    at =
+      Enum.map_join(connections, ", ", fn c ->
+        c["server"] <> if c["approved"], do: "", else: " (needs your yes: /trigger edit)"
+      end)
+
+    "; acts as you at #{at}"
+  end
+
+  defp acting(_none), do: ""
 
   defp kind(%{"kind" => "own"}), do: ", a prompt of yours"
 

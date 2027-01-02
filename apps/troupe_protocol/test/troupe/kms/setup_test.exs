@@ -113,6 +113,11 @@ defmodule Troupe.KMS.SetupTest do
     assert lease["token_policies"] == ["troupe-lease-s#{context.run}"]
     assert lease["token_ttl"] == 60
 
+    {:ok, connect} = get("/v1/auth/#{names[:people][:auth_path]}/role/troupe-connect")
+    assert connect["bound_audiences"] == ["troupe-kms-connect"]
+    assert connect["token_policies"] == ["troupe-connect-s#{context.run}"]
+    assert connect["token_ttl"] == 60
+
     # The issuer is bound where OpenBao keeps it: on the mount.
     {:ok, config} = get("/v1/auth/#{names[:people][:auth_path]}/config")
     assert config["bound_issuer"] == "https://plane.example.test"

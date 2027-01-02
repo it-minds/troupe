@@ -946,6 +946,22 @@ defmodule Troupe.Plane.Triggers.Own do
          })}
   end
 
+  @doc "The person's own triggers that name a connection: which they are and what they name."
+  @spec naming_connections(User.t()) :: [
+          %{team: String.t(), name: String.t(), profile: String.t(), connections: [String.t()]}
+        ]
+  def naming_connections(%User{} = user) do
+    for team <- teams(user),
+        %ServicePrincipal{} = principal <- [own_principal(team, user)],
+        %Trigger{connections: [_ | _]} = trigger <- under(principal),
+        do: %{
+          team: team.name,
+          name: trigger.name,
+          profile: trigger.profile,
+          connections: trigger.connections
+        }
+  end
+
   @doc """
   The person an own trigger is theirs for: its principal is the one a yes makes for its
   sponsor in the trigger's team. `nil` for any other trigger.

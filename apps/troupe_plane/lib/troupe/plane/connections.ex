@@ -1,6 +1,6 @@
 defmodule Troupe.Plane.Connections do
   @moduledoc """
-  What a person has connected, and how they connect one more.
+  What a person has connected, how they connect one more, and how they take one back.
 
   A person-mode MCP server reaches out as the session's owner, with a credential that
   person put in the key manager themselves. This module is everything the plane is
@@ -9,7 +9,9 @@ defmodule Troupe.Plane.Connections do
   * **whether** a slot has been filled — `list` on the key manager's metadata, which
     answers versions and timestamps and no value at all;
   * **an assertion** for the caller's own name at the key manager, which the client
-    exchanges itself.
+    exchanges itself;
+  * **removing** a slot its person asks to have removed, with a token good for that one
+    slot and able to read nothing.
 
   Every function here takes that name, `User.kms_name/1`, and not the subject: the name
   is fixed when a person is first known and their subject is not (Decision 755).
@@ -28,9 +30,11 @@ defmodule Troupe.Plane.Connections do
 
   ## Removal is the person's
 
-  The same grant writes and deletes: an admin can retire a server from the bundle and can
-  neither read nor remove somebody's credential. There is no method here that deletes a
-  slot, because there is no credential here that could.
+  `delete/2` is asked for by the person whose slot it is and nobody else: an admin can
+  retire a server from the bundle and can neither read nor remove somebody's credential.
+  The plane's own token cannot delete it either; for each removal the plane signs an
+  assertion for `troupe-connect`, whose token deletes that one slot's versions and reads
+  nothing.
   """
 
   alias Troupe.KMS
@@ -151,6 +155,54 @@ defmodule Troupe.Plane.Connections do
 
   defp answer({:error, reason}, _audience, _role, _name, _path),
     do: {:error, Error.new(:unavailable, %{reason: inspect(reason)})}
+
+  @doc """
+  Remove what this person put in `slot`, every version of it. Nothing there is not an
+  error.
+  """
+  @spec delete(String.t(), String.t()) :: :ok | {:error, Error.t()}
+  def delete(name, slot) do
+    with {:ok, assertion, _claims} <- Tokens.mint_kms_connect_assertion(name, slot),
+         {:ok, %{token: token}} <-
+           KMS.OpenBao.jwt_login(
+             address(),
+             auth_path(),
+             KMS.Policy.connect_policy_name(),
+             assertion
+           ),
+         :ok <- destroy(name, slot, token) do
+      :ok
+    else
+      _refused ->
+        {:error,
+         Error.new(:unavailable, %{
+           reason:
+             "the key manager did not remove it; an administrator may need to run the " <>
+               "OpenBao setup again"
+         })}
+    end
+  end
+
+  defp destroy(name, slot, token) do
+    path = name |> KMS.slot_path(slot) |> encode()
+
+    case Req.request(
+           method: :delete,
+           url: address() <> "/v1/#{mount()}/metadata/#{path}",
+           headers: [{"x-vault-token", token}],
+           retry: false,
+           receive_timeout: 5_000
+         ) do
+      {:ok, %{status: status}} when status in [200, 204, 404] -> :ok
+      {:ok, %{status: status}} -> {:error, {:unexpected_status, status}}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  @doc "Whether `slot` is written as a slot is, whether or not any server asks for it now."
+  @spec slot_name?(term()) :: boolean()
+  def slot_name?(slot),
+    do: is_binary(slot) and Regex.match?(~r/\A[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\z/, slot)
 
   @doc """
   Refuse a slot no bundle on the caller's profiles asks for.

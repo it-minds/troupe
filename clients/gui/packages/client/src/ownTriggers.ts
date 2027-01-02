@@ -14,6 +14,8 @@
 // session; a link to an erased session is greyed and says so.
 
 import { TroupeRpcError } from "./connection.js";
+import { needsYes } from "./connections.js";
+import type { TriggerConnection } from "./connections.js";
 import { lifespanOf, planeCapabilities } from "./lifespan.js";
 import type { Lifespan, PlaneAsker } from "./lifespan.js";
 import type { ProposalState } from "./proposals.js";
@@ -97,6 +99,10 @@ export interface OwnTrigger {
   artifact_id: string | null;
   /** The session and archive a rerun's next run starts on a copy of; null where it has none, absent from a plane before it. */
   starts_from?: { session_id: string; seq: number } | null;
+  /** The servers its runs may act as the person at, and whether each has their yes; absent from a plane before them. */
+  connections?: TriggerConnection[];
+  /** Whether its runs are the person's alone: it names connections, or reruns files such a run held. */
+  private_runs?: boolean;
   /** An own one's: the agent its runs start as (null for the profile's default), its prompt, and what it may do unasked. */
   agent?: string | null;
   prompt?: string;
@@ -230,6 +236,8 @@ export interface OwnTriggerPut {
   allow?: string[];
   notify_on_end?: boolean;
   lifespan?: Lifespan;
+  /** The servers acting as the person that its runs may use: naming them is the yes. */
+  connections?: string[];
 }
 
 /** The form's fields, as a person fills them in. */
@@ -248,11 +256,13 @@ export interface OwnTriggerFields {
   tell: boolean;
   /** How long a run's session lasts. */
   lifespan: Lifespan;
+  /** The connections its runs may use, ticked. */
+  connections: string[];
 }
 
 /** A new one's fields: the first profile and its first team, every weekday at 07:00 UTC, $1 a run. */
 export function blankOwnTrigger(profile: string, team: string): OwnTriggerFields {
-  return { team, name: "", profile, agent: "", schedule: scheduleOf("0 7 * * 1-5"), prompt: "", budget: "1", allow: [], tell: false, lifespan: "throwaway" };
+  return { team, name: "", profile, agent: "", schedule: scheduleOf("0 7 * * 1-5"), prompt: "", budget: "1", allow: [], tell: false, lifespan: "throwaway", connections: [] };
 }
 
 /** An own one's fields, to edit. */
@@ -268,6 +278,7 @@ export function ownTriggerFields(t: OwnTrigger): OwnTriggerFields {
     allow: t.allow ?? [],
     tell: t.notify_on_end ?? false,
     lifespan: lifespanOf(t.lifespan),
+    connections: (t.connections ?? []).map((c) => c.server),
   };
 }
 
@@ -314,10 +325,11 @@ export function ownTriggerPut(f: OwnTriggerFields, editing?: OwnTrigger): OwnTri
     allow: f.allow,
     notify_on_end: f.tell,
     lifespan: f.lifespan,
+    connections: [...f.connections].sort(),
   };
   if (!editing) {
-    const { notify_on_end: _untold, lifespan: _default, ...rest } = whole;
-    return { ...rest, ...(f.tell ? { notify_on_end: true } : {}), ...(f.lifespan !== "throwaway" ? { lifespan: f.lifespan } : {}) };
+    const { notify_on_end: _untold, lifespan: _default, connections: _none, ...rest } = whole;
+    return { ...rest, ...(f.tell ? { notify_on_end: true } : {}), ...(f.lifespan !== "throwaway" ? { lifespan: f.lifespan } : {}), ...(f.connections.length ? { connections: whole.connections } : {}) };
   }
   const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
   const was: Record<string, unknown> = { profile: editing.profile, agent: editing.agent ?? null, cron: editing.cron, prompt: editing.prompt, budget_micros: editing.budget_micros, allow: editing.allow ?? [], notify_on_end: editing.notify_on_end ?? false, lifespan: lifespanOf(editing.lifespan) };
@@ -325,6 +337,10 @@ export function ownTriggerPut(f: OwnTriggerFields, editing?: OwnTrigger): OwnTri
   for (const key of ["profile", "agent", "cron", "prompt", "budget_micros", "allow", "notify_on_end", "lifespan"] as const) {
     if (!same(whole[key], was[key])) (put as unknown as Record<string, unknown>)[key] = whole[key];
   }
+  // Named, the connections are a yes: sent when the ticks changed, or when one ticked still
+  // wants the yes, which the sentence above Save says.
+  const was_named = (editing.connections ?? []).map((c) => c.server).sort();
+  if (!same(whole.connections, was_named) || (whole.connections.length > 0 && needsYes(editing.connections))) put.connections = whole.connections;
   return put;
 }
 

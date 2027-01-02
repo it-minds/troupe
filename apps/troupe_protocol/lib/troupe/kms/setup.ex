@@ -18,8 +18,8 @@ defmodule Troupe.KMS.Setup do
   5. where people's keys are asked for, the `jwt` auth method, the invite policy, the
      mount's configuration (the session-token key's public halves and the plane's issuer,
      which OpenBao keeps on the mount and not on a role), the invite role, the lease
-     policy and role that lend a connected value to a run, then the person policy and
-     role. Where the invite policy or role could not be written the person policy is left
+     policy and role that lend a connected value to a run and the connect ones that take
+     it back, then the person policy and role. Where the invite policy or role could not be written the person policy is left
      as it was, so nobody loses the way to invite.
 
   A step that fails does not stop the rest; `run/2` answers `{:error, results}` when any
@@ -134,7 +134,8 @@ defmodule Troupe.KMS.Setup do
         policies: [Policy.invite_policy_name()]
       },
       slots: [
-        slot_role(auth_path, kv, Policy.lease_policy_name(), &Policy.lease/2, Policy.lease_role())
+        slot_role(auth_path, kv, Policy.lease_policy_name(), &Policy.lease/2, Policy.lease_role()),
+        slot_role(auth_path, kv, Policy.connect_policy_name(), &Policy.connect/2, Policy.connect_role())
       ]
     }
   end

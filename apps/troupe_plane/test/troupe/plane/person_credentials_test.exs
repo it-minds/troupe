@@ -17,7 +17,7 @@ defmodule Troupe.Plane.PersonCredentialsTest do
   use Troupe.Plane.DataCase, async: false
 
   alias Troupe.KMS.{OpenBao, Policy}
-  alias Troupe.Plane.{Bundles, Fleet, Harness, Identity, Login, PersonAuth, Tokens}
+  alias Troupe.Plane.{Audit, Bundles, Fleet, Harness, Identity, Login, PersonAuth, Tokens}
   alias Troupe.Protocol.SessionId
 
   @moduletag timeout: 60_000
@@ -208,6 +208,47 @@ defmodule Troupe.Plane.PersonCredentialsTest do
         })
 
       assert {:ok, "written-by-the-client"} = read_slot(token, context.ada.subject, "jira")
+    end
+
+    test "the list says the kind, since when, the host and which triggers use it", context do
+      write_slot(context.ada.subject, "jira", "ada's jira token")
+
+      assert {:ok, %{"connections" => [jira]}} =
+               Harness.call("me.connections.list", %{}, as(context.ada))
+
+      assert %{"kind" => "value", "host" => "mcp.jira.example", "triggers" => []} = jira
+      assert is_binary(jira["updated_at"])
+    end
+
+    test "deleting a connection removes every version, and nothing there is done already",
+         context do
+      %{ada: ada} = context
+      Application.put_env(:troupe_plane, :person_auth_path, @auth_path)
+      on_exit(fn -> Application.delete_env(:troupe_plane, :person_auth_path) end)
+
+      write_slot(ada.subject, "jira", "ada's jira token")
+      write_slot(ada.subject, "jira", "ada's newer token")
+
+      assert {:ok, %{"slot" => "jira", "connected" => false}} =
+               Harness.call("me.connections.delete", %{"slot" => "jira"}, as(ada))
+
+      plane = token_for(Policy.plane())
+      path = encode(slot_path(ada.subject, "jira"))
+
+      assert {:ok, %{status: 404}} =
+               Req.request(
+                 url: address() <> "/v1/#{mount()}/metadata/#{path}",
+                 headers: [{"x-vault-token", plane}],
+                 retry: false
+               )
+
+      assert {:ok, %{"connected" => false}} =
+               Harness.call("me.connections.delete", %{"slot" => "jira"}, as(ada))
+
+      assert {:error, %{message: "invalid_params"}} =
+               Harness.call("me.connections.delete", %{"slot" => "../jira"}, as(ada))
+
+      assert Enum.any?(Repo.all(Audit.Event), &(&1.action == "connection.delete"))
     end
 
     test "refuses a slot no server on the caller's profiles asks for", context do

@@ -77,6 +77,7 @@ defmodule Troupe.Worker.AuthTest do
   @plane_level [
     "me.connections.list",
     "me.connections.grant",
+    "me.connections.delete",
     "session.archive",
     "session.unarchive",
     "session.pin",

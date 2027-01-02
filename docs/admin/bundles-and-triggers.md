@@ -294,6 +294,13 @@ commit, not on until applied. A "never for this report" is kept per person and a
 neither asks before nor denies, and edits one the person put; refused as a yes is, audited
 `trigger.put` with `via: own`.
 
+**Connections.** `trigger.own.put` takes `connections`, the servers on the profile that act
+as the person; naming them is their yes, kept with the trigger's document and each server's
+slot and host, so a change by anybody else asks again. Each call of a run then borrows one
+slot for a minute (`connection.lease`, audited on the person's behalf). A run of such a trigger
+is its owner's alone: no team, administrator or link reaches it. A repository's `spec.connections`
+names them; the owner still says yes on the plane.
+
 **The person stops their own** ([reruns](../user/reruns.md#stopping-what-you-turned-on)).
 A trigger under the caller's own sponsored principal in its team is theirs, through member
 methods that take `trigger` as `trigger.fire` does (an id, `name` or `team/name`, within

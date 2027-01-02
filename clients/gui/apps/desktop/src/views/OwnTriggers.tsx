@@ -23,6 +23,13 @@ import {
   OWN_TRIGGER_RUN,
   autoRules,
   blankOwnTrigger,
+  connectionsSaidWords,
+  connectionsYes,
+  knowsConnections,
+  needsYes,
+  planeCapabilities,
+  serverTitle,
+  triggerConnectionsLine,
   countWords,
   editableOwnTrigger,
   errorText,
@@ -47,7 +54,7 @@ import {
   runSessionLink,
   utcWords,
 } from "@troupe/client";
-import type { AuthSession, Lifespan, OwnTrigger, OwnTriggerAction, OwnTriggerFields, OwnTriggerPut, OwnTriggerRan, OwnTriggerRun, OwnTriggerRuns } from "@troupe/client";
+import type { AuthSession, Connection, Lifespan, OwnTrigger, OwnTriggerAction, OwnTriggerFields, OwnTriggerPut, OwnTriggerRan, OwnTriggerRun, OwnTriggerRuns } from "@troupe/client";
 import { Loading } from "./bits";
 import { ScheduleChooser } from "./Schedule";
 
@@ -67,6 +74,8 @@ export interface OwnTriggerSource {
   /** What a run on the profile may do unasked: its own allow rules. */
   rules: (profile: string) => Promise<string[]>;
   put: (put: OwnTriggerPut) => Promise<OwnTrigger>;
+  /** The servers on the person's profiles that act as them; none from a plane before them. */
+  connections: () => Promise<Connection[]>;
   /** Run one now: one ordinary run of it. */
   run: (t: OwnTrigger) => Promise<OwnTriggerRan>;
   /** Its runs, newest first, each from its record. */
@@ -87,6 +96,10 @@ export function ownTriggerSource(auth: AuthSession): OwnTriggerSource {
     profiles: async () => (await auth.plane.listProfiles(await auth.token())).profiles.map((p) => ({ name: p.name, teams: p.teams ?? [], agents: p.agents })),
     rules: async (profile) => autoRules((await auth.plane.profile(await auth.token(), profile)).tools.rules),
     put: async (put) => (await auth.plane.putOwnTrigger(await auth.token(), put)).trigger,
+    connections: async () => {
+      if (!knowsConnections(await planeCapabilities(auth))) return [];
+      return (await auth.plane.listConnections(await auth.token())).connections;
+    },
     run: async (t) => auth.plane.runOwnTrigger(await auth.token(), t.id),
     runs: async (t) => auth.plane.ownTriggerRuns(await auth.token(), t.id),
     copy: (text) => navigator.clipboard.writeText(text),
@@ -221,6 +234,7 @@ function OwnTriggerForm({ source, editing, onDone, onCancel }: { source: OwnTrig
   const [listError, setListError] = useState<string | null>(null);
   const [fields, setFields] = useState<OwnTriggerFields | null>(editing ? ownTriggerFields(editing) : null);
   const [offered, setOffered] = useState<string[]>([]);
+  const [mine, setMine] = useState<Connection[]>([]);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<{ text: string; yaml: string | null } | null>(null);
 
@@ -234,6 +248,17 @@ function OwnTriggerForm({ source, editing, onDone, onCancel }: { source: OwnTrig
         setFields((f) => f ?? (first ? blankOwnTrigger(first.name, first.teams[0]!) : null));
       },
       (e) => alive && setListError(errorText(e)),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [source]);
+
+  useEffect(() => {
+    let alive = true;
+    source.connections().then(
+      (list) => alive && setMine(list),
+      () => alive && setMine([]),
     );
     return () => {
       alive = false;
@@ -262,6 +287,7 @@ function OwnTriggerForm({ source, editing, onDone, onCancel }: { source: OwnTrig
   const chosen = profiles.find((p) => p.name === fields.profile);
   const teams = chosen?.teams ?? [fields.team];
   const ticks = [...new Set([...offered, ...fields.allow])];
+  const servers = mine.filter((c) => c.profile === fields.profile);
   const problem = ownTriggerProblem(fields);
   const save = async (): Promise<void> => {
     if (busy || problem) return;
@@ -355,6 +381,24 @@ function OwnTriggerForm({ source, editing, onDone, onCancel }: { source: OwnTrig
           ))
         )}
       </fieldset>
+      {(servers.length > 0 || fields.connections.length > 0) && (
+        <fieldset className="own-trigger-allow">
+          <legend>Acting as you</legend>
+          {[...new Set([...servers.map((c) => c.server), ...fields.connections])].map((server) => {
+            const connection = servers.find((c) => c.server === server);
+            const ticked = fields.connections.includes(server);
+            return (
+              <label key={server} className="inline">
+                <input type="checkbox" checked={ticked} disabled={!ticked && !connection?.connected} onChange={(e) => set({ connections: e.target.checked ? [...fields.connections, server] : fields.connections.filter((s) => s !== server) })} />
+                {serverTitle(server)}
+                {connection?.host ? ` (${connection.host})` : ""}
+                {connection && !connection.connected ? ": not connected" : ""}
+              </label>
+            );
+          })}
+          {fields.connections.length > 0 && <p className="note">{connectionsYes(fields.connections.map((server) => ({ server, host: servers.find((c) => c.server === server)?.host ?? null })))}</p>}
+        </fieldset>
+      )}
       <label className="inline">
         <input type="checkbox" checked={fields.tell} onChange={(e) => set({ tell: e.target.checked })} />
         Tell me when a run ends: a notification that opens its session
@@ -448,6 +492,7 @@ export function OwnTriggers({ source, known, onOpen }: { source: OwnTriggerSourc
                     </>
                   )}
                 </p>
+                <OwnTriggerConnections trigger={t} source={source} onChanged={reload} />
                 <OwnTriggerControls trigger={t} source={source} onChanged={reload} onOpen={onOpen} {...(editableOwnTrigger(t) ? { onEdit: () => setForm(t) } : {})} />
                 <OwnTriggerRunList trigger={t} source={source} onOpen={onOpen} />
               </li>
@@ -455,6 +500,67 @@ export function OwnTriggers({ source, known, onOpen }: { source: OwnTriggerSourc
           </ul>
         )}
       </div>
+    </>
+  );
+}
+
+/** What its runs act as the person at: the yes given or wanted, and Withdraw. */
+export function OwnTriggerConnections({ trigger, source, onChanged }: { trigger: OwnTrigger; source: OwnTriggerSource; onChanged: () => Promise<void> }): JSX.Element | null {
+  const named = trigger.connections;
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  const line = triggerConnectionsLine(named);
+  if (!line || !named) return null;
+  const say = async (connections: string[]): Promise<void> => {
+    if (busy) return;
+    setBusy(true);
+    setRefused(null);
+    try {
+      await source.put({ team: trigger.team, name: trigger.name, connections });
+      setAsking(false);
+      await onChanged();
+    } catch (e) {
+      setRefused(ownTriggerPutRefusal(e, true));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const names = named.map((c) => c.server);
+  return (
+    <>
+      <p className="note">
+        {line} {connectionsSaidWords(named)}
+      </p>
+      {asking ? (
+        <p className="micro" role="group" aria-label={`Say yes for ${trigger.name}?`}>
+          {connectionsYes(named)}{" "}
+          <button type="button" disabled={busy} onClick={() => void say(names)}>
+            {busy ? "Saving…" : "Yes"}
+          </button>{" "}
+          <button type="button" className="link" disabled={busy} onClick={() => setAsking(false)}>
+            Not now
+          </button>
+        </p>
+      ) : (
+        <p className="micro">
+          {needsYes(named) && (
+            <>
+              <button type="button" disabled={busy} onClick={() => setAsking(true)}>
+                Give your yes
+              </button>{" "}
+            </>
+          )}
+          <button type="button" className="link" disabled={busy} onClick={() => void say([])}>
+            Withdraw
+          </button>
+        </p>
+      )}
+      {refused && (
+        <p className="also error" role="alert">
+          {refused}
+        </p>
+      )}
     </>
   );
 }

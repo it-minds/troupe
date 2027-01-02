@@ -27,6 +27,8 @@ export interface OwnTriggerPlane {
   asksOf?: (profile: string) => Array<{ action: "ask" | "deny"; rule: string }>;
   /** Whether a team lets its members schedule; every team does unless this says not. */
   membersMaySchedule?: (team: string) => boolean;
+  /** The servers on the caller's profiles that act as them, and their hosts. */
+  connectionsFor?: () => Array<{ server: string; host: string | null }>;
 }
 
 const MOST = 5;
@@ -66,6 +68,14 @@ function put(plane: OwnTriggerPlane, subject: string, params: Record<string, unk
   if (typeof name !== "string" || !NAME.test(name)) return invalid("name", "a name is lowercase letters, digits and dashes, at most 63");
   const existing = plane.rows.find((r) => r.team === team && r.name === name);
   if (existing && existing.own_by !== subject) return { error: { code: -32006, message: "conflict", data: { field: "name", reason: `${team} has a trigger called ${name} already, and it is not yours; choose another name` } } };
+  // The connections alone are a yes, on a rerun a yes made as on one the person put.
+  if (existing && Object.keys(params).length === 3 && "connections" in params) {
+    const named = (params["connections"] ?? []) as string[];
+    existing.connections = [...named].sort();
+    existing.approved = [...named];
+    plane.record(subject, "trigger.put", `${team}/${name}`, { via: "own", principal: existing.principal });
+    return { result: { trigger: json(existing, now), created: false } };
+  }
   if (existing?.made) return { error: { code: -32006, message: "conflict", data: { field: "name", reason: `${name} reruns a report a session of yours published, and is switched off or removed, not edited; choose another name for a trigger of your own` } } };
   if (plane.membersMaySchedule && !plane.membersMaySchedule(team)) return { error: { code: -32004, message: "forbidden", data: { reason: `${team} does not let members schedule; a team admin can make a trigger there` } } };
   const held = plane.rows.filter((r) => r.own_by === subject && r.team === team).length;
@@ -88,6 +98,13 @@ function put(plane: OwnTriggerPlane, subject: string, params: Record<string, unk
   for (const rule of allow as string[]) {
     const refused = refusedBy(plane.asksOf?.(profile) ?? [], rule);
     if (refused) return invalid("allow", refused, { rule });
+  }
+  // Naming connections is the owner's yes to acting as them: kept on the row, approved from then.
+  const named = pick("connections", existing?.connections ?? []) ?? [];
+  const offered = plane.connectionsFor?.() ?? [];
+  if (!Array.isArray(named) || named.length > 8) return invalid("connections", "connections takes at most 8 servers");
+  for (const server of named as string[]) {
+    if (!offered.some((o) => o.server === server)) return invalid("connections", `${server} is not a server on ${profile} that acts as you`, { server });
   }
   const full = `${team}/${name}`;
   const held2 = plane.held(subject, "trigger.put", full);
@@ -126,6 +143,8 @@ function put(plane: OwnTriggerPlane, subject: string, params: Record<string, unk
   const lifespan = pick("lifespan", existing?.lifespan ?? "throwaway");
   if (typeof lifespan !== "string" || !["throwaway", "normal", "persistent"].includes(lifespan)) return invalid("lifespan", "a lifespan is throwaway, normal or persistent");
   row.lifespan = lifespan;
+  row.connections = [...(named as string[])].sort();
+  if ("connections" in params) row.approved = offered.filter((o) => row.connections!.includes(o.server)).map((o) => o.server);
   row.updated_at = at;
   if (!existing) plane.rows.push(row);
   plane.record(subject, "trigger.put", full, { via: "own", principal: row.principal });
@@ -211,6 +230,7 @@ function json(row: FakeTrigger, now: Date): Record<string, unknown> {
     budget_micros: typeof row.terms?.["budget_micros"] === "number" ? row.terms["budget_micros"] : null,
     profile: row.profile,
     lifespan: row.lifespan ?? "throwaway",
+    ...(row.connections?.length ? { connections: row.connections.map((server) => ({ server, host: `mcp.${server}.example`, approved: row.approved?.includes(server) ?? false })), private_runs: true } : { private_runs: false }),
     session_id: row.made?.session_id ?? null,
     artifact_id: row.made?.artifact_id ?? null,
     starts_from: row.made ? { session_id: row.made.session_id, seq: 1 } : null,

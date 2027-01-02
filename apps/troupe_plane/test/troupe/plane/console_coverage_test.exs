@@ -131,21 +131,33 @@ defmodule Troupe.Plane.ConsoleCoverageTest do
     end
 
     test "and `Troupe.Plane.Connections` exports nothing that returns a value" do
-      # Named exactly rather than checked by shape: the module's whole surface is five
-      # functions, and this fails when a sixth appears rather than when one misbehaves.
-      # `invite_grant/2` answers an assertion for one slot, which the caller spends itself.
+      # Named exactly rather than checked by shape: the module's whole surface is these
+      # functions, and this fails when another appears rather than when one misbehaves.
+      # `invite_grant/2` answers an assertion for one slot, which the caller spends itself;
+      # `state/2` says whether and when a slot was written; `person_servers/1` names the
+      # servers of a profile; `delete/2` removes a slot and answers nothing of it.
       exported =
         Connections.__info__(:functions)
         |> Enum.map(&elem(&1, 0))
         |> Enum.uniq()
         |> Enum.sort()
 
-      assert exported == [:assertion, :connected?, :grant, :invite_grant, :known_slot],
+      assert exported == [
+               :assertion,
+               :connected?,
+               :delete,
+               :grant,
+               :invite_grant,
+               :known_slot,
+               :person_servers,
+               :slot_name?,
+               :state
+             ],
              """
              `Troupe.Plane.Connections` exports #{inspect(exported)}.
 
-             It is allowed to answer whether a slot is filled and to mint an assertion the
-             caller spends itself. Anything else is the plane holding, or being able to
+             It is allowed to answer whether a slot is filled, to remove one and to mint an
+             assertion the caller spends itself. Anything else is the plane holding, or being able to
              fetch, somebody's credential.
              """
     end

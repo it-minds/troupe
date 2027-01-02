@@ -27,6 +27,7 @@ defmodule Troupe.UI.TUI.View do
     KeyLine,
     MemoryPage,
     Model,
+    ConnectionsPage,
     NotificationsPage,
     ProfilesPage,
     SchedulesPage,
@@ -143,7 +144,7 @@ defmodule Troupe.UI.TUI.View do
   end
 
   defp draw(%{focus: focus} = state, frame)
-       when focus in [:artifacts, :own_memory, :profiles, :notifications, :schedules] do
+       when focus in [:artifacts, :own_memory, :profiles, :notifications, :connections, :schedules] do
     area = %Rect{x: 0, y: 0, width: frame.width, height: frame.height}
     [page_rect, status_rect, cmd_rect] = Layout.split(area, :vertical, page_constraints())
 
@@ -153,6 +154,7 @@ defmodule Troupe.UI.TUI.View do
         :own_memory -> MemoryPage.render(state.memory_page, page_rect, state)
         :profiles -> ProfilesPage.render(state.profiles_page, page_rect, state)
         :notifications -> NotificationsPage.render(state.notifications_page, page_rect, state)
+        :connections -> ConnectionsPage.render(state.connections_page, page_rect, state)
         :schedules -> SchedulesPage.render(state.schedules_page, page_rect, state)
       end
 
@@ -3364,6 +3366,9 @@ defmodule Troupe.UI.TUI.View do
 
         :notifications ->
           {"", NotificationsPage.footer(state.notifications_page)}
+
+        :connections ->
+          {"", ConnectionsPage.footer(state.connections_page)}
 
         :schedules ->
           {"", SchedulesPage.footer(state.schedules_page)}

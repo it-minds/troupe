@@ -2450,7 +2450,7 @@ defmodule Troupe.Plane.Admin do
 
       {:ok,
        %{
-         servers: Enum.map(servers, &server_connections(&1, teams)),
+         servers: Enum.map(servers, &server_connections(&1, teams, naming_triggers(teams))),
          sessions: sessions_carrying(servers, teams),
          # Said in the answer rather than only on the screen, because a model reading this
          # over MCP has to be told the same thing a person is: there is nothing to read.
@@ -2465,13 +2465,12 @@ defmodule Troupe.Plane.Admin do
   defp person_servers_by_profile(teams) do
     for team <- teams,
         grant <- Identity.grants_for_team(team),
-        server <- person_servers(grant.profile),
+        server <- Connections.person_servers(grant.profile),
         reduce: %{} do
       acc ->
-        key = {server.name, server.credential_ref}
+        key = {server.name, server.slot}
 
-        existing =
-          Map.get(acc, key, %{name: server.name, slot: server.credential_ref, profiles: []})
+        existing = Map.get(acc, key, %{name: server.name, slot: server.slot, profiles: []})
 
         Map.put(acc, key, %{existing | profiles: Enum.uniq([grant.profile | existing.profiles])})
     end
@@ -2479,17 +2478,14 @@ defmodule Troupe.Plane.Admin do
     |> Enum.sort_by(& &1.name)
   end
 
-  defp person_servers(profile_name) do
-    with %{config_bundle_channel: channel} <- Fleet.get_profile(profile_name),
-         %{} = bundle <- Bundles.current(channel),
-         {:ok, %{mcp_servers: servers}} <- Document.validate(bundle.content) do
-      Enum.filter(servers, &(&1.credential_mode == :person))
-    else
-      _absent -> []
-    end
+  # The triggers of these teams that name a connection.
+  defp naming_triggers(teams) do
+    for team <- teams,
+        %{connections: [_ | _]} = trigger <- Triggers.list(team),
+        do: {team.name, trigger}
   end
 
-  defp server_connections(server, teams) do
+  defp server_connections(server, teams, triggers) do
     people =
       for team <- teams,
           Enum.any?(
@@ -2500,20 +2496,41 @@ defmodule Troupe.Plane.Admin do
           uniq: true,
           do: user
 
-    Map.put(
-      server,
+    server
+    |> Map.put(:kind, "value")
+    |> Map.put(:triggers, using(triggers, server))
+    |> Map.put(
       :people,
       people
       |> Enum.uniq_by(& &1.subject)
       |> Enum.sort_by(& &1.subject)
-      |> Enum.map(fn user ->
-        %{
-          subject: user.subject,
-          display_name: user.display_name,
-          connected: Connections.connected?(Identity.User.kms_name(user), server.slot)
-        }
-      end)
+      |> Enum.map(&person_connection(&1, server.slot))
     )
+  end
+
+  defp person_connection(user, slot) do
+    {connected, updated_at} =
+      case Connections.state(Identity.User.kms_name(user), slot) do
+        {:ok, {:present, at}} -> {true, at}
+        _absent_or_unasked -> {false, nil}
+      end
+
+    %{
+      subject: user.subject,
+      display_name: user.display_name,
+      connected: connected,
+      updated_at: updated_at
+    }
+  end
+
+  # Which triggers name this server on a profile that carries it: how many, and which.
+  defp using(triggers, server) do
+    names =
+      for {team, trigger} <- triggers,
+          trigger.profile in server.profiles and server.name in trigger.connections,
+          do: "#{team}/#{trigger.name}"
+
+    %{count: length(names), names: Enum.sort(names)}
   end
 
   # The sessions whose profile carries one of these servers, each with the one identity its
