@@ -40,6 +40,7 @@ import {
   ownTriggerState,
   ownTriggerYaml,
   removeConfirm,
+  runActionsLines,
   runFinishParts,
   runNowConfirm,
   runOutcomeWords,
@@ -521,6 +522,7 @@ export function OwnTriggerRunList({ trigger, source, onOpen }: { trigger: OwnTri
       {runs.runs.map((r) => {
         const published = runPublishedWords(r);
         const parts = runFinishParts(r);
+        const did = runActionsLines(r);
         return (
           <li key={r.id}>
             <p className="note">
@@ -531,6 +533,17 @@ export function OwnTriggerRunList({ trigger, source, onOpen }: { trigger: OwnTri
                 Started from the files of <span className="mono">{r.started_from.session_id}</span>
               </p>
             )}
+            {did.length > 0 && (
+              <>
+                <p className="micro">What it did, counted by Troupe</p>
+                <ul className="micro" aria-label="What it did">
+                  {did.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {parts.length > 0 && <p className="micro">What the agent reported</p>}
             {parts.length > 0 && (
               <dl className="micro">
                 {parts.map((p) => (

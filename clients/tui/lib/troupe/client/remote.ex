@@ -490,6 +490,15 @@ defmodule Troupe.Client.Remote do
     end
   end
 
+  # Its newest runs from their records, which a plane from before them does not have.
+  defp own_triggers_on(plane, {:runs, name}) do
+    case call(plane, "trigger.own.runs", %{trigger: name, limit: 10}) do
+      {:ok, %{"runs" => runs}} -> {:ok, OwnTriggers.runs(name, runs)}
+      {:error, %{code: -32_601}} -> {:error, OwnTriggers.not_known()}
+      {:error, reason} -> {:error, refusal(reason)}
+    end
+  end
+
   # Run now (root #1490): one ordinary run of it; a run still going, or one switched off,
   # is the plane's refusal in its words.
   defp own_triggers_on(plane, {:run, name}) do

@@ -503,6 +503,8 @@ defmodule Troupe.Plane.Control.Connection do
         # A run's root's finish, which a pod reports only for a trigger's run: kept on the
         # run's record, which outlives the session.
         :ok = Triggers.record_finish(params["session_id"], params["finish"])
+        # The run's counts, before anybody is told how it ended.
+        :ok = Triggers.record_actions(params["session_id"], params["actions"])
         announce(params)
         at_rest(params, state)
         {:ok, %{"ok" => true}, state}
@@ -549,6 +551,8 @@ defmodule Troupe.Plane.Control.Connection do
 
     if match?({:ok, _}, dormant) and Map.has_key?(params, "status"),
       do: Sessions.put_status(session_id, params)
+
+    if match?({:ok, _}, dormant), do: run_asleep(session_id, params)
 
     # A run that published is where the next run of its trigger starts, once its files are
     # stored.
@@ -1128,6 +1132,17 @@ defmodule Troupe.Plane.Control.Connection do
 
   defp dispatch(method, _params, state) do
     {:error, Error.new(:method_not_found, %{method: method}), state}
+  end
+
+  # What a run's session says of itself as it goes to sleep: the calls it made, and, where
+  # its prompt was never run, that the run failed for it, which its people are told.
+  defp run_asleep(session_id, params) do
+    :ok = Triggers.record_actions(session_id, params["actions"])
+
+    if params["never_ran"] == true and Triggers.never_ran(session_id),
+      do: Task.start(fn -> Triggers.announce(session_id) end)
+
+    :ok
   end
 
   # A turn or a loop the root ended is the end of a trigger's run, where the session is one.

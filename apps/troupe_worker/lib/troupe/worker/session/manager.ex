@@ -55,7 +55,7 @@ defmodule Troupe.Worker.Session.Manager do
 
   alias Troupe.ObjectStore
   alias Troupe.Protocol.{Event, Text, Words}
-  alias Troupe.Session.{Log, Sensitive}
+  alias Troupe.Session.{Actions, Log, Sensitive}
   alias Troupe.Session.Summary
   alias Troupe.Sessions.{Cipher, Storage}
   alias Troupe.Sessions.{Context, Sealer}
@@ -136,7 +136,9 @@ defmodule Troupe.Worker.Session.Manager do
       looping: false,
       # The root's last finish in parts, `agent_done`'s `report`, where it reported one.
       finish: nil
-    }
+    },
+    # Every agent's calls, counted by server and tool, which a trigger's run reports.
+    actions: Actions.new()
   ]
 
   # -- api --------------------------------------------------------------------
@@ -382,7 +384,7 @@ defmodule Troupe.Worker.Session.Manager do
     if busy?(state.session_id) do
       {:noreply, touch(state)}
     else
-      dormancy(state)
+      dormancy(state, never_ran(state))
       {:stop, :normal, state}
     end
   end
@@ -799,7 +801,7 @@ defmodule Troupe.Worker.Session.Manager do
 
   # -- dormancy ---------------------------------------------------------------
 
-  defp dormancy(state) do
+  defp dormancy(state, extra \\ %{}) do
     context = state.context
     head = Troupe.head_seq(state.session_id)
 
@@ -828,7 +830,10 @@ defmodule Troupe.Worker.Session.Manager do
     archive = archive(state, sealed.sealed_through)
 
     payload =
-      Map.merge(lifecycle, %{
+      lifecycle
+      |> Map.merge(actions_field(state))
+      |> Map.merge(extra)
+      |> Map.merge(%{
         "session_id" => context.session_id,
         "epoch" => context.epoch,
         "last_seq" => sealed.sealed_through,
@@ -973,7 +978,8 @@ defmodule Troupe.Worker.Session.Manager do
 
     %{
       state
-      | lifecycle: %{
+      | actions: Actions.fold(events),
+        lifecycle: %{
           lifecycle
           | approvals: approvals,
             questions: questions,
@@ -1171,7 +1177,8 @@ defmodule Troupe.Worker.Session.Manager do
 
   # Or either ends with its call: a cancel closes each call it stops with a
   # `tool_call_completed`, and so does a tool that timed out waiting.
-  defp observe(state, %Event{type: "tool_call_completed", data: %{"call_id" => id}}) do
+  defp observe(state, %Event{type: "tool_call_completed", data: %{"call_id" => id}} = event) do
+    state = %{state | actions: Actions.count(state.actions, event)}
     state |> close_asks(:approvals, [id]) |> close_asks(:questions, [id])
   end
 
@@ -1301,6 +1308,30 @@ defmodule Troupe.Worker.Session.Manager do
 
   defp finish_field(_state), do: %{}
 
+  # The calls the session made, said to the plane for a trigger's run alone, sensitive or
+  # not: a server's and a tool's name, which the audit holds already, and numbers. Added to
+  # a report rather than compared with the last, so a call alone sends none.
+  defp actions_field(%{actions: actions, opts: opts}) do
+    case Keyword.get(opts || [], :origin) do
+      %{"kind" => "trigger"} -> %{"actions" => Actions.rows(actions)}
+      _other -> %{}
+    end
+  end
+
+  # A run whose root neither asked its model nor ended a turn by the time its session went
+  # to sleep on its idle timer: its prompt was never run.
+  defp never_ran(state) do
+    ran? =
+      state.session_id
+      |> logged_events()
+      |> Enum.any?(&(&1.agent == ["root"] and &1.type in ["llm_request", "turn_ended"]))
+
+    case Keyword.get(state.opts || [], :origin) do
+      %{"kind" => "trigger"} when not ran? -> %{"never_ran" => true}
+      _other -> %{}
+    end
+  end
+
   # Since when and by what the session is sensitive, only once it is: the row's columns,
   # which the plane writes once. A mark by hand is the person's, as `person:<subject>`.
   defp sensitive_fields(%{"at" => at, "by" => by} = mark) do
@@ -1374,7 +1405,9 @@ defmodule Troupe.Worker.Session.Manager do
     fields = status_fields(state)
 
     payload =
-      Map.merge(fields, %{
+      fields
+      |> Map.merge(actions_field(state))
+      |> Map.merge(%{
         "type" => "session.status",
         "session_id" => state.session_id,
         "epoch" => state.context && state.context.epoch

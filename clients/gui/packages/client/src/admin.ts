@@ -14,6 +14,7 @@
 //     gets for a team that is not theirs — whether it exists is itself privileged.
 
 import type { AgentCheck } from "./agents.js";
+import type { RunAction } from "./ownTriggers.js";
 import type { ArtifactComment, ArtifactDetail } from "./artifacts.js";
 import type { MemoryEntry } from "./entries.js";
 import type { MemoryProposal } from "./instructions.js";
@@ -1178,6 +1179,9 @@ export interface TriggerRun {
   /** How it ended, from its record (troupe #1536): `done`, `failed`, `stopped` or `interrupted`; null while it runs, absent from an older plane. */
   outcome?: string | null;
   ended_at?: string | null;
+  /** What it did, by server and tool, and how many of those calls failed; absent from an older plane. Never what was sent or answered. */
+  actions?: RunAction[];
+  problems?: number;
   /** The artifact its session last published, and the version. */
   artifact_id?: string | null;
   artifact_version?: number | null;

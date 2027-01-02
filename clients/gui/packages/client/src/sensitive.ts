@@ -115,8 +115,16 @@ export function sensitiveBanner(mark: SensitiveMark, words: MarkWords = {}): str
  * run: "refused: the session is sensitive". The harness's sentence is its content.
  */
 export function refusedWords(refused: string): string {
-  return refused === "sensitive" ? "refused: the session is sensitive" : `refused (${refused})`;
+  return REFUSED_WORDS[refused] ?? `refused (${refused})`;
 }
+
+const REFUSED_WORDS: Record<string, string> = {
+  sensitive: "refused: the session is sensitive",
+  policy: "refused: this agent may not use it",
+  rule: "refused by a rule",
+  person: "refused by a person",
+  unattended: "refused: nobody was there to allow it",
+};
 
 /** The ⋯ item that marks a session by hand, and what it means. One-way, so it asks again first. */
 export const SENSITIVE_ITEM = { title: "Make it sensitive", line: "One-way: nothing clears it" };

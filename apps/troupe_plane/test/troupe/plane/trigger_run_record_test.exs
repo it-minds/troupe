@@ -365,6 +365,65 @@ defmodule Troupe.Plane.TriggerRunRecordTest do
 
   # -- helpers ----------------------------------------------------------------
 
+  describe "what a run did" do
+    @counts [
+      %{"server" => "mail", "tool" => "send", "ok" => 7, "failed" => 1, "refused" => 0, "stopped" => 0},
+      %{"server" => nil, "tool" => "shell", "ok" => 0, "failed" => 0, "refused" => 2, "stopped" => 0}
+    ]
+
+    test "keeps the counts its session reported, newest whole, and a shape it does not know not at all", context do
+      trigger = trigger!(context, "nightly")
+      {run, session} = fire!(trigger, "cron:1")
+
+      status(context.pod, session, %{"status" => "thinking", "actions" => @counts})
+      eventually(fn -> Repo.get(Run, run.id).actions != nil end)
+      assert Repo.get(Run, run.id).actions == @counts
+
+      :ok = Triggers.record_actions(session.id, [%{"server" => "mail", "tool" => "send"}])
+      :ok = Triggers.record_actions(session.id, "nine")
+      assert Repo.get(Run, run.id).actions == @counts
+
+      :ok = Triggers.record_actions(session.id, Enum.take(@counts, 1))
+      assert length(Repo.get(Run, run.id).actions) == 1
+    end
+
+    test "a done run with a failed call has problems, a refused one has none", context do
+      trigger = trigger!(context, "nightly")
+      {run, session} = fire!(trigger, "cron:1")
+      :ok = Triggers.record_actions(session.id, @counts)
+
+      assert %{"problems" => 1, "actions" => @counts} = Triggers.run_json(Repo.get(Run, run.id), nil)
+
+      :ok = Triggers.record_actions(session.id, tl(@counts))
+      assert %{"problems" => 0} = Triggers.run_json(Repo.get(Run, run.id), nil)
+
+      {other, _session} = fire!(trigger!(context, "quiet"), "cron:2")
+      assert %{"problems" => 0, "actions" => []} = Triggers.run_json(Repo.get(Run, other.id), nil)
+    end
+
+    test "a run whose prompt never ran is failed and says why, and a later turn overwrites it", context do
+      trigger = trigger!(context, "nightly")
+      {run, session} = fire!(trigger, "cron:never")
+
+      report(context.pod, "session.dormant", %{
+        "session_id" => session.id,
+        "epoch" => session.epoch,
+        "last_seq" => 2,
+        "status" => "idle",
+        "never_ran" => true,
+        "actions" => []
+      })
+
+      assert %Run{outcome: "failed", reason: reason} = settled(run)
+      assert reason =~ "its prompt was never run"
+      assert Triggers.run_json(Repo.get(Run, run.id), Sessions.get(session.id))["state"] == "failed"
+
+      :ok = Triggers.turn_ended(session.id, nil)
+      assert %Run{outcome: "done", reason: nil} = Repo.get(Run, run.id)
+      refute Triggers.never_ran(session.id)
+    end
+  end
+
   defp trigger!(context, name, attrs \\ %{}) do
     base = %{
       "name" => name,

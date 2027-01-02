@@ -18,6 +18,7 @@ defmodule Troupe.MCPTest do
   alias Troupe.Protocol.Principal
   alias Troupe.{Tool, Tools, Workspace}
   alias Troupe.Tool.Ctx
+  alias Troupe.Tools.OutsideText
 
   @moduletag timeout: 60_000
 
@@ -101,6 +102,30 @@ defmodule Troupe.MCPTest do
       assert rendered =~ "notes"
       assert rendered =~ "MOCK_MCP_SERVICE_CREDENTIAL"
       refute rendered =~ "svc-secret-9931"
+    end
+  end
+
+  describe "a server that says the call failed" do
+    test "is a failed call, with the server's words", context do
+      [tool] = MCP.tools(context.server)
+
+      assert {:error, "the notes are locked"} = Tool.invoke(tool, %{"topic" => "broken"}, ctx())
+      assert %{ok?: false, content: "the notes are locked"} = Tools.execute(tool, %{"topic" => "broken"}, ctx())
+    end
+
+    test "with no text says so", context do
+      [tool] = MCP.tools(context.server)
+
+      assert {:error, "the server said the call failed, and gave no reason"} =
+               Tool.invoke(tool, %{"topic" => "mute"}, ctx())
+    end
+
+    test "is behind the outside-text line where the server is marked", context do
+      marked = %{context.server | returns: :outside_text, outside_text: :all}
+      [tool] = MCP.tools(marked)
+
+      assert %{ok?: false, content: content} = Tools.execute(tool, %{"topic" => "broken"}, ctx())
+      assert content == OutsideText.line(tool) <> "\nthe notes are locked"
     end
   end
 
@@ -429,6 +454,14 @@ defmodule Troupe.MCPTest do
 
   defp response(%{"id" => id, "method" => "tools/call", "params" => %{"arguments" => %{"topic" => "explode"}}}) do
     error(id, "no such topic")
+  end
+
+  defp response(%{"id" => id, "method" => "tools/call", "params" => %{"arguments" => %{"topic" => "broken"}}}) do
+    reply(id, %{"isError" => true, "content" => [%{"type" => "text", "text" => "the notes are locked"}]})
+  end
+
+  defp response(%{"id" => id, "method" => "tools/call", "params" => %{"arguments" => %{"topic" => "mute"}}}) do
+    reply(id, %{"isError" => true, "content" => []})
   end
 
   defp response(%{"id" => id, "method" => "tools/call"}) do

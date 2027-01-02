@@ -218,6 +218,38 @@ describe("Your triggers", () => {
     await waitFor(() => !rowOf("rerun-weekly-numbers"), "the first session opened");
   });
 
+  // What a run did is counted by Troupe and what it reports is the agent's: two headings.
+  it("a run shows what it did and what the agent reported apart", async () => {
+    await signIn();
+    harness.plane.seedOwnTrigger("ada@example.com", {
+      name: "forward-invoices",
+      team: "core",
+      runs: [
+        {
+          id: "run-1",
+          fired_at: "2026-11-23T06:00:00Z",
+          state: "done",
+          outcome: "done",
+          session_id: "s-run-1",
+          problems: 1,
+          actions: [
+            { server: "mail", tool: "send", ok: 7, failed: 1, refused: 0, stopped: 0 },
+            { server: "mail", tool: "search", ok: 1, failed: 0, refused: 0, stopped: 0 },
+          ],
+          finish: { summary: "I forwarded everything" },
+        },
+      ],
+    });
+    (await waitFor(() => nav("Your triggers"), "the rail's item")).click();
+    const row = await waitFor(() => rowOf("forward-invoices"), "the trigger");
+    button("Runs", row)!.click();
+    const runs = await waitFor(() => rowOf("forward-invoices")?.querySelector<HTMLElement>("ul.own-trigger-runs"), "its runs");
+    const text = runs.querySelector("li")!.textContent!;
+    expect(text).toContain("finished with problems.");
+    expect(text).toContain("What it did, counted by Troupemail: send 7 done, 1 failed; search 1 done");
+    expect(text).toContain("What the agent reportedsummaryI forwarded everything");
+  });
+
   it("on a plane from before them, says so and offers nothing", async () => {
     await signIn({ plane: { beforeOwnTriggers: true } });
     (await waitFor(() => nav("Your triggers"), "the rail's item")).click();

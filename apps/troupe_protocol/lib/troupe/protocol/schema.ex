@@ -261,8 +261,10 @@ defmodule Troupe.Protocol.Schema do
         # (text only), `hash` (`sha256:<hex>`), and `outside: true` for a tool marked as
         # returning outside text. The answer itself is not in the log.
         "saved" => optional(:object),
-        # Why a call that did not run was refused, where a client shows it apart from a
-        # failure: `sensitive`, a sensitive session's rule. Absent on every other result.
+        # Why a call the gate refused did not run, where a client shows it apart from a
+        # failure: `sensitive` (a sensitive session's rule), `policy` (the agent may not use
+        # the tool), `rule`, `person` (somebody said no) or `unattended` (nobody was there to
+        # allow it). Absent on every other result.
         "refused" => optional(:string),
         # A `skill` call's that read one: the skill's name, which the session's count of
         # skills read counts.

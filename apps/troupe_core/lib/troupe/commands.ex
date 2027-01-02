@@ -760,7 +760,7 @@ defmodule Troupe.Commands do
         example: "/triggers"
       ),
       entry("trigger", "workspace", "Make, change or run a trigger of yours",
-        usage: "/trigger new | edit|run|off|on|remove NAME",
+        usage: "/trigger new | edit|runs|run|off|on|remove NAME",
         args: [arg("verb", true, "text"), arg("name", false, "text")],
         availability: "tui",
         detail:
@@ -770,6 +770,8 @@ defmodule Troupe.Commands do
             "allows, and under a line of dashes what each run is asked; save and close and it " <>
             "is made, under the rules a proposed rerun runs by: as you, on your budget, each " <>
             "run asking you to review it. /trigger edit NAME opens one you put the same way. " <>
+            "/trigger runs NAME lists its newest ten runs, each with how it ended, the calls " <>
+            "Troupe counted and what the agent reported. " <>
             "/trigger run NAME runs one now, without waiting for its time: one ordinary run " <>
             "of it, not while it is off or a run of it is still going. " <>
             "/trigger off stops one running until /trigger on; /trigger remove takes it away " <>

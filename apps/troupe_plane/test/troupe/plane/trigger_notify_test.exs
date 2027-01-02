@@ -20,7 +20,8 @@ defmodule Troupe.Plane.TriggerNotifyTest do
   alias Troupe.Plane.{FakeWatch, Notifications}
   alias Troupe.Plane.Notifications.{Deliveries, Delivery}
   alias Troupe.Plane.Remote.Watch
-  alias Troupe.Plane.{Sessions, Triggers}
+  alias Troupe.Plane.{Repo, Sessions, Triggers}
+  alias Troupe.Plane.Sessions.Session
   alias Troupe.Plane.Triggers.Notify
 
   defmodule Listener do
@@ -422,6 +423,37 @@ defmodule Troupe.Plane.TriggerNotifyTest do
 
       assert_receive {:told, "bo@example.test", "trigger.run_ended",
                       %{"state" => "failed", "failed_reason" => "the budget ran out"}}
+    end
+
+    test "are told how many calls failed, and no word of the finish", context do
+      {:ok, trigger} =
+        put(context, %{"notify" => [context.bo.subject], "notify_on_end" => true})
+
+      id = ended_run(trigger, "done")
+
+      :ok = Triggers.record_finish(id, %{"summary" => "forwarded the invoices"})
+
+      :ok =
+        Triggers.record_actions(id, [
+          %{"server" => "mail", "tool" => "send", "ok" => 6, "failed" => 2, "refused" => 0, "stopped" => 0}
+        ])
+
+      assert Triggers.announce(id) == :ok
+      assert_receive {:told, "bo@example.test", "trigger.run_ended", %{"problems" => 2} = told}
+      refute inspect(told) =~ "forwarded"
+    end
+
+    test "are told why a run whose prompt never ran failed", context do
+      {:ok, trigger} =
+        put(context, %{"notify" => [context.bo.subject], "notify_on_end" => true})
+
+      id = ended_run(trigger, "idle")
+      {1, _} = Repo.update_all(from(s in Session, where: s.id == ^id), set: [state: "dormant"])
+      assert Triggers.never_ran(id)
+      assert Triggers.announce(id) == :ok
+
+      assert_receive {:told, "bo@example.test", "trigger.run_ended",
+                      %{"state" => "failed", "failed_reason" => "its prompt was never run" <> _rest}}
     end
 
     test "are told nothing where the trigger does not ask", context do

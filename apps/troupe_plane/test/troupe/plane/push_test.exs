@@ -306,7 +306,7 @@ defmodule Troupe.Plane.PushTest do
       assert told["failed_reason"] == "the budget ran out"
 
       lifecycle =
-        ~w(run_id session_id team trigger state done_reason failed_reason pull_request ended_at)
+        ~w(run_id session_id team trigger state done_reason failed_reason pull_request ended_at problems)
 
       assert Map.keys(told) -- lifecycle == []
 
