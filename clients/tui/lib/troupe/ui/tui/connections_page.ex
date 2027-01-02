@@ -62,19 +62,19 @@ defmodule Troupe.UI.TUI.ConnectionsPage do
   defp chosen(page), do: Enum.at(page.rows || [], page.cursor)
 
   defp remove(page, %{connected: true} = row) do
-    cond do
-      page.armed != row.slot ->
-        %{page | armed: row.slot, status: confirm(row)}
-
-      true ->
-        case Client.remove_connection(row.slot) do
-          :ok -> %{load(page) | status: "removed your #{row.server} connection"}
-          {:error, reason} -> %{page | armed: nil, status: Client.connection_refusal(reason)}
-        end
-    end
+    if page.armed == row.slot,
+      do: removed(page, row),
+      else: %{page | armed: row.slot, status: confirm(row)}
   end
 
   defp remove(page, _not_connected), do: %{page | armed: nil, status: "nothing to remove"}
+
+  defp removed(page, row) do
+    case Client.remove_connection(row.slot) do
+      :ok -> %{load(page) | status: "removed your #{row.server} connection"}
+      {:error, reason} -> %{page | armed: nil, status: Client.connection_refusal(reason)}
+    end
+  end
 
   defp confirm(%{triggers: []} = row),
     do: "x again removes your #{row.server} connection, every version of it"
