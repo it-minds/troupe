@@ -195,6 +195,8 @@ defmodule Troupe.Config.Permissions do
   defp subjects("mcp." <> name, _args, _root), do: {[name], false}
   defp subjects("client." <> name, _args, _root), do: {[name], false}
 
+  defp subjects("post_to_channel", args, _root), do: {[args["channel"]], false}
+
   defp subjects(tool, args, root) do
     if tool in PermissionRule.path_tools(),
       do: {[path_subject(args["path"], root)], false},
@@ -350,6 +352,9 @@ defmodule Troupe.Config.Permissions do
     whole = if String.contains?(pattern, "."), do: regex, else: regex <> "\\..+"
     Regex.match?(~r/\A#{whole}\z/s, name)
   end
+
+  defp matches?(%{tool: "post_to_channel", pattern: pattern}, channel, _root),
+    do: pattern == channel
 
   defp matches?(%{pattern: pattern}, {:mount, path}, _root), do: path_match?(pattern, path)
 

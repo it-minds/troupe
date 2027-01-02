@@ -41,7 +41,7 @@ defmodule Troupe.Worker.Connections do
   alias Troupe.KMS
   alias Troupe.KMS.Policy
   alias Troupe.MCP.Server
-  alias Troupe.Worker.{Artifacts, MemoryRead, Proposals, UserMemory}
+  alias Troupe.Worker.{Artifacts, Channels, MemoryRead, Proposals, UserMemory}
   alias Troupe.Worker.Plane.Link
 
   require Logger
@@ -112,6 +112,8 @@ defmodule Troupe.Worker.Connections do
       MemoryRead.install()
       # And whether a session may propose something to its owner, and where their never goes.
       Proposals.install()
+      # And where an agent's post to a chat channel goes.
+      Channels.install()
     end
 
     {:ok, %{}}

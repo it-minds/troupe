@@ -28,7 +28,9 @@ defmodule Troupe.Plane.ControlTest do
   }
 
   alias Troupe.Plane.Control.{Connection, Connections, Listener}
-  alias Troupe.Plane.Notifications.Deliveries
+  alias Troupe.Plane.Notifications.{Deliveries, Instances}
+  alias Troupe.Plane.TransitHmac
+  alias Troupe.Plane.Triggers.Notify
 
   @moduletag timeout: 60_000
 
@@ -1381,6 +1383,103 @@ defmodule Troupe.Plane.ControlTest do
   end
 
   # -- a worker, as a socket --------------------------------------------------
+
+  describe "a post to a channel" do
+    defmodule SlowChat do
+      @moduledoc false
+      @behaviour Plug
+
+      @impl Plug
+      def init(test), do: test
+
+      # Holds each post until the test says, so the test chooses when the chat tool answers.
+      @impl Plug
+      def call(conn, test) do
+        send(test, {:posting, self()})
+
+        receive do
+          :answer -> Plug.Conn.send_resp(conn, 200, "")
+        after
+          20_000 -> Plug.Conn.send_resp(conn, 500, "")
+        end
+      end
+    end
+
+    test "a slow channel does not hold up the pod's other messages", %{port: port} do
+      Application.put_env(:troupe_plane, :egress_allowed, fn _host -> true end)
+      on_exit(fn -> Application.delete_env(:troupe_plane, :egress_allowed) end)
+
+      {:ok, interfaces} = :inet.getifaddrs()
+
+      [address | _] =
+        for {_name, options} <- interfaces,
+            {:addr, {_a, _b, _c, _d} = address} <- options,
+            Notify.allowed?("http://#{:inet.ntoa(address)}/") == :ok,
+            do: address
+
+      {:ok, listener} =
+        start_supervised(
+          {Bandit,
+           plug: {SlowChat, self()}, scheme: :http, ip: address, port: 0, startup_log: false}
+        )
+
+      {:ok, {_address, http}} = ThousandIsland.listener_info(listener)
+      root = %{subject: "root@example.test", role: :platform_admin, teams: []}
+
+      {:ok, _} =
+        Admin.notification_channel_put(root, %{
+          "name" => "slow",
+          "url" => "http://#{:inet.ntoa(address)}:#{http}/slow",
+          "accepts_content" => true
+        })
+
+      on_exit(fn ->
+        TransitHmac.destroy(
+          Instances.transit_name(
+            Instances.get("slow") || "gone"
+          )
+        )
+      end)
+
+      worker = enrolled(port, "dev-token", "troupe-w-dev-0")
+      answer_index(worker, [])
+
+      [pod] = Fleet.list_workers("dev")
+      ada = person("ada@example.test", [])
+      {:ok, _} = Sessions.create(%{id: "s-post", owner_subject: ada.subject, profile: "dev"})
+      {:ok, _} = started_on("s-post", pod)
+
+      notify_id = 900
+
+      :ok =
+        :gen_tcp.send(worker.socket, [
+          Jason.encode!(%{
+            "jsonrpc" => "2.0",
+            "id" => notify_id,
+            "method" => "session.channel.post",
+            "params" => %{
+              "session_id" => "s-post",
+              "call_id" => "c1",
+              "agent" => "agent:build",
+              "channel" => "slow",
+              "text" => "done",
+              "sensitive" => false
+            }
+          }),
+          "\n"
+        ])
+
+      assert_receive {:posting, chat}, 10_000
+
+      # Answered while the post is still waiting.
+      assert {:ok, %{"ok" => true}} =
+               call(worker, "heartbeat", %{"capacity" => 4, "active_sessions" => 1})
+
+      send(chat, :answer)
+
+      assert %{"result" => %{"posted" => true, "channel" => "slow"}} = answer(worker, notify_id)
+    end
+  end
 
   defp connect(port) do
     # `packet: :line`, so one `recv` is one message. With `:raw` two messages arriving in

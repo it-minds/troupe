@@ -135,3 +135,31 @@ describe("notification channels", () => {
     expect([...team.options].map((o) => o.value)).toEqual(["design"]);
   });
 });
+
+describe("a channel that accepts content", () => {
+  it("is marked with both switches, and saves both", async () => {
+    await open("#/integrations");
+    const core = await waitFor(() => row("core-teams"), "the core team's channel");
+    await sees("Agents may post", core);
+    button("Change", core)!.click();
+    type(await waitFor(() => field("Accepts content", core), "the form"), "on");
+    type(await waitFor(() => field("Also from sensitive sessions", core), "the second switch"), "on");
+    button("Preview the change", core)!.click();
+    await waitFor(() => says("accepts_sensitive"), "the change's lines");
+    button("Save")!.click();
+    await sees("yes, sensitive sessions too", core);
+    expect(fake.admin.channels.get("core-teams")).toMatchObject({ accepts_content: true, accepts_sensitive: true });
+  });
+
+  it("offers the second switch only with the first", async () => {
+    await open("#/integrations");
+    const core = await waitFor(() => row("core-teams"), "the core team's channel");
+    button("Change", core)!.click();
+    const first = await waitFor(() => field("Accepts content", core), "the form");
+    expect(field("Also from sensitive sessions", core)).toBeNull(); // at once: the form is drawn whole
+    type(first, "on");
+    await waitFor(() => field("Also from sensitive sessions", core), "the second switch");
+    type(first, "off");
+    await waitFor(() => field("Also from sensitive sessions", core) === null, "the second switch gone");
+  });
+});

@@ -185,6 +185,11 @@ defmodule Troupe.Plane.Sessions.Sensitive do
 
   def denies?(_session, _tool), do: false
 
+  @doc "Whether the session's profile's `sensitive.deny` names `tool`, marked or not."
+  @spec profile_denies?(Session.t(), String.t()) :: boolean()
+  def profile_denies?(%Session{} = session, tool),
+    do: tool in List.wrap(profile_sensitive(session)["deny"])
+
   defp profile_sensitive(%Session{profile: name}) when is_binary(name) do
     case Fleet.get_profile(name) do
       %{spec: %{"sensitive" => %{} = sensitive}} -> sensitive

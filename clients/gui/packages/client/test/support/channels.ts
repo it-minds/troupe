@@ -25,6 +25,8 @@ export interface FakeChannel {
   template: string | null;
   team: string | null;
   default_on: boolean;
+  accepts_content: boolean;
+  accepts_sensitive: boolean;
   state: "ok" | "gone";
   gone_reason: string | null;
   gone_at: string | null;
@@ -150,6 +152,8 @@ export class FakeChannels {
       template: null,
       team: null,
       default_on: false,
+      accepts_content: false,
+      accepts_sensitive: false,
       state: "ok",
       gone_reason: null,
       gone_at: null,
@@ -267,6 +271,8 @@ export class FakeChannels {
       channel.preset = null;
     }
     if (typeof attrs["default_on"] === "boolean") channel.default_on = attrs["default_on"];
+    if (typeof attrs["accepts_content"] === "boolean") channel.accepts_content = attrs["accepts_content"];
+    if (typeof attrs["accepts_sensitive"] === "boolean") channel.accepts_sensitive = attrs["accepts_sensitive"];
     channel.updated_at = now;
     const changes = diff(before, audited(channel));
     const pasted = typeof attrs["secret"] === "string" && attrs["secret"] !== "";
@@ -325,7 +331,7 @@ export class FakeChannels {
 }
 
 function audited(c: FakeChannel): Record<string, unknown> {
-  return { host: c.url ? new URL(c.url).hostname : null, preset: c.preset, template_bytes: c.template?.length ?? null, team: c.team, default_on: c.default_on, state: c.state };
+  return { host: c.url ? new URL(c.url).hostname : null, preset: c.preset, template_bytes: c.template?.length ?? null, team: c.team, default_on: c.default_on, accepts_content: c.accepts_content, accepts_sensitive: c.accepts_sensitive, state: c.state };
 }
 
 function diff(before: Record<string, unknown>, after: Record<string, unknown>): Record<string, { from: unknown; to: unknown }> {

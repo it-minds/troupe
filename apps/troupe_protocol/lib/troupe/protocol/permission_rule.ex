@@ -21,6 +21,8 @@ defmodule Troupe.Protocol.PermissionRule do
     * `mcp`: `server.tool` for an MCP server's tool, `*` a wildcard, or the server's name
       alone for every tool it has. `mcp` alone is every MCP server's tool, a person's
       client's own servers' included.
+    * `post_to_channel`: one channel's name, exactly. `post_to_channel(finance)` is posting
+      to `finance` and no other channel.
 
   No other tool takes a pattern: a rule for it names it alone.
 
@@ -46,7 +48,7 @@ defmodule Troupe.Protocol.PermissionRule do
   }
 
   @type action :: :deny | :ask | :allow
-  @type kind :: :command | :path | :mcp | nil
+  @type kind :: :command | :path | :mcp | :channel | nil
 
   @typedoc "A rule as read: its tool, its pattern (`nil` for every call), and how it is written."
   @type t :: %{tool: String.t(), pattern: String.t() | nil, text: String.t()}
@@ -59,10 +61,11 @@ defmodule Troupe.Protocol.PermissionRule do
   @spec path_tools() :: [String.t()]
   def path_tools, do: @path_tools
 
-  @doc "What a pattern means for a tool: `:command`, `:path`, `:mcp`, or `nil` where it takes none."
+  @doc "What a pattern means for a tool: `:command`, `:path`, `:mcp`, `:channel`, or `nil` where it takes none."
   @spec kind(String.t()) :: kind()
   def kind("shell"), do: :command
   def kind("mcp"), do: :mcp
+  def kind("post_to_channel"), do: :channel
   def kind(tool) when tool in @path_tools, do: :path
   def kind(_tool), do: nil
 
@@ -131,7 +134,7 @@ defmodule Troupe.Protocol.PermissionRule do
   defp pattern(nil, tool, _pattern) do
     {:error,
      "#{tool} takes no pattern; only shell (a command prefix), the file tools (#{Enum.join(@path_tools, ", ")}: " <>
-       "a path) and mcp (server.tool) do. Write #{tool} alone"}
+       "a path), mcp (server.tool) and post_to_channel (a channel's name) do. Write #{tool} alone"}
   end
 
   defp pattern(:command, tool, pattern) do
@@ -159,6 +162,15 @@ defmodule Troupe.Protocol.PermissionRule do
       else:
         {:error,
          "#{tool}(#{pattern}): an MCP rule names server.tool, or a server alone, such as mcp(github.create_*)"}
+  end
+
+  defp pattern(:channel, tool, pattern) do
+    if pattern =~ ~r/\A[a-z][a-z0-9-]*\z/,
+      do: {:ok, rule(tool, pattern)},
+      else:
+        {:error,
+         "#{tool}(#{pattern}): a channel rule names one channel, as in post_to_channel(finance); " <>
+           "no wildcard"}
   end
 
   defp pattern(:path, tool, pattern) do

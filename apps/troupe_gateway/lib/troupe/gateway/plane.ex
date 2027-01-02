@@ -67,7 +67,17 @@ defmodule Troupe.Gateway.Plane do
   @name __MODULE__
   @timeout 15_000
 
-  defstruct [:url, :token, :subject, :expires_at, :refused, :revision, :not_taken, former: []]
+  defstruct [
+    :url,
+    :token,
+    :subject,
+    :expires_at,
+    :refused,
+    :revision,
+    :not_taken,
+    former: [],
+    takes_posts: false
+  ]
 
   @type link :: %{url: String.t(), token: String.t(), subject: String.t()}
 
@@ -103,6 +113,10 @@ defmodule Troupe.Gateway.Plane do
   @spec sign_out(String.t(), String.t() | nil, GenServer.server()) :: boolean()
   def sign_out(plane_url, subject, server \\ @name),
     do: GenServer.call(server, {:sign_out, plane_url, subject})
+
+  @doc "Whether the plane's last handshake said it takes `channel.post`."
+  @spec takes_posts?(GenServer.server()) :: boolean()
+  def takes_posts?(server \\ @name), do: GenServer.call(server, :takes_posts?)
 
   @doc "Whether there is a token to call with. Not whether the plane is reachable."
   @spec linked?(GenServer.server()) :: boolean()
@@ -198,6 +212,7 @@ defmodule Troupe.Gateway.Plane do
       case request(state, "initialize", hello) do
         {:ok, answer} ->
           asked = {state.url, state.subject, former_of(answer, state.subject)}
+          :ok = GenServer.call(server, {:takes_posts, posts?(answer)})
           GenServer.call(server, {:served, revision_of(answer), asked})
 
         {:error, {:rpc, %{"code" => -32_601}}} ->
@@ -227,6 +242,9 @@ defmodule Troupe.Gateway.Plane do
         {:error, {:refusal_not_taken, why}}
     end
   end
+
+  defp posts?(%{"capabilities" => %{"channel_post" => true}}), do: true
+  defp posts?(_answer), do: false
 
   defp revision_of(%{"policy" => %{"revision" => revision}}) when is_binary(revision),
     do: revision
@@ -290,7 +308,8 @@ defmodule Troupe.Gateway.Plane do
        subject: subject,
        expires_at: attrs["expires_at"] || attrs[:expires_at] || kept.expires_at,
        refused: refusal_kept(state, url),
-       former: former_kept(state, subject, url)
+       former: former_kept(state, subject, url),
+       takes_posts: posts_kept(state, url)
      }}
   end
 
@@ -307,6 +326,11 @@ defmodule Troupe.Gateway.Plane do
   # linked while it was in flight: the names are taken only while who it was asked for is
   # still linked at the plane it was asked of. Taken by another's link they would seal the
   # first person's sessions under their own key.
+  def handle_call({:takes_posts, posts?}, _from, state),
+    do: {:reply, :ok, %{state | takes_posts: posts?}}
+
+  def handle_call(:takes_posts?, _from, state), do: {:reply, state.takes_posts, state}
+
   def handle_call({:served, revision, {url, subject, former}}, _from, state) do
     state = %{state | refused: nil, revision: revision, not_taken: nil}
 
@@ -395,6 +419,9 @@ defmodule Troupe.Gateway.Plane do
     do: state
 
   defp held_for(_state, _subject), do: %__MODULE__{}
+
+  # What the last handshake said holds while it is the same plane that is linked.
+  defp posts_kept(state, url), do: same_plane?(state.url, url) and state.takes_posts
 
   # A refusal is this plane's word on this build, and stands until a handshake with it says
   # otherwise; another plane has said nothing yet.

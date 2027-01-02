@@ -37,7 +37,8 @@ The same events the app is told of, for the people who chose the channel: a sess
 for the people who may read it, a turn that ended, a loop that stopped, a trigger's run that ended or failed.
 **Lifecycle, never content**: what happened, in a line the plane writes, the session's team,
 id and title, a link that opens it, the person's name and their handle on the channel, and
-when. Never anything a session said.
+when. Never anything a session said. The one exception is a channel you mark as
+[accepting content](#channels-that-accept-content), which agents may also post to.
 
 - **A team's channel** is told the events of that team's sessions and runs; **the
   organisation's**, everybody's. A team admin makes their teams' channels, a platform admin
@@ -116,6 +117,31 @@ address or UPN Teams knows them by, and names nobody in the text where none is e
 plane keeps no account mapping; the handle is what the person typed. A template of your own
 is one template for everybody, so it mentions only if every person of the channel has entered
 a handle.
+
+## Channels that accept content
+
+An event says a run ended, never what it found. To let an agent post that, turn **Accepts
+content** on for an organisation's or a team's channel (`accepts_content` in
+`admin.notification.channel.put`). A person's own webhook cannot be marked. A template of
+your own needs `{{summary}}`, which is where the text goes.
+
+An agent then posts with the tool `post_to_channel {channel, text, title?}`, on a pod and on a
+computer signed in to the plane. It asks a person first; a rule may allow one channel,
+`post_to_channel(finance)`, which is how an unattended run posts. The text is plain, at most
+3,000 characters and never cut; in Rocket.Chat `@all` and `@here` reach nobody. A session
+posts at most 20 times in 24 hours, a person's computers 100 times. A call is sent once: a
+failure is told to the agent and nothing is retried.
+
+- **Sensitive sessions are refused** unless the channel also has **Also from sensitive
+  sessions** (`accepts_sensitive`), and never where the profile's `sensitive.deny` names
+  `post_to_channel`.
+- **Anybody in the chat reads it**, and a prompt injection could ask an agent to post. The
+  approval, the rule by channel name and your mark are what hold that back; a run with an
+  allow rule has the last two alone.
+- **It works while chat channels are off**: that setting holds back what people choose to be
+  told, and this mark is yours.
+- **The audit** has `channel.post` with the channel, the session, the agent, the bytes and
+  the outcome, never the text.
 
 ## The signature, for a relay
 
