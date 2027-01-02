@@ -66,7 +66,6 @@ defmodule Troupe.Plane.Harness do
   alias Troupe.Plane.{Tokens, Triggers}
   alias Troupe.Plane.Triggers.Run
   alias Troupe.Protocol.{AgentDefinition, AgentRule, Digest}
-  alias Troupe.Protocol.Bundle, as: Document
 
   alias Troupe.Protocol.{
     Canonical,
@@ -191,6 +190,7 @@ defmodule Troupe.Plane.Harness do
     "me.feedback.send" => :control,
     "me.connections.list" => :observe,
     "me.connections.grant" => :control,
+    "me.connections.delete" => :control,
     "teams.list" => :observe,
     "profiles.list" => :observe,
     # What one profile gives a session of the caller's, before they start one.
@@ -542,6 +542,8 @@ defmodule Troupe.Plane.Harness do
                "lifespans" => true,
                "sensitive" => true,
                "own_triggers" => true,
+               # `me.connections.list`'s richer rows and `me.connections.delete`.
+               "connections" => true,
                "web_push" => true,
                "notifications" => true,
                "notification_events" => true,
@@ -1012,19 +1014,53 @@ defmodule Troupe.Plane.Harness do
   # under `people/` at all. That is the whole of what a panel needs to say "Ada has
   # connected Jira" and the most it should ever be able to say.
   defp handle("me.connections.list", _params, %{user: user}) do
+    triggers = Triggers.Own.naming_connections(user)
+
     connections =
       for {profile, server} <- person_servers_for(user) do
-        slot = server.credential_ref || server.name
+        {connected, updated_at} =
+          case Connections.state(User.kms_name(user), server.slot) do
+            {:ok, {:present, at}} -> {true, at}
+            _absent_or_unasked -> {false, nil}
+          end
 
         %{
           "profile" => profile,
           "server" => server.name,
-          "slot" => slot,
-          "connected" => Connections.connected?(User.kms_name(user), slot)
+          "slot" => server.slot,
+          "connected" => connected,
+          # A value the person put in the key manager, the one kind there is.
+          "kind" => "value",
+          "updated_at" => updated_at,
+          "summary" => server.summary,
+          "host" => server.host,
+          "triggers" =>
+            for(
+              t <- triggers,
+              t.profile == profile and server.name in t.connections,
+              do: %{"team" => t.team, "name" => t.name}
+            )
         }
       end
 
     {:ok, %{"connections" => connections}}
+  end
+
+  # Taken back by its person: every version of it. Any slot written as one, so a server
+  # gone from the bundle can still be cleared, and nothing there is done already.
+  defp handle("me.connections.delete", params, %{user: user}) do
+    with {:ok, slot} <- required_string(params, "slot"),
+         :ok <- if(Connections.slot_name?(slot), do: :ok, else: invalid("slot is a slot's name")),
+         :ok <- Connections.delete(User.kms_name(user), slot) do
+      servers =
+        for({_profile, server} <- person_servers_for(user), server.slot == slot, do: server.name)
+        |> Enum.uniq()
+
+      {:ok, _audit} =
+        Audit.record(user.subject, "connection.delete", slot, %{"servers" => servers})
+
+      {:ok, %{"slot" => slot, "connected" => false}}
+    end
   end
 
   # What a client needs in order to write its own credential, and nothing it could use to
@@ -1040,8 +1076,7 @@ defmodule Troupe.Plane.Harness do
   # The same grant is how a person *removes* one. Deletion is theirs, always: an admin can
   # retire a server from the bundle and can neither read nor remove somebody's credential.
   defp handle("me.connections.grant", params, %{user: user}) do
-    slots =
-      user |> person_servers_for() |> Enum.map(fn {_p, s} -> s.credential_ref || s.name end)
+    slots = user |> person_servers_for() |> Enum.map(fn {_p, s} -> s.slot end)
 
     with {:ok, slot} <- required_string(params, "slot"),
          :ok <- Connections.known_slot(slots, slot) do
@@ -1160,7 +1195,8 @@ defmodule Troupe.Plane.Harness do
          params = Map.put(params, "repositories", held),
          params = Map.put(params, "lifespan", lifespan),
          params = Map.put(params, "agent", agent),
-         {:ok, session} <- create_row(session_id, user, team, profile, params, terms, origin),
+         {:ok, session} <-
+           create_row(session_id, user, team, profile, params, terms, origin, context[:private_to]),
          # Sensitive from its first call where its creator says so, or where it is spawned
          # or forked from a sensitive session, which its first activation carries.
          {:ok, session} <- marked(session, sensitive?, context[:sensitive_from], user),
@@ -1215,7 +1251,7 @@ defmodule Troupe.Plane.Harness do
             )
         }
         |> Map.reject(fn {_key, value} -> is_nil(value) end),
-        Map.put(context, :sensitive_from, parent)
+        inherited(context, parent)
       )
     end
   end
@@ -1236,6 +1272,7 @@ defmodule Troupe.Plane.Harness do
          {:ok, reason} <- fork_reason(params["reason"]),
          {:ok, seq} <- fork_seq(params["seq"], parent),
          :ok <- fork_shape(parent, reason),
+         :ok <- unshared_import(parent, reason),
          {:ok, profile} <- fork_profile(parent, params["profile"]) do
       session_id = generate_id()
 
@@ -1264,7 +1301,7 @@ defmodule Troupe.Plane.Harness do
           }
         }
         |> Map.reject(fn {_key, value} -> is_nil(value) end),
-        Map.put(context, :sensitive_from, parent)
+        inherited(context, parent)
       )
     end
   end
@@ -1286,6 +1323,7 @@ defmodule Troupe.Plane.Harness do
   # recipient can see would depend on something they cannot see.
   defp handle("session.share", params, %{user: user}) do
     with {:ok, session} <- visible(params["session_id"], user),
+         :ok <- owner_only(session, nil),
          {:ok, mine} <- sharer_scope(user, session),
          {:ok, role} <- share_role(params["role"], mine),
          :ok <- share_within_team(session, role),
@@ -1522,6 +1560,7 @@ defmodule Troupe.Plane.Harness do
   defp handle("session.grant", params, %{user: user}) do
     with {:ok, session} <- administered(params["session_id"], user),
          {:ok, subject} <- required_string(params, "subject"),
+         :ok <- owner_only(session, subject),
          {:ok, role} <- role_param(params["role"]),
          :ok <- Sensitive.check(session, "grant", %{"subject" => subject, "role" => params["role"]}, user) do
       grant(session, subject, role, user)
@@ -1539,6 +1578,7 @@ defmodule Troupe.Plane.Harness do
   defp handle("session.invite", params, %{user: user}) do
     with {:ok, session} <- inviting(params["session_id"], user),
          {:ok, name} <- required_string(params, "subject"),
+         :ok <- owner_only(session, nil),
          :ok <- Sensitive.check(session, "invite", Map.take(params, ["subject", "role"]), user) do
       invitee = Invites.person(name)
 
@@ -1851,6 +1891,7 @@ defmodule Troupe.Plane.Harness do
   defp handle("session.visibility.set", params, %{user: user} = context) do
     with {:ok, session} <- owned_pod_session(params["session_id"], user, context),
          {:ok, visibility} <- visibility_param(params["visibility"]),
+         :ok <- if(visibility == "team", do: owner_only(session, nil), else: :ok),
          :ok <- widening(session, visibility, user),
          {:ok, updated} <- give_or_take(session, visibility, user) do
       {:ok, session_json(updated, user)}
@@ -3915,7 +3956,7 @@ defmodule Troupe.Plane.Harness do
       else: invalid("not a session id", field: "session_id")
   end
 
-  defp create_row(session_id, user, team, profile, params, terms, origin) do
+  defp create_row(session_id, user, team, profile, params, terms, origin, private_to) do
     version = bundle_version(profile)
 
     attrs = %{
@@ -3924,7 +3965,9 @@ defmodule Troupe.Plane.Harness do
       owner_subject: user.subject,
       team_id: team.id,
       profile: profile,
-      visibility: Map.get(params, "visibility", "private"),
+      # A run that is one person's is no team's to see, whatever asked for it.
+      visibility: if(private_to, do: "private", else: Map.get(params, "visibility", "private")),
+      private_to: private_to,
       lifespan: params["lifespan"],
       state: "active",
       epoch: 1,
@@ -4987,7 +5030,8 @@ defmodule Troupe.Plane.Harness do
           Sessions.role_for(user, session) == :admin ->
             {:ok, session}
 
-          administers_team?(user, session) ->
+          # A run that is one person's is not a team administrator's to open or share.
+          is_nil(session.private_to) and administers_team?(user, session) ->
             {:ok, session}
 
           Sessions.role_for(user, session) ->
@@ -5001,6 +5045,24 @@ defmodule Troupe.Plane.Harness do
         {:error, Error.new(:not_found, %{session_id: session_id})}
     end
   end
+
+  # Nothing shares a run that used one person's connection. The one grant there is, is
+  # that person's own, which the run's principal makes as the run starts.
+  defp owner_only(%Session{private_to: nil}, _subject), do: :ok
+  defp owner_only(%Session{private_to: subject}, subject), do: :ok
+
+  defp owner_only(%Session{}, _subject) do
+    {:error,
+     Error.new(:forbidden, %{
+       reason: "this run used a personal connection and is its owner's alone"
+     })}
+  end
+
+  defp inherited(context, parent),
+    do: context |> Map.put(:sensitive_from, parent) |> Map.put(:private_to, parent.private_to)
+
+  defp unshared_import(parent, "import"), do: owner_only(parent, nil)
+  defp unshared_import(_parent, _reason), do: :ok
 
   defp administers_team?(_user, %{team_id: nil}), do: false
 
@@ -5207,18 +5269,8 @@ defmodule Troupe.Plane.Harness do
   # every profile that existed before there was a mode.
   defp person_servers_for(user) do
     for profile <- granted_profiles(user),
-        server <- person_servers(profile),
+        server <- Connections.person_servers(profile),
         do: {profile, server}
-  end
-
-  defp person_servers(profile) do
-    with %{config_bundle_channel: channel} <- Fleet.get_profile(profile),
-         %{} = bundle <- Bundles.current(channel),
-         {:ok, %{mcp_servers: servers}} <- Document.validate(bundle.content) do
-      Enum.filter(servers, &(&1.credential_mode == :person))
-    else
-      _ -> []
-    end
   end
 
   # The offering, the profile's agents rule and a person's listing set are
@@ -5773,6 +5825,8 @@ defmodule Troupe.Plane.Harness do
       "visibility" => session.visibility,
       # How long it lasts: `throwaway`, `normal` or `persistent`.
       "lifespan" => session.lifespan,
+      # One person's alone, so nothing shares it: a run that used their connection.
+      "owner_only" => not is_nil(session.private_to),
       # Sensitive since when and by what (`{at, by, how}`), or `null`; never cleared.
       "sensitive" => Sensitive.json(session),
       # Which configuration this session is pinned to, a version of `bundle_channel`. It

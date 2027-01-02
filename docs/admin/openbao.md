@@ -98,11 +98,11 @@ and says one line per step, `wrote`, `unchanged` or `failed`:
 - the plane's role, and a role `troupe-worker-<profile>` per profile (used once
   `bao.workerRolePerProfile` is on), each widened to the policies the release names and
   keeping any other policy it carries;
-- with `bao.people.enabled`, the `jwt` auth method, the `troupe-invite` and
-  `troupe-person` policies and roles, and the mount's configuration: the session-token
-  key's public halves it checks a person's assertion with, and the plane's address as
-  the issuer the assertion must name, which OpenBao keeps on the mount and not on the
-  role
+- with `bao.people.enabled`, the `jwt` auth method, the `troupe-invite`,
+  `troupe-lease`, `troupe-connect` and `troupe-person` policies and roles, and the mount's
+  configuration: the session-token key's public halves it checks a person's assertion
+  with, and the plane's address as the issuer the assertion must name, which OpenBao
+  keeps on the mount and not on the role
   ([roles-and-permissions.md §8](roles-and-permissions.md#8-openbao-policies)).
 
 It never deletes, never reads a session key and never writes under `secret/`. A step
@@ -335,7 +335,7 @@ what its own policy reaches.
 
 Where the setup Job does not write people's policies and roles (no
 `bao.setup.tokenSecret`, or a `jwt` mount made by hand), run these. The mount is `jwt`
-and the KV mount `secret` here. `troupe-invite` can go in at any time; write
+and the KV mount `secret` here. `troupe-lease`, `troupe-connect` and `troupe-invite` can go in at any time; write
 `troupe-person` last, once the plane is upgraded and people's apps are updated: from
 then on an older app is refused when it invites somebody.
 
@@ -361,6 +361,54 @@ bao write auth/jwt/role/troupe-invite - <<'ROLE'
     "troupe-invite"
   ],
   "token_ttl": "5m",
+  "token_type": "service",
+  "user_claim": "sub"
+}
+ROLE
+bao policy write troupe-lease - <<POLICY
+path "secret/data/troupe/people/{{identity.entity.aliases.${ACCESSOR}.metadata.name}}/mcp/{{identity.entity.aliases.${ACCESSOR}.metadata.slot}}" {
+  capabilities = ["read"]
+}
+POLICY
+bao write auth/jwt/role/troupe-lease - <<'ROLE'
+{
+  "bound_audiences": [
+    "troupe-kms-lease"
+  ],
+  "claim_mappings": {
+    "name": "name",
+    "slot": "slot"
+  },
+  "role_type": "jwt",
+  "token_max_ttl": "1m",
+  "token_policies": [
+    "troupe-lease"
+  ],
+  "token_ttl": "1m",
+  "token_type": "service",
+  "user_claim": "sub"
+}
+ROLE
+bao policy write troupe-connect - <<POLICY
+path "secret/metadata/troupe/people/{{identity.entity.aliases.${ACCESSOR}.metadata.name}}/mcp/{{identity.entity.aliases.${ACCESSOR}.metadata.slot}}" {
+  capabilities = ["delete"]
+}
+POLICY
+bao write auth/jwt/role/troupe-connect - <<'ROLE'
+{
+  "bound_audiences": [
+    "troupe-kms-connect"
+  ],
+  "claim_mappings": {
+    "name": "name",
+    "slot": "slot"
+  },
+  "role_type": "jwt",
+  "token_max_ttl": "1m",
+  "token_policies": [
+    "troupe-connect"
+  ],
+  "token_ttl": "1m",
   "token_type": "service",
   "user_claim": "sub"
 }

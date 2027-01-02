@@ -2450,7 +2450,7 @@ defmodule Troupe.Plane.Admin do
 
       {:ok,
        %{
-         servers: Enum.map(servers, &server_connections(&1, teams)),
+         servers: Enum.map(servers, &server_connections(&1, teams, naming_triggers(teams))),
          sessions: sessions_carrying(servers, teams),
          # Said in the answer rather than only on the screen, because a model reading this
          # over MCP has to be told the same thing a person is: there is nothing to read.
@@ -2465,13 +2465,12 @@ defmodule Troupe.Plane.Admin do
   defp person_servers_by_profile(teams) do
     for team <- teams,
         grant <- Identity.grants_for_team(team),
-        server <- person_servers(grant.profile),
+        server <- Connections.person_servers(grant.profile),
         reduce: %{} do
       acc ->
-        key = {server.name, server.credential_ref}
+        key = {server.name, server.slot}
 
-        existing =
-          Map.get(acc, key, %{name: server.name, slot: server.credential_ref, profiles: []})
+        existing = Map.get(acc, key, %{name: server.name, slot: server.slot, profiles: []})
 
         Map.put(acc, key, %{existing | profiles: Enum.uniq([grant.profile | existing.profiles])})
     end
@@ -2479,17 +2478,14 @@ defmodule Troupe.Plane.Admin do
     |> Enum.sort_by(& &1.name)
   end
 
-  defp person_servers(profile_name) do
-    with %{config_bundle_channel: channel} <- Fleet.get_profile(profile_name),
-         %{} = bundle <- Bundles.current(channel),
-         {:ok, %{mcp_servers: servers}} <- Document.validate(bundle.content) do
-      Enum.filter(servers, &(&1.credential_mode == :person))
-    else
-      _absent -> []
-    end
+  # The triggers of these teams that name a connection.
+  defp naming_triggers(teams) do
+    for team <- teams,
+        %{connections: [_ | _]} = trigger <- Triggers.list(team),
+        do: {team.name, trigger}
   end
 
-  defp server_connections(server, teams) do
+  defp server_connections(server, teams, triggers) do
     people =
       for team <- teams,
           Enum.any?(
@@ -2500,20 +2496,41 @@ defmodule Troupe.Plane.Admin do
           uniq: true,
           do: user
 
-    Map.put(
-      server,
+    server
+    |> Map.put(:kind, "value")
+    |> Map.put(:triggers, using(triggers, server))
+    |> Map.put(
       :people,
       people
       |> Enum.uniq_by(& &1.subject)
       |> Enum.sort_by(& &1.subject)
-      |> Enum.map(fn user ->
-        %{
-          subject: user.subject,
-          display_name: user.display_name,
-          connected: Connections.connected?(Identity.User.kms_name(user), server.slot)
-        }
-      end)
+      |> Enum.map(&person_connection(&1, server.slot))
     )
+  end
+
+  defp person_connection(user, slot) do
+    {connected, updated_at} =
+      case Connections.state(Identity.User.kms_name(user), slot) do
+        {:ok, {:present, at}} -> {true, at}
+        _absent_or_unasked -> {false, nil}
+      end
+
+    %{
+      subject: user.subject,
+      display_name: user.display_name,
+      connected: connected,
+      updated_at: updated_at
+    }
+  end
+
+  # Which triggers name this server on a profile that carries it: how many, and which.
+  defp using(triggers, server) do
+    names =
+      for {team, trigger} <- triggers,
+          trigger.profile in server.profiles and server.name in trigger.connections,
+          do: "#{team}/#{trigger.name}"
+
+    %{count: length(names), names: Enum.sort(names)}
   end
 
   # The sessions whose profile carries one of these servers, each with the one identity its
@@ -5147,6 +5164,7 @@ defmodule Troupe.Plane.Admin do
              "#{team.name}/#{name}",
              GitopsTriggers.kind()
            ),
+         :ok <- connections_not_named(attrs),
          :ok <- known_profile(attrs),
          :ok <- reachable_repository(team, name, attrs),
          {:ok, signature} <- signature_asked(team, name, attrs) do
@@ -5326,6 +5344,19 @@ defmodule Troupe.Plane.Admin do
   # `put` takes any name, and a trigger on a profile the plane has not got fails at every
   # firing; the GitOps pass refuses one the same way. Asked only of a put that names one:
   # switching a trigger off is not a question about its profile.
+  # Which of a person's connections their trigger's runs may use is theirs to say, so an
+  # administrator names none, and a partial put of theirs leaves the names as they are.
+  defp connections_not_named(%{"connections" => _}),
+    do:
+      {:error,
+       Error.new(:forbidden, %{
+         field: "connections",
+         reason:
+           "only the person a trigger is theirs can say which of their connections its runs use"
+       })}
+
+  defp connections_not_named(_attrs), do: :ok
+
   defp known_profile(%{"profile" => name}) when is_binary(name) do
     if Fleet.get_profile(name),
       do: :ok,
@@ -6764,7 +6795,8 @@ defmodule Troupe.Plane.Admin do
       :notify,
       :notify_url,
       :notify_on_end,
-      :concurrency
+      :concurrency,
+      :connections
     ])
   end
 

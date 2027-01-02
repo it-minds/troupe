@@ -659,6 +659,55 @@ defmodule Troupe.Plane.ControlTest do
                call(mine, "session.artifact.about", %{"session_id" => "s-elsewhere"})
     end
 
+    test "a run that is one person's publishes to them alone, and is refused a team's readers",
+         %{port: port} do
+      mine = enrolled(port, "dev-token", "troupe-w-dev-0")
+      answer_index(mine, [])
+      [here] = Fleet.list_workers("dev")
+
+      team = team_with_grant("engineering", "dev", name: "engineering")
+      ada = person("ada@example.test", ["engineering"])
+
+      {:ok, _secret_robot, _} = principal!(team, %{name: "own-ada", profiles: ["dev"], sponsor: ada.subject})
+      robot = Identity.get_user("svc:engineering/own-ada")
+
+      {:ok, _} =
+        Sessions.create(%{
+          id: "s-run",
+          owner_id: robot.id,
+          owner_subject: robot.subject,
+          private_to: ada.subject,
+          profile: "dev",
+          team_id: team.id
+        })
+
+      {:ok, _} = started_on("s-run", here)
+
+      assert {:ok, %{"teams" => []}} =
+               call(mine, "session.artifact.about", %{"session_id" => "s-run"})
+
+      page = %{
+        "session_id" => "s-run",
+        "title" => "Mail",
+        "kind" => "html",
+        "files" => [%{"path" => "index.html", "bytes" => Base.encode64("<h1>My mail</h1>")}]
+      }
+
+      assert {:error, %{"message" => "forbidden"}} =
+               call(mine, "session.artifact.publish", Map.put(page, "teams", ["engineering"]))
+
+      assert {:error, %{"message" => "forbidden"}} =
+               call(mine, "session.artifact.publish", Map.put(page, "visibility", "organisation"))
+
+      assert {:ok, %{"id" => id}} = call(mine, "session.artifact.publish", page)
+      assert {:ok, %{owner_id: owner}} = Artifacts.visible(id, ada, false)
+      assert owner == ada.id
+
+      # Its next version, as the run's principal publishes one.
+      assert {:ok, %{"id" => ^id}} =
+               call(mine, "session.artifact.publish", Map.put(page, "id", id))
+    end
+
     # Issue #1350: a tool's `ui://` page, read by the pod from its server, kept as a view of a
     # session this pod holds; and a page published with the bridge's manifest, a view too.
     test "keeps a view for a session this pod holds, and an artifact with the manifest is one", %{port: port} do

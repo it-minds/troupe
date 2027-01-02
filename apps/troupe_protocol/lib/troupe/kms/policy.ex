@@ -157,9 +157,88 @@ defmodule Troupe.KMS.Policy do
   end
 
   @doc """
-  The lines an OpenBao administrator runs for people's two policies and roles where the
-  setup Job does not: the invite ones first, which can go in at any time, and the person
-  policy last. The mount is `jwt` unless `:people_auth_path` says otherwise; `:kv_mount`.
+  The policy the plane takes one connected value back with: `delete` on that one slot's
+  metadata, which removes every version, and nothing that reads.
+
+  Templated as `lease/2` is, on the name and slot the plane vouched for.
+  """
+  @spec connect(String.t(), String.t()) :: String.t()
+  def connect(mount \\ "secret", accessor) do
+    metadata = "identity.entity.aliases.#{accessor}.metadata"
+    connect_for(mount, "{{#{metadata}.name}}", "{{#{metadata}.slot}}")
+  end
+
+  @doc "The same policy with a name and a slot already in it, as OpenBao evaluates `connect/2`."
+  @spec connect_for(String.t(), String.t(), String.t()) :: String.t()
+  def connect_for(mount, name, slot),
+    do: render([{"#{mount}/metadata/troupe/people/#{name}/mcp/#{slot}", ["delete"]}])
+
+  @doc "The name `connect/2` is installed under, and the JWT role that carries it."
+  @spec connect_policy_name() :: String.t()
+  def connect_policy_name, do: "troupe-connect"
+
+  @doc "The audience of the assertion the plane signs to take a slot back, and of its role."
+  @spec connect_audience() :: String.t()
+  def connect_audience, do: "troupe-kms-connect"
+
+  @doc "The JWT auth role `connect/2` is carried by, as `lease_role/0` is."
+  @spec connect_role() :: map()
+  def connect_role, do: slot_role(connect_audience(), connect_policy_name())
+
+  @doc """
+  The policy for lending one slot to a run: `read` on that one data path and nothing else.
+
+  Templated on the name and the slot the plane vouched for, which the role `lease_role/0`
+  copies from the assertion to the login's metadata, so a run can be lent a credential and
+  never the rest of what is its person's. `accessor` is the JWT auth mount's.
+  """
+  @spec lease(String.t(), String.t()) :: String.t()
+  def lease(mount \\ "secret", accessor) do
+    metadata = "identity.entity.aliases.#{accessor}.metadata"
+    lease_for(mount, "{{#{metadata}.name}}", "{{#{metadata}.slot}}")
+  end
+
+  @doc "The same policy with a name and a slot already in it, as OpenBao evaluates `lease/2`."
+  @spec lease_for(String.t(), String.t(), String.t()) :: String.t()
+  def lease_for(mount, name, slot),
+    do: render([{"#{mount}/data/troupe/people/#{name}/mcp/#{slot}", ["read"]}])
+
+  @doc "The name `lease/2` is installed under, and the JWT role that carries it."
+  @spec lease_policy_name() :: String.t()
+  def lease_policy_name, do: "troupe-lease"
+
+  @doc "The audience of the assertion the plane signs to lend a slot, and of its role."
+  @spec lease_audience() :: String.t()
+  def lease_audience, do: "troupe-kms-lease"
+
+  @doc """
+  The JWT auth role the plane's assertion to lend a slot is exchanged through, for a token
+  that lasts a minute and is not renewed.
+
+  The `sub` is one per name and slot: the two claims the policy is templated on are kept
+  on the alias, so two leases sharing an alias would take each other's scope.
+  """
+  @spec lease_role() :: map()
+  def lease_role, do: slot_role(lease_audience(), lease_policy_name())
+
+  defp slot_role(audience, policy) do
+    %{
+      "role_type" => "jwt",
+      "user_claim" => "sub",
+      "bound_audiences" => [audience],
+      "claim_mappings" => %{"name" => "name", "slot" => "slot"},
+      "token_policies" => [policy],
+      "token_ttl" => "1m",
+      "token_max_ttl" => "1m",
+      "token_type" => "service"
+    }
+  end
+
+  @doc """
+  The lines an OpenBao administrator runs for people's policies and roles where the setup
+  Job does not: the lease and invite ones first, which can go in at any time, and the
+  person policy last. The mount is `jwt` unless `:people_auth_path` says otherwise;
+  `:kv_mount`.
   """
   @spec people_lines(keyword()) :: String.t()
   def people_lines(opts \\ []) do
@@ -173,6 +252,18 @@ defmodule Troupe.KMS.Policy do
     POLICY
     bao write auth/#{jwt}/role/#{invite_policy_name()} - <<'ROLE'
     #{Jason.encode!(invite_role(), pretty: true)}
+    ROLE
+    bao policy write #{lease_policy_name()} - <<POLICY
+    #{String.trim_trailing(lease(kv, "${ACCESSOR}"))}
+    POLICY
+    bao write auth/#{jwt}/role/#{lease_policy_name()} - <<'ROLE'
+    #{Jason.encode!(lease_role(), pretty: true)}
+    ROLE
+    bao policy write #{connect_policy_name()} - <<POLICY
+    #{String.trim_trailing(connect(kv, "${ACCESSOR}"))}
+    POLICY
+    bao write auth/#{jwt}/role/#{connect_policy_name()} - <<'ROLE'
+    #{Jason.encode!(connect_role(), pretty: true)}
     ROLE
     # last, once the plane is upgraded and people's apps are updated
     bao policy write #{person_policy_name()} - <<POLICY

@@ -747,6 +747,16 @@ defmodule Troupe.Commands do
             "with your account. q or Esc closes it.",
         example: "/notifications"
       ),
+      entry("connections", "workspace", "The accounts your platform sessions act as you at",
+        usage: "/connections",
+        availability: "tui",
+        detail:
+          "Every server on your platform profiles that acts as you: whether you have " <>
+            "connected it and since when, and which of your triggers use it, read from your " <>
+            "Troupe plane. x twice removes a connection, every version of what you gave. A " <>
+            "value is never shown. The servers this computer runs are /mcp's. q or Esc closes it.",
+        example: "/connections"
+      ),
       entry("triggers", "workspace", "List your triggers, and how each stands",
         usage: "/triggers",
         availability: "tui",

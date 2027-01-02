@@ -107,6 +107,17 @@ defmodule Troupe.KMS.SetupTest do
     assert invite["token_policies"] == ["troupe-invite-s#{context.run}"]
     assert invite["token_ttl"] == 300
 
+    {:ok, lease} = get("/v1/auth/#{names[:people][:auth_path]}/role/troupe-lease")
+    assert lease["bound_audiences"] == ["troupe-kms-lease"]
+    assert lease["claim_mappings"] == %{"name" => "name", "slot" => "slot"}
+    assert lease["token_policies"] == ["troupe-lease-s#{context.run}"]
+    assert lease["token_ttl"] == 60
+
+    {:ok, connect} = get("/v1/auth/#{names[:people][:auth_path]}/role/troupe-connect")
+    assert connect["bound_audiences"] == ["troupe-kms-connect"]
+    assert connect["token_policies"] == ["troupe-connect-s#{context.run}"]
+    assert connect["token_ttl"] == 60
+
     # The issuer is bound where OpenBao keeps it: on the mount.
     {:ok, config} = get("/v1/auth/#{names[:people][:auth_path]}/config")
     assert config["bound_issuer"] == "https://plane.example.test"
@@ -329,13 +340,21 @@ defmodule Troupe.KMS.SetupTest do
             invite_role: %{
               plan.people.invite_role
               | policies: Enum.map(plan.people.invite_role.policies, name)
-            }
+            },
+            slots:
+              for slot <- plan.people.slots do
+                %{
+                  policy: %{slot.policy | name: name.(slot.policy.name)},
+                  role: %{slot.role | policies: Enum.map(slot.role.policies, name)}
+                }
+              end
         }
     }
   end
 
   defp policy_names(plan) do
-    [plan.people.policy.name, plan.people.invite_policy.name | Enum.map(plan.policies, & &1.name)]
+    [plan.people.policy.name, plan.people.invite_policy.name] ++
+      Enum.map(plan.people.slots, & &1.policy.name) ++ Enum.map(plan.policies, & &1.name)
   end
 
   defp as_root(extra \\ []),

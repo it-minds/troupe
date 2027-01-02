@@ -17,7 +17,7 @@
 // are its break-glass page and nothing else, so no area here points at them. An area a
 // team admin cannot use is not shown to one: the brief hides what a role cannot do rather
 // than showing it disabled. Everybody the plane knows signs in; somebody who administers
-// nothing, a member, is shown the four areas that hold something of their own, each
+// nothing, a member, is shown the areas that hold something of their own, each
 // showing them that alone.
 //
 // The plane holds this map too, in `Troupe.Plane.Admin.Console`, where every
@@ -93,7 +93,7 @@ export const NAV: Group[] = [
       { id: "pods", label: "Pods", teamAdmin: false, about: "A pod is a running worker of one profile: whether it is up, which toolkit version it loaded, and what it holds." },
       { id: "hosts", label: "Provisioners and hosts", teamAdmin: false, about: "What each substrate guarantees and does not, and the machines registered to a profile." },
       { id: "budgets", label: "Budgets", teamAdmin: true, about: "Every team's spend against its ceiling, and what its artifacts hold against its quota." },
-      { id: "connections", label: "Connections", teamAdmin: false, about: "Each MCP server people connect their own credential to, and who has: whether, never what." },
+      { id: "connections", label: "Connections", teamAdmin: true, member: true, about: "The MCP servers that act as a session's owner: yours, and for a platform admin who has connected one, whether and never what." },
     ],
   },
   {
@@ -138,7 +138,7 @@ export function topFor(role: Role): Area[] {
   return TOP.filter((a) => shown(role, a));
 }
 
-/** The groups and areas this role is shown: every one for a platform admin, fewer for a team admin, a member's own four for a member. */
+/** The groups and areas this role is shown: every one for a platform admin, fewer for a team admin, a member's own for a member. */
 export function navFor(role: Role): Group[] {
   return NAV.map((g) => ({ label: g.label, areas: g.areas.filter((a) => shown(role, a)) })).filter((g) => g.areas.length > 0);
 }

@@ -20,6 +20,7 @@ defmodule Troupe.UI.TUI.Server do
     AgentChooser,
     Agents,
     ArtifactsPage,
+    ConnectionsPage,
     Input,
     MemoryPage,
     Model,
@@ -63,6 +64,7 @@ defmodule Troupe.UI.TUI.Server do
             | :own_memory
             | :profiles
             | :notifications
+            | :connections
             | :schedules
             | :hq
             | :palette
@@ -116,6 +118,7 @@ defmodule Troupe.UI.TUI.Server do
           memory_page: MemoryPage.t() | nil,
           profiles_page: ProfilesPage.t() | nil,
           notifications_page: NotificationsPage.t() | nil,
+          connections_page: ConnectionsPage.t() | nil,
           schedules_page: SchedulesPage.t() | nil,
           new_page: NewSessionPage.t() | nil,
           new_task: reference() | nil,
@@ -371,6 +374,8 @@ defmodule Troupe.UI.TUI.Server do
       profiles_page: nil,
       # `/notifications`: what the person chose to be told of and where, read-only.
       notifications_page: nil,
+      # `/connections`: the servers that act as the person, and removing one.
+      connections_page: nil,
       # `/schedules`: the schedules on this computer, from this machine's daemon.
       schedules_page: nil,
       # `/new`'s screen, and the start it is waiting on with its casting: one start at a
@@ -962,6 +967,9 @@ defmodule Troupe.UI.TUI.Server do
   def handle_event(%Key{} = key, %{focus: :notifications} = state),
     do: {:noreply, notifications_key(key, %{state | quit_armed: false})}
 
+  def handle_event(%Key{} = key, %{focus: :connections} = state),
+    do: {:noreply, connections_key(key, %{state | quit_armed: false})}
+
   def handle_event(%Key{} = key, %{focus: :schedules} = state),
     do: {:noreply, schedules_key(key, %{state | quit_armed: false})}
 
@@ -1044,6 +1052,9 @@ defmodule Troupe.UI.TUI.Server do
       :notifications ->
         {:noreply, state, render?: false}
 
+      :connections ->
+        {:noreply, state, render?: false}
+
       :schedules ->
         {:noreply, state, render?: false}
 
@@ -1080,6 +1091,7 @@ defmodule Troupe.UI.TUI.Server do
              :own_memory,
              :profiles,
              :notifications,
+             :connections,
              :schedules,
              :hq,
              :palette,
@@ -1204,6 +1216,9 @@ defmodule Troupe.UI.TUI.Server do
 
       :schedules ->
         {:noreply, %{state | schedules_page: SchedulesPage.move(state.schedules_page, step)}}
+
+      :connections ->
+        {:noreply, %{state | connections_page: ConnectionsPage.move(state.connections_page, step)}}
 
       _ ->
         {:noreply, state, render?: false}
@@ -1381,7 +1396,7 @@ defmodule Troupe.UI.TUI.Server do
   # than being dispatched as an agent.
   @builtins ~w(new cancel dismiss merge discard compact effort temperature goal loop steer invite uninvite share lifespan sensitive proposal triggers trigger schedules bundle repo sessions archive
                unarchive rename keep agent back hq observer files retry
-               scratch upload save publish artifacts profiles profile notifications copy memory context watch settings
+               scratch upload save publish artifacts profiles profile notifications connections copy memory context watch settings
                models mcp
                skills help
                agents worktree workflow detail unlink quit)
@@ -1461,6 +1476,7 @@ defmodule Troupe.UI.TUI.Server do
       :artifacts -> open_artifacts(state)
       {:profiles, name} -> open_profiles(state, name)
       :notifications -> open_notifications(state)
+      :connections -> open_connections(state)
       :schedules -> open_schedules(state)
       {:mcp, text} -> state |> notice(text) |> open_mcp(state.mcp_cursor)
       {:mcp_secret, asking} -> %{open_mcp(state, state.mcp_cursor) | mcp_secret: asking}
@@ -1802,6 +1818,7 @@ defmodule Troupe.UI.TUI.Server do
   # What the profiles the person may use give a session: the list, or one profile's page.
   defp builtin("profiles", _args, _state, _target), do: {:profiles, nil}
   defp builtin("notifications", _args, _state, _target), do: :notifications
+  defp builtin("connections", _args, _state, _target), do: :connections
   defp builtin("profile", args, _state, _target), do: {:profiles, String.trim(args)}
 
   defp builtin("context", _args, state, _target),
@@ -4417,6 +4434,16 @@ defmodule Troupe.UI.TUI.Server do
 
   defp open_notifications(state),
     do: %{put_cmd(state, "") | focus: :notifications, notifications_page: NotificationsPage.open()}
+
+  defp open_connections(state),
+    do: %{put_cmd(state, "") | focus: :connections, connections_page: ConnectionsPage.open()}
+
+  defp connections_key(key, state) do
+    case ConnectionsPage.key(state.connections_page, key) do
+      :close -> %{state | focus: :command, connections_page: nil}
+      {:ok, page} -> %{state | connections_page: page}
+    end
+  end
 
   defp open_schedules(state),
     do: %{put_cmd(state, "") | focus: :schedules, schedules_page: SchedulesPage.open()}

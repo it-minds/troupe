@@ -75,6 +75,9 @@ defmodule Troupe.Worker.AuthTest do
   # and retention. The plane's own erasure reaches the pod over the control channel, not
   # through this guard (`erasure_test.exs`). A fork is a new row (root Decision 812).
   @plane_level [
+    "me.connections.list",
+    "me.connections.grant",
+    "me.connections.delete",
     "session.archive",
     "session.unarchive",
     "session.pin",

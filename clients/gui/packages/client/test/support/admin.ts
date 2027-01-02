@@ -499,6 +499,9 @@ export interface FakeTrigger {
   lifespan?: string;
   /** Its runs' records, newest first, as `trigger.own.runs` answers them. */
   runs?: Array<Record<string, unknown>>;
+  /** The servers acting as the owner that its runs may use, and those the yes covers. */
+  connections?: string[];
+  approved?: string[];
 }
 
 /**

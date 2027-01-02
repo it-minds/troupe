@@ -1218,6 +1218,21 @@ defmodule Troupe.Client do
   @spec notification_refusal(term()) :: String.t()
   def notification_refusal(reason), do: Troupe.Client.Notifications.refusal(reason)
 
+  @doc """
+  The servers on the person's profiles that act as them, and whether each is connected
+  (`me.connections.list`), for `/connections`: `Troupe.Client.Connections.list/0`.
+  """
+  @spec connections() :: {:ok, [map()]} | {:error, term()}
+  def connections, do: Troupe.Client.Connections.list()
+
+  @doc "Removes the connection in `slot`, every version of it (`me.connections.delete`)."
+  @spec remove_connection(String.t()) :: :ok | {:error, term()}
+  def remove_connection(slot), do: Troupe.Client.Connections.remove(slot)
+
+  @doc "Why the connections could not be listed or removed, in a sentence."
+  @spec connection_refusal(term()) :: String.t()
+  def connection_refusal(reason), do: Troupe.Client.Connections.refusal(reason)
+
   @doc "The schedules on this computer, as this machine's daemon lists them, or why not."
   @spec schedules() :: {:ok, map()} | {:error, String.t()}
   def schedules, do: Troupe.Client.Schedules.list()

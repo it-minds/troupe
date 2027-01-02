@@ -1335,7 +1335,7 @@ defmodule Troupe.Plane.Admin.API do
       name: "admin.connections.list",
       function: :connections,
       summary:
-        "Who has connected a personal credential to which person-mode server, and whose identity each session carries. Whether a slot is filled, never what is in it: there is no method that reads or removes somebody's credential.",
+        "Who has connected a personal credential to which person-mode server, and whose identity each session carries. Whether a slot is filled, since when and which team triggers name it, never what is in it: only its person removes it (me.connections.delete).",
       risk: :read,
       arguments: [
         %Argument{
@@ -2504,7 +2504,7 @@ defmodule Troupe.Plane.Admin.API do
       name: "admin.trigger.put",
       function: :trigger_put,
       summary:
-        "Create or update a trigger. A new webhook trigger is made with its key: the answer carries key and url once, and nothing shows the key again (a trigger on a GitHub repository needs none). A signature sent with it is set as well: the answer carries signature {scheme, header} and, where the plane minted it, secret, once; where OpenBao would not take the secret the trigger is saved and signature_refused says why. Refused on a gitops plane whose repository holds the triggers as managed_by_gitops, switching one on or off included: a change is a commit there. Where the deployment left the triggers to the plane (admin.provisioning.mode says triggers: plane) it works as on a direct plane.",
+        "Create or update a trigger. A new webhook trigger is made with its key: the answer carries key and url once, and nothing shows the key again (a trigger on a GitHub repository needs none). A signature sent with it is set as well: the answer carries signature {scheme, header} and, where the plane minted it, secret, once; where OpenBao would not take the secret the trigger is saved and signature_refused says why. Refused on a gitops plane whose repository holds the triggers as managed_by_gitops, switching one on or off included: a change is a commit there. Where the deployment left the triggers to the plane (admin.provisioning.mode says triggers: plane) it works as on a direct plane. connections is refused as forbidden: which of a person's connections a trigger's runs may use is theirs alone to say.",
       risk: :write,
       arguments: [
         %Argument{

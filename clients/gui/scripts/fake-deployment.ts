@@ -74,6 +74,11 @@ const plane = await FakePlane.start({
 // stopped, a tool that kept failing (Decision 750), so the list has a failure to show.
 const stopped = plane.seed("alice@example.com", { title: "Weekly licence audit", profile: "dev", origin: { kind: "trigger", trigger: "weekly" } });
 plane.fail(stopped.id, "tool_failures");
+// Connections: two servers on dev that act as the person, one connected, and a trigger of
+// theirs that names it and still wants their yes.
+plane.seedConnection("alice@example.com", { server: "mail", connected: true, updated_at: "2026-12-20T09:00:00Z", summary: "Reads and sends your mail.", host: "mail.example.com" });
+plane.seedConnection("alice@example.com", { server: "chat", summary: "Posts to your chat as you.", host: "chat.example.com" });
+delete plane.seedOwnTrigger("alice@example.com", { name: "morning-mail", team: "core", connections: ["mail"] }).made;
 const rewrite = plane.seed("alice@example.com", { title: "Rewrite the placement loop", profile: "dev" });
 // It works on a clone of widgets at its root; Alice attaches gadgets from its Backstage (#1207).
 rewrite.repositories = [{ owner: "example-org", name: "widgets", ref: null, path: ".", attached_by: "alice@example.com", attached_at: new Date().toISOString(), github: null }];

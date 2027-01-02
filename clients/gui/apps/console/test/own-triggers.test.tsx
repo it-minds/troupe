@@ -170,3 +170,21 @@ describe("an administrator's Triggers page", () => {
     expect(nightly?.textContent).not.toContain("'s own");
   });
 });
+
+describe("Your triggers that act as you", () => {
+  it("says what one acts as the person at, takes their yes and withdraws it", async () => {
+    fake.plane.seedConnection(PEOPLE.carol.subject, { server: "mail", connected: true });
+    fake.plane.seedOwnTrigger(PEOPLE.carol.subject, { name: "triage", team: "core", connections: ["mail"] });
+    await open("#/sessions/mine", PEOPLE.carol);
+
+    await sees("Mail (needs your yes)", () => rowOf("triage"));
+    button("Give your yes", rowOf("triage")!)!.click();
+    const asked = await waitFor(() => rowOf("triage")?.querySelector<HTMLElement>('[role="group"]'), "asked once more");
+    expect(asked.textContent).toContain("Runs of this trigger will act as you at Mail");
+    button("Yes", asked)!.click();
+    await waitFor(() => rowOf("triage") && !rowOf("triage")!.textContent!.includes("needs your yes"), "the yes taken");
+
+    button("Withdraw", rowOf("triage")!)!.click();
+    await waitFor(() => rowOf("triage") && !rowOf("triage")!.textContent!.includes("act as you at"), "withdrawn");
+  });
+});

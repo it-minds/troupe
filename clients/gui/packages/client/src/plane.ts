@@ -12,6 +12,7 @@ import type { ProposalResult } from "./proposals.js";
 import type { RemoteListRow } from "./remote.js";
 import type { ShareRequest, ShareWaiting } from "./sensitive.js";
 import type { ActivationError } from "./wake.js";
+import type { Connection } from "./connections.js";
 import type { OwnTrigger, OwnTriggerPut, OwnTriggerRan, OwnTriggerRuns, OwnTriggers } from "./ownTriggers.js";
 import type { PushAbout, PushDevice, PushSubscriptionWire } from "./push.js";
 import type { JsonRpcError, JsonRpcResponse } from "./types.js";
@@ -745,6 +746,19 @@ export class PlaneClient {
   /** Name one of the person's browsers; empty clears it. The browsers as they stand after. */
   pushName(planeToken: string, id: string, name: string): Promise<{ devices: PushDevice[] }> {
     return this.rpc<{ devices: PushDevice[] }>(planeToken, "me.push.device.set", { id, name });
+  }
+
+  /**
+   * The servers on the person's profiles that act as them, and whether each is connected. Where
+   * `initialize` says `connections`.
+   */
+  listConnections(planeToken: string): Promise<{ connections: Connection[] }> {
+    return this.rpc<{ connections: Connection[] }>(planeToken, "me.connections.list");
+  }
+
+  /** Delete what the person put in a slot, every version; nothing there is not an error. */
+  removeConnection(planeToken: string, slot: string): Promise<{ slot: string; connected: boolean }> {
+    return this.rpc<{ slot: string; connected: boolean }>(planeToken, "me.connections.delete", { slot });
   }
 
   /** Remove one of the person's own triggers, for good; its runs' sessions stay. */

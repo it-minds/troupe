@@ -10,11 +10,13 @@ defmodule Troupe.Plane.OwnTriggersTest do
 
   alias Troupe.Plane.{
     Audit,
+    Bundles,
     FakePod,
     FakeWatch,
     Fleet,
     Harness,
     Identity,
+    PersonAuth,
     Principals,
     Proposals,
     Sessions,
@@ -24,7 +26,7 @@ defmodule Troupe.Plane.OwnTriggersTest do
   alias Troupe.Plane.Control.{Connections, Listener}
   alias Troupe.Plane.Gitops.Report
   alias Troupe.Plane.Proposals.Made
-  alias Troupe.Plane.Triggers.{Cron, Run}
+  alias Troupe.Plane.Triggers.{Cron, Revision, Run}
 
   setup do
     {:ok, _} = Fleet.put_profile(%{name: "dev", replicas: 1, sessions_per_pod: 2})
@@ -779,6 +781,101 @@ defmodule Troupe.Plane.OwnTriggersTest do
     end
   end
 
+  describe "connections, the owner's yes" do
+    setup %{team: team} do
+      connected_person(team)
+    end
+
+    test "a put with connections records a yes for that revision", %{cy: cy, team: team} do
+      assert {:ok, %{"trigger" => row}} =
+               call("trigger.own.put", put_params(%{"connections" => ["mail"]}), cy)
+
+      assert [%{"server" => "mail", "host" => "mail.example.com", "approved" => true, "by" => by}] =
+               row["connections"]
+
+      assert by == cy.subject
+      trigger = Triggers.get(team, "morning-prs")
+      assert trigger.connections == ["mail"]
+      assert trigger.connections_yes["hash"] == Revision.hash(trigger)
+
+      assert trigger.connections_yes["servers"] == [
+               %{"server" => "mail", "slot" => "mail", "host" => "mail.example.com"}
+             ]
+
+      assert [%{detail: %{"servers" => ["mail"]}}] =
+               audited("trigger.connections.approve", "eng/morning-prs")
+    end
+
+    test "an edit without the field keeps a yes in force and does not revive one that is not",
+         %{cy: cy, team: team} do
+      approved = fn row -> Enum.map(row["connections"], & &1["approved"]) end
+
+      assert {:ok, _} = call("trigger.own.put", put_params(%{"connections" => ["mail"]}), cy)
+
+      assert {:ok, %{"trigger" => edited}} =
+               call("trigger.own.put", %{"team" => "eng", "name" => "morning-prs", "prompt" => "Read my mail."}, cy)
+
+      assert approved.(edited) == [true]
+
+      # Somebody else changes it: a version nobody said yes to, until the owner says again.
+      {:ok, _} = Triggers.put(team, %{"name" => "morning-prs", "prompt_template" => "Send it all."}, "lead@example.test")
+
+      assert {:ok, %{"triggers" => [row]}} = call("trigger.own.list", %{}, cy)
+      assert approved.(row) == [false]
+
+      assert {:ok, %{"trigger" => again}} =
+               call("trigger.own.put", %{"team" => "eng", "name" => "morning-prs", "cron" => "0 8 * * *"}, cy)
+
+      assert approved.(again) == [false]
+
+      assert {:ok, %{"trigger" => yes}} =
+               call("trigger.own.put", %{"team" => "eng", "name" => "morning-prs", "connections" => ["mail"]}, cy)
+
+      assert approved.(yes) == [true]
+    end
+
+    test "a shorter or empty list takes the yes back, and is audited", %{cy: cy, team: team} do
+      assert {:ok, _} = call("trigger.own.put", put_params(%{"connections" => ["mail"]}), cy)
+
+      assert {:ok, %{"trigger" => row}} =
+               call("trigger.own.put", %{"team" => "eng", "name" => "morning-prs", "connections" => []}, cy)
+
+      assert row["connections"] == []
+      trigger = Triggers.get(team, "morning-prs")
+      assert trigger.connections_yes == nil
+
+      assert [%{detail: %{"servers" => ["mail"]}}] =
+               audited("trigger.connections.withdraw", "eng/morning-prs")
+    end
+
+    test "a name that is not a connected server acting as the person is refused", %{cy: cy} do
+      for {name, said} <- [
+            {"calendar", "have not connected"},
+            {"shared", "acts as you"},
+            {"nowhere", "acts as you"}
+          ] do
+        assert {:error, %{message: "invalid_params", data: %{field: "connections", reason: reason}}} =
+                 call("trigger.own.put", put_params(%{"connections" => [name]}), cy)
+
+        assert reason =~ said
+      end
+    end
+
+    test "a rerun a yes made can be given connections by the three-field put", %{team: team, cy: cy} do
+      own_trigger(team, cy, "rerun")
+
+      assert {:ok, %{"trigger" => row}} =
+               call("trigger.own.put", %{"team" => "eng", "name" => "rerun", "connections" => ["mail"]}, cy)
+
+      assert row["kind"] == "rerun"
+      assert [%{"server" => "mail", "approved" => true}] = row["connections"]
+    end
+
+    test "a trigger with no connections keeps its hash", %{own: own} do
+      refute Map.has_key?(Revision.document(own), "connections")
+    end
+  end
+
   test "an administrator's listing marks an own trigger as the person's", %{
     ada: ada,
     own: own,
@@ -803,6 +900,34 @@ defmodule Troupe.Plane.OwnTriggersTest do
 
     {:ok, leap} = Cron.parse("0 0 29 2 *")
     assert Cron.next(leap, ~U[2026-11-28 00:00:00Z]) == ~U[2028-02-29 00:00:00Z]
+  end
+
+  # A member whose profile has a server acting as them called `mail`, connected, one called
+  # `calendar`, not connected, and one the profile calls itself. A name of their own, as the
+  # key manager is not sandboxed as the database is.
+  defp connected_person(team) do
+    unless PersonAuth.reachable?(), do: flunk("skipped: no OpenBao; run scripts/dev-up")
+
+    {:ok, _} = Fleet.put_profile(%{name: "dev", config_bundle_channel: "stable", replicas: 1, sessions_per_pod: 2})
+
+    {:ok, _bundle} =
+      Bundles.publish(
+        "stable",
+        %{
+          "schema" => 1,
+          "mcp_servers" => [
+            %{"name" => "mail", "url" => "https://mail.example.com/mcp", "credential_mode" => "person"},
+            %{"name" => "calendar", "url" => "https://cal.example.com/mcp", "credential_mode" => "person"},
+            %{"name" => "shared", "url" => "https://shared.example.com/mcp", "credential_ref" => "SHARED"}
+          ]
+        },
+        announce: false
+      )
+
+    cy = person("con-#{Base.encode16(:crypto.strong_rand_bytes(6), case: :lower)}@example.test", ["eng"])
+    :ok = PersonAuth.put("/v1/secret/data/troupe/people/#{URI.encode(Identity.User.kms_name(cy), &URI.char_unreserved?/1)}/mcp/mail", %{"data" => %{"value" => "token"}})
+
+    %{cy: cy, team: team}
   end
 
   # A trigger as a yes makes it: under the person's own principal, with the row that counts

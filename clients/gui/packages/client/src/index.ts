@@ -178,6 +178,23 @@ export {
   waitingSentence,
 } from "./sensitive.js";
 export type { MarkWords, SensitiveMark, ShareRequest, ShareWaiting } from "./sensitive.js";
+export {
+  LOCAL_CONNECTIONS_LINE,
+  NO_CONNECTIONS,
+  connectionRefusal,
+  connectionRows,
+  connectionState,
+  connectionUse,
+  connectionsSaidWords,
+  connectionsYes,
+  knowsConnections,
+  needsYes,
+  planeKnowsConnections,
+  removeConnectionConfirm,
+  serverTitle,
+  triggerConnectionsLine,
+} from "./connections.js";
+export type { Connection, ConnectionRow, TriggerConnection } from "./connections.js";
 export { SCHEDULE_CHOICES, WEEKDAYS, answeredLine, askedAnswer, askedLine, cronOf, cronProblem, editsOf, othersLine, leftOutLine, mayLine, proposalOf, proposalRefusal, runErrorLine, runOnceLabel, runsLine, scheduleOf, scheduleWords, startsLine } from "./proposals.js";
 export type { ProposalDecision, ProposalResult, ProposalState, ScheduleChoice, ScheduleEvery, TriggerDraft } from "./proposals.js";
 export {

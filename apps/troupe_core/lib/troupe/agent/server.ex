@@ -1923,6 +1923,9 @@ defmodule Troupe.Agent.Server do
   # skills too (Decision 876), and what was taken goes on that call's `llm_request`, whole
   # or by the digest of the hold written whole before it, for a restart to fold back.
   defp hold_turn_tools(%State{turn_tools: nil} = state) do
+    for note <- Tools.take_person_tools(state.session_id, state.config),
+        do: log(state, :config_note, %{"key" => "connections", "message" => note})
+
     tools = Tools.mcp(state.session_id)
     ws = state.workspace
     skills = Skills.found(state.bundle, ws.root_real, trusted: ws.trusted?)

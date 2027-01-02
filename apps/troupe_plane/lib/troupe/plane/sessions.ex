@@ -1322,6 +1322,8 @@ defmodule Troupe.Plane.Sessions do
         as: :session,
         where:
           s.state != "erased" and
+            (is_nil(s.private_to) or s.private_to == ^user.subject or
+               s.owner_subject == ^user.subject) and
             (s.owner_subject == ^user.subject or exists(invited) or
                (s.visibility == "team" and s.team_id in ^team_ids)),
         # A session nothing has happened on yet sorts last, and two at the same instant
@@ -1589,15 +1591,24 @@ defmodule Troupe.Plane.Sessions do
   """
   @spec role_for(User.t(), Session.t()) :: :admin | :control | :observe | nil
   def role_for(%User{} = user, %Session{} = session) do
-    if session.owner_subject == user.subject do
-      :admin
-    else
-      acl = Repo.get_by(ACL, session_id: session.id, subject: user.subject)
-      invited = acl && ACL.scope(acl.role)
-      team = if session.visibility == "team", do: team_role(user, session)
-      stronger(invited, team)
+    cond do
+      session.owner_subject == user.subject ->
+        :admin
+
+      others_alone?(session, user) ->
+        nil
+
+      true ->
+        acl = Repo.get_by(ACL, session_id: session.id, subject: user.subject)
+        invited = acl && ACL.scope(acl.role)
+        team = if session.visibility == "team", do: team_role(user, session)
+        stronger(invited, team)
     end
   end
+
+  # A run that used one person's connection is that person's, whatever else names anybody.
+  defp others_alone?(%Session{private_to: nil}, _user), do: false
+  defp others_alone?(%Session{private_to: subject}, user), do: subject != user.subject
 
   @doc """
   What a user may do with each of these sessions, as `%{session_id => role}`: `role_for/2`'s
@@ -1619,6 +1630,10 @@ defmodule Troupe.Plane.Sessions do
 
   defp page_role(%Session{owner_subject: subject}, %User{subject: subject}, _invited, _teams),
     do: :admin
+
+  defp page_role(%Session{private_to: to}, %User{subject: subject}, _invited, _teams)
+       when is_binary(to) and to != subject,
+       do: nil
 
   defp page_role(%Session{visibility: "team"} = session, _user, invited, teams),
     do: stronger(invited[session.id], teams[session.team_id])

@@ -2006,6 +2006,25 @@ defmodule Troupe.Plane.Artifacts do
 
   defp platform_admin?(user), do: Admin.actor_for(user).role == :platform_admin
 
+  @doc """
+  Make an artifact a run has just published the person's whose run it is, and let the
+  run's principal go on publishing its versions, as it does for one the person shared with
+  it. Theirs to share by hand; no team is given it.
+  """
+  @spec hand_to(String.t(), User.t(), String.t()) :: :ok | {:error, Error.t()}
+  def hand_to(id, %User{} = person, principal) do
+    artifact =
+      Artifact
+      |> Repo.get!(id)
+      |> Ecto.Changeset.change(owner_id: person.id)
+      |> Repo.update!()
+
+    {:ok, _event} =
+      Audit.record(person.subject, "artifact.transfer", artifact.id, %{"from" => principal})
+
+    with {:ok, _grant} <- People.grant(artifact, person, principal, "edit"), do: :ok
+  end
+
   # -- deleting -------------------------------------------------------------------
 
   @doc """

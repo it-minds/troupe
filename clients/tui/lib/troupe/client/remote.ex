@@ -536,7 +536,13 @@ defmodule Troupe.Client.Remote do
 
       {:ok,
        %{
-         text: OwnTriggers.document(editing, profiles, allow_rules(plane, profile)),
+         text:
+           OwnTriggers.document(
+             editing,
+             profiles,
+             allow_rules(plane, profile),
+             acting_servers(plane, profile)
+           ),
          editing: editing
        }}
     end
@@ -581,6 +587,16 @@ defmodule Troupe.Client.Remote do
 
   defp agent_name(%{"name" => name}), do: name
   defp agent_name(name), do: name
+
+  # The servers on the profile that act as the person; none from a plane before connections.
+  defp acting_servers(_plane, nil), do: []
+
+  defp acting_servers(plane, profile) do
+    case connections({:remote, plane}) do
+      {:ok, %{"connections" => rows}} -> for %{"profile" => ^profile} = row <- rows, do: row
+      _ -> []
+    end
+  end
 
   # What the profile lets a run do unasked: its own allow rules, as `profile.get` says them.
   defp allow_rules(_plane, nil), do: []
@@ -1115,6 +1131,27 @@ defmodule Troupe.Client.Remote do
   end
 
   def notification_choices(_origin), do: {:error, :unsupported}
+
+  @doc "The servers that act as the person (`me.connections.list`); `:unsupported` before it."
+  @spec connections(Troupe.Client.origin()) :: {:ok, map()} | {:error, term()}
+  def connections({:remote, plane}) do
+    case call(plane, "me.connections.list") do
+      {:ok, %{"connections" => _} = answer} -> {:ok, answer}
+      {:ok, _other} -> {:error, "unexpected me.connections.list answer"}
+      {:error, %{code: -32_601}} -> {:error, :unsupported}
+      {:error, reason} -> {:error, plane_refusal(reason)}
+    end
+  end
+
+  @doc "Removes the person's connection in `slot` (`me.connections.delete`)."
+  @spec remove_connection(Troupe.Client.origin(), String.t()) :: :ok | {:error, term()}
+  def remove_connection({:remote, plane}, slot) do
+    case call(plane, "me.connections.delete", %{slot: slot}) do
+      {:ok, _answer} -> :ok
+      {:error, %{code: -32_601}} -> {:error, :unsupported}
+      {:error, reason} -> {:error, plane_refusal(reason)}
+    end
+  end
 
   defp plane_refusal(%{code: -32_005}), do: :not_found
   defp plane_refusal(%{code: -32_601}), do: :unsupported

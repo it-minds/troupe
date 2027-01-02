@@ -26,6 +26,7 @@ defmodule Troupe.Worker.MCP do
 
   alias Troupe.MCP
   alias Troupe.MCP.{Server, Sessions}
+  alias Troupe.Worker.PersonTools
 
   require Logger
 
@@ -72,6 +73,8 @@ defmodule Troupe.Worker.MCP do
     # A server the new bundle dropped has its sessions ended now rather than when the pod
     # stops; the others' are kept, and discovery goes on in them.
     state.sessions |> Sessions.table() |> Sessions.retain(servers)
+    # And what sessions listed for themselves is listed again under the new bundle.
+    PersonTools.clear()
     state = discover(%{state | servers: servers})
     {:reply, {:ok, Enum.map(state.tools, & &1.name)}, state}
   end

@@ -164,6 +164,15 @@ spec:
                   maximum: 100
                   default: 1
                   description: The cap on live runs; a firing over it is recorded as skipped.
+                connections:
+                  type: array
+                  maxItems: 16
+                  description: >-
+                    The servers acting as their person that the runs ask to use, by name.
+                    Naming them lends nothing: the person whose principal spec.principal is
+                    says yes on the plane, and a commit that changes this resource asks
+                    them again. Only where spec.principal is one person's own principal.
+                  items: {type: string, maxLength: 64}
                 lifespan:
                   type: string
                   enum: [throwaway, normal, persistent]

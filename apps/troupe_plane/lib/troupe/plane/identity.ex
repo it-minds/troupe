@@ -329,6 +329,7 @@ defmodule Troupe.Plane.Identity do
   defp move_references(old, new) do
     for {table, column} <- [
           {"sessions", :owner_subject},
+          {"sessions", :private_to},
           {"session_shares", :audience},
           {"usage_records", :owner_subject},
           {"budget_reservations", :owner_subject},

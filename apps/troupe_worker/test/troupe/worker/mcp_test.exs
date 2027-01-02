@@ -22,7 +22,7 @@ defmodule Troupe.Worker.MCPTest do
   alias Troupe.Test.FakeMCP
   alias Troupe.{Tool, Workspace}
   alias Troupe.Tool.Ctx
-  alias Troupe.Worker.MCP
+  alias Troupe.Worker.{MCP, PersonTools}
 
   @moduletag timeout: 60_000
 
@@ -75,6 +75,64 @@ defmodule Troupe.Worker.MCPTest do
              %{rpc: "notifications/initialized", session: "session-2"},
              %{rpc: "tools/list", session: "session-2", status: 200}
            ] = requests()
+  end
+
+  describe "a server that lists only to somebody signed in" do
+    setup context do
+      fake = FakeMCP.start(self(), signed_in_lists: true)
+      on_exit(fn -> FakeMCP.stop(fake) end)
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          {:ok, _} =
+            MCP.put_servers(context.registry, [
+              %{"name" => "mail", "url" => fake.url, "credential_mode" => "person"}
+            ])
+        end)
+
+      start_supervised!(PersonTools)
+
+      on_exit(fn ->
+        Enum.each(
+          [:person_tools, :take_person_tools],
+          &Application.delete_env(:troupe_core, &1)
+        )
+      end)
+
+      _discovery = requests()
+      %{fake: fake, log: log}
+    end
+
+    test "is listed by each session with its own credential, and the tools carry none",
+         context do
+      refute context.log =~ "a body nothing is to log"
+      assert MCP.tools(context.registry) == []
+      assert Troupe.Tools.mcp("s-1") == []
+
+      assert Troupe.Tools.take_person_tools("s-1", ctx("s-1", "idp|ada").config) == []
+      assert [tool] = Troupe.Tools.mcp("s-1")
+      assert Tool.name(tool) == "mcp.mail.search"
+
+      assert Enum.any?(requests(), &(&1.rpc == "tools/list" and &1.status == 200))
+
+      # Bo's session does not see Ada's listing, and a call on it goes out as Bo.
+      assert Troupe.Tools.mcp("s-2") == []
+      assert {:ok, _} = Tool.invoke(tool, %{"topic" => "kites"}, ctx("s-2", "idp|bo"))
+
+      assert "Bearer bo-personal" ==
+               requests() |> Enum.find(&(&1.rpc == "tools/call")) |> Map.get(:authorization)
+    end
+
+    test "has nothing for a session with no connection, and says so once" do
+      config = ctx("s-3", "idp|nobody").config
+
+      assert Troupe.Tools.take_person_tools("s-3", config) == [
+               "mail has no tools here until you connect it under Connections."
+             ]
+
+      assert Troupe.Tools.take_person_tools("s-3", config) == []
+      assert Troupe.Tools.mcp("s-3") == []
+    end
   end
 
   test "every session on the pod calls the profile's server in the one MCP session", context do

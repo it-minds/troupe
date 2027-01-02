@@ -445,6 +445,8 @@ defmodule Troupe.FakeRemote do
       client_versions: Keyword.get(opts, :client_versions),
       # What `me.notifications` answers the person (#1347); unset, the plane is from before it.
       notifications: Keyword.get(opts, :notifications),
+      # What `me.connections.list` answers the person; unset, the plane is from before it.
+      person_connections: Keyword.get(opts, :person_connections),
       # The plane's own signing key, once `sign/1` gives it one, and where its releases are.
       signing: nil,
       unsigned_refusals: false,
@@ -2363,6 +2365,27 @@ defmodule Troupe.FakeRemote do
         rows = Enum.map(rows, &if(&1 == mine, do: now, else: &1))
         {{:ok, %{"trigger" => Map.delete(now, "mine")}}, %{state | own_triggers: rows}}
     end
+  end
+
+  defp dispatch(%{person_connections: rows} = state, _kind, "me.connections.list", _params, _pid)
+       when is_list(rows),
+       do: {{:ok, %{"connections" => rows}}, state}
+
+  defp dispatch(
+         %{person_connections: rows} = state,
+         _kind,
+         "me.connections.delete",
+         %{"slot" => slot},
+         _pid
+       )
+       when is_list(rows) do
+    rows =
+      Enum.map(rows, fn
+        %{"slot" => ^slot} = c -> %{c | "connected" => false, "updated_at" => nil}
+        c -> c
+      end)
+
+    {{:ok, %{"slot" => slot, "connected" => false}}, %{state | person_connections: rows}}
   end
 
   defp dispatch(%{notifications: %{} = answer} = state, _kind, "me.notifications", _params, _pid),

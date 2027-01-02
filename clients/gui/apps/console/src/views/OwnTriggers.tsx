@@ -18,6 +18,12 @@ import {
   OWN_TRIGGER_RUN,
   autoRules,
   blankOwnTrigger,
+  connectionsSaidWords,
+  connectionsYes,
+  needsYes,
+  planeKnowsConnections,
+  serverTitle,
+  triggerConnectionsLine,
   editableOwnTrigger,
   errorText,
   kindWords,
@@ -36,7 +42,7 @@ import {
   removeConfirm,
   runNowConfirm,
 } from "@troupe/client";
-import type { Lifespan, OwnTrigger, OwnTriggerAction, OwnTriggerFields, ProfileOffering } from "@troupe/client";
+import type { Connection, Lifespan, OwnTrigger, OwnTriggerAction, OwnTriggerFields, ProfileOffering } from "@troupe/client";
 import { useConsole, useLoad } from "../console";
 import type { Load } from "../console";
 import { Empty, Field, Loaded, Region } from "./bits";
@@ -144,6 +150,72 @@ function OwnTriggerControls({ trigger, onChanged, onEdit }: { trigger: OwnTrigge
   );
 }
 
+/** What its runs act as the person at: the yes given or wanted, and Withdraw. */
+function TriggerConnections({ trigger, onChanged }: { trigger: OwnTrigger; onChanged: () => void }): JSX.Element | null {
+  const { auth, notify } = useConsole();
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  const named = trigger.connections;
+  const line = triggerConnectionsLine(named);
+  if (!line || !named) return null;
+  const say = async (connections: string[]): Promise<void> => {
+    setBusy(true);
+    setRefused(null);
+    try {
+      await auth.withToken((plane, token) => plane.putOwnTrigger(token, { team: trigger.team, name: trigger.name, connections }));
+      notify(connections.length ? `${trigger.name} may act as you.` : `${trigger.name} no longer acts as you anywhere.`);
+      setAsking(false);
+      onChanged();
+    } catch (e) {
+      setRefused(ownTriggerPutRefusal(e, true));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <br />
+      <span className="meta">
+        {line} {connectionsSaidWords(named)}
+      </span>
+      <br />
+      {asking ? (
+        <span role="group" aria-label={`Say yes for ${trigger.name}?`}>
+          {connectionsYes(named)}{" "}
+          <button type="button" className="link" disabled={busy} onClick={() => void say(named.map((c) => c.server))}>
+            Yes
+          </button>
+          {" · "}
+          <button type="button" className="link" disabled={busy} onClick={() => setAsking(false)}>
+            Not now
+          </button>
+        </span>
+      ) : (
+        <>
+          {needsYes(named) && (
+            <>
+              <button type="button" className="link" disabled={busy} onClick={() => setAsking(true)}>
+                Give your yes
+              </button>
+              {" · "}
+            </>
+          )}
+          <button type="button" className="link" disabled={busy} onClick={() => void say([])}>
+            Withdraw
+          </button>
+        </>
+      )}
+      {refused && (
+        <span className="hint" role="alert">
+          {" "}
+          {refused}
+        </span>
+      )}
+    </>
+  );
+}
+
 /** The form for a trigger of the person's own: a new one, or one they put, to edit. */
 function OwnTriggerForm({ editing, onDone, onCancel }: { editing: OwnTrigger | null; onDone: (t: OwnTrigger) => void; onCancel: () => void }): JSX.Element {
   const { auth, notify } = useConsole();
@@ -175,9 +247,22 @@ function FormFields({ profiles, editing, put, onCancel }: { profiles: ProfileOff
   const first = profiles[0]!;
   const [fields, setFields] = useState<OwnTriggerFields>(() => (editing ? ownTriggerFields(editing) : blankOwnTrigger(first.name, first.teams![0]!)));
   const [offered, setOffered] = useState<string[]>([]);
+  const [mine, setMine] = useState<Connection[]>([]);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<{ text: string; yaml: string | null } | null>(null);
   const profile = fields.profile;
+  useEffect(() => {
+    let alive = true;
+    planeKnowsConnections(auth)
+      .then(async (knows) => (knows ? (await auth.withToken((plane, token) => plane.listConnections(token))).connections : []))
+      .then(
+        (list) => alive && setMine(list),
+        () => alive && setMine([]),
+      );
+    return () => {
+      alive = false;
+    };
+  }, [auth]);
   useEffect(() => {
     let alive = true;
     setOffered([]);
@@ -194,6 +279,7 @@ function FormFields({ profiles, editing, put, onCancel }: { profiles: ProfileOff
   const chosen = profiles.find((p) => p.name === fields.profile);
   const teams = chosen?.teams ?? [fields.team];
   const ticks = [...new Set([...offered, ...fields.allow])];
+  const servers = mine.filter((c) => c.profile === fields.profile);
   const problem = ownTriggerProblem(fields);
   const save = async (): Promise<void> => {
     if (busy || problem) return;
@@ -280,6 +366,23 @@ function FormFields({ profiles, editing, put, onCancel }: { profiles: ProfileOff
           ))
         )}
       </fieldset>
+      {(servers.length > 0 || fields.connections.length > 0) && (
+        <fieldset className="own-trigger-allow">
+          <legend>Acting as you</legend>
+          {[...new Set([...servers.map((c) => c.server), ...fields.connections])].map((server) => {
+            const connection = servers.find((c) => c.server === server);
+            const ticked = fields.connections.includes(server);
+            return (
+              <label key={server} className="inline">
+                <input type="checkbox" checked={ticked} disabled={!ticked && !connection?.connected} onChange={(e) => set({ connections: e.target.checked ? [...fields.connections, server] : fields.connections.filter((x) => x !== server) })} /> {serverTitle(server)}
+                {connection?.host ? ` (${connection.host})` : ""}
+                {connection && !connection.connected ? ": not connected" : ""}
+              </label>
+            );
+          })}
+          {fields.connections.length > 0 && <p>{connectionsYes(fields.connections.map((server) => ({ server, host: servers.find((c) => c.server === server)?.host ?? null })))}</p>}
+        </fieldset>
+      )}
       <label className="inline">
         <input type="checkbox" checked={fields.tell} onChange={(e) => set({ tell: e.target.checked })} /> Tell me when a run ends: a notification in the desktop app that opens its session
       </label>
@@ -368,6 +471,7 @@ export function YourTriggers(): JSX.Element {
                         {ownTriggerState(t)}
                         <br />
                         <span className="meta">{kindWords(t)}</span>
+                        <TriggerConnections trigger={t} onChanged={reload} />
                       </td>
                       <td>
                         {lastRunWords(t)}

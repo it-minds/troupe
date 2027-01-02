@@ -15,8 +15,8 @@ defmodule Troupe.Worker.PersonCredentialsTest do
   alias Ecto.Adapters.SQL.Sandbox
   alias Troupe.KMS
   alias Troupe.MCP.Server
+  alias Troupe.Plane.{Bundles, DataCase, Fleet, Harness, Identity, Login, PersonAuth, Repo, Triggers}
   alias Troupe.Plane.Control.{Connections, Listener}
-  alias Troupe.Plane.{Fleet, Login, PersonAuth, Repo}
   alias Troupe.Plane.Sessions, as: PlaneSessions
   alias Troupe.Worker.Connections, as: PodConnections
   alias Troupe.Worker.Plane.Link
@@ -117,6 +117,100 @@ defmodule Troupe.Worker.PersonCredentialsTest do
 
     # The plane's connection is stopped through its own loop rather than killed inside a
     # query on the shared sandbox connection (`PlaneHelper`).
+    stop_supervised!(Link)
+    PlaneHelper.stop_plane()
+  end
+
+  test "a run's call leases its owner's slot and keeps nothing" do
+    {:ok, _} = Fleet.put_profile(%{name: "dev", config_bundle_channel: "stable", replicas: 1, sessions_per_pod: 4})
+
+    {:ok, _} =
+      Bundles.publish(
+        "stable",
+        %{
+          "schema" => 1,
+          "mcp_servers" => [
+            %{"name" => "mail", "url" => "https://mail.example.com/mcp", "credential_mode" => "person"}
+          ]
+        },
+        announce: false
+      )
+
+    team = DataCase.team_with_grant("eng-#{unique()}", "dev", name: "eng")
+    cy = DataCase.person("run-#{unique()}@example.test", [Repo.get(Identity.Group, team.group_id).external_id])
+
+    for {slot, value} <- [{"mail", "cy's mail token"}, {"other", "cy's other token"}] do
+      :ok =
+        PersonAuth.put("/v1/secret/data/#{encode(KMS.slot_path(Identity.User.kms_name(cy), slot))}", %{
+          "data" => %{"value" => value}
+        })
+    end
+
+    {:ok, _} =
+      Harness.call(
+        "trigger.own.put",
+        %{
+          "team" => "eng",
+          "name" => "mornings",
+          "profile" => "dev",
+          "cron" => "0 7 * * *",
+          "prompt" => "Read my mail.",
+          "budget_micros" => 1_000_000,
+          "connections" => ["mail"]
+        },
+        %{user: cy, platform_admin?: false}
+      )
+
+    {:ok, %{run: run}} =
+      Triggers.fire(Triggers.get(team, "mornings"), "schedule", "k-#{unique()}", %{}, "test")
+
+    session_id = Repo.get!(Troupe.Plane.Triggers.Run, run.id).session_id
+    [pod] = Fleet.list_workers("dev")
+    {:ok, _} = PlaneSessions.place(session_id, pod)
+
+    mail = %Server{name: "mail", url: "https://mail.example.com/mcp", credential_mode: :person}
+    principal = PlaneSessions.get(session_id).owner_subject
+    assert "svc:eng/" <> _ = principal
+
+    ctx = %{session_id: session_id, config: %{attribution: %{owner: principal}}}
+    assert {:ok, "cy's mail token"} = PodConnections.credential(mail, ctx)
+
+    # Nothing of it is held: no token, so the next call asks the plane again.
+    assert PodConnections.sessions() == []
+
+    # The lease reads the one slot and no other of the same person's.
+    {:ok, lease} =
+      Link.request(Link, "connection.lease", %{"session_id" => session_id, "server" => "mail"})
+
+    {:ok, %{token: token}} =
+      KMS.OpenBao.jwt_login(PersonAuth.address(), @auth_path, "troupe-lease", lease["assertion"])
+
+    for {slot, status} <- [{"mail", 200}, {"other", 403}] do
+      path = encode(KMS.slot_path(Identity.User.kms_name(cy), slot))
+
+      assert {:ok, %{status: ^status}} =
+               Req.request(
+                 url: PersonAuth.address() <> "/v1/secret/data/#{path}",
+                 headers: [{"x-vault-token", token}],
+                 retry: false
+               )
+    end
+
+    # A server on this pod that is not the one the yes was said to gets nothing.
+    moved = %{mail | url: "https://elsewhere.example.net/mcp"}
+    assert {:error, {:not_approved, _}} = PodConnections.credential(moved, ctx)
+
+    # And the yes taken back holds from the next call.
+    {:ok, _} =
+      Harness.call(
+        "trigger.own.put",
+        %{"team" => "eng", "name" => "mornings", "connections" => []},
+        %{user: cy, platform_admin?: false}
+      )
+
+    assert {:error, {:not_approved, why}} = PodConnections.credential(mail, ctx)
+    assert why =~ "nobody has said yes"
+
     stop_supervised!(Link)
     PlaneHelper.stop_plane()
   end

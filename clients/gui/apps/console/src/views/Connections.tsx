@@ -2,24 +2,129 @@
 // identity each session's calls go out as.
 //
 // A person-mode server is one each person connects their own credential to, in a slot of
-// their own. The plane can say whether a slot is filled and nothing more: it holds no
-// credential, and there is no method that reads one or removes one, which this screen says
-// where somebody would look for it. A session has one identity: whoever owns it, whoever is
+// their own. Everybody sees theirs at the top, with when it was made and which of their
+// triggers use it, and removes it there; the plane answers that to them alone. Below, for a
+// platform admin, whether each person's slot is filled and since when, which triggers name it
+// and nothing of what is in it. A session has one identity: whoever owns it, whoever is
 // driving.
 
+import { useState } from "react";
 import type { JSX } from "react";
-import { nameOrSubject } from "@troupe/client";
-import type { Connections as ConnectionsAnswer } from "@troupe/client";
+import { NO_CONNECTIONS, connectionRefusal, connectionRows, connectionState, connectionUse, nameOrSubject, planeKnowsConnections, removeConnectionConfirm, serverTitle } from "@troupe/client";
+import type { Connections as ConnectionsAnswer, ConnectionRow } from "@troupe/client";
 import { useConsole, useLoad } from "../console";
 import { href } from "../route";
-import { Empty, Loaded, Region, SessionState, Status } from "./bits";
+import { Empty, Loaded, Region, SessionState, Status, when } from "./bits";
 
 export function Connections(): JSX.Element {
+  const { role } = useConsole();
+  return (
+    <div className="page">
+      <p className="lead">The MCP servers that act as the person who owns a session: yours, and for a platform admin who has connected and which identity each session's calls go out as.</p>
+      <YourConnections />
+      {role === "platform_admin" && <Everybody />}
+    </div>
+  );
+}
+
+/** The person's own, or a line where the plane lists none. */
+function YourConnections(): JSX.Element {
+  const { auth } = useConsole();
+  const [load, reload] = useLoad(async () => {
+    if (!(await planeKnowsConnections(auth))) return null;
+    return connectionRows((await auth.withToken((plane, token) => plane.listConnections(token))).connections);
+  }, [auth]);
+  return (
+    <section aria-label="Yours">
+      <Region>Yours</Region>
+      <Loaded load={load} what="your connections" retry={reload}>
+        {(rows: ConnectionRow[] | null) =>
+          rows === null ? (
+            <Empty title="This plane does not list your connections yet">An administrator can update it.</Empty>
+          ) : rows.length === 0 ? (
+            <Empty title="Nothing to connect">{NO_CONNECTIONS}</Empty>
+          ) : (
+            <div className="scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Server</th>
+                    <th>State</th>
+                    <th>Used by</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row) => (
+                    <tr key={`${row.server}/${row.slot}`}>
+                      <td>
+                        {serverTitle(row.server)} <span className="mono muted">{row.host}</span>
+                        <br />
+                        <span className="muted">On {row.profiles.join(", ")}.</span>
+                      </td>
+                      <td>{connectionState(row)}</td>
+                      <td>{connectionUse(row)}</td>
+                      <td>{row.connected && <RemoveConnection row={row} onRemoved={reload} />}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        }
+      </Loaded>
+    </section>
+  );
+}
+
+function RemoveConnection({ row, onRemoved }: { row: ConnectionRow; onRemoved: () => void }): JSX.Element {
+  const { auth, notify } = useConsole();
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  const remove = async (): Promise<void> => {
+    setBusy(true);
+    setRefused(null);
+    try {
+      await auth.withToken((plane, token) => plane.removeConnection(token, row.slot));
+      notify(`Your ${serverTitle(row.server)} connection is removed.`);
+      onRemoved();
+    } catch (e) {
+      setRefused(connectionRefusal(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return asking ? (
+    <span role="group" aria-label={`Remove ${serverTitle(row.server)}?`}>
+      {removeConnectionConfirm(row)}{" "}
+      <button type="button" className="link" disabled={busy} onClick={() => void remove()}>
+        Remove
+      </button>
+      {" · "}
+      <button type="button" className="link" disabled={busy} onClick={() => setAsking(false)}>
+        Keep it
+      </button>
+      {refused && (
+        <span className="hint" role="alert">
+          {" "}
+          {refused}
+        </span>
+      )}
+    </span>
+  ) : (
+    <button type="button" className="link" onClick={() => setAsking(true)}>
+      Remove
+    </button>
+  );
+}
+
+function Everybody(): JSX.Element {
   const { admin } = useConsole();
   const [load, reload] = useLoad(() => admin.connections(), [admin]);
   return (
-    <div className="page">
-      <p className="lead">Which MCP servers people connect their own credential to, who has, and which identity each session's calls go out as.</p>
+    <>
+      <Region>Everybody's</Region>
       <Loaded load={load} what="the connections" retry={reload}>
         {(answer: ConnectionsAnswer) => (
           <>
@@ -35,6 +140,7 @@ export function Connections(): JSX.Element {
                     </Region>
                     <p className="note">
                       On {s.profiles.join(", ")}. {connected} of {s.people.length} {s.people.length === 1 ? "person has" : "people have"} connected.
+                      {s.triggers && (s.triggers.count === 0 ? " No team trigger names it." : ` ${s.triggers.count === 1 ? "Trigger" : "Triggers"} naming it: ${s.triggers.names.join(", ")}.`)}
                     </p>
                     {s.people.length === 0 ? (
                       <Empty title="Nobody may use it yet">No team granted these profiles has anybody in it.</Empty>
@@ -45,6 +151,7 @@ export function Connections(): JSX.Element {
                             <tr>
                               <th>Person</th>
                               <th>Their credential</th>
+                              <th>Since</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -64,6 +171,7 @@ export function Connections(): JSX.Element {
                                     </Status>
                                   )}
                                 </td>
+                                <td>{p.updated_at ? when(p.updated_at) : <span className="muted">—</span>}</td>
                               </tr>
                             ))}
                           </tbody>
@@ -109,12 +217,11 @@ export function Connections(): JSX.Element {
               </div>
             )}
             <p className="note">
-              Nobody here can read or remove a person's credential: the plane holds none, and there is no method for either. A person disconnects their own, from
-              their own client.
+              Nobody here can read a person's credential, and only they remove it, under Yours on this page or in their own app.
             </p>
           </>
         )}
       </Loaded>
-    </div>
+    </>
   );
 }

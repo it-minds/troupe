@@ -27,6 +27,7 @@ defmodule Troupe.Plane.Gitops.Triggers do
   | `notify_url` | `spec.notifyUrl` |
   | `notify_on_end` | `spec.notifyOnEnd`, `false` where absent |
   | `lifespan` | `spec.lifespan`: `throwaway`, `normal` or `persistent` |
+  | `connections` | `spec.connections`: the servers its runs ask to use as the person, which the person says yes to on the plane; only on a person's own principal |
 
   A field the resource leaves out is that field's default, not what the row said before:
   the resource is the whole trigger. One field is not: a resource that leaves out
@@ -57,7 +58,17 @@ defmodule Troupe.Plane.Gitops.Triggers do
 
   @behaviour Troupe.Plane.Gitops
 
-  alias Troupe.Plane.{Audit, Fleet, Gitops, Identity, Principals, Provision, Repo, Triggers}
+  alias Troupe.Plane.{
+    Audit,
+    Fleet,
+    Gitops,
+    Identity,
+    Principals,
+    Proposals,
+    Provision,
+    Repo,
+    Triggers
+  }
   alias Troupe.Plane.Triggers.Trigger
 
   require Logger
@@ -83,7 +94,8 @@ defmodule Troupe.Plane.Gitops.Triggers do
     {"notifyUrl", :notify_url},
     {"notifyOnEnd", :notify_on_end},
     {"concurrency", :concurrency},
-    {"lifespan", :lifespan}
+    {"lifespan", :lifespan},
+    {"connections", :connections}
   ]
 
   # A resource spells a term as Kubernetes spells a field; the row keeps what
@@ -114,7 +126,8 @@ defmodule Troupe.Plane.Gitops.Triggers do
     :notify_url,
     :notify_on_end,
     :concurrency,
-    :lifespan
+    :lifespan,
+    :connections
   ]
 
   @impl Gitops
@@ -180,7 +193,9 @@ defmodule Troupe.Plane.Gitops.Triggers do
 
       reasons =
         unknown(spec) ++
-          not_principal ++ no_profile(attrs.profile, context) ++ not_terms ++ invalid(attrs)
+          not_principal ++
+          not_own(attrs, team) ++
+          no_profile(attrs.profile, context) ++ not_terms ++ invalid(attrs)
 
       if reasons == [], do: {:ok, Map.put(attrs, :team, team)}, else: {:error, reasons}
     end
@@ -268,6 +283,28 @@ defmodule Troupe.Plane.Gitops.Triggers do
   defp principal(other, _team) do
     {nil, ["spec.principal is a subject, svc:<team>/<name>, not #{inspect(other)}"]}
   end
+
+  # A connection is a person's, and only that person can say yes to it: a trigger that runs
+  # as anything but its sponsor's own principal has nobody to ask, so it names none.
+  defp not_own(%{connections: []}, _team), do: []
+  defp not_own(%{principal_id: nil}, _team), do: []
+
+  defp not_own(%{principal_id: id}, team) do
+    case Principals.fetch(id) do
+      %{subject: subject, sponsor_subject: sponsor} when is_binary(sponsor) ->
+        if subject == Proposals.own_subject(team.name, sponsor),
+          do: [],
+          else: [not_own_reason()]
+
+      _no_sponsor ->
+        [not_own_reason()]
+    end
+  end
+
+  defp not_own_reason,
+    do:
+      "spec.connections is taken only where spec.principal is the principal of one person's " <>
+        "own triggers (svc:<team>/own-<name>): only that person can say yes to them"
 
   # Checked here because nothing else would: `put` takes any name, and a trigger on a
   # profile the plane does not have is one that fails at every firing.

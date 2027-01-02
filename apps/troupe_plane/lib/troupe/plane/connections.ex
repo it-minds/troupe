@@ -1,6 +1,6 @@
 defmodule Troupe.Plane.Connections do
   @moduledoc """
-  What a person has connected, and how they connect one more.
+  What a person has connected, how they connect one more, and how they take one back.
 
   A person-mode MCP server reaches out as the session's owner, with a credential that
   person put in the key manager themselves. This module is everything the plane is
@@ -9,7 +9,9 @@ defmodule Troupe.Plane.Connections do
   * **whether** a slot has been filled — `list` on the key manager's metadata, which
     answers versions and timestamps and no value at all;
   * **an assertion** for the caller's own name at the key manager, which the client
-    exchanges itself.
+    exchanges itself;
+  * **removing** a slot its person asks to have removed, with a token good for that one
+    slot and able to read nothing.
 
   Every function here takes that name, `User.kms_name/1`, and not the subject: the name
   is fixed when a person is first known and their subject is not (Decision 755).
@@ -28,14 +30,54 @@ defmodule Troupe.Plane.Connections do
 
   ## Removal is the person's
 
-  The same grant writes and deletes: an admin can retire a server from the bundle and can
-  neither read nor remove somebody's credential. There is no method here that deletes a
-  slot, because there is no credential here that could.
+  `delete/2` is asked for by the person whose slot it is and nobody else: an admin can
+  retire a server from the bundle and can neither read nor remove somebody's credential.
+  The plane's own token cannot delete it either; for each removal the plane signs an
+  assertion for `troupe-connect`, whose token deletes that one slot's versions and reads
+  nothing.
   """
 
   alias Troupe.KMS
-  alias Troupe.Plane.Tokens
+  alias Troupe.Plane.{Bundles, Fleet, Tokens}
+  alias Troupe.Protocol.Bundle, as: Document
   alias Troupe.Protocol.Error
+
+  @typedoc "A server that acts as its person: its name, the slot its value is in, its host."
+  @type server :: %{
+          name: String.t(),
+          slot: String.t(),
+          host: String.t() | nil,
+          summary: String.t() | nil
+        }
+
+  @doc "The servers of a profile's current bundle that act as the person, by name."
+  @spec person_servers(String.t()) :: [server()]
+  def person_servers(profile) do
+    with %{config_bundle_channel: channel} <- Fleet.get_profile(profile),
+         %{} = bundle <- Bundles.current(channel),
+         {:ok, %{mcp_servers: servers}} <- Document.validate(bundle.content) do
+      for server <- servers, server.credential_mode == :person do
+        %{
+          name: server.name,
+          slot: server.credential_ref || server.name,
+          host: URI.parse(server.url).host,
+          summary: server.about && server.about.summary
+        }
+      end
+    else
+      _ -> []
+    end
+  end
+
+  @doc """
+  Whether this person has put something in this slot, and when it was last written.
+
+  `{:error, _}` where the key manager cannot be asked, which is not the same as nothing
+  being there.
+  """
+  @spec state(String.t(), String.t()) ::
+          {:ok, :absent} | {:ok, {:present, String.t() | nil}} | {:error, term()}
+  def state(name, slot), do: metadata(name, slot)
 
   @doc """
   Whether this person has put something in this slot.
@@ -47,7 +89,7 @@ defmodule Troupe.Plane.Connections do
   @spec connected?(String.t(), String.t()) :: boolean()
   def connected?(name, slot) do
     case metadata(name, slot) do
-      {:ok, :present} -> true
+      {:ok, {:present, _at}} -> true
       _other -> false
     end
   end
@@ -115,6 +157,54 @@ defmodule Troupe.Plane.Connections do
     do: {:error, Error.new(:unavailable, %{reason: inspect(reason)})}
 
   @doc """
+  Remove what this person put in `slot`, every version of it. Nothing there is not an
+  error.
+  """
+  @spec delete(String.t(), String.t()) :: :ok | {:error, Error.t()}
+  def delete(name, slot) do
+    with {:ok, assertion, _claims} <- Tokens.mint_kms_connect_assertion(name, slot),
+         {:ok, %{token: token}} <-
+           KMS.OpenBao.jwt_login(
+             address(),
+             auth_path(),
+             KMS.Policy.connect_policy_name(),
+             assertion
+           ),
+         :ok <- destroy(name, slot, token) do
+      :ok
+    else
+      _refused ->
+        {:error,
+         Error.new(:unavailable, %{
+           reason:
+             "the key manager did not remove it; an administrator may need to run the " <>
+               "OpenBao setup again"
+         })}
+    end
+  end
+
+  defp destroy(name, slot, token) do
+    path = name |> KMS.slot_path(slot) |> encode()
+
+    case Req.request(
+           method: :delete,
+           url: address() <> "/v1/#{mount()}/metadata/#{path}",
+           headers: [{"x-vault-token", token}],
+           retry: false,
+           receive_timeout: 5_000
+         ) do
+      {:ok, %{status: status}} when status in [200, 204, 404] -> :ok
+      {:ok, %{status: status}} -> {:error, {:unexpected_status, status}}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  @doc "Whether `slot` is written as a slot is, whether or not any server asks for it now."
+  @spec slot_name?(term()) :: boolean()
+  def slot_name?(slot),
+    do: is_binary(slot) and Regex.match?(~r/\A[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\z/, slot)
+
+  @doc """
   Refuse a slot no bundle on the caller's profiles asks for.
 
   Not a security boundary — the key manager's policy is, and it would refuse a path under
@@ -151,12 +241,16 @@ defmodule Troupe.Plane.Connections do
            retry: false,
            receive_timeout: 5_000
          ) do
-      {:ok, %{status: 200}} -> {:ok, :present}
+      {:ok, %{status: 200, body: body}} -> {:ok, {:present, written_at(body)}}
       {:ok, %{status: 404}} -> {:ok, :absent}
       {:ok, %{status: status}} -> {:error, {:unexpected_status, status}}
       {:error, reason} -> {:error, reason}
     end
   end
+
+  # When the latest version was written, from the metadata's own timestamp.
+  defp written_at(%{"data" => %{"updated_time" => at}}) when is_binary(at), do: at
+  defp written_at(_body), do: nil
 
   defp encode(path) do
     path

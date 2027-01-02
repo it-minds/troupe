@@ -88,6 +88,9 @@ alone (one it does not hold gets `not_found`), the owner read off the session ro
 
 - `kms.assertion {session_id}` answers a short-lived JWT for *that session owner's* key
   slots, naming the owner's name at the key manager, under which the pod reads them.
+- `connection.lease {session_id, server}` lends a run of a person's own trigger one
+  connected value for one use: the plane checks the trigger, the owner's yes and the
+  server from its own rows each time, and signs an assertion that reads that slot only.
 - `mcp.acting_for {session_id, server, actor}` answers, for a server the profile marks
   `actingFor`, a ten-minute JWT naming whom the turn is for (the turn's person where they may
   steer the session, else the owner or the trigger's owner or team), or `{none}`; the pod
@@ -302,7 +305,7 @@ takes the name from the plane's answer, never from a subject. A bundle's MCP ser
 `troupe/people/<name>/mcp/<slot>`, which only that person can read: the pod exchanges a
 plane-signed assertion at OpenBao's JWT auth for a token templated on the name, and a
 person connects a server with `me.connections.grant`, which takes no value and returns
-none. Where nobody has connected, the tool answers `not_connected` rather than a 401 the
+none, and removes one with `me.connections.delete`. Where nobody has connected, the tool answers `not_connected` rather than a 401 the
 model would retry.
 
 A **private session** runs on a person's machine and never touches a pod. The daemon seals

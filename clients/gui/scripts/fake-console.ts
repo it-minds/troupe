@@ -165,6 +165,11 @@ plane.seedOwnTrigger(as.subject, {
   made: { session_id: "s-fake-1", artifact_id: "art-fake-weekly" },
   last_run: { fired_at: "2026-11-23T06:00:00Z", state: "done", session_id: "s-fake-1" },
 });
+// Connections: two servers on dev that act as the person, one connected, and a trigger of
+// theirs that names it and still wants their yes.
+plane.seedConnection(as.subject, { server: "mail", connected: true, updated_at: "2026-12-20T09:00:00Z", summary: "Reads and sends your mail.", host: "mail.example.com" });
+plane.seedConnection(as.subject, { server: "chat", summary: "Posts to your chat as you.", host: "chat.example.com" });
+delete plane.seedOwnTrigger(as.subject, { name: "morning-mail", team: "core", connections: ["mail"] }).made;
 // Sensitive sessions (#1239): one of the person's own a records lookup marked, which Your
 // sessions marks; one of Carol's whose giving to the team waits on the person on the team's
 // Waiting shares; and one on Every session.

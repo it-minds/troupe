@@ -36,6 +36,7 @@ import { MemoryScreen } from "./views/OwnMemory";
 import { Launcher, opensOnLauncher } from "./views/Launcher";
 import { Connect, Local } from "./views/Local";
 import { ConnectScreen } from "./views/ConnectScreen";
+import { Connections, useConnectionSource } from "./views/Connections";
 import { LocalSchedules } from "./views/LocalSchedules";
 import { AppearanceSettings, Onboarding } from "./views/Appearance";
 import { NotificationSettings } from "./views/Notifications";
@@ -68,6 +69,7 @@ type Where =
   | { screen: "memory" }
   | { screen: "review" }
   | { screen: "profiles"; profile?: string }
+  | { screen: "connections" }
   | { screen: "triggers" }
   | { screen: "local" }
   | { screen: "connect"; workspace?: string }
@@ -186,6 +188,8 @@ function screenTitle(where: Where): string {
       return "Review";
     case "profiles":
       return "Profiles";
+    case "connections":
+      return "Connections";
     case "triggers":
       return "Your triggers";
     case "local":
@@ -283,6 +287,7 @@ export function App(): JSX.Element {
   const feedback = useFeedback(planeAuth);
   const [sendingFeedback, setSendingFeedback] = useState(false);
   const { source: ownTriggers, known: knowsOwnTriggers } = useOwnTriggerSource(planeAuth);
+  const { source: connections, known: knowsConnectionsOfMine } = useConnectionSource(planeAuth);
   // Not known while the daemon is still being found, or has not answered its first list.
   const daemonUnheard = daemon.status === "searching" || (daemon.client !== null && !snapshot.sources["daemon"]);
   rowsNow.current = daemonUnheard ? null : snapshot.rows;
@@ -928,13 +933,15 @@ export function App(): JSX.Element {
             <Review auth={planeAuth} admin={adminApi} daemon={daemon.client} teams={planeAuth.me?.teams ?? []} onOpen={(id) => setWhere({ screen: "session", id })} />
           )}
 
+          {where.screen === "connections" && planeAuth && connections && <Connections source={connections} known={knowsConnectionsOfMine} />}
+
           {where.screen === "triggers" && planeAuth && ownTriggers && (
             <OwnTriggers source={ownTriggers} known={knowsOwnTriggers} onOpen={(id) => setWhere({ screen: "session", id })} />
           )}
 
           {/* The plane's pages still open while it is offline, and say so. */}
-          {(where.screen === "review" || where.screen === "profiles" || where.screen === "triggers") && !planeAuth && planeState && (
-            <PlaneAway what={where.screen === "review" ? "The runs to review" : where.screen === "triggers" ? "Your triggers" : "Profiles"} side={planeState} />
+          {(where.screen === "review" || where.screen === "profiles" || where.screen === "connections" || where.screen === "triggers") && !planeAuth && planeState && (
+            <PlaneAway what={where.screen === "review" ? "The runs to review" : where.screen === "triggers" ? "Your triggers" : where.screen === "connections" ? "Connections" : "Profiles"} side={planeState} />
           )}
 
           {where.screen === "profiles" &&

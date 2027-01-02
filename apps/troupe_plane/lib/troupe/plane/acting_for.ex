@@ -42,12 +42,12 @@ defmodule Troupe.Plane.ActingFor do
 
   import Ecto.Query
 
-  alias Troupe.Plane.{Audit, Identity, Principals, Proposals, Repo, Sessions, Tokens}
+  alias Troupe.Plane.{Audit, Identity, Repo, Sessions, Tokens}
   alias Troupe.Plane.Fleet.Extends
   alias Troupe.Plane.GitHub.Issue
-  alias Troupe.Plane.Identity.{ServicePrincipal, Team, User}
+  alias Troupe.Plane.Identity.{Team, User}
   alias Troupe.Plane.Sessions.Session
-  alias Troupe.Plane.Triggers.{Run, Trigger}
+  alias Troupe.Plane.Triggers.{Own, Run, Trigger}
   alias Troupe.Protocol.Error
   alias Troupe.WorkerProfile.MCPIdentity
 
@@ -170,7 +170,7 @@ defmodule Troupe.Plane.ActingFor do
       Issue.repository?(trigger.source) ->
         {:ok, :none}
 
-      owner = own_owner(trigger) ->
+      owner = Own.owner_of(trigger) ->
         case Identity.get_user(owner) do
           %User{kind: "user"} = user -> person(user, src)
           _gone -> {:ok, :none}
@@ -199,19 +199,6 @@ defmodule Troupe.Plane.ActingFor do
       {:ok, {:team, team, Enum.uniq(groups), src}}
     else
       _none -> {:ok, :none}
-    end
-  end
-
-  # The person an own trigger is theirs for: its principal is the one a yes makes for its
-  # sponsor in the trigger's team.
-  defp own_owner(%Trigger{principal_id: id, team_id: team_id}) do
-    with %ServicePrincipal{sponsor_subject: sponsor, subject: subject}
-         when is_binary(sponsor) <- Principals.fetch(id),
-         %Team{name: team} <- Identity.fetch_team(team_id),
-         true <- subject == Proposals.own_subject(team, sponsor) do
-      sponsor
-    else
-      _not_own -> nil
     end
   end
 
