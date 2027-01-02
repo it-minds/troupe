@@ -217,8 +217,7 @@ function Everybody(): JSX.Element {
               </div>
             )}
             <p className="note">
-              Nobody here can read or remove a person's credential: the plane holds none, and there is no method for either. A person disconnects their own, from
-              their own client.
+              Nobody here can read a person's credential, and only they remove it, under Yours on this page or in their own app.
             </p>
           </>
         )}

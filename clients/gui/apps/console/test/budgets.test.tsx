@@ -65,7 +65,7 @@ describe("connections", () => {
     const dan = [...document.querySelectorAll("tr")].find((r) => (r.textContent ?? "").includes("dan@example.com") && (r.textContent ?? "").includes("connected"));
     expect(dan?.textContent).toContain("connected");
     await sees("s-7f3a9c21");
-    await sees("Nobody here can read or remove a person's credential");
+    await sees("Nobody here can read a person's credential, and only they remove it");
   });
 
   // #957: the owner a session's calls go out as, by name, the subject on hover, as every other row.
