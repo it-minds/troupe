@@ -11,8 +11,21 @@ defmodule Troupe.Plane.GitopsTriggersTest do
 
   use Troupe.Plane.DataCase, async: false
 
-  alias Troupe.Plane.{Admin, Audit, Bundles, FakeCluster, FakePod, Gitops, Harness, Identity}
-  alias Troupe.Plane.{PersonAuth, Principals, Proposals, Triggers}
+  alias Troupe.Plane.{
+    Admin,
+    Audit,
+    Bundles,
+    FakeCluster,
+    FakePod,
+    Gitops,
+    Harness,
+    Identity,
+    PersonAuth,
+    Principals,
+    Proposals,
+    Triggers
+  }
+
   alias Troupe.Plane.Admin.{API, MCP}
   alias Troupe.Plane.Control.{Connections, Listener}
   alias Troupe.Plane.GitHub.Issue

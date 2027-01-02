@@ -188,8 +188,7 @@ unless Code.ensure_loaded?(Troupe.Test.FakeMCP) do
       id = headers["mcp-session-id"]
 
       cond do
-        state.signed_in_lists and rpc["method"] == "tools/list" and
-            headers["authorization"] == nil ->
+        anonymous_list?(state, rpc, headers) ->
           refuse(401, "Unauthorized: a body nothing is to log")
 
         not state.stateful ->
@@ -211,6 +210,11 @@ unless Code.ensure_loaded?(Troupe.Test.FakeMCP) do
           answer(rpc)
       end
     end
+
+    defp anonymous_list?(state, rpc, headers),
+      do:
+        state.signed_in_lists and rpc["method"] == "tools/list" and
+          headers["authorization"] == nil
 
     defp scripted(:trickle, _state, rpc, _id), do: trickle(rpc)
 

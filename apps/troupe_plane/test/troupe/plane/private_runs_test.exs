@@ -17,6 +17,7 @@ defmodule Troupe.Plane.PrivateRunsTest do
     Triggers
   }
 
+  alias Troupe.Plane.PersonAuth
   alias Troupe.Plane.Triggers.Run
 
   setup do
@@ -187,11 +188,11 @@ defmodule Troupe.Plane.PrivateRunsTest do
   end
 
   defp connected!(user) do
-    unless Troupe.Plane.PersonAuth.reachable?(), do: flunk("no OpenBao; run scripts/dev-up")
+    unless PersonAuth.reachable?(), do: flunk("no OpenBao; run scripts/dev-up")
     name = URI.encode(Identity.User.kms_name(user), &URI.char_unreserved?/1)
 
     :ok =
-      Troupe.Plane.PersonAuth.put("/v1/secret/data/troupe/people/#{name}/mcp/mail", %{
+      PersonAuth.put("/v1/secret/data/troupe/people/#{name}/mcp/mail", %{
         "data" => %{"value" => "token"}
       })
   end

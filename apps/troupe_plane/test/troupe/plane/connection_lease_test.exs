@@ -8,6 +8,7 @@ defmodule Troupe.Plane.ConnectionLeaseTest do
 
   alias Troupe.Plane.{Audit, Bundles, Fleet, Harness, Identity, Sessions, Triggers}
   alias Troupe.Plane.Connections.Lease
+  alias Troupe.Plane.PersonAuth
   alias Troupe.Plane.Triggers.Run
 
   setup do
@@ -165,12 +166,12 @@ defmodule Troupe.Plane.ConnectionLeaseTest do
   end
 
   defp connected!(user, slot) do
-    unless Troupe.Plane.PersonAuth.reachable?(), do: flunk("no OpenBao; run scripts/dev-up")
+    unless PersonAuth.reachable?(), do: flunk("no OpenBao; run scripts/dev-up")
 
     name = URI.encode(Identity.User.kms_name(user), &URI.char_unreserved?/1)
 
     :ok =
-      Troupe.Plane.PersonAuth.put("/v1/secret/data/troupe/people/#{name}/mcp/#{slot}", %{
+      PersonAuth.put("/v1/secret/data/troupe/people/#{name}/mcp/#{slot}", %{
         "data" => %{"value" => "token"}
       })
   end

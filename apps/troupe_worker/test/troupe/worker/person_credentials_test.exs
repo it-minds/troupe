@@ -15,8 +15,8 @@ defmodule Troupe.Worker.PersonCredentialsTest do
   alias Ecto.Adapters.SQL.Sandbox
   alias Troupe.KMS
   alias Troupe.MCP.Server
-  alias Troupe.Plane.Control.{Connections, Listener}
   alias Troupe.Plane.{Bundles, DataCase, Fleet, Harness, Identity, Login, PersonAuth, Repo, Triggers}
+  alias Troupe.Plane.Control.{Connections, Listener}
   alias Troupe.Plane.Sessions, as: PlaneSessions
   alias Troupe.Worker.Connections, as: PodConnections
   alias Troupe.Worker.Plane.Link
