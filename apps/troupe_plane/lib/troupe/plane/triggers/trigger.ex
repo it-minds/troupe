@@ -76,6 +76,13 @@ defmodule Troupe.Plane.Triggers.Trigger do
     field(:concurrency, :integer, default: 1)
     field(:last_fired_at, :utc_datetime_usec)
     field(:created_by, :string)
+    # The servers acting as their person that its runs may ask to use, by name, sorted.
+    # Naming them lends nothing: `connections_yes` is the owner's yes, and is not a part of
+    # the trigger's document.
+    field(:connections, {:array, :string}, default: [])
+    # Who said yes, when, to which document (its revision's hash) and to which slot and
+    # host of each server. Written by `yes_changeset/2` alone.
+    field(:connections_yes, :map)
 
     # Never in `@fields`: a key is written by `Triggers.rotate_key/2` and by nothing
     # else, so a `trigger.put` that carried a `key_hash` — from a caller replaying a
@@ -128,8 +135,14 @@ defmodule Troupe.Plane.Triggers.Trigger do
     :notify_on_end,
     :concurrency,
     :last_fired_at,
-    :created_by
+    :created_by,
+    :connections
   ]
+
+  # As many as a run could use without being a different thing, and no longer a name than a
+  # server has.
+  @max_connections 16
+  @max_connection_bytes 64
 
   @doc "Every kind of thing a trigger's document says is expected to fire it."
   @spec source_kinds() :: [String.t()]
@@ -161,6 +174,12 @@ defmodule Troupe.Plane.Triggers.Trigger do
       :signature_rotated_at,
       :signature_rotated_by
     ])
+  end
+
+  @doc "Record the owner's yes to the connections, or take it back with `nil`."
+  @spec yes_changeset(t() | Ecto.Changeset.t(), map() | nil) :: Ecto.Changeset.t()
+  def yes_changeset(trigger, yes) do
+    cast(trigger, %{connections_yes: yes}, [:connections_yes])
   end
 
   @doc "Record the generation of the resource a row was read from, in GitOps mode."
@@ -196,7 +215,30 @@ defmodule Troupe.Plane.Triggers.Trigger do
     |> validate_length(:prompt_template, max: 65_536)
     |> validate_notify_url()
     |> validate_source()
+    |> validate_connections()
     |> unique_constraint([:team_id, :name])
+  end
+
+  # Names sorted and once each, so the same list in another order is the same document.
+  defp validate_connections(changeset) do
+    changeset =
+      update_change(changeset, :connections, fn
+        names when is_list(names) -> names |> Enum.uniq() |> Enum.sort()
+        other -> other
+      end)
+
+    names = get_field(changeset, :connections) || []
+
+    cond do
+      length(names) > @max_connections ->
+        add_error(changeset, :connections, "names at most #{@max_connections} servers")
+
+      Enum.any?(names, &(&1 == "" or byte_size(&1) > @max_connection_bytes)) ->
+        add_error(changeset, :connections, "are server names")
+
+      true ->
+        changeset
+    end
   end
 
   # A schedule needs a cron the scheduler can read, in UTC because there is no time zone

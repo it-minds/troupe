@@ -53,6 +53,8 @@ defmodule Troupe.Plane.Triggers.Revision do
     field(:notify, {:array, :string}, default: [])
     field(:concurrency, :integer, default: 1)
     field(:source, :map, default: %{})
+    # The connections its runs may ask to use: in the document only where there are any.
+    field(:connections, {:array, :string}, default: [])
 
     field(:reconstructed, :boolean, default: false)
     field(:created_by, :string)
@@ -79,7 +81,12 @@ defmodule Troupe.Plane.Triggers.Revision do
     @document
     |> Map.new(fn field -> {Atom.to_string(field), Map.fetch!(struct, field)} end)
     |> lasting(Map.get(struct, :lifespan))
+    |> connected(Map.get(struct, :connections))
   end
+
+  # Only where it names any, so no trigger from before gained a new hash.
+  defp connected(document, names) when names in [nil, []], do: document
+  defp connected(document, names), do: Map.put(document, "connections", names)
 
   # How long its runs' sessions last (#1209), in the document only where it is not normal:
   # every trigger from before it is normal, and a document that gained the field would
@@ -103,7 +110,8 @@ defmodule Troupe.Plane.Triggers.Revision do
     revision
     |> cast(
       attrs,
-      [:trigger_id, :revision, :hash, :reconstructed, :created_by, :lifespan | @document]
+      [:trigger_id, :revision, :hash, :reconstructed, :created_by, :lifespan, :connections] ++
+        @document
     )
     |> validate_required([:trigger_id, :revision, :hash, :profile, :principal_id])
     |> unique_constraint([:trigger_id, :revision])

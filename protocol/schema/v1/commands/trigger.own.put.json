@@ -15,6 +15,12 @@
     "budget_micros": {
       "type": "integer"
     },
+    "connections": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
     "cron": {
       "type": "string"
     },

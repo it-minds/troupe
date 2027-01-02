@@ -65,7 +65,6 @@ defmodule Troupe.Plane.Harness do
   alias Troupe.Plane.{Tokens, Triggers}
   alias Troupe.Plane.Triggers.Run
   alias Troupe.Protocol.{AgentDefinition, AgentRule, Digest}
-  alias Troupe.Protocol.Bundle, as: Document
 
   alias Troupe.Protocol.{
     Canonical,
@@ -993,13 +992,11 @@ defmodule Troupe.Plane.Harness do
   defp handle("me.connections.list", _params, %{user: user}) do
     connections =
       for {profile, server} <- person_servers_for(user) do
-        slot = server.credential_ref || server.name
-
         %{
           "profile" => profile,
           "server" => server.name,
-          "slot" => slot,
-          "connected" => Connections.connected?(User.kms_name(user), slot)
+          "slot" => server.slot,
+          "connected" => Connections.connected?(User.kms_name(user), server.slot)
         }
       end
 
@@ -1019,8 +1016,7 @@ defmodule Troupe.Plane.Harness do
   # The same grant is how a person *removes* one. Deletion is theirs, always: an admin can
   # retire a server from the bundle and can neither read nor remove somebody's credential.
   defp handle("me.connections.grant", params, %{user: user}) do
-    slots =
-      user |> person_servers_for() |> Enum.map(fn {_p, s} -> s.credential_ref || s.name end)
+    slots = user |> person_servers_for() |> Enum.map(fn {_p, s} -> s.slot end)
 
     with {:ok, slot} <- required_string(params, "slot"),
          :ok <- Connections.known_slot(slots, slot) do
@@ -5186,18 +5182,8 @@ defmodule Troupe.Plane.Harness do
   # every profile that existed before there was a mode.
   defp person_servers_for(user) do
     for profile <- granted_profiles(user),
-        server <- person_servers(profile),
+        server <- Connections.person_servers(profile),
         do: {profile, server}
-  end
-
-  defp person_servers(profile) do
-    with %{config_bundle_channel: channel} <- Fleet.get_profile(profile),
-         %{} = bundle <- Bundles.current(channel),
-         {:ok, %{mcp_servers: servers}} <- Document.validate(bundle.content) do
-      Enum.filter(servers, &(&1.credential_mode == :person))
-    else
-      _ -> []
-    end
   end
 
   # The offering, the profile's agents rule and a person's listing set are

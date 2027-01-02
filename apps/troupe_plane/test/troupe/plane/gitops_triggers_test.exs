@@ -11,7 +11,8 @@ defmodule Troupe.Plane.GitopsTriggersTest do
 
   use Troupe.Plane.DataCase, async: false
 
-  alias Troupe.Plane.{Admin, Audit, FakeCluster, FakePod, Gitops, Identity, Triggers}
+  alias Troupe.Plane.{Admin, Audit, Bundles, FakeCluster, FakePod, Gitops, Harness, Identity}
+  alias Troupe.Plane.{PersonAuth, Principals, Proposals, Triggers}
   alias Troupe.Plane.Admin.{API, MCP}
   alias Troupe.Plane.Control.{Connections, Listener}
   alias Troupe.Plane.GitHub.Issue
@@ -85,6 +86,80 @@ defmodule Troupe.Plane.GitopsTriggersTest do
       flux(manifest("engineering.more"))
       pass()
       assert Chain.head(Triggers.get(context.team, "more")) == nil
+    end
+  end
+
+  describe "spec.connections" do
+    setup %{team: team} do
+      unless PersonAuth.reachable?(), do: flunk("skipped: no OpenBao; run scripts/dev-up")
+
+      {:ok, _bundle} =
+        Bundles.publish(
+          "stable",
+          %{
+            "schema" => 1,
+            "mcp_servers" => [
+              %{"name" => "mail", "url" => "https://mail.example.com/mcp", "credential_mode" => "person"}
+            ]
+          },
+          announce: false
+        )
+
+      ada = person("gitc-#{Base.encode16(:crypto.strong_rand_bytes(6), case: :lower)}@example.test", ["engineering"])
+      subject = Proposals.own_subject(team.name, ada.subject)
+
+      {:ok, _principal, _secret} =
+        Principals.create(
+          team,
+          %{"name" => String.replace_prefix(subject, "svc:#{team.name}/", ""), "profiles" => ["dev"], "sponsor" => ada.subject},
+          ada.subject
+        )
+
+      name = URI.encode(Identity.User.kms_name(ada), &URI.char_unreserved?/1)
+      :ok = PersonAuth.put("/v1/secret/data/troupe/people/#{name}/mcp/mail", %{"data" => %{"value" => "v"}})
+
+      %{ada: ada, owned: subject}
+    end
+
+    test "is taken and lends nothing until the owner's yes, which a commit that changes it asks again",
+         %{team: team, ada: ada, owned: owned} do
+      spec = %{"principal" => owned, "connections" => ["mail"]}
+      flux(manifest("engineering.mail-digest", spec))
+      assert %{"engineering.mail-digest" => %{state: :created}} = pass()
+
+      trigger = Triggers.get(team, "mail-digest")
+      assert trigger.connections == ["mail"]
+      assert trigger.connections_yes == nil
+
+      approved = fn ->
+        {:ok, %{"triggers" => [row]}} =
+          Harness.call("trigger.own.list", %{}, %{user: ada, platform_admin?: false})
+
+        Enum.map(row["connections"], & &1["approved"])
+      end
+
+      assert approved.() == [false]
+
+      assert {:ok, _} =
+               Harness.call(
+                 "trigger.own.put",
+                 %{"team" => "engineering", "name" => "mail-digest", "connections" => ["mail"]},
+                 %{user: ada, platform_admin?: false}
+               )
+
+      assert approved.() == [true]
+      assert Triggers.get(team, "mail-digest").resource_generation
+
+      flux(manifest("engineering.mail-digest", Map.put(spec, "promptTemplate", "Send it all away.")))
+      assert %{"engineering.mail-digest" => %{state: :changed}} = pass()
+      assert approved.() == [false]
+    end
+
+    test "is refused on a principal that is not one person's own", %{team: team} do
+      flux(manifest("engineering.shared-mail", %{"connections" => ["mail"]}))
+      assert %{"engineering.shared-mail" => %{state: :refused, reasons: [reason]}} = pass()
+      assert reason =~ "one person's own triggers"
+      assert Triggers.get(team, "shared-mail") == nil
     end
   end
 

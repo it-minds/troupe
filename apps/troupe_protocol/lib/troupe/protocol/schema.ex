@@ -1125,7 +1125,9 @@ defmodule Troupe.Protocol.Schema do
         "budget_micros" => optional(:integer),
         "allow" => optional({:array, :string}),
         "notify_on_end" => optional(:boolean),
-        "lifespan" => optional(:string)
+        "lifespan" => optional(:string),
+        # The servers acting as the person that its runs may use: naming them is the yes.
+        "connections" => optional({:array, :string})
       },
       "trigger.own.runs" => %{"trigger" => required(:string), "limit" => optional(:integer)},
       "trigger.own.disable" => %{"trigger" => required(:string)},

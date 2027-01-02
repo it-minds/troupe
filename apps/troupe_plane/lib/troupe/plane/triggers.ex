@@ -145,7 +145,9 @@ defmodule Troupe.Plane.Triggers do
 
     with {:ok, principal_id} <- principal_id(team, attrs, existing),
          :ok <- check_terms(attrs["terms"]) do
-      fields = @put_keys -- ["principal"]
+      # Beside the keys an administrator may put: the owner's own put names connections,
+      # and no caller of theirs passes the parameter through.
+      fields = ["connections" | @put_keys -- ["principal"]]
 
       (existing || %Trigger{team_id: team.id, created_by: by})
       |> Trigger.changeset(attrs |> Map.take(fields) |> Map.put("principal_id", principal_id))

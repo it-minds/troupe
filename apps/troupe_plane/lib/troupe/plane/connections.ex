@@ -34,8 +34,46 @@ defmodule Troupe.Plane.Connections do
   """
 
   alias Troupe.KMS
-  alias Troupe.Plane.Tokens
+  alias Troupe.Plane.{Bundles, Fleet, Tokens}
+  alias Troupe.Protocol.Bundle, as: Document
   alias Troupe.Protocol.Error
+
+  @typedoc "A server that acts as its person: its name, the slot its value is in, its host."
+  @type server :: %{
+          name: String.t(),
+          slot: String.t(),
+          host: String.t() | nil,
+          summary: String.t() | nil
+        }
+
+  @doc "The servers of a profile's current bundle that act as the person, by name."
+  @spec person_servers(String.t()) :: [server()]
+  def person_servers(profile) do
+    with %{config_bundle_channel: channel} <- Fleet.get_profile(profile),
+         %{} = bundle <- Bundles.current(channel),
+         {:ok, %{mcp_servers: servers}} <- Document.validate(bundle.content) do
+      for server <- servers, server.credential_mode == :person do
+        %{
+          name: server.name,
+          slot: server.credential_ref || server.name,
+          host: URI.parse(server.url).host,
+          summary: server.about && server.about.summary
+        }
+      end
+    else
+      _ -> []
+    end
+  end
+
+  @doc """
+  Whether this person has put something in this slot, and when it was last written.
+
+  `{:error, _}` where the key manager cannot be asked, which is not the same as nothing
+  being there.
+  """
+  @spec state(String.t(), String.t()) ::
+          {:ok, :absent} | {:ok, {:present, String.t() | nil}} | {:error, term()}
+  def state(name, slot), do: metadata(name, slot)
 
   @doc """
   Whether this person has put something in this slot.
@@ -47,7 +85,7 @@ defmodule Troupe.Plane.Connections do
   @spec connected?(String.t(), String.t()) :: boolean()
   def connected?(name, slot) do
     case metadata(name, slot) do
-      {:ok, :present} -> true
+      {:ok, {:present, _at}} -> true
       _other -> false
     end
   end
@@ -151,12 +189,16 @@ defmodule Troupe.Plane.Connections do
            retry: false,
            receive_timeout: 5_000
          ) do
-      {:ok, %{status: 200}} -> {:ok, :present}
+      {:ok, %{status: 200, body: body}} -> {:ok, {:present, written_at(body)}}
       {:ok, %{status: 404}} -> {:ok, :absent}
       {:ok, %{status: status}} -> {:error, {:unexpected_status, status}}
       {:error, reason} -> {:error, reason}
     end
   end
+
+  # When the latest version was written, from the metadata's own timestamp.
+  defp written_at(%{"data" => %{"updated_time" => at}}) when is_binary(at), do: at
+  defp written_at(_body), do: nil
 
   defp encode(path) do
     path

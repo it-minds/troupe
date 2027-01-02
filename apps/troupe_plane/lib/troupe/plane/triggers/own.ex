@@ -33,12 +33,25 @@ defmodule Troupe.Plane.Triggers.Own do
   administrator's run from the console is, audited `trigger.own.run`; one that is off, or
   that has a run still going, starts nothing and says why. Running a trigger changes
   nothing it is, so a repository that holds the triggers does not refuse it.
+
+  A put may name `connections`, the servers acting as the person that its runs may use.
+  Naming them is the person's yes (`Troupe.Plane.Triggers.Yes`): it is kept with the
+  document it was said to and each server's slot and host, audited
+  `trigger.connections.approve`, and taken back by a shorter or empty list
+  (`trigger.connections.withdraw`). A put without the parameter keeps the names, and
+  carries a yes that was in force over to the new document; one that was not is carried by
+  nothing else, so a put by an app from before cannot approve by accident. A name is
+  refused where the profile has no such server, where the server does not act as the
+  person, and where the person has not connected it. Where a repository holds the triggers
+  the names are the resource's `spec.connections`, and the three fields `team`, `name` and
+  `connections` say yes to some or all of them without changing the trigger.
   """
 
   import Ecto.Query
 
   alias Troupe.Plane.{
     Audit,
+    Connections,
     Gitops,
     Identity,
     Principals,
@@ -53,7 +66,7 @@ defmodule Troupe.Plane.Triggers.Own do
   alias Troupe.Plane.Identity.{ServicePrincipal, Team, User}
   alias Troupe.Plane.Proposals.Made
   alias Troupe.Plane.Settings.Ladder
-  alias Troupe.Plane.Triggers.{Chain, Cron, Run, Trigger}
+  alias Troupe.Plane.Triggers.{Chain, Cron, Run, Trigger, Yes}
   alias Troupe.Protocol.{Error, Lifespan}
 
   @max_prompt_bytes 65_536
@@ -125,6 +138,7 @@ defmodule Troupe.Plane.Triggers.Own do
          :ok <- may_switch_on(team, enabled),
          {:ok, switched} <-
            Triggers.put(team, %{"name" => trigger.name, "enabled" => enabled}, user.subject) do
+      switched = keeping_yes(trigger, switched)
       {:ok, revision} = Triggers.revise(switched)
 
       detail =
@@ -242,12 +256,16 @@ defmodule Troupe.Plane.Triggers.Own do
 
   A put of `lifespan` alone changes only that, on a rerun a yes made as on one the person
   put: keeping a run's sessions is the person's choice either way, and nothing else of a
-  rerun is theirs to edit.
+  rerun is theirs to edit. A put of `connections` alone is the same for the connections.
   """
   @spec put(User.t(), map()) :: {:ok, map()} | {:error, Error.t()}
   def put(%User{} = user, %{"team" => _, "name" => _, "lifespan" => _} = params)
       when map_size(params) == 3,
       do: keep(user, params)
+
+  def put(%User{} = user, %{"team" => _, "name" => _, "connections" => _} = params)
+      when map_size(params) == 3,
+      do: approve(user, params)
 
   def put(%User{} = user, params) when is_map(params) do
     with {:ok, team} <- team_param(user, params["team"]),
@@ -256,9 +274,176 @@ defmodule Troupe.Plane.Triggers.Own do
          :ok <- members_schedule(team),
          :ok <- room_for(team, user, existing),
          {:ok, fields} <- fields(user, team, params, existing),
+         {:ok, said} <- said(user, fields["profile"], params),
+         fields = Map.put(fields, "connections", names_of(said, existing)),
          :ok <- not_held_put(user, team, name, fields) do
-      write(user, team, name, existing, fields)
+      write(user, team, name, existing, fields, said)
     end
+  end
+
+  defp names_of({:say, names, _servers}, _existing), do: names
+  defp names_of(:kept, nil), do: []
+  defp names_of(:kept, %Trigger{connections: names}), do: names
+
+  # The connections alone, on a rerun a yes made as on one the person put. Where a
+  # repository holds the triggers the names are its, and only the yes is ours.
+  defp approve(_user, %{"team" => team, "name" => name})
+       when not is_binary(team) or not is_binary(name),
+       do: invalid("name", "a trigger is named by its team's name and its own")
+
+  defp approve(user, %{"team" => team, "name" => name} = params) do
+    with {:ok, team, trigger, principal} <- own(user, "#{team}/#{name}"),
+         {:ok, {:say, names, servers}} <- said(user, trigger.profile, params),
+         :ok <- approvable(user, team, trigger, names),
+         {:ok, changed} <- named(team, trigger, names, user) do
+      said_to = say(changed, user, servers)
+      audit_approval(user, team, trigger, said_to, principal)
+
+      {:ok,
+       %{"trigger" => json(said_to, team, principal, DateTime.utc_now()), "created" => false}}
+    end
+  end
+
+  # Where the triggers are the repository's, a yes may name only what the resource names.
+  defp approvable(user, team, trigger, names) do
+    if Gitops.triggers_held?() and names -- trigger.connections != [],
+      do: not_held(user, "trigger.put", team, trigger),
+      else: :ok
+  end
+
+  # The trigger with the connections as asked: the resource's own where a repository holds
+  # it, and otherwise put, revised and audited as any edit is.
+  defp named(team, trigger, names, user) do
+    if Gitops.triggers_held?() or names == trigger.connections do
+      {:ok, trigger}
+    else
+      with {:ok, put} <-
+             Triggers.put(
+               team,
+               %{"name" => trigger.name, "connections" => names},
+               user.subject
+             ) do
+        {:ok, revision} = Triggers.revise(put)
+
+        detail =
+          %{"connections" => trigger.connections}
+          |> Audit.diff(%{"connections" => put.connections})
+          |> Map.merge(%{
+            "via" => "own",
+            "__revision__" => revision.revision,
+            "__revision_hash__" => revision.hash
+          })
+
+        {:ok, _} = Audit.record(user.subject, "trigger.put", "#{team.name}/#{trigger.name}", detail)
+        {:ok, put}
+      end
+    end
+  end
+
+  # What a put says about connections: nothing, which keeps what there is, or the names,
+  # checked, with the servers they are as the profile has them now.
+  defp said(user, profile, params) do
+    case Map.fetch(params, "connections") do
+      :error ->
+        {:ok, :kept}
+
+      {:ok, names} when is_list(names) ->
+        if Enum.all?(names, &is_binary/1),
+          do: servers(user, profile, Enum.sort(Enum.uniq(names))),
+          else: connections_problem()
+
+      {:ok, _other} ->
+        connections_problem()
+    end
+  end
+
+  defp connections_problem,
+    do: invalid("connections", "connections is a list of server names")
+
+  defp servers(user, profile, names) do
+    by_name = Map.new(Connections.person_servers(profile), &{&1.name, &1})
+
+    Enum.reduce_while(names, {:ok, []}, fn name, {:ok, found} ->
+      case connection(user, profile, by_name[name], name) do
+        {:ok, server} -> {:cont, {:ok, [server | found]}}
+        {:error, _} = refused -> {:halt, refused}
+      end
+    end)
+    |> case do
+      {:ok, found} -> {:ok, {:say, names, Enum.reverse(found)}}
+      refused -> refused
+    end
+  end
+
+  defp connection(_user, profile, nil, name),
+    do:
+      invalid(
+        "connections",
+        "#{profile} has no server called #{name} that acts as you"
+      )
+
+  defp connection(user, _profile, server, name) do
+    case Connections.state(User.kms_name(user), server.slot) do
+      {:ok, {:present, _at}} ->
+        {:ok, server}
+
+      {:ok, :absent} ->
+        invalid("connections", "you have not connected #{name}; connect it first")
+
+      {:error, _reason} ->
+        {:error,
+         Error.new(:unavailable, %{
+           field: "connections",
+           reason: "the key manager cannot be asked whether #{name} is connected; try again"
+         })}
+    end
+  end
+
+  # The yes as said now, or taken back where the list is empty.
+  defp say(%Trigger{} = trigger, _user, []), do: store_yes(trigger, nil)
+
+  defp say(%Trigger{} = trigger, user, servers),
+    do: store_yes(trigger, Yes.new(trigger, user.subject, servers))
+
+  defp store_yes(%Trigger{} = trigger, yes),
+    do: trigger |> Trigger.yes_changeset(yes) |> Repo.update!()
+
+  # A change by the owner that said nothing of the connections carries a yes that was in
+  # force to the document it made. Switching it on or off changes no document.
+  defp keeping_yes(%Trigger{} = before, %Trigger{} = after_) do
+    if Yes.in_force?(before) and not Yes.in_force?(after_),
+      do: store_yes(after_, Yes.carried(before.connections_yes, after_)),
+      else: after_
+  end
+
+  # What was lent or taken back, as the trail reads it: server names only.
+  defp audit_approval(user, team, before, trigger, principal) do
+    named = fn
+      %Trigger{connections_yes: %{"servers" => servers}} = t ->
+        if Yes.in_force?(t), do: Enum.map(servers, & &1["server"]), else: []
+
+      _none ->
+        []
+    end
+
+    had = named.(before)
+    has = named.(trigger)
+    subject = "#{team.name}/#{trigger.name}"
+
+    for {action, names} <- [
+          {"trigger.connections.approve", if(has != [] and has != had, do: has, else: [])},
+          {"trigger.connections.withdraw", had -- has}
+        ],
+        names != [] do
+      {:ok, _} =
+        Audit.record(user.subject, action, subject, %{
+          "servers" => names,
+          "via" => "own",
+          "principal" => principal.subject
+        })
+    end
+
+    :ok
   end
 
   # How long a trigger's runs' sessions last, alone: audited as a put of it, as a switch is.
@@ -271,6 +456,7 @@ defmodule Troupe.Plane.Triggers.Own do
          :ok <- not_held(user, "trigger.put", team, trigger),
          {:ok, kept} <-
            Triggers.put(team, %{"name" => trigger.name, "lifespan" => lifespan}, user.subject) do
+      kept = keeping_yes(trigger, kept)
       {:ok, revision} = Triggers.revise(kept)
 
       detail =
@@ -573,7 +759,8 @@ defmodule Troupe.Plane.Triggers.Own do
         review: fields["review"],
         notify: fields["notify"],
         notify_on_end: fields["notify_on_end"],
-        concurrency: fields["concurrency"]
+        concurrency: fields["concurrency"],
+        connections: fields["connections"]
       }
 
       notes = [
@@ -595,7 +782,7 @@ defmodule Troupe.Plane.Triggers.Own do
     end
   end
 
-  defp write(user, team, name, existing, fields) do
+  defp write(user, team, name, existing, fields, said) do
     attrs =
       fields
       |> Map.put("name", name)
@@ -605,7 +792,9 @@ defmodule Troupe.Plane.Triggers.Own do
       with {:ok, principal} <- Proposals.own_principal(team, user, fields["profile"], "own"),
            {:ok, trigger} <-
              Triggers.put(team, Map.put(attrs, "principal", principal.subject), user.subject) do
+        trigger = yes_after(existing, trigger, user, said)
         audit_put(user, team, name, existing, trigger, principal)
+        audit_approval(user, team, existing || %Trigger{}, trigger, principal)
         {trigger, principal}
       else
         {:error, %Error{} = error} -> Repo.rollback(error)
@@ -623,6 +812,14 @@ defmodule Troupe.Plane.Triggers.Own do
         {:error, error}
     end
   end
+
+  # The yes after a put of the whole trigger: what the put said, or else the one that was
+  # in force carried to the new document.
+  defp yes_after(_existing, trigger, user, {:say, _names, servers}),
+    do: say(trigger, user, servers)
+
+  defp yes_after(nil, trigger, _user, :kept), do: trigger
+  defp yes_after(existing, trigger, _user, :kept), do: keeping_yes(existing, trigger)
 
   defp audit_put(user, team, name, existing, trigger, principal) do
     {:ok, revision} = Triggers.revise(trigger)
@@ -648,7 +845,8 @@ defmodule Troupe.Plane.Triggers.Own do
       "prompt_template" => trigger.prompt_template,
       "terms" => trigger.terms,
       "notify_on_end" => trigger.notify_on_end,
-      "lifespan" => trigger.lifespan
+      "lifespan" => trigger.lifespan,
+      "connections" => trigger.connections
     }
   end
 
@@ -771,6 +969,8 @@ defmodule Troupe.Plane.Triggers.Own do
       "notify_on_end" => trigger.notify_on_end,
       # How long its runs' sessions last, which the person may change on either kind.
       "lifespan" => trigger.lifespan,
+      # The servers its runs may use as the person, each with whether their yes is in force.
+      "connections" => Yes.listed(trigger),
       # The session whose yes made it and the artifact it reruns, where a yes made it.
       "session_id" => made && made.session_id,
       "artifact_id" => made && made.artifact_id,

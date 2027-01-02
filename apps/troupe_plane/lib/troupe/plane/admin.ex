@@ -5147,6 +5147,7 @@ defmodule Troupe.Plane.Admin do
              "#{team.name}/#{name}",
              GitopsTriggers.kind()
            ),
+         :ok <- connections_not_named(attrs),
          :ok <- known_profile(attrs),
          :ok <- reachable_repository(team, name, attrs),
          {:ok, signature} <- signature_asked(team, name, attrs) do
@@ -5326,6 +5327,19 @@ defmodule Troupe.Plane.Admin do
   # `put` takes any name, and a trigger on a profile the plane has not got fails at every
   # firing; the GitOps pass refuses one the same way. Asked only of a put that names one:
   # switching a trigger off is not a question about its profile.
+  # Which of a person's connections their trigger's runs may use is theirs to say, so an
+  # administrator names none, and a partial put of theirs leaves the names as they are.
+  defp connections_not_named(%{"connections" => _}),
+    do:
+      {:error,
+       Error.new(:forbidden, %{
+         field: "connections",
+         reason:
+           "only the person a trigger is theirs can say which of their connections its runs use"
+       })}
+
+  defp connections_not_named(_attrs), do: :ok
+
   defp known_profile(%{"profile" => name}) when is_binary(name) do
     if Fleet.get_profile(name),
       do: :ok,
@@ -6764,7 +6778,8 @@ defmodule Troupe.Plane.Admin do
       :notify,
       :notify_url,
       :notify_on_end,
-      :concurrency
+      :concurrency,
+      :connections
     ])
   end
 

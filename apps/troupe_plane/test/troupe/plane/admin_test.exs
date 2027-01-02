@@ -232,6 +232,14 @@ defmodule Troupe.Plane.AdminTest do
       assert {:error, error} = Admin.trigger_put(context.member, definition)
       assert error.message == "forbidden"
 
+      # Which of a person's connections a run may use is theirs alone to say.
+      assert {:error, %{message: "forbidden", data: %{field: "connections"}}} =
+               Admin.trigger_put(context.lead, %{
+                 "team" => "engineering",
+                 "name" => "nightly-deps",
+                 "connections" => ["mail"]
+               })
+
       assert {:ok, %{deleted: true}} =
                Admin.trigger_delete(context.lead, "engineering", "nightly-deps")
 
