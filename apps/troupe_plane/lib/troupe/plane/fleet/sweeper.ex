@@ -38,6 +38,7 @@ defmodule Troupe.Plane.Fleet.Sweeper do
   use GenServer
 
   alias Troupe.Plane.{Drain, Fleet, Sessions, Triggers}
+  alias Troupe.Plane.Notifications.Content
 
   require Logger
 
@@ -121,6 +122,10 @@ defmodule Troupe.Plane.Fleet.Sweeper do
           "heard from since #{DateTime.to_iso8601(worker.last_heartbeat_at)}; its row is forgotten"
       )
     end
+
+    # The rows of agents' posts are for at-most-once and the day's limit; the audit keeps
+    # what is kept.
+    _forgotten = Content.forget_old()
 
     :ok
   end

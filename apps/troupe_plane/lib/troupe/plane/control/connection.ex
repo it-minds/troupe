@@ -73,6 +73,7 @@ defmodule Troupe.Plane.Control.Connection do
   alias Troupe.Plane.Control.{Connections, Refusals, Replay, TLS}
   alias Troupe.Plane.Fleet.Bundle
   alias Troupe.Plane.Identity.User
+  alias Troupe.Plane.Notifications.Content
   alias Troupe.Plane.Sessions.Session
   alias Troupe.Plane.Triggers.Chain
   alias Troupe.Protocol.{Error, JSONRPC}
@@ -210,6 +211,15 @@ defmodule Troupe.Plane.Control.Connection do
   # The pod is asked again what it holds, on this connection's own schedule.
   def handle_info(:index, %{worker: worker} = state) when not is_nil(worker) do
     reconcile_index(worker)
+    {:noreply, state}
+  end
+
+  def handle_info({:channel_posted, id, answer}, state) do
+    case answer do
+      {:ok, result} -> write(state, {:result, id, result})
+      {:error, error} -> write(state, {:error, id, error})
+    end
+
     {:noreply, state}
   end
 
@@ -413,6 +423,22 @@ defmodule Troupe.Plane.Control.Connection do
   defp handle_message({:request, id, _method, _params}, %{worker: nil} = state) do
     write(state, {:error, id, Error.new(:not_initialized)})
     {:stop, state}
+  end
+
+  # A post to a chat channel can take as long as that tool takes to answer, and this process
+  # reads everything else the pod says, so it is made in a task, which sends the answer back
+  # here to be written.
+  defp handle_message({:request, id, "session.channel.post", params}, state) do
+    case poster(params, state) do
+      {:ok, post} ->
+        connection = self()
+        start_post(fn -> send(connection, {:channel_posted, id, post.()}) end)
+
+      {:error, error} ->
+        write(state, {:error, id, error})
+    end
+
+    {:ok, state}
   end
 
   defp handle_message({:request, id, method, params}, state) do
@@ -1132,6 +1158,35 @@ defmodule Troupe.Plane.Control.Connection do
 
   defp dispatch(method, _params, state) do
     {:error, Error.new(:method_not_found, %{method: method}), state}
+  end
+
+  # Supervised where the plane runs one; a test that starts no application gets a task of
+  # its own, which is the same work without the supervisor.
+  defp start_post(post) do
+    case Process.whereis(Troupe.Plane.Notifications.Tasks) do
+      nil -> Task.start(post)
+      supervisor -> Task.Supervisor.start_child(supervisor, post)
+    end
+  end
+
+  # An agent of a session on this pod posting to a channel (`post_to_channel`). As for an
+  # artifact, whose it is, and which team's, is read off the session row; what the channel
+  # takes, and whether this session may post to it, is checked there (`Content.post/2`).
+  defp poster(params, state) do
+    with %Session{} = session <- session_of(params["session_id"], state.worker),
+         :ok <- at_epoch(session, params["epoch"]) do
+      caller = %{
+        owner: Identity.get_user(session.owner_subject),
+        session: session,
+        session_id: session.id,
+        via: "pod"
+      }
+
+      {:ok, fn -> Content.post(caller, params) end}
+    else
+      :stale_epoch -> {:error, Error.new(:conflict, %{reason: "stale epoch"})}
+      nil -> {:error, Error.new(:not_found, %{session_id: params["session_id"]})}
+    end
   end
 
   # What a run's session says of itself as it goes to sleep: the calls it made, and, where

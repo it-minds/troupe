@@ -145,11 +145,52 @@ defmodule Troupe.Plane.Notifications.Instances do
     with {:ok, name} <- name(attrs["name"], instance),
          {:ok, url} <- url(attrs, instance),
          {:ok, shape} <- shape(attrs, instance),
-         {:ok, default_on} <- default_on(attrs, instance) do
-      changes = Map.merge(%{name: name, url: url, default_on: default_on}, shape)
+         {:ok, default_on} <- default_on(attrs, instance),
+         {:ok, marks} <- marks(attrs, instance, shape) do
+      changes = %{name: name, url: url, default_on: default_on} |> Map.merge(shape) |> Map.merge(marks)
       {:ok, with_team(changes, team)}
     end
   end
+
+  # The two marks for posted content: the second only with the first, and turning the first
+  # off turns it off. A template of its own without `{{summary}}` would drop the text, so such
+  # a channel is not marked, and a marked one takes no such template.
+  defp marks(attrs, instance, shape) do
+    with {:ok, content} <- flag(attrs, "accepts_content", instance && instance.accepts_content),
+         {:ok, sensitive} <-
+           flag(attrs, "accepts_sensitive", instance && instance.accepts_sensitive),
+         :ok <- with_content(attrs, content, sensitive),
+         :ok <- takes_text(content, Map.get(shape, :template, instance && instance.template), attrs) do
+      {:ok, %{accepts_content: content, accepts_sensitive: content and sensitive}}
+    end
+  end
+
+  defp flag(attrs, key, current) do
+    case Map.fetch(attrs, key) do
+      {:ok, value} when is_boolean(value) -> {:ok, value}
+      {:ok, _other} -> {:error, {key, "is true or false"}}
+      :error -> {:ok, current == true}
+    end
+  end
+
+  defp with_content(%{"accepts_sensitive" => true}, false, _sensitive),
+    do: {:error, {"accepts_sensitive", "is only with accepts_content"}}
+
+  defp with_content(_attrs, _content, _sensitive), do: :ok
+
+  defp takes_text(true, template, attrs) when is_binary(template) do
+    if String.contains?(template, "{{summary}}") do
+      :ok
+    else
+      field = if Map.has_key?(attrs, "template"), do: "template", else: "accepts_content"
+
+      {:error,
+       {field,
+        "the template has no {{summary}}, where a posted text goes, so it cannot accept content"}}
+    end
+  end
+
+  defp takes_text(_content, _template, _attrs), do: :ok
 
   defp with_team(changes, :keep), do: changes
   defp with_team(changes, team), do: Map.put(changes, :team_id, team && team.id)
@@ -433,6 +474,8 @@ defmodule Troupe.Plane.Notifications.Instances do
       "preset" => i.preset,
       "template" => i.template,
       "default_on" => i.default_on,
+      "accepts_content" => i.accepts_content,
+      "accepts_sensitive" => i.accepts_sensitive,
       "state" => i.state,
       "gone_reason" => i.gone_reason,
       "gone_at" => i.gone_at && DateTime.to_iso8601(i.gone_at),

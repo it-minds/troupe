@@ -2,7 +2,7 @@
 
 Without rules, reading is automatic and these tools ask before they run: `write_file`,
 `edit_file`, `shell`, `web_fetch`, `publish` and `import` (copies to and from a shared
-volume), `publish_artifact` and `onboard_write`. So does each tool of an MCP server whose
+volume), `publish_artifact`, `post_to_channel` and `onboard_write`. So does each tool of an MCP server whose
 `permission` is `ask`, which is the default. You answer each one: allow it, allow that tool
 for the rest of the session, or deny it
 ([answering](../sessions.md#approvals)). Rules answer in advance. Each names a tool,
@@ -47,7 +47,9 @@ characters, so `git pushx` too. For the file tools (`read_file`, `write_file`, `
 with `/`, a drive or `~`; `*` is any name, `**` any number of directories, and a path with
 neither is that path and everything under it. For `mcp`, `server.tool`, or a server's name
 alone for all its tools. A call that saves its answer to a file (`save_answer_to`) needs its
-`mcp(...)` rules and `write_file(...)` rules both. Any other tool is named alone. A malformed rule refuses the file,
+`mcp(...)` rules and `write_file(...)` rules both. For `post_to_channel`, one channel's name
+exactly: `post_to_channel(finance)` is posting to `finance` and nowhere else, and an
+unattended run that only that rule allows can post there alone. Any other tool is named alone. A malformed rule refuses the file,
 saying what to write instead: `Bash(npm test)` is `shell(npm test)` here.
 
 **A shell line is the commands it runs.** `mix test && git push` is two commands: the `deny`

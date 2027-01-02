@@ -298,6 +298,15 @@ defmodule Troupe.Config.PermissionsTest do
       assert action(config, "mcp.jirax.create", %{}) == nil
       assert action(rules(ctx, "  deny: [mcp]\n"), "mcp.any.thing", %{}) == :deny
     end
+
+    test "a post_to_channel rule names one channel, and no other", ctx do
+      config = rules(ctx, "  allow: [\"post_to_channel(finance)\"]\n")
+
+      assert action(config, "post_to_channel", %{"channel" => "finance"}) == :allow
+      assert action(config, "post_to_channel", %{"channel" => "finance-2"}) == nil
+      assert action(config, "post_to_channel", %{"channel" => "general"}) == nil
+      assert action(config, "post_to_channel", %{}) == nil
+    end
   end
 
   describe "where they show" do

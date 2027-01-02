@@ -41,6 +41,8 @@ interface Form {
   shape: string;
   template: string;
   defaultOn: boolean;
+  acceptsContent: boolean;
+  acceptsSensitive: boolean;
   secret: string;
 }
 
@@ -52,6 +54,8 @@ function formOf(c: NotificationChannel | null): Form {
     shape: c ? (c.preset ?? "template") : "teams",
     template: c?.template ?? "",
     defaultOn: c?.default_on ?? false,
+    acceptsContent: c?.accepts_content ?? false,
+    acceptsSensitive: c?.accepts_sensitive ?? false,
     secret: "",
   };
 }
@@ -61,11 +65,14 @@ function changeOf(c: NotificationChannel | null, f: Form, gitops: boolean): Noti
   const url = f.url.trim();
   if (c && gitops) return { name: c.name, ...(url ? { url } : {}) };
   const shape = f.shape === "template" ? { preset: null, template: f.template } : { preset: f.shape, template: null };
-  if (!c) return { name: f.name.trim(), url, team: f.team || null, ...shape, default_on: f.defaultOn, ...(f.secret.trim() ? { secret: f.secret.trim() } : {}) };
+  // The second mark is only with the first.
+  const marks = { accepts_content: f.acceptsContent, accepts_sensitive: f.acceptsContent && f.acceptsSensitive };
+  if (!c) return { name: f.name.trim(), url, team: f.team || null, ...shape, default_on: f.defaultOn, ...marks, ...(f.secret.trim() ? { secret: f.secret.trim() } : {}) };
   const change: NotificationChannelChange = { name: c.name };
   if (url) change.url = url;
   if (shape.preset !== c.preset || (shape.template ?? null) !== c.template) Object.assign(change, shape);
   if (f.defaultOn !== c.default_on) change.default_on = f.defaultOn;
+  if (marks.accepts_content !== c.accepts_content || marks.accepts_sensitive !== c.accepts_sensitive) Object.assign(change, marks);
   return change;
 }
 
@@ -86,12 +93,12 @@ export function NotificationChannels(): JSX.Element {
       </header>
       <p>
         Where the plane posts people's notifications besides their app and browser: a chat channel in Teams, Slack or Rocket.Chat, or a relay. Each person chooses on their own
-        Notifications page whether they are told on one; what is posted says what happened, never what a session said.
+        Notifications page whether they are told on one; what is posted says what happened, never what a session said, but for a channel marked to accept content, which agents may also post their own text to.
       </p>
       {chatOff && (
         <p className="note chat-off">
           Nothing is posted to any channel here until Chat channels is on, on <a href={href({ page: "policy" })}>Policy and settings</a>, and people are offered none; a channel may be
-          set up ahead, and the part people choose from is being redesigned.
+          set up ahead, and the part people choose from is being redesigned. A channel marked to accept content takes what agents post either way.
         </p>
       )}
       <Loaded load={load} what="the notification channels" retry={reload}>
@@ -170,6 +177,7 @@ function Channels({ answer, presets, teams, onApplied }: { answer: ChannelsAnswe
                     ["Posts to", <span className="mono">{c.host ?? "—"}</span>],
                     ["Shape", c.preset ? (PRESET_WORDS[c.preset] ?? c.preset) : "a template of its own"],
                     ["Someone who chose nothing", c.default_on ? "is told on it" : "is not told on it"],
+                    ["Agents may post", c.accepts_content ? (c.accepts_sensitive ? "yes, sensitive sessions too" : "yes") : "no"],
                     ["Signing key", c.key.version !== null ? `version ${c.key.version}, set ${when(c.key.rotated_at)}${c.key.rotated_by ? ` by ${c.key.rotated_by}` : ""}; never shown` : "none"],
                   ]}
                 />
@@ -300,8 +308,8 @@ function ChannelForm({
   const set = (patch: Partial<Form>) => setF({ ...f, ...patch });
   const change = changeOf(channel, f, gitops);
   const named = channel?.name ?? (f.name.trim() || "the new channel");
-  const before = channel ? { url: channel.host ? `${channel.host}/…` : null, preset: channel.preset, template: channel.template, default_on: channel.default_on } : {};
-  const after = { ...before, ...(change.url ? { url: change.url } : {}), ...("preset" in change ? { preset: change.preset } : {}), ...("template" in change ? { template: change.template } : {}), ...(change.default_on !== undefined ? { default_on: change.default_on } : {}) };
+  const before = channel ? { url: channel.host ? `${channel.host}/…` : null, preset: channel.preset, template: channel.template, default_on: channel.default_on, accepts_content: channel.accepts_content, accepts_sensitive: channel.accepts_sensitive } : {};
+  const after = { ...before, ...(change.url ? { url: change.url } : {}), ...("preset" in change ? { preset: change.preset } : {}), ...("template" in change ? { template: change.template } : {}), ...(change.default_on !== undefined ? { default_on: change.default_on } : {}), ...(change.accepts_content !== undefined ? { accepts_content: change.accepts_content, accepts_sensitive: change.accepts_sensitive } : {}) };
   const lines = channel ? changed(before, after) : linesOf(Object.fromEntries(Object.entries(change).filter(([k, v]) => k !== "secret" && v !== null && v !== undefined).map(([k, v]) => [k, { from: null, to: v }])));
   const missing = !channel && (!f.name.trim() || !f.url.trim());
   const organisation = role === "platform_admin";
@@ -417,6 +425,24 @@ function ChannelForm({
               </select>
             )}
           </Field>
+          <Field label="Accepts content" hint="On: agents may post their own text here with post_to_channel, asking first unless a rule allows it.">
+            {(p) => (
+              <select {...p} value={f.acceptsContent ? "on" : "off"} onChange={(e) => set({ acceptsContent: e.target.value === "on", ...(e.target.value === "on" ? {} : { acceptsSensitive: false }) })}>
+                <option value="off">No, notices only</option>
+                <option value="on">Yes, agents may post</option>
+              </select>
+            )}
+          </Field>
+          {f.acceptsContent && (
+            <Field label="Also from sensitive sessions" hint="Off: a sensitive session cannot post here.">
+              {(p) => (
+                <select {...p} value={f.acceptsSensitive ? "on" : "off"} onChange={(e) => set({ acceptsSensitive: e.target.value === "on" })}>
+                  <option value="off">No</option>
+                  <option value="on">Yes</option>
+                </select>
+              )}
+            </Field>
+          )}
           {!channel && (
             <Field label="Signing key" hint="Empty, the plane mints one and shows it once. Where a relay issues its own, paste it: whsec_ and base64.">
               {(p) => <input {...p} type="password" value={f.secret} onChange={(e) => set({ secret: e.target.value })} spellCheck={false} autoComplete="off" />}

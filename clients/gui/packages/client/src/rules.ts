@@ -19,7 +19,7 @@ export type RuleAction = (typeof RULE_ACTIONS)[number];
 export const PATH_TOOLS = ["read_file", "write_file", "edit_file", "list_files", "grep", "glob", "git_read"] as const;
 
 /** What a pattern is for a tool: a command prefix, a path glob, an MCP server's tool, or nothing it takes. */
-export type RuleKind = "command" | "path" | "mcp" | null;
+export type RuleKind = "command" | "path" | "mcp" | "channel" | null;
 
 /** A rule as read: its tool, its pattern (null for every call), and how it is written. */
 export interface ReadRule {
@@ -46,6 +46,7 @@ const ELSEWHERE: Record<string, string> = {
 export function ruleKind(tool: string): RuleKind {
   if (tool === "shell") return "command";
   if (tool === "mcp") return "mcp";
+  if (tool === "post_to_channel") return "channel";
   return (PATH_TOOLS as readonly string[]).includes(tool) ? "path" : null;
 }
 
@@ -93,7 +94,7 @@ function pattern(tool: string, given: string): { ok: true; rule: ReadRule } | { 
     case null:
       return {
         ok: false,
-        reason: `${tool} takes no pattern; only shell (a command prefix), the file tools (${PATH_TOOLS.join(", ")}: a path) and mcp (server.tool) do. Write ${tool} alone`,
+        reason: `${tool} takes no pattern; only shell (a command prefix), the file tools (${PATH_TOOLS.join(", ")}: a path), mcp (server.tool) and post_to_channel (a channel's name) do. Write ${tool} alone`,
       };
     case "command": {
       const words = given.split(/\s+/).filter(Boolean).join(" ");
@@ -109,6 +110,10 @@ function pattern(tool: string, given: string): { ok: true; rule: ReadRule } | { 
       return /^[^\s.]+(\.\S+)?$/.test(given)
         ? { ok: true, rule: rule(tool, given) }
         : { ok: false, reason: `${tool}(${given}): an MCP rule names server.tool, or a server alone, such as mcp(github.create_*)` };
+    case "channel":
+      return /^[a-z][a-z0-9-]*$/.test(given)
+        ? { ok: true, rule: rule(tool, given) }
+        : { ok: false, reason: `${tool}(${given}): a channel rule names one channel, as in post_to_channel(finance); no wildcard` };
     case "path": {
       const path = given.replace(/\\/g, "/").replace(/^\.\//, "");
       return { ok: true, rule: rule(tool, path === "" || path === "." ? null : path) };

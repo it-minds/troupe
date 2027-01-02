@@ -1664,6 +1664,17 @@ defmodule Troupe.Protocol.Schema do
       # a new one is for; a republish keeps who reads it. `thumbnail`, `{content_type,
       # bytes}`, is a picture of the version for its
       # gallery card: PNG, JPEG or WebP, at most 256 KiB.
+      # An agent's post to a chat channel (#1682), which a daemon asks the plane for: the
+      # plane posts at most once for a session's `call_id`.
+      "channel.post" => %{
+        "session_id" => required(:string),
+        "agent" => optional(:string),
+        "call_id" => required(:string),
+        "channel" => required(:string),
+        "title" => optional(:string),
+        "text" => required(:string),
+        "sensitive" => optional(:boolean)
+      },
       "artifact.publish" => %{
         "command_id" => required(:string),
         "title" => required(:string),

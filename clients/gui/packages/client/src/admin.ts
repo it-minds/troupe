@@ -1339,6 +1339,9 @@ export interface NotificationChannel {
   template: string | null;
   /** Whether a person who chose nothing is told on it. */
   default_on: boolean;
+  /** Whether agents may post their own text to it (`post_to_channel`), and sensitive sessions too. */
+  accepts_content: boolean;
+  accepts_sensitive: boolean;
   /** `gone` once its URL answered 404 or 410 to every attempt of a delivery; a new URL clears it. */
   state: "ok" | "gone";
   gone_reason: string | null;
@@ -1365,6 +1368,8 @@ export interface NotificationChannelChange {
   template?: string | null;
   team?: string | null;
   default_on?: boolean;
+  accepts_content?: boolean;
+  accepts_sensitive?: boolean;
   /** Only when making one: a relay's own key, `whsec_` and base64. Left out, one is minted and answered once. */
   secret?: string;
 }

@@ -62,23 +62,31 @@ defmodule Troupe.Agent.ValidateTest do
     artifacts = Application.get_env(:troupe_core, :artifacts)
     proposals = Application.get_env(:troupe_core, :proposals)
 
+    channels = Application.get_env(:troupe_core, :channels)
+
     on_exit(fn ->
+      Troupe.Channels.uninstall()
       Troupe.Artifacts.uninstall()
       Troupe.Proposals.uninstall()
       restore(:extra_tools, tools)
       restore(:artifacts, artifacts)
       restore(:proposals, proposals)
+      restore(:channels, channels)
     end)
 
     :ok = Troupe.Artifacts.install(fn _params, _ctx -> {:error, :unused} end)
-    :ok = Troupe.Proposals.install(fn _id, _proposal -> {:error, :unused} end, fn _, _, _ -> :ok end)
 
-    # What the two installs added to the host's extra tools, whichever session sees them.
+    :ok =
+      Troupe.Proposals.install(fn _id, _proposal -> {:error, :unused} end, fn _, _, _ -> :ok end)
+
+    :ok = Troupe.Channels.install(fn _params, _ctx -> {:error, :signed_out} end)
+
+    # What the installs added to the host's extra tools, whichever session sees them.
     installed =
       (Application.get_env(:troupe_core, :extra_tools) -- List.wrap(tools))
       |> Enum.map(&Troupe.Tool.name/1)
 
-    assert Enum.sort(installed) == ["propose_rerun", "publish_artifact"]
+    assert Enum.sort(installed) == ["post_to_channel", "propose_rerun", "publish_artifact"]
 
     # And every tool module core has that is no built-in is one of them or listed: a
     # conditional tool added to the harness later fails here until the protocol names it.

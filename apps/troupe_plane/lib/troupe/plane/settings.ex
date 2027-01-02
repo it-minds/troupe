@@ -821,7 +821,7 @@ defmodule Troupe.Plane.Settings do
       summary: "Webhook channels (Teams, Slack, Rocket.Chat, a relay) may reach people.",
       consequence:
         "Off: nothing is posted to any webhook channel, the apps show no chat section, and the person-facing part is being redesigned (#1456). " <>
-          "On: as before, with the choices people made kept.",
+          "On: as before, with the choices people made kept. Either way a channel marked as accepting content takes what agents post to it.",
       effect: :immediate
     },
     # The plane's own model (`Troupe.Plane.Assistant`): off until somebody decides the plane

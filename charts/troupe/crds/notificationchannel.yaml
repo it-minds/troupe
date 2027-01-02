@@ -53,6 +53,15 @@ spec:
                   type: boolean
                   description: >-
                     Whether a person who chose nothing is told on it. False where absent.
+                acceptsContent:
+                  type: boolean
+                  description: >-
+                    Whether agents may post their own text to it. False where absent.
+                acceptsSensitive:
+                  type: boolean
+                  description: >-
+                    Whether sensitive sessions may post to it too, only with acceptsContent.
+                    False where absent.
       additionalPrinterColumns:
         - name: Team
           type: string

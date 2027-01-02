@@ -47,12 +47,13 @@ defmodule Troupe.Protocol.AgentCheck do
   # Tools the harness offers outside its own list, each where its host says so: the skill
   # tool, when the session's bundle or files have skills the profile names, and a loop's
   # verdict; `publish_artifact` and `artifact_state`, where artifacts are reachable (a pod,
-  # and a laptop signed in to a plane); `propose_rerun`, on a pod, in a session a person
+  # and a laptop signed in to a plane); `post_to_channel`, where a channel can be posted to
+  # (the same two); `propose_rerun`, on a pod, in a session a person
   # started; and a worker's GitHub tools, which a pod offers to a session created with a
   # repository. An agent made for that work names them wherever it is written, so none of
   # them is an unknown tool here. Core's test holds this list to every tool a host can install.
-  @scoped_tools ~w(skill goal_complete publish_artifact artifact_state propose_rerun git_push
-                   pr_open pr_comment pr_checks)
+  @scoped_tools ~w(skill goal_complete publish_artifact artifact_state post_to_channel
+                   propose_rerun git_push pr_open pr_comment pr_checks)
 
   # The tools that ask a person first unless an agent or a rule says otherwise: the ones
   # that write outside the session's own files, run a command, reach the web, or hand
@@ -60,7 +61,7 @@ defmodule Troupe.Protocol.AgentCheck do
   # a session's access from this where it has no harness to ask; core's test holds each
   # entry to the tool module's own default.
   @ask_first ~w(write_file edit_file shell publish import web_fetch onboard_write
-                publish_artifact git_push pr_open pr_comment pr_checks)
+                publish_artifact post_to_channel git_push pr_open pr_comment pr_checks)
 
   @type finding :: %{field: String.t(), message: String.t()}
   @type result :: %{ok: boolean(), errors: [finding()], warnings: [finding()]}
